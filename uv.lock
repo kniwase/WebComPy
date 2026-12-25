@@ -1,14 +1,14 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy'",
-    "python_full_version == '3.13.*' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.13' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
+    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy'",
     "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy'",
+    "python_full_version == '3.13.*' and platform_python_implementation != 'PyPy'",
     "python_full_version == '3.13.*' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.13' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.13' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -1424,10 +1424,10 @@ version = "6.0.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy'",
-    "python_full_version == '3.13.*' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.13' and platform_python_implementation != 'PyPy'",
     "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy'",
+    "python_full_version == '3.13.*' and platform_python_implementation != 'PyPy'",
     "python_full_version == '3.13.*' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.13' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.13' and platform_python_implementation == 'PyPy'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/05/8e/961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz", hash = "sha256:d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f", size = 130960, upload-time = "2025-09-25T21:33:16.546Z" }
@@ -1836,7 +1836,7 @@ wheels = [
 
 [[package]]
 name = "webcompy"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy" }
 
 [package.optional-dependencies]
@@ -1880,7 +1880,7 @@ provides-extras = ["server", "cli", "testing", "data", "data-server", "full"]
 
 [[package]]
 name = "webcompy-cli"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy-cli" }
 dependencies = [
     { name = "aiofiles" },
@@ -1914,7 +1914,7 @@ provides-extras = ["inspect", "lock"]
 
 [[package]]
 name = "webcompy-data"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy-data" }
 dependencies = [
     { name = "webcompy" },
@@ -1925,7 +1925,7 @@ requires-dist = [{ name = "webcompy", editable = "packages/webcompy" }]
 
 [[package]]
 name = "webcompy-data-server"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy-data-server" }
 dependencies = [
     { name = "webcompy" },
@@ -1949,7 +1949,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "webcompy-server"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy-server" }
 dependencies = [
     { name = "httpx" },
@@ -1968,7 +1968,7 @@ requires-dist = [
 
 [[package]]
 name = "webcompy-testing"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/webcompy-testing" }
 dependencies = [
     { name = "beautifulsoup4" },
