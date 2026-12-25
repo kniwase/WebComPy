@@ -224,16 +224,31 @@ class TestRouterLinkOnClick:
         assert events == ["hook:True", "nav:/home/"]
 
     def test_on_click_preserved_across_refresh(self):
-        import asyncio
+        from webcompy.components import ComponentContext, define_component
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HISTORY_PORT_KEY
+        from webcompy.router import RouterKey
+        from webcompy_testing import FakeHistoryPort, TestRenderer, VirtualDOMEvent, run_sync
 
-        r = _make_router(mode="history")
+        history = FakeHistoryPort(mode="history")
+        r = Router(
+            RouterPage(path="/home", component=MagicMock(spec=object)),
+            RouterPage(path="/next", component=MagicMock(spec=object)),
+            history=history,
+        )
         calls: list[str] = []
         to_sig = Signal("/home")
 
-        with DIScope({_ROUTER_KEY: r}):
-            link = TypedRouterLink(to=to_sig, on_click=lambda _ev: calls.append("clicked"))["Go"]
-            asyncio.run(link._refresh())
-            link._event_handlers["click"](FakeDOMEvent(href="/home/"))
+        @define_component()
+        def RefreshHost(_: ComponentContext[None]):
+            return TypedRouterLink(to=to_sig, on_click=lambda _ev: calls.append("clicked"))["Go"]
+
+        parent_scope = DIScope({_ROUTER_KEY: r, RouterKey: r, HISTORY_PORT_KEY: history})
+        with TestRenderer.render(RefreshHost, parent_scope=parent_scope) as res:
+            to_sig.value = "/next"
+            run_sync(res._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain())
+            anchor = res.query_selector("a")
+            assert anchor is not None
+            anchor.dispatchEvent(VirtualDOMEvent("click", cancelable=True))
         assert calls == ["clicked"]
 
     def test_on_click_sync_exception_aborts_navigation(self):

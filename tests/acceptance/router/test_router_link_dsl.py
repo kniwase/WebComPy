@@ -201,16 +201,18 @@ def test_router_link_on_click_runs_before_navigation_across_subscript_text_and_r
     router = _make_router()
     to_sig = Signal("/docs")
     events: list[tuple[str, bool, str | None]] = []
+    active_routers: list[Router] = []
 
     def make_hook(label: str):
         def hook(ev: Any) -> None:
-            match = router.current_match.value
-            events.append((label, bool(ev.defaultPrevented), match.path if match is not None else None))
+            current = active_routers[0].current_match.value
+            events.append((label, bool(ev.defaultPrevented), current.path if current is not None else None))
 
         return hook
 
     @define_component()
     def NavComp(context: ComponentContext[None]):
+        active_routers.append(use_router())
         return div[
             RouterLink(to="/docs", on_click=make_hook("sub"))["Docs"],
             RouterLink(to="/", text=["Home"], on_click=make_hook("text")),
@@ -226,23 +228,24 @@ def test_router_link_on_click_runs_before_navigation_across_subscript_text_and_r
     ctx = app.create_render_context("/")
     try:
         with TestRenderer.render(NavComp, parent_scope=ctx.di_scope) as result:
+            mounted_router = active_routers[0]
             links = result.query_selector_all("a")
             assert len(links) == 3
 
             links[0].dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert router.current_match.value is not None
-            assert router.current_match.value.path.rstrip("/") == "/docs"
+            assert mounted_router.current_match.value is not None
+            assert mounted_router.current_match.value.path.rstrip("/") == "/docs"
 
             links[1].dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert router.current_match.value is not None
-            assert router.current_match.value.path == "/"
+            assert mounted_router.current_match.value is not None
+            assert mounted_router.current_match.value.path == "/"
 
             to_sig.value = "/docs"
             run_sync(inject(ASYNC_SCHEDULER_PORT_KEY).await_pending())
             links = result.query_selector_all("a")
             links[2].dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert router.current_match.value is not None
-            assert router.current_match.value.path.rstrip("/") == "/docs"
+            assert mounted_router.current_match.value is not None
+            assert mounted_router.current_match.value.path.rstrip("/") == "/docs"
 
             assert events == [
                 ("sub", True, "/"),
@@ -299,12 +302,14 @@ def test_router_link_on_click_supports_async_handlers_and_routes_sync_async_erro
     )
     ctx = app.create_render_context("/")
     try:
+        with ctx.di_scope:
+            mounted_router = use_router()
         with TestRenderer.render(AsyncOkComp, parent_scope=ctx.di_scope) as res_ok:
             link_ok = res_ok.query_selector("a")
             assert link_ok is not None
             link_ok.dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert router.current_match.value is not None
-            assert router.current_match.value.path.rstrip("/") == "/docs"
+            assert mounted_router.current_match.value is not None
+            assert mounted_router.current_match.value.path.rstrip("/") == "/docs"
             run_sync(inject(ASYNC_SCHEDULER_PORT_KEY).await_pending())
             assert async_calls == ["ok:True"]
     finally:
@@ -319,12 +324,14 @@ def test_router_link_on_click_supports_async_handlers_and_routes_sync_async_erro
     )
     sync_ctx = sync_app.create_render_context("/")
     try:
+        with sync_ctx.di_scope:
+            mounted_sync_router = use_router()
         with TestRenderer.render(SyncErrComp, parent_scope=sync_ctx.di_scope) as res_sync:
             link_sync = res_sync.query_selector("a")
             assert link_sync is not None
             link_sync.dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert sync_router.current_match.value is not None
-            assert sync_router.current_match.value.path == "/"
+            assert mounted_sync_router.current_match.value is not None
+            assert mounted_sync_router.current_match.value.path == "/"
             assert caught_sync == ["sync click error"]
             assert "sync-fallback:sync click error" in res_sync.to_html()
     finally:
@@ -339,12 +346,14 @@ def test_router_link_on_click_supports_async_handlers_and_routes_sync_async_erro
     )
     async_ctx = async_app.create_render_context("/")
     try:
+        with async_ctx.di_scope:
+            mounted_async_router = use_router()
         with TestRenderer.render(AsyncErrComp, parent_scope=async_ctx.di_scope) as res_async:
             link_async = res_async.query_selector("a")
             assert link_async is not None
             link_async.dispatchEvent(VirtualDOMEvent("click", cancelable=True))
-            assert async_router.current_match.value is not None
-            assert async_router.current_match.value.path.rstrip("/") == "/docs"
+            assert mounted_async_router.current_match.value is not None
+            assert mounted_async_router.current_match.value.path.rstrip("/") == "/docs"
             run_sync(inject(ASYNC_SCHEDULER_PORT_KEY).await_pending())
             assert caught_async == ["async click error"]
             assert "async-fallback:async click error" in res_async.to_html()
