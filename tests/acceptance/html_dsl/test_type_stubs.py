@@ -63,3 +63,31 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
     invalid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("bad_")}
     assert valid_lines.isdisjoint(error_lines), f"Unexpected errors on valid lines: {diags}"
     assert invalid_lines.issubset(error_lines), f"Missing expected errors on invalid lines: {diags}"
+
+
+@pytest.mark.spec("TEST-HTMLDSL-010")
+def test_pyi_stubs_resolve_text_reexport_without_warnings(tmp_path: Path) -> None:
+    fixture = tmp_path / "html_text_reexport_fixture.py"
+    fixture.write_text(
+        "\n".join(
+            [
+                "from webcompy.elements.html import TEXT as EL_TEXT",
+                "from webcompy.html import TEXT",
+                "ok_text = TEXT('hello')",
+                "ok_el_text = EL_TEXT('hello', False)",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "pyright", "--outputjson", str(fixture)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.stdout, proc.stderr
+    data = json.loads(proc.stdout)
+    diags = data.get("generalDiagnostics", [])
+    unexpected = [d for d in diags if d.get("severity") in {"error", "warning"}]
+    assert not unexpected, f"Unexpected pyright errors/warnings for TEXT re-export: {unexpected}"
