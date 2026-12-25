@@ -20,6 +20,10 @@ def DocsLayout(context: ComponentContext[RouterContext]):
         return match.path if match is not None else ""
 
     pager = use_computed(lambda: prev_next(_current_path()))
+    prev_path = use_computed(lambda: pager.value[0]["path"] if pager.value[0] else "/")
+    prev_label = use_computed(lambda: pager.value[0]["label"] if pager.value[0] else "")
+    next_path = use_computed(lambda: pager.value[1]["path"] if pager.value[1] else "/")
+    next_label = use_computed(lambda: pager.value[1]["label"] if pager.value[1] else "")
 
     def _toggle_mobile(_ev):
         mobile_open.value = not mobile_open.value
@@ -39,9 +43,7 @@ def DocsLayout(context: ComponentContext[RouterContext]):
             prev_view.set(
                 div(cls="docs-pager-prev")[
                     span(cls="docs-pager-label")["Previous"],
-                    RouterLink(to=use_computed(lambda: pager.value[0]["path"] if pager.value[0] else "/"))[
-                        use_computed(lambda: pager.value[0]["label"] if pager.value[0] else "")
-                    ],
+                    RouterLink(to=prev_path)[prev_label],
                 ]
             )
         else:
@@ -52,9 +54,7 @@ def DocsLayout(context: ComponentContext[RouterContext]):
             next_view.set(
                 div(cls="docs-pager-next")[
                     span(cls="docs-pager-label")["Next"],
-                    RouterLink(to=use_computed(lambda: pager.value[1]["path"] if pager.value[1] else "/"))[
-                        use_computed(lambda: pager.value[1]["label"] if pager.value[1] else "")
-                    ],
+                    RouterLink(to=next_path)[next_label],
                 ]
             )
         else:
