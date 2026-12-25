@@ -13,15 +13,16 @@ Control overlay visibility with reactive `Signal[bool]` state and close callback
 
 ```python
 from webcompy import use_state
-from webcompy.elements import html
+from webcompy.html import p, slot
 from webcompy.ui import Modal
 
 open_modal = use_state(lambda: False)
 
 Modal(
-    {"open": open_modal, "on_close": lambda: setattr(open_modal, "value", False), "aria_label": "Confirm action"},
-    slots={"default": lambda: html.P({}, "Modal body content.")},
-)
+    open=open_modal,
+    on_close=lambda: setattr(open_modal, "value", False),
+    aria_label="Confirm action",
+)[slot(lambda: p["Modal body content."])]
 ```
 
 ## Component overview
@@ -55,7 +56,7 @@ from webcompy.ui.composables import use_toast
 
 push, toast_state = use_toast()
 push("Saved!", "success", 3.0)
-ToastHost({"toasts": toast_state.toasts, "on_dismiss": toast_state.dismiss, "on_remove": toast_state._remove})
+ToastHost(toasts=toast_state.toasts, on_dismiss=toast_state.dismiss, on_remove=toast_state._remove)
 ```
 
 ## Live example

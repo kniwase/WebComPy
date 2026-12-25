@@ -14,7 +14,7 @@ Use `use_local_storage()` / `use_session_storage()` for small, synchronous prefe
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, input_, p
 from webcompy.storage import use_indexed_db, use_local_storage, use_session_storage
 
 
@@ -24,22 +24,19 @@ def PreferencesPanel(context: ComponentContext[None]):
     draft_filter = use_session_storage("docs.filter", "")
     workspace_state = use_indexed_db("docs.workspace", {"recent": []})
 
-    return html.DIV(
-        {},
-        html.INPUT({":bind": draft_filter, "placeholder": "Session filter..."}),
-        html.BUTTON(
-            {"@click": lambda _ev: setattr(sidebar_open, "value", not sidebar_open.value)},
-            use_computed(lambda: "Hide sidebar" if sidebar_open.value else "Show sidebar"),
-        ),
-        html.P(
-            {},
+    return div[
+        input_(bind=draft_filter, placeholder="Session filter..."),
+        button(on_click=lambda _ev: setattr(sidebar_open, "value", not sidebar_open.value))[
+            use_computed(lambda: "Hide sidebar" if sidebar_open.value else "Show sidebar")
+        ],
+        p[
             use_computed(
                 lambda: "Loading workspace..."
                 if not workspace_state.ready.value
                 else f"Recent items: {len(workspace_state.value.value['recent'])}"
-            ),
-        ),
-    )
+            )
+        ],
+    ]
 ```
 
 All three composables (along with `IndexedDBState`, `get_indexed_db_port`, and `StorageQuotaError`) are also re-exported directly from top-level `webcompy`.
@@ -56,7 +53,7 @@ Key behavior for `use_local_storage()` / `use_session_storage()`:
 
 - **Initialization**: reads the existing JSON value for `key` if present; otherwise evaluates `default` (either a static value or a zero-argument factory callable `lambda: ...`).
 - **JSON serialization**: values are serialized and deserialized as JSON (`str`, `int`, `float`, `bool`, `None`, `list`, `dict`).
-- **Reactive signal interface**: mutate `.value` (or bind with `:bind` / read in `use_computed`) like any `Signal[T]`. Every write persists back to browser storage immediately.
+- **Reactive signal interface**: mutate `.value` (or bind with `bind=` / read in `use_computed`) like any `Signal[T]`. Every write persists back to browser storage immediately.
 
 > **Tip**: Pass `sync_tabs=True` to `use_local_storage("cart", [], sync_tabs=True)` when multiple open tabs should reflect updates made in another tab automatically.
 

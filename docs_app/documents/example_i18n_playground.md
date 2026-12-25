@@ -19,7 +19,7 @@ Use `webcompy.i18n` whenever an application needs reactive localized strings, pl
 
 1. **Enable cookie persistence in full apps**: Omit `persist=False` (default `persist=True`) in standalone applications so calling `controller.set("ja")` persists the `webcompy-locale` cookie for SSR/hydration parity across page loads.
 2. **Add regional overrides**: Provide `supported_locales={"en", "en-GB", "ja"}` and rely on WebComPy's fallback chain (`locale -> language subtag -> fallback_locale`).
-3. **Always wrap `t(...)` in reactive bindings**: Pass `use_computed(lambda: t(...))` (or render via `render_template("{{ t(...) }}", {"t": t})`) instead of evaluating `t(...)` eagerly as a plain string.
+3. **Always wrap `t(...)` in reactive bindings**: Read `t(...)` inside `with reactive_view:` or `use_computed(lambda: t(...))` (or render via `render_template("{{ t(...) }}", {"t": t})`) instead of evaluating `t(...)` eagerly as a plain string.
 
 ## Next steps
 

@@ -1,7 +1,7 @@
 """Template home page component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import h3
 from webcompy.router import RouterContext
 
 
@@ -9,7 +9,4 @@ from webcompy.router import RouterContext
 def HomePage(context: ComponentContext[RouterContext]):
     context.set_title("WebCompy Template")
 
-    return html.H3(
-        {},
-        "WebCompy Template",
-    )
+    return h3["WebCompy Template"]

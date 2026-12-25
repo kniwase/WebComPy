@@ -4,7 +4,8 @@ from sales_app.contracts import CreateOrderParams, OrderFilter, create_order, li
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat, switch
+from webcompy.html import button, h1, li, main, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_computed, use_state
 from webcompy_data import ServerDataSource, provide_data_source, use_mutation, use_query
 
@@ -22,22 +23,19 @@ def SalesApp(_: ComponentContext[None]):
 
     rows = use_computed(lambda: orders.data.value.items if orders.data.value is not None else [])
 
-    return html.MAIN(
-        {},
-        html.H1({}, "Sales Portal"),
-        html.BUTTON({"type": "button", "@click": _add_sample, "disabled": creator.is_pending}, "Create Sample Order"),
-        switch(
-            {"case": orders.is_loading, "generator": lambda: html.P({}, "Loading orders...")},
-            default=lambda: html.UL(
-                {},
-                repeat(
-                    rows,
-                    lambda row, _k: html.LI({}, f"#{row.id} [{row.region}] ${row.total_cents / 100:.2f}"),
-                    key=lambda row: row.id,
-                ),
-            ),
-        ),
-    )
+    with reactive_view() as body_view:
+        if orders.is_loading.value:
+            body_view.set(p["Loading orders..."])
+        else:
+            body_view.set(
+                ul[[li(key=row.id)[f"#{row.id} [{row.region}] ${row.total_cents / 100:.2f}"] for row in rows.value]]
+            )
+
+    return main[
+        h1["Sales Portal"],
+        button(type="button", on_click=_add_sample, disabled=creator.is_pending)["Create Sample Order"],
+        body_view,
+    ]
 
 
 app = WebComPyApp(root_component=SalesApp)

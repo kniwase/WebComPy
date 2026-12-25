@@ -24,7 +24,7 @@ Registration:
 
 Example:
     >>> from webcompy.components import define_component, reactive_scoped_style
-    >>> from webcompy.elements import html
+    >>> from webcompy.html import div
     >>> from webcompy.signal import Signal
     >>>
     >>> @define_component()
@@ -33,7 +33,7 @@ Example:
     ...     context.use_reactive_scoped_style(
     ...         reactive_scoped_style(lambda: {".my-class": {"color": color.value}})
     ...     )
-    ...     return html.DIV({}, "...")
+    ...     return div["..."]
 
 Constraints:
     - The function must be synchronous (async functions raise TypeError).

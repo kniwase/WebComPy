@@ -28,12 +28,12 @@ Logical Component Tree                     Actual DOM Document
                                            </body>
 ```
 
-At its logical position in the component tree, `Teleport` owns **exactly one placeholder node**: a `<!--webcompy-teleport-anchor-->` comment node. No matter how many nodes live inside `Teleport` or how `repeat()`/`switch()` dynamically adds or removes children inside it, `Teleport` always reports one logical node to its parent so trailing sibling positions never drift.
+At its logical position in the component tree, `Teleport` owns **exactly one placeholder node**: a `<!--webcompy-teleport-anchor-->` comment node. No matter how many nodes live inside `Teleport` or how dynamic lists or conditional branches add or remove children inside it, `Teleport` always reports one logical node to its parent so trailing sibling positions never drift.
 
 Because relocation moves the actual DOM nodes rather than re-serializing HTML:
 
 - Component scoped-style `webcompy-cid-*` attributes travel with the relocated elements, so component CSS still matches under `<body>`.
-- Signal text interpolations, reactive attributes, and `@click` / `@keydown` event handlers keep working without re-binding.
+- Signal text interpolations, reactive attributes, and `on_click` / `on_keydown` event handlers keep working without re-binding.
 - Removing the `Teleport` cleanly removes **both** the relocated nodes under the target and the anchor comment at the logical site.
 
 ## Basic usage
@@ -41,37 +41,41 @@ Because relocation moves the actual DOM nodes rather than re-serializing HTML:
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, html, switch
+from webcompy.elements import Teleport
+from webcompy.html import button, div, h2
+from webcompy.reactive_view import reactive_view
 
 
 @define_component()
 def SettingsTrigger(context: ComponentContext[None]):
     open_modal = use_state(lambda: False)
 
-    return html.DIV(
-        {"class": "card"},
-        html.BUTTON({"type": "button", "@click": lambda _ev: setattr(open_modal, "value", True)}, "Open Modal"),
-        switch(
-            {
-                "case": open_modal,
-                "generator": lambda: Teleport(
+    with reactive_view() as modal_view:
+        if open_modal.value:
+            modal_view.set(
+                Teleport(
                     {"to": "body"},
-                    html.DIV(
-                        {"class": "modal-backdrop"},
-                        html.DIV(
-                            {"class": "modal-panel"},
-                            html.H2({}, "Settings"),
-                            html.BUTTON(
-                                {"type": "button", "@click": lambda _ev: setattr(open_modal, "value", False)},
-                                "Close",
-                            ),
-                        ),
-                    ),
-                ),
-            },
-            default=None,
-        ),
-    )
+                    div(cls="modal-backdrop")[
+                        div(cls="modal-panel")[
+                            h2["Settings"],
+                            button(
+                                type="button",
+                                on_click=lambda _ev: setattr(open_modal, "value", False),
+                            )["Close"],
+                        ]
+                    ],
+                )
+            )
+        else:
+            modal_view.set(None)
+
+    return div(cls="card")[
+        button(
+            type="button",
+            on_click=lambda _ev: setattr(open_modal, "value", True),
+        )["Open Modal"],
+        modal_view,
+    ]
 ```
 
 ## SSR block emission and hydration
@@ -93,7 +97,7 @@ How server emission and browser adoption stay deterministic:
 Set `"ssr": False` when a teleported widget shouldn't exist in SSR HTML at all:
 
 ```python
-Teleport({"to": "body", "ssr": False}, ClientDebugHUD(None))
+Teleport({"to": "body", "ssr": False}, ClientDebugHUD())
 ```
 
 ## Target rules and rejection diagnostics
@@ -112,7 +116,7 @@ WebComPy enforces target safety across environments:
 When multiple `Teleport` elements target the same container (e.g. `body`):
 
 - Relocated blocks preserve **mount / document ordinal order** (Teleport A precedes Teleport B).
-- Shared-target tracking anchors directly at each block's boundaries, so external scripts appending nodes to `<body>` (such as `#__webcompy_data__` or third-party widgets) or dynamic growth inside Teleport A (`repeat()`, async children) stays isolated within Teleport A's block without interleaving into Teleport B.
+- Shared-target tracking anchors directly at each block's boundaries, so external scripts appending nodes to `<body>` (such as `#__webcompy_data__` or third-party widgets) or dynamic growth inside Teleport A (lists, async children) stays isolated within Teleport A's block without interleaving into Teleport B.
 
 ## Pitfalls
 

@@ -5,8 +5,10 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_after_rendering
-from webcompy.elements import DOMEvent, DomNodeRef, html, switch
+from webcompy.elements import DOMEvent, DomNodeRef
 from webcompy.files import download_bytes, use_blob_url
+from webcompy.html import button, div, h1, h2, img, input_, label, p, section, span
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import WebWorker, use_worker
@@ -91,29 +93,20 @@ def ChartPanel(context: ComponentContext[dict]):
     props["bridge"]["render"] = _render
     on_after_rendering(lambda: _render(None))
 
-    return html.DIV(
-        {"class": "wm-panel"},
-        html.P({"class": "wm-status"}, status),
-        html.IMG(
-            {
-                "class": "wm-chart",
-                "alt": "Square wave chart rendered by Matplotlib in a Web Worker",
-                "src": use_computed(lambda: image_url.value or ""),
-                "style": use_computed(lambda: "" if image_url.value else "display: none;"),
-            }
+    return div(cls="wm-panel")[
+        p(cls="wm-status")[status],
+        img(
+            cls="wm-chart",
+            alt="Square wave chart rendered by Matplotlib in a Web Worker",
+            src=use_computed(lambda: image_url.value or ""),
+            style=use_computed(lambda: "" if image_url.value else "display: none;"),
         ),
-        html.DIV(
-            {
-                "class": "wm-row wm-actions",
-                "style": use_computed(lambda: "" if image_url.value else "display: none;"),
-            },
-            html.BUTTON(
-                {"type": "button", "class": "download-btn", "@click": _on_download},
-                "Download PNG",
-            ),
-        ),
-        html.P({"class": "wm-metrics"}, metrics),
-    )
+        div(
+            cls="wm-row wm-actions",
+            style=use_computed(lambda: "" if image_url.value else "display: none;"),
+        )[button(type="button", cls="download-btn", on_click=_on_download)["Download PNG"]],
+        p(cls="wm-metrics")[metrics],
+    ]
 
 
 ChartPanel.scoped_style = {
@@ -185,87 +178,63 @@ def WorkerMatplotlibDemo(_: ComponentContext[None]):
         "after_heavy": after_heavy,
     }
 
-    return html.DIV(
-        {"class": "wm-demo"},
-        html.H1({}, "Matplotlib in a Web Worker"),
-        html.P(
-            {"class": "wm-lead"},
+    with reactive_view() as chart_view:
+        if started.value:
+            chart_view.set(ChartPanel(panel_props))
+        else:
+            chart_view.set(None)
+
+    return div(cls="wm-demo")[
+        h1["Matplotlib in a Web Worker"],
+        p(cls="wm-lead")[
             "This page starts without loading NumPy or Matplotlib. They are downloaded and imported only "
-            "inside a background worker after you click Render chart.",
-        ),
-        html.SECTION(
-            {"class": "wm-card"},
-            html.H2({}, "1. Main thread"),
-            html.P({"class": "wm-result wm-mount-micropip"}, "Main micropip at mount: ", mount_micropip),
-            html.P({"class": "wm-result wm-mount-heavy"}, "numpy/matplotlib loaded on main: ", mount_heavy),
-            html.P({"class": "wm-result wm-after-micropip"}, "Main micropip after worker RPC: ", after_micropip),
-            html.P({"class": "wm-result wm-after-heavy"}, "numpy/matplotlib on main after worker RPC: ", after_heavy),
-        ),
-        html.SECTION(
-            {"class": "wm-card"},
-            html.H2({}, "2. Chart in the worker"),
-            html.DIV(
-                {"class": "wm-row"},
-                html.LABEL(
-                    {},
-                    "Harmonics: ",
-                    html.SPAN({"class": "wm-harmonics-value"}, harmonics),
+            "inside a background worker after you click Render chart."
+        ],
+        section(cls="wm-card")[
+            h2["1. Main thread"],
+            p(cls="wm-result wm-mount-micropip")["Main micropip at mount: ", mount_micropip],
+            p(cls="wm-result wm-mount-heavy")["numpy/matplotlib loaded on main: ", mount_heavy],
+            p(cls="wm-result wm-after-micropip")["Main micropip after worker RPC: ", after_micropip],
+            p(cls="wm-result wm-after-heavy")["numpy/matplotlib on main after worker RPC: ", after_heavy],
+        ],
+        section(cls="wm-card")[
+            h2["2. Chart in the worker"],
+            div(cls="wm-row")[
+                label["Harmonics: ", span(cls="wm-harmonics-value")[harmonics]],
+                input_(
+                    on_change=_on_harmonics,
+                    ref=harmonics_ref,
+                    type="range",
+                    min=1,
+                    max=15,
+                    step=1,
+                    value=harmonics,
                 ),
-                html.INPUT(
-                    {
-                        "@change": _on_harmonics,
-                        ":ref": harmonics_ref,
-                        "type": "range",
-                        "min": 1,
-                        "max": 15,
-                        "step": 1,
-                        "value": harmonics,
-                    }
-                ),
-            ),
-            html.DIV(
-                {"class": "wm-row"},
-                html.SPAN({}, "Damping:"),
-                *tuple(
-                    html.BUTTON(
-                        {
-                            "type": "button",
-                            "class": use_computed(lambda value=value: "active" if damping.value == value else ""),
-                            "@click": _select_damping(value),
-                        },
-                        label,
-                    )
-                    for label, value in DAMPING_PRESETS
-                ),
-            ),
-            html.DIV(
-                {"class": "wm-row"},
-                html.BUTTON(
-                    {"type": "button", "class": "primary-btn render-btn", "@click": _on_render},
-                    "Render chart in Worker",
-                ),
-            ),
-            switch(
-                {"case": started, "generator": lambda: ChartPanel(panel_props)},
-                default=None,
-            ),
-        ),
-        html.SECTION(
-            {"class": "wm-card"},
-            html.H2({}, "3. Main thread stays responsive"),
-            html.DIV(
-                {"class": "wm-row"},
-                html.BUTTON(
-                    {"type": "button", "class": "main-bump", "@click": _bump_main},
-                    "+1 on main thread",
-                ),
-                html.SPAN(
-                    {"class": "wm-result wm-main-counter"},
-                    use_computed(lambda: f"Main-thread clicks: {main_clicks.value}"),
-                ),
-            ),
-        ),
-    )
+            ],
+            div(cls="wm-row")[
+                span["Damping:"],
+                [
+                    button(
+                        type="button",
+                        cls=use_computed(lambda value=value: "active" if damping.value == value else ""),
+                        on_click=_select_damping(value),
+                    )[label_text]
+                    for label_text, value in DAMPING_PRESETS
+                ],
+            ],
+            div(cls="wm-row")[
+                button(type="button", cls="primary-btn render-btn", on_click=_on_render)["Render chart in Worker"],
+            ],
+            chart_view,
+        ],
+        section(cls="wm-card")[
+            h2["3. Main thread stays responsive"],
+            div(cls="wm-row")[
+                button(type="button", cls="main-bump", on_click=_bump_main)["+1 on main thread"],
+                span(cls="wm-result wm-main-counter")[use_computed(lambda: f"Main-thread clicks: {main_clicks.value}")],
+            ],
+        ],
+    ]
 
 
 WorkerMatplotlibDemo.scoped_style = {

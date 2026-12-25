@@ -33,7 +33,7 @@ Pass `sync_tabs=True` to `use_local_storage()` inside component setup (within an
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button
 from webcompy.storage import use_local_storage
 
 
@@ -41,16 +41,13 @@ from webcompy.storage import use_local_storage
 def ThemeSyncToggle(context: ComponentContext[None]):
     theme = use_local_storage("ui-theme", "light", sync_tabs=True)
 
-    return html.BUTTON(
-        {
-            "@click": lambda _ev: setattr(
-                theme,
-                "value",
-                "dark" if theme.value == "light" else "light",
-            )
-        },
-        use_computed(lambda: f"Theme: {theme.value}"),
-    )
+    return button(
+        on_click=lambda _ev: setattr(
+            theme,
+            "value",
+            "dark" if theme.value == "light" else "light",
+        )
+    )[use_computed(lambda: f"Theme: {theme.value}")]
 ```
 
 Writing `theme.value = "dark"` in one tab automatically updates `theme.value` to `"dark"` in every other open tab on the same origin watching `"ui-theme"`.
@@ -64,7 +61,7 @@ Pass a zero-argument callable (`lambda: ...`) as `default` when storing mutable 
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, span
 from webcompy.storage import use_local_storage
 
 
@@ -81,14 +78,12 @@ def WorkspacePrefs(context: ComponentContext[None]):
         current["sidebar_collapsed"] = not current["sidebar_collapsed"]
         prefs.value = current  # replace value rather than mutating dict in place
 
-    return html.DIV(
-        {},
-        html.BUTTON({"@click": toggle_sidebar}, "Toggle sidebar"),
-        html.SPAN(
-            {},
-            use_computed(lambda: "Collapsed" if prefs.value["sidebar_collapsed"] else "Expanded"),
-        ),
-    )
+    return div[
+        button(on_click=toggle_sidebar)["Toggle sidebar"],
+        span[
+            use_computed(lambda: "Collapsed" if prefs.value["sidebar_collapsed"] else "Expanded")
+        ],
+    ]
 ```
 
 When another tab calls `localStorage.removeItem("workspace-prefs")` or `localStorage.clear()`, WebComPy re-invokes `default()` automatically and resets `prefs.value` to `{"sidebar_collapsed": False, "density": "comfortable"}`.

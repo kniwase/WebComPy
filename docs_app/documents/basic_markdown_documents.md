@@ -13,7 +13,7 @@ Load a `.md` resource from your app package inside an `async def` component setu
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import article
 from webcompy.router import RouterContext
 from webcompy.template import load_markdown_document
 
@@ -22,7 +22,7 @@ from webcompy.template import load_markdown_document
 async def GuidePage(context: ComponentContext[RouterContext]):
     doc = await load_markdown_document("documents/intro.md")
     context.set_title(f"{doc.metadata['title']} - My App")
-    return html.ARTICLE({"class": "prose"}, doc.content)
+    return article(cls="prose")[doc.content]
 ```
 
 ## Inline rendering vs document loading
@@ -91,16 +91,16 @@ Use `load_markdown_document()` when loading a resource file via `ResourcePort`. 
 Build a table-of-contents sidebar directly from `doc.toc`:
 
 ```python
-html.UL(
-    {"class": "toc"},
-    *(
-        html.LI(
-            {"class": f"toc-level-{h.level}"},
-            html.A({"href": f"{context.props.path}#{h.id}"}, h.text),
-        )
+from webcompy.html import a, li, ul
+
+ul(cls="toc")[
+    [
+        li(cls=f"toc-level-{h.level}")[
+            a(href=f"{context.props.path}#{h.id}")[h.text]
+        ]
         for h in doc.toc
-    ),
-)
+    ]
+]
 ```
 
 ## Opt-in typography with `prose.css`

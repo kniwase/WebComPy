@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import code, div, h1, h2, li, p, section, slot, ul
 from webcompy.router import RouterContext, RouterLink
 
 from ...components.ui import DocsCard, DocsLink
@@ -13,118 +13,89 @@ def DocumentHomePage(context: ComponentContext[RouterContext]):
     has_server_tooling = any(section["title"] == "Server & Tooling" for section in DOCS_SECTIONS)
     cheat_sheet = (
         (
-            DocsCard(
-                {"title": "Operators' cheat sheet"},
-                slots={
-                    "default": lambda: html.DIV(
-                        {"class": "docs-cheat-sheet"},
-                        html.P(
-                            {},
-                            "Quick operational entry points for building, configuring, embedding, and testing apps:",
-                        ),
-                        html.UL(
-                            {"class": "docs-cheat-sheet-list"},
-                            html.LI(
-                                {},
-                                RouterLink(to="/documents/server/cli-reference", text=["CLI Reference"]),
+            DocsCard(title="Operators' cheat sheet")[
+                slot(
+                    lambda: div(cls="docs-cheat-sheet")[
+                        p["Quick operational entry points for building, configuring, embedding, and testing apps:"],
+                        ul(cls="docs-cheat-sheet-list")[
+                            li[
+                                RouterLink(to="/documents/server/cli-reference")["CLI Reference"],
                                 " — subcommands, flags, and headless browser inspection",
-                            ),
-                            html.LI(
-                                {},
-                                RouterLink(
-                                    to="/documents/server/project-configuration", text=["Project Configuration"]
-                                ),
+                            ],
+                            li[
+                                RouterLink(to="/documents/server/project-configuration")["Project Configuration"],
                                 " — pyproject.toml dependencies, webcompy_config.py, resources, and lockfile",
-                            ),
-                            html.LI(
-                                {},
-                                RouterLink(to="/documents/server/asgi-integration", text=["ASGI Integration"]),
+                            ],
+                            li[
+                                RouterLink(to="/documents/server/asgi-integration")["ASGI Integration"],
                                 " — embedding in FastAPI/Starlette and mounting sub-apps",
-                            ),
-                            html.LI(
-                                {},
-                                RouterLink(to="/documents/server/serving-modes", text=["Serving Modes"]),
+                            ],
+                            li[
+                                RouterLink(to="/documents/server/serving-modes")["Serving Modes"],
                                 " — CDN vs local runtime/wasm, wheel bundling, and offline deploys",
-                            ),
-                            html.LI(
-                                {},
-                                RouterLink(to="/documents/server/testing", text=["Testing"]),
+                            ],
+                            li[
+                                RouterLink(to="/documents/server/testing")["Testing"],
                                 " — TestRenderer, fake ports, ASGI helpers, and tier policy",
-                            ),
-                        ),
-                    )
-                },
-            ),
+                            ],
+                        ],
+                    ]
+                )
+            ],
         )
         if has_server_tooling
         else ()
     )
 
-    llm_card = DocsCard(
-        {"title": "For LLMs & AI Coding Agents"},
-        slots={
-            "default": lambda: html.DIV(
-                {"class": "docs-llm-card"},
-                html.P(
-                    {},
-                    "Machine-readable documentation indexes and context bundles for AI coding assistants:",
-                ),
-                html.UL(
-                    {"class": "docs-cheat-sheet-list"},
-                    html.LI(
-                        {},
-                        DocsLink({"href": "/llms.txt", "text": "/llms.txt"}),
+    llm_card = DocsCard(title="For LLMs & AI Coding Agents")[
+        slot(
+            lambda: div(cls="docs-llm-card")[
+                p["Machine-readable documentation indexes and context bundles for AI coding assistants:"],
+                ul(cls="docs-cheat-sheet-list")[
+                    li[
+                        DocsLink(href="/llms.txt", text="/llms.txt"),
                         " — index only: overview, essential API cheat sheet, and .md links (smallest file, tens of KB)",
-                    ),
-                    html.LI(
-                        {},
-                        DocsLink({"href": "/llms-small.txt", "text": "/llms-small.txt"}),
+                    ],
+                    li[
+                        DocsLink(href="/llms-small.txt", text="/llms-small.txt"),
                         " — compact doc bundle (smaller alternative to llms-full.txt; inlines Getting Started, Basic Usage, and Server & Tooling, hundreds of KB)",
-                    ),
-                    html.LI(
-                        {},
-                        DocsLink({"href": "/llms-full.txt", "text": "/llms-full.txt"}),
+                    ],
+                    li[
+                        DocsLink(href="/llms-full.txt", text="/llms-full.txt"),
                         " — complete doc bundle: all documentation pages with runnable demo sources (~1 MB+)",
-                    ),
-                ),
-                html.P(
-                    {},
+                    ],
+                ],
+                p[
                     "Append ",
-                    html.CODE({}, ".md"),
+                    code[".md"],
                     " to any documentation page URL (for example ",
-                    html.CODE({}, "/documents/basic/components.md"),
+                    code["/documents/basic/components.md"],
                     ") to fetch clean Markdown directly.",
-                ),
-            )
-        },
-    )
+                ],
+            ]
+        )
+    ]
 
-    return html.DIV(
-        {"class": "docs-index"},
-        html.H1({}, "Documentation"),
-        html.P({"class": "docs-index-intro"}, "Guides for installing WebComPy and building your first app."),
+    return div(cls="docs-index")[
+        h1["Documentation"],
+        p(cls="docs-index-intro")["Guides for installing WebComPy and building your first app."],
         *cheat_sheet,
         llm_card,
         *tuple(
-            html.SECTION(
-                {"class": "docs-index-section"},
-                html.H2({}, section["title"]),
-                html.DIV(
-                    {"class": "docs-index-cards"},
-                    *tuple(
-                        DocsCard(
-                            {"title": page["label"]},
-                            slots={
-                                "default": lambda page=page: RouterLink(to=page["path"], text=["Open " + page["label"]])
-                            },
-                        )
-                        for page in section["pages"]
-                    ),
-                ),
-            )
-            for section in DOCS_SECTIONS
+            section(cls="docs-index-section")[
+                h2[sec["title"]],
+                div(cls="docs-index-cards")[
+                    tuple(
+                        DocsCard(title=page["label"])[
+                            slot(lambda page=page: RouterLink(to=page["path"])["Open " + page["label"]])
+                        ]
+                        for page in sec["pages"]
+                    )
+                ],
+            ]
+            for sec in DOCS_SECTIONS
         ),
-    )
+    ]
 
 
 DocumentHomePage.scoped_style = {

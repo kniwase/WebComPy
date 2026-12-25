@@ -1,7 +1,7 @@
 """Overlay components documentation page."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, h3, li, p, slot, span
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.template import load_markdown_document
@@ -36,39 +36,36 @@ def OverlayDemo(context: ComponentContext[None]):
     def _push_toast(_e):
         push("Saved successfully!", "success", 3.0)
 
-    return html.DIV(
-        {"class": "overlay-demo"},
-        html.H3({}, "Modal"),
-        html.BUTTON({"@click": _open_modal}, "Open Modal"),
-        Modal(
-            {"open": modal_open, "on_close": _close_modal, "aria_label": "Demo modal"},
-            slots={
-                "default": lambda: html.DIV(
-                    {}, html.P({}, "Modal content"), html.BUTTON({"@click": lambda _e: _close_modal()}, "Close")
-                )
-            },
-        ),
-        html.H3({}, "Drawer"),
-        html.BUTTON({"@click": _open_drawer}, "Open Drawer"),
-        Drawer(
-            {"open": drawer_open, "on_close": _close_drawer, "edge": "right", "aria_label": "Demo drawer"},
-            slots={"default": lambda: html.DIV({}, "Drawer content")},
-        ),
-        html.H3({}, "Dropdown"),
-        Dropdown(
-            {"open": dropdown_open, "on_close": _close_dropdown},
-            slots={
-                "trigger": lambda: html.SPAN({}, "Open Menu"),
-                "default": lambda: [
-                    html.LI({"role": "menuitem"}, "Item 1"),
-                    html.LI({"role": "menuitem"}, "Item 2"),
-                ],
-            },
-        ),
-        html.H3({}, "Toast"),
-        html.BUTTON({"@click": _push_toast}, "Push Toast"),
-        ToastHost({"toasts": toast_state.toasts, "on_dismiss": toast_state.dismiss, "on_remove": toast_state._remove}),
-    )
+    return div(cls="overlay-demo")[
+        h3["Modal"],
+        button(on_click=_open_modal)["Open Modal"],
+        Modal(open=modal_open, on_close=_close_modal, aria_label="Demo modal")[
+            slot(
+                lambda: div[
+                    p["Modal content"],
+                    button(on_click=lambda _e: _close_modal())["Close"],
+                ]
+            )
+        ],
+        h3["Drawer"],
+        button(on_click=_open_drawer)["Open Drawer"],
+        Drawer(open=drawer_open, on_close=_close_drawer, edge="right", aria_label="Demo drawer")[
+            slot(lambda: div["Drawer content"])
+        ],
+        h3["Dropdown"],
+        Dropdown(open=dropdown_open, on_close=_close_dropdown)[
+            slot("trigger", lambda: span["Open Menu"]),
+            slot(
+                lambda: [
+                    li(role="menuitem")["Item 1"],
+                    li(role="menuitem")["Item 2"],
+                ]
+            ),
+        ],
+        h3["Toast"],
+        button(on_click=_push_toast)["Push Toast"],
+        ToastHost(toasts=toast_state.toasts, on_dismiss=toast_state.dismiss, on_remove=toast_state._remove),
+    ]
 
 
 OverlayDemo.scoped_style = {
@@ -87,6 +84,6 @@ async def OverlayPage(context: ComponentContext[RouterContext]):
     return docs_page_template(
         doc,
         context.props.path,
-        extra_content=OverlayDemo({}),
+        extra_content=OverlayDemo(),
         before_heading_id="notes--caveats",
     )

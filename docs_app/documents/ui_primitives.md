@@ -23,8 +23,8 @@ Import themed components directly from `webcompy.ui`, or import headless compone
 from webcompy.ui import Spinner
 from webcompy.ui.headless import Spinner as HeadlessSpinner
 
-Spinner({"label": "Loading data", "size": "sm"})
-HeadlessSpinner({"label": "Loading data", "class_name": "my-spinner"})
+Spinner(label="Loading data", size="sm")
+HeadlessSpinner(label="Loading data", class_name="my-spinner")
 ```
 
 ## Three import paths
@@ -62,7 +62,7 @@ Styling hooks: every component accepts a `class_name` prop (named `class_name` b
 ```python
 from webcompy.ui.headless import Spinner
 
-Spinner({"label": "Loading data", "class_name": "my-spinner"})
+Spinner(label="Loading data", class_name="my-spinner")
 ```
 
 ```css
@@ -78,8 +78,8 @@ Themed components are thin compositions: they forward your `class_name` (and eve
 ```python
 from webcompy.ui import Spinner
 
-Spinner({"label": "Loading data"})                 # medium (default)
-Spinner({"label": "Loading data", "size": "lg"})   # sm | md | lg
+Spinner(label="Loading data")              # medium (default)
+Spinner(label="Loading data", size="lg")   # sm | md | lg
 ```
 
 The themed `Spinner` draws a token-colored ring and animates it with a CSS rotation. When the user prefers reduced motion, the animation is suppressed and the static ring stays visible.
@@ -91,7 +91,7 @@ The showcase below is rendered by the page component itself — the themed spinn
 ## Notes & caveats
 
 - Headless components still attach structural behavioral CSS (such as `webcompy-sr-only` or positioning primitives), while leaving colors, borders, typography, and spacing unstyled.
-- Always pass props as a dictionary and named slots via `slots={...}` when calling UI components.
+- Pass props as keyword arguments and default or named slots via `[...]` and `slot("name", lambda: ...)` (using lazy callables for reopened overlays and panels) when calling UI components.
 
 ## Next steps
 

@@ -28,10 +28,10 @@ WebComPy distinguishes **cells** (`Signal`, `Computed`, `ReadonlySignal`) from *
 All three converters live in `webcompy.aio`. `to_signal` and `to_reactive_list` begin consuming the iterable immediately when called inside component setup and cancel automatically on component destroy:
 
 ```python
-from webcompy import use_computed
 from webcompy.aio import to_reactive_list, to_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 
 
@@ -41,14 +41,11 @@ def TelemetryPanel(context: ComponentContext[None]):
     latest = to_signal(ws, initial="waiting...")
     history = to_reactive_list(ws, maxlen=20)
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"Latest: {latest.value.value}")),
-        html.UL(
-            {},
-            repeat(history.items, lambda msg: html.LI({}, msg)),
-        ),
-    )
+    with reactive_view:
+        return div[
+            p[f"Latest: {latest.value.value}"],
+            ul[[li[msg] for msg in history.items]],
+        ]
 ```
 
 ## Recipes
@@ -58,10 +55,10 @@ def TelemetryPanel(context: ComponentContext[None]):
 `to_reactive_list(source, *, maxlen=None)` appends every emitted item to `.items` (`ReactiveList[T]`), preserving duplicates, and drops the oldest entry once `len(result.items) > maxlen`. You can also observe `.finished` and `.error`:
 
 ```python
-from webcompy import use_computed
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 
 
@@ -69,21 +66,15 @@ from webcompy.realtime import use_event_source
 def AuditLog(context: ComponentContext[None]):
     feed = to_reactive_list(use_event_source("/api/audit"), maxlen=50)
 
-    return html.DIV(
-        {},
-        html.P(
-            {},
-            use_computed(
-                lambda: f"Error: {feed.error.value}"
+    with reactive_view:
+        return div[
+            p[
+                f"Error: {feed.error.value}"
                 if feed.error.value is not None
                 else ("Stream closed" if feed.finished.value else "Streaming...")
-            ),
-        ),
-        html.UL(
-            {},
-            repeat(feed.items, lambda ev: html.LI({}, f"[{ev.event}] {ev.data}")),
-        ),
-    )
+            ],
+            ul[[li[f"[{ev.event}] {ev.data}"] for ev in feed.items]],
+        ]
 ```
 
 ### Track the latest item and stream status with `to_signal()`
@@ -94,7 +85,7 @@ def AuditLog(context: ComponentContext[None]):
 from webcompy import use_computed
 from webcompy.aio import to_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import span
 
 
 async def count_steps():
@@ -107,12 +98,11 @@ async def count_steps():
 def JobProgress(context: ComponentContext[None]):
     step = to_signal(count_steps(), initial="Idle")
 
-    return html.SPAN(
-        {},
+    return span[
         use_computed(
             lambda: f"{step.value.value} (done={step.finished.value})"
-        ),
-    )
+        )
+    ]
 ```
 
 ### React to signal writes sequentially with `to_async_iter()`
@@ -124,7 +114,7 @@ from webcompy import use_state
 from webcompy.aio import to_async_iter
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html
+from webcompy.html import div, input_, p
 
 
 @define_component()
@@ -141,11 +131,10 @@ def SearchWatcher(context: ComponentContext[None]):
             resp = await HttpClient.get("/api/search", query_params={"q": q})
             summary.value = resp.text if resp.ok else f"Error {resp.status_code}"
 
-    return html.DIV(
-        {},
-        html.INPUT({"@input": lambda ev: setattr(query, "value", ev.target.value)}),
-        html.P({}, summary),
-    )
+    return div[
+        input_(on_input=lambda ev: setattr(query, "value", ev.target.value)),
+        p[summary],
+    ]
 ```
 
 Notice `maxlen=1`: when the user types faster than HTTP requests finish, older queued queries are dropped so the loop always inspects the newest query next.

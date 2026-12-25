@@ -1,10 +1,10 @@
 from typing import Any
 
 from webcompy.components._component import Component
-from webcompy.elements import html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
 from webcompy.elements.types._text import TextElement
+from webcompy.html import a, article, aside, div, li, nav, ul
 from webcompy.template import MarkdownDocument
 
 from .demo_display import DemoComponentProps, DemoDisplay
@@ -105,27 +105,23 @@ def _split_before_heading_id(content: Any, heading_id: str) -> tuple[Any | None,
 def _render_docs_page(doc: MarkdownDocument, current_path: str, article_children: list[Any]):
     for child in article_children:
         _normalize_heading_anchors(child, current_path)
-    children: list[Any] = [html.ARTICLE({"class": "prose"}, *article_children)]
+    children: list[Any] = [article(cls="prose")[article_children]]
     if doc.toc:
         children.append(
-            html.ASIDE(
-                {"class": "docs-toc"},
-                html.NAV(
-                    {"aria-label": "Table of contents"},
-                    html.UL(
-                        {"class": "docs-toc-list"},
-                        *tuple(
-                            html.LI(
-                                {"class": f"docs-toc-level-{heading.level}"},
-                                html.A({"href": _toc_href(current_path, heading.id)}, heading.text),
-                            )
+            aside(cls="docs-toc")[
+                nav(aria_label="Table of contents")[
+                    ul(cls="docs-toc-list")[
+                        [
+                            li(cls=f"docs-toc-level-{heading.level}")[
+                                a(href=_toc_href(current_path, heading.id))[heading.text]
+                            ]
                             for heading in doc.toc
-                        ),
-                    ),
-                ),
-            )
+                        ]
+                    ]
+                ]
+            ]
         )
-    return html.DIV({"class": "docs-page"}, *children)
+    return div(cls="docs-page")[children]
 
 
 def docs_page_template(

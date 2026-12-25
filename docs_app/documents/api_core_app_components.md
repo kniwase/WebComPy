@@ -1272,7 +1272,7 @@ Key: `webcompy.components._generator:ComponentGenerator` · Exports: `from webco
 
 Component instance factory created by `define_component`.
 
-Calling a generator (`MyComponent(props, slots={...})`) produces a `Component` element node. The generator also owns the component's scoped style declarations, custom element name, observed attribute list, and `display` mode, and registers itself in the active `ComponentStore`.
+Calling a generator (`MyComponent(prop=value)[...]`, zero-arg `MyComponent()`, or with named `slot(...)` entries) produces a `Component` element node. The generator also owns the component's scoped style declarations, custom element name, observed attribute list, and `display` mode, and registers itself in the active `ComponentStore`.
 
 **Args:**
 
@@ -1470,7 +1470,7 @@ Decorate a setup function into a named component generator.
 
 The decorator factory must be called (`@define_component(...)`). When `custom_element_name` is provided, its value forms the custom element tag and is validated against the custom-element naming rules; the setup function's name is not compared to it. When omitted, the tag is derived from the decorated function's name by converting PascalCase/camelCase to kebab-case, and only the derived value is validated. Non-round-tripping names such as acronyms are accepted in derived mode.
 
-The component setup function receives the `ComponentContext` and returns the component template. The decorated function keeps its name and becomes callable as `ComponentName(props, slots={...})`.
+The component setup function receives the `ComponentContext` and returns the component template. The decorated function keeps its name and becomes callable as `ComponentName(prop=value)[...]`, zero-arg `ComponentName()`, or with named `slot(...)` entries.
 
 See https://webcompy.net/llms.txt for LLM-readable component docs.
 

@@ -19,9 +19,9 @@ description: Open bidirectional text connections with use_websocket — connecti
 Call `use_websocket(url)` in component setup, monitor `.state` with `ConnectionState`, and iterate incoming frames inside `@on_mounted`:
 
 ```python
-from webcompy import ConnectionState, use_computed
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 from webcompy.signal import use_reactive_list
 
@@ -36,15 +36,12 @@ def ChatRoom(context: ComponentContext[None]):
         async for text in ws:
             messages.append(text)
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"Socket: {ws.state.value.value}")),
-        html.BUTTON(
-            {"@click": lambda _ev: ws.send("hello!")},
-            "Send",
-        ),
-        html.UL({}, repeat(messages, lambda m: html.LI({}, m))),
-    )
+    with reactive_view:
+        return div[
+            p[f"Socket: {ws.state.value.value}"],
+            button(on_click=lambda _ev: ws.send("hello!"))["Send"],
+            ul[[li[m] for m in messages]],
+        ]
 ```
 
 ## Recipes
@@ -67,7 +64,7 @@ By default (`reconnect=True`), unexpected drops switch `.state.value` to `Connec
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.realtime import use_websocket
 
 
@@ -87,7 +84,7 @@ def ReconnectingClient(context: ComponentContext[None]):
             return "Connected cleanly"
         return f"Last close {info.code} (clean={info.was_clean}): {info.reason}"
 
-    return html.P({}, close_summary)
+    return p[close_summary]
 ```
 
 Clean closes with code `1000` stop the loop and move `.state.value` to `ConnectionState.CLOSED` instead of reconnecting.

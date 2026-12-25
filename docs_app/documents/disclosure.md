@@ -11,19 +11,17 @@ Disclosure and feedback components from `webcompy.ui` organize collapsible secti
 
 ```python
 from webcompy import use_state
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.ui import Tabs
 
 active = use_state(lambda: "a")
 
 Tabs(
-    {
-        "tabs": [
-            {"key": "a", "label": "Alpha", "content": lambda: html.P({}, "First panel")},
-            {"key": "b", "label": "Beta", "content": lambda: html.P({}, "Second panel")},
-        ],
-        "active": active,
-    }
+    tabs=[
+        {"key": "a", "label": "Alpha", "content": lambda: p["First panel"]},
+        {"key": "b", "label": "Beta", "content": lambda: p["Second panel"]},
+    ],
+    active=active,
 )
 ```
 
@@ -48,13 +46,13 @@ All panels stay mounted; inactive panels are hidden with the `hidden` attribute,
 
 ```python
 active = use_state(lambda: "a")
-Tabs({
-    "tabs": [
-        {"key": "a", "label": "Alpha", "content": lambda: html.P({}, "First")},
-        {"key": "b", "label": "Beta", "content": lambda: html.P({}, "Second")},
+Tabs(
+    tabs=[
+        {"key": "a", "label": "Alpha", "content": lambda: p["First"]},
+        {"key": "b", "label": "Beta", "content": lambda: p["Second"]},
     ],
-    "active": active,  # omit for uncontrolled; a signal is written through on switch
-})
+    active=active,  # omit for uncontrolled; a signal is written through on switch
+)
 ```
 
 The `active` prop is optional: omit it and the component manages selection itself; pass a signal or plain value with `on_select` to drive it from your app.
@@ -66,10 +64,13 @@ The `active` prop is optional: omit it and the component manages selection itsel
 `Accordion` composes collapse items under a shared open state with key-based identity: multi-open by default, `single_open=True` to close siblings. Like `Tabs`, the `items` list is read once at setup; remount to change the item set.
 
 ```python
-Accordion({"items": [
-    {"key": "i1", "label": "First", "content": lambda: html.P({}, "...")},
-    {"key": "i2", "label": "Second", "content": lambda: html.P({}, "...")},
-], "single_open": True})
+Accordion(
+    items=[
+        {"key": "i1", "label": "First", "content": lambda: p["..."]},
+        {"key": "i2", "label": "Second", "content": lambda: p["..."]},
+    ],
+    single_open=True,
+)
 ```
 
 ## Alert and Progress
@@ -79,7 +80,7 @@ Accordion({"items": [
 
 ```python
 progress = use_state(lambda: 40)
-Progress({"value": progress, "min": 0, "max": 100, "aria_label": "Upload progress"})
+Progress(value=progress, min=0, max=100, aria_label="Upload progress")
 ```
 
 ## Badge, Skeleton, and Card

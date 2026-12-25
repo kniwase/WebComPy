@@ -4,7 +4,8 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, h1, h2, li, p, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcContext, RpcHttpClient, RpcMiddleware, add_rpc_middleware, batch
 from webcompy.signal import ReactiveList, use_computed, use_reactive_list, use_state
 
@@ -115,43 +116,36 @@ def RpcMiddlewareDemo(_: ComponentContext[None]):
         quote_output.value = f"{quote.quantity}x {quote.item} @ ${quote.unit_price} -> Total: ${quote.total}"
         batch_output.value = f"Catalog size: {summary.catalog_size} items ({summary.currency})"
 
-    return html.DIV(
-        {"class": "rpc-mw-demo"},
-        html.H1({}, "RPC Middleware Mock"),
-        html.DIV(
-            {"class": "item-picker"},
-            *tuple(
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": use_computed(lambda name=name: "active" if selected_item.value == name else ""),
-                        "@click": _select_item(name),
-                    },
-                    name,
-                )
+    with reactive_view() as log_view:
+        log_view.set(ul(cls="log-list")[[li[entry] for entry in call_log.value]])
+
+    return div(cls="rpc-mw-demo")[
+        h1["RPC Middleware Mock"],
+        div(cls="item-picker")[
+            [
+                button(
+                    type="button",
+                    cls=use_computed(lambda name=name: "active" if selected_item.value == name else ""),
+                    on_click=_select_item(name),
+                )[name]
                 for name in UNIT_PRICES
-            ),
-        ),
-        html.DIV(
-            {"class": "qty-row"},
-            html.SPAN({}, "Quantity:"),
-            html.BUTTON({"type": "button", "@click": _adjust_qty(-1)}, "-"),
-            html.SPAN({"class": "qty-value"}, use_computed(lambda: str(quantity.value))),
-            html.BUTTON({"type": "button", "@click": _adjust_qty(1)}, "+"),
-        ),
-        html.DIV(
-            {"class": "action-row"},
-            html.BUTTON({"type": "button", "class": "primary-btn", "@click": _request_quote}, "Request Quote"),
-            html.BUTTON({"type": "button", "@click": _run_batch}, "Run Batch"),
-        ),
-        html.P({"class": "quote-result"}, quote_output),
-        html.P({"class": "batch-result"}, batch_output),
-        html.H2({}, "Middleware Call Log"),
-        html.UL(
-            {"class": "log-list"},
-            repeat(call_log, lambda entry: html.LI({}, entry)),
-        ),
-    )
+            ]
+        ],
+        div(cls="qty-row")[
+            span["Quantity:"],
+            button(type="button", on_click=_adjust_qty(-1))["-"],
+            span(cls="qty-value")[use_computed(lambda: str(quantity.value))],
+            button(type="button", on_click=_adjust_qty(1))["+"],
+        ],
+        div(cls="action-row")[
+            button(type="button", cls="primary-btn", on_click=_request_quote)["Request Quote"],
+            button(type="button", on_click=_run_batch)["Run Batch"],
+        ],
+        p(cls="quote-result")[quote_output],
+        p(cls="batch-result")[batch_output],
+        h2["Middleware Call Log"],
+        log_view,
+    ]
 
 
 RpcMiddlewareDemo.scoped_style = {

@@ -20,9 +20,9 @@ Every `/_demos/` application and reference deployment blueprint SHALL build Pyth
 
 - **Boundary**: `end-user`
 
-Python element examples in documentation pages, the home-page showcase, and repository READMEs SHALL use `webcompy.html` lowercase tag factories, confining uppercase `html.*` examples to one backward-compatibility section and `render_template` to HTML-template, template/markdown API, and Jinja2-migration pages. Where applicable, examples SHALL use `slot()`, zero-argument or keyword component calls, `RouterLink[...]`, and `with reactive_view:`.
+Python element examples in docs, the home showcase, core API docstring excerpts, and READMEs SHALL use `webcompy.html` lowercase factories, confining uppercase `html.*` reference to `/documents/advanced/programmatic-elements` and `render_template` to template and Jinja2-migration pages. Where applicable, examples SHALL use `slot()`, zero-arg/keyword component calls, `RouterLink[...]`, and `with reactive_view:`.
 
 #### Scenario: [EndUser] Auditing documentation pages and home showcase for standard notation
 
-- **WHEN** a reader inspects the home-page code preview and Python element examples across Basic, Guide, Example, Advanced, UI, Data, and Server documentation pages
-- **THEN** every Python element example outside the dedicated legacy-compatibility section SHALL use `webcompy.html` lowercase tag syntax
+- **WHEN** a reader inspects the home-page code preview and Python element examples across Basic, Guide, Example, Advanced, UI, Data, Server, and API Reference documentation pages
+- **THEN** every Python element example outside `/documents/advanced/programmatic-elements` SHALL use `webcompy.html` lowercase tag syntax

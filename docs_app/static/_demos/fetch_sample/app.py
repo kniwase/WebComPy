@@ -4,7 +4,8 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import code, div, h5, li, pre, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_reactive_list, use_state
 
 
@@ -52,55 +53,33 @@ def FetchSample(context: ComponentContext[None]):
         fetch_scalar()
         async_test()
 
-    return html.DIV(
-        {"class": "fetch-sample"},
-        html.DIV(
-            {},
-            html.H5(
-                {},
-                "User Data",
-            ),
-            repeat(
-                sequence=users,
-                template=lambda user_data: html.DIV(
-                    {"class": "user-data"},
-                    html.UL(
-                        {},
-                        html.LI({}, "User ID: " + str(user_data.id)),
-                        html.LI({}, "User Name: " + user_data.name),
-                    ),
-                ),
-            ),
-        ),
-        html.DIV(
-            {},
-            html.H5(
-                {},
-                "Scalar Data",
-            ),
-            html.PRE(
-                {},
-                html.CODE(
-                    {},
-                    scalar_text,
-                ),
-            ),
-        ),
-        html.DIV(
-            {},
-            html.H5(
-                {},
-                "Response Data",
-            ),
-            html.PRE(
-                {},
-                html.CODE(
-                    {},
-                    raw_text,
-                ),
-            ),
-        ),
-    )
+    with reactive_view() as users_view:
+        users_view.set(
+            [
+                div(cls="user-data")[
+                    ul[
+                        li["User ID: " + str(user_data.id)],
+                        li["User Name: " + user_data.name],
+                    ]
+                ]
+                for user_data in users.value
+            ]
+        )
+
+    return div(cls="fetch-sample")[
+        div[
+            h5["User Data"],
+            users_view,
+        ],
+        div[
+            h5["Scalar Data"],
+            pre[code[scalar_text]],
+        ],
+        div[
+            h5["Response Data"],
+            pre[code[raw_text]],
+        ],
+    ]
 
 
 FetchSample.scoped_style = {

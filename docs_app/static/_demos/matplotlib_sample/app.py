@@ -6,7 +6,8 @@ from matplotlib import pyplot as plt
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, DomNodeRef, html
+from webcompy.elements import DOMEvent, DomNodeRef
+from webcompy.html import button, div, h5, img, input_, p
 from webcompy.signal import use_computed, use_state
 
 
@@ -46,46 +47,26 @@ def MatplotlibSample(context: ComponentContext[None]):
         fig.savefig(buffer, format="png")
         return f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
 
-    return html.DIV(
-        {"class": "matplotlib-demo"},
-        html.H5(
-            {},
-            "Square Wave",
-        ),
-        html.P(
-            {},
-            "Value: ",
-            count,
-        ),
-        html.P(
-            {},
-            html.INPUT(
-                {
-                    "@change": on_change,
-                    ":ref": input_ref,
-                    "type": "range",
-                    "min": 1,
-                    "max": 30,
-                    "step": 1,
-                    "value": count,
-                }
-            ),
-        ),
-        html.P(
-            {},
-            html.BUTTON(
-                {"@click": add},
-                "+",
-            ),
-            html.BUTTON(
-                {"@click": pop},
-                "-",
-            ),
-        ),
-        html.IMG(
-            {"src": fig_data},
-        ),
-    )
+    return div(cls="matplotlib-demo")[
+        h5["Square Wave"],
+        p["Value: ", count],
+        p[
+            input_(
+                on_change=on_change,
+                ref=input_ref,
+                type="range",
+                min=1,
+                max=30,
+                step=1,
+                value=count,
+            )
+        ],
+        p[
+            button(on_click=add)["+"],
+            button(on_click=pop)["-"],
+        ],
+        img(src=fig_data),
+    ]
 
 
 MatplotlibSample.scoped_style = {

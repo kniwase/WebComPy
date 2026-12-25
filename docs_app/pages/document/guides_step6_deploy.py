@@ -16,10 +16,8 @@ async def GuidesStep6DeployPage(context: ComponentContext[RouterContext]):
         doc,
         context.props.path,
         extra_content=DemoDisplay(
-            {
-                "title": "Step 6 Live Demo",
-                "app_name": "todo_tutorial/step6",
-                "demo_path": "/_demos/todo_tutorial/step6/app.py",
-            }
+            title="Step 6 Live Demo",
+            app_name="todo_tutorial/step6",
+            demo_path="/_demos/todo_tutorial/step6/app.py",
         ),
     )

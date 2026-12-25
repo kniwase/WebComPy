@@ -98,7 +98,7 @@ Registration is what lets `webcompy start`, `webcompy generate`, and `webcompy p
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, p
 from webcompy.signal import use_state
 from webcompy.worker import use_worker
 
@@ -115,11 +115,10 @@ def PrimeCounter(context: ComponentContext[None]):
         result = await count_primes(client, PrimeParams(limit=200_000))
         summary.value = f"{result.count} primes, largest {result.largest}"
 
-    return html.DIV(
-        {},
-        html.BUTTON({"type": "button", "@click": on_click}, "Count primes"),
-        html.P({}, summary),
-    )
+    return div[
+        button(type="button", on_click=on_click)["Count primes"],
+        p[summary],
+    ]
 ```
 
 `use_worker()` returns a `WorkerClient`. The worker is spawned lazily on the first call, so pages that never call it pay no worker startup cost. With the default `shared=True`, every component in the same render context shares one reference-counted connection, which closes when the last component using it is destroyed.
@@ -380,7 +379,7 @@ def process_chunk(chunk: FrameChunk, factor: int = 1) -> FrameChunk:
 import functools
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, span
 from webcompy.signal import use_state
 from webcompy.worker import WorkerExecutionError, as_completed, use_worker_executor
 
@@ -404,11 +403,10 @@ def ComputePage(context: ComponentContext[None]):
         except WorkerExecutionError as exc:
             status.value = f"error:{exc.remote_type}"
 
-    return html.DIV(
-        {},
-        html.BUTTON({"@click": on_run}, "Run Pool"),
-        html.SPAN({}, status),
-    )
+    return div[
+        button(on_click=on_run)["Run Pool"],
+        span[status],
+    ]
 ```
 
 - **Same-code/same-deps vs `WebWorker`**: `WorkerPoolExecutor` spawns dedicated workers using the built-in `"__webcompy_executor__"` entry (`role: "executor"` in `#wc-manifest.workers.entries`, handled directly by `worker-entry.js`), inheriting `#wc-manifest.pyodide`. Choose `WebWorker` + `WorkerBuildConfig` instead whenever you need isolated dependencies, external `package_path` wheels, streaming responses, or long-lived worker state.

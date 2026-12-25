@@ -24,7 +24,7 @@ from typing import Protocol
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, InjectionError, inject, provide
-from webcompy.elements import html
+from webcompy.html import p
 
 
 class UserService(Protocol):
@@ -43,7 +43,7 @@ class LiveUserService:
 def GreetingBanner(context: ComponentContext[None]):
     # Walks upward from component scope -> ancestors -> RenderContext root scope
     user_service = inject(UserServiceKey)
-    return html.P({}, f"Signed in as {user_service.current_name()}")
+    return p[f"Signed in as {user_service.current_name()}"]
 
 
 app = WebComPyApp(root_component=GreetingBanner)
@@ -103,7 +103,7 @@ from webcompy import use_computed, use_state
 from webcompy.signal import Signal
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, inject, provide
-from webcompy.elements import html
+from webcompy.html import button
 
 AccentKey = InjectKey[Signal[str]]("accent-color")
 
@@ -111,17 +111,16 @@ AccentKey = InjectKey[Signal[str]]("accent-color")
 @define_component()
 def ThemedButton(context: ComponentContext[None]):
     accent = inject(AccentKey)
-    return html.BUTTON(
-        {"style": use_computed(lambda: f"border-color: {accent.value}")},
-        "Action",
-    )
+    return button(
+        style=use_computed(lambda: f"border-color: {accent.value}"),
+    )["Action"]
 
 
 @define_component()
 def SubtreeThemeOverride(context: ComponentContext[None]):
     local_accent = use_state(lambda: "#0ea5e9")
     provide(AccentKey, local_accent)
-    return ThemedButton(None)
+    return ThemedButton()
 ```
 
 ### 3. Enter standalone scopes with `DIScope` and `RenderContext`

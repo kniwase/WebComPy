@@ -11,7 +11,8 @@ from edge_app.contracts import (
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import button, h1, li, main, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_computed
 from webcompy_data import (
     ServerDataSource,
@@ -43,19 +44,16 @@ def EdgeCatalogApp(_: ComponentContext[None]):
 
     items = use_computed(lambda: catalog.data.value.items if catalog.data.value is not None else [])
 
-    return html.MAIN(
-        {},
-        html.H1({}, "Edge Catalog (D1 + Local SQLite)"),
-        html.BUTTON({"type": "button", "@click": _on_sync, "disabled": sync_handle.is_syncing}, "Sync from D1"),
-        html.UL(
-            {},
-            repeat(
-                items,
-                lambda item, _k: html.LI({}, f"{item.sku}: {item.title} (${item.price_cents / 100:.2f})"),
-                key=lambda item: item.id,
-            ),
-        ),
-    )
+    with reactive_view() as list_view:
+        list_view.set(
+            ul[[li(key=item.id)[f"{item.sku}: {item.title} (${item.price_cents / 100:.2f})"] for item in items.value]]
+        )
+
+    return main[
+        h1["Edge Catalog (D1 + Local SQLite)"],
+        button(type="button", on_click=_on_sync, disabled=sync_handle.is_syncing)["Sync from D1"],
+        list_view,
+    ]
 
 
 app = WebComPyApp(root_component=EdgeCatalogApp)

@@ -17,7 +17,7 @@ Use `Transition` whenever banners, drawers, modals, or status notices should ani
 
 ## Key mechanisms and how to adapt
 
-1. **Wrap a single concrete element**: The generator callback inside `Transition(...)` must return either `None` or one real element (`html.DIV`, etc.) — do not pass multi-root `Fragment`s or bare strings directly.
+1. **Wrap a single concrete element**: The generator callback inside `Transition(...)` must return either `None` or one real element (`div`, etc.) — do not pass multi-root `Fragment`s or bare strings directly.
 2. **Use box layout modes on component children**: If transitioning a component wrapper directly, pass `@define_component(display="block")` so the host custom element generates a real CSS box instead of defaulting to `display: contents`.
 3. **Avoid reactive `"class"` bindings on the animated node**: Keep visual state classes on a wrapper or child element so signal re-renders do not overwrite active `-enter-*` or `-leave-*` classes mid-animation.
 

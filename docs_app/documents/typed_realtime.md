@@ -23,7 +23,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html, repeat
+from webcompy.html import li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 from webcompy.signal import use_reactive_list
 
@@ -46,13 +47,8 @@ def TypedChat(context: ComponentContext[None]):
         async for msg in ws:
             messages.append(msg)
 
-    return html.UL(
-        {},
-        repeat(
-            messages,
-            lambda m: html.LI({}, f"[{m.sent_at:%H:%M}] {m.user}: {m.text}"),
-        ),
-    )
+    with reactive_view:
+        return ul[[li[f"[{m.sent_at:%H:%M}] {m.user}: {m.text}"] for m in messages]]
 ```
 
 ## Recipes
@@ -64,7 +60,7 @@ Malformed frames (invalid JSON, schema mismatches, or rejected metadata tags) ne
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.realtime import use_websocket
 
 
@@ -72,14 +68,13 @@ from webcompy.realtime import use_websocket
 def MonitoredFeed(context: ComponentContext[None]):
     ws = use_websocket("/api/events", message_type=ChatMessage)
 
-    return html.P(
-        {},
+    return p[
         use_computed(
             lambda: f"Last frame error: {ws.last_error.value}"
             if ws.last_error.value is not None
             else "All frames valid"
-        ),
-    )
+        )
+    ]
 ```
 
 ### Allow extra server fields with `strict=False`

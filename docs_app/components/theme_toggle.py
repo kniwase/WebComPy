@@ -1,5 +1,6 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, raw_html
+from webcompy.elements import raw_html
+from webcompy.html import button
 from webcompy.signal import use_computed
 from webcompy.ui.theme import Theme, use_theme
 
@@ -54,16 +55,13 @@ def ThemeToggle(_: ComponentContext[None]):
         }[signal.value]
     )
 
-    return html.BUTTON(
-        {
-            "type": "button",
-            "class": "theme-toggle",
-            "aria-label": label,
-            "title": label,
-            "@click": lambda _ev: controller.cycle(),
-        },
-        raw_html(icon, wrapper="span"),
-    )
+    return button(
+        type="button",
+        cls="theme-toggle",
+        aria_label=label,
+        title=label,
+        on_click=lambda _ev: controller.cycle(),
+    )[raw_html(icon, wrapper="span")]
 
 
 ThemeToggle.scoped_style = {

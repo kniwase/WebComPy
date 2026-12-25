@@ -4,8 +4,9 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
 from webcompy.forms import email, min_length, required, use_field, use_form
+from webcompy.html import button, div, h1, p
+from webcompy.html import form as form_el
 from webcompy.signal import use_computed, use_state
 from webcompy.ui import Checkbox, FileDropzone, FormField, Input, RadioGroup, Select, Switch, Textarea
 
@@ -44,89 +45,58 @@ def UiFormControlsDemo(_: ComponentContext[None]) -> Any:
         form.reset()
         submitted.value = ""
 
-    return html.DIV(
-        {"class": "ufc-demo"},
-        html.H1({}, "UI Form Controls Demo"),
-        html.P({}, "Themed form controls with Field binding, validation on blur, and accessible error wiring."),
-        html.FORM(
-            {"@submit": form.submit(_on_submit)},
-            FormField(
-                {"field": name_field, "label": "Name"},
-                slots={"default": lambda: Input({"field": name_field, "placeholder": "Your name"})},
-            ),
-            FormField(
-                {"field": email_field, "label": "Email"},
-                slots={
-                    "default": lambda: Input(
-                        {"field": email_field, "input_type": "email", "placeholder": "you@example.com"}
-                    )
-                },
-            ),
-            FormField(
-                {"field": country_field, "label": "Country"},
-                slots={
-                    "default": lambda: Select(
-                        {
-                            "field": country_field,
-                            "options": [
-                                {"value": "", "label": "Choose your country…"},
-                                {"value": "jp", "label": "Japan"},
-                                {"value": "us", "label": "United States"},
-                                {"value": "de", "label": "Germany"},
-                            ],
-                        }
-                    )
-                },
-            ),
-            FormField(
-                {"field": notes_field, "label": "Notes"},
-                slots={"default": lambda: Textarea({"field": notes_field, "rows": 3, "placeholder": "Anything else?"})},
-            ),
-            FormField(
-                {"field": attachment_field, "label": "Attachment (optional)"},
-                slots={
-                    "default": lambda: FileDropzone(
-                        {
-                            "field": attachment_field,
-                            "accept": ".csv,.txt",
-                            "hint": "Drop a .csv or .txt file, or click to browse",
-                        }
-                    )
-                },
-            ),
-            FormField(
-                {"field": plan_field},
-                slots={
-                    "default": lambda: RadioGroup(
-                        {
-                            "field": plan_field,
-                            "legend": "Plan",
-                            "options": [
-                                {"value": "free", "label": "Free"},
-                                {"value": "pro", "label": "Pro"},
-                                {"value": "team", "label": "Team"},
-                            ],
-                        }
-                    )
-                },
-            ),
-            html.DIV(
-                {"class": "ufc-demo-toggles"},
-                FormField(
-                    {"field": agree_field, "label": "I accept the terms"},
-                    slots={"default": lambda: Checkbox({"field": agree_field})},
-                ),
-                Switch({"field": updates_field, "label": "Product updates"}),
-                Switch({"field": marketing_field, "label": "Marketing emails"}),
-            ),
-            html.DIV(
-                {"class": "ufc-demo-actions"},
-                html.BUTTON({"type": "submit", "id": "ufc-demo-submit"}, "Submit"),
-                html.BUTTON({"type": "button", "id": "ufc-demo-reset", "@click": _on_reset}, "Reset"),
-            ),
-        ),
-        html.P({"id": "ufc-demo-status"}, use_computed(lambda: submitted.value)),
-    )
+    return div(cls="ufc-demo")[
+        h1["UI Form Controls Demo"],
+        p["Themed form controls with Field binding, validation on blur, and accessible error wiring."],
+        form_el(on_submit=form.submit(_on_submit))[
+            FormField(field=name_field, label="Name")[Input(field=name_field, placeholder="Your name")],
+            FormField(field=email_field, label="Email")[
+                Input(field=email_field, input_type="email", placeholder="you@example.com")
+            ],
+            FormField(field=country_field, label="Country")[
+                Select(
+                    field=country_field,
+                    options=[
+                        {"value": "", "label": "Choose your country…"},
+                        {"value": "jp", "label": "Japan"},
+                        {"value": "us", "label": "United States"},
+                        {"value": "de", "label": "Germany"},
+                    ],
+                )
+            ],
+            FormField(field=notes_field, label="Notes")[
+                Textarea(field=notes_field, rows=3, placeholder="Anything else?")
+            ],
+            FormField(field=attachment_field, label="Attachment (optional)")[
+                FileDropzone(
+                    field=attachment_field,
+                    accept=".csv,.txt",
+                    hint="Drop a .csv or .txt file, or click to browse",
+                )
+            ],
+            FormField(field=plan_field)[
+                RadioGroup(
+                    field=plan_field,
+                    legend="Plan",
+                    options=[
+                        {"value": "free", "label": "Free"},
+                        {"value": "pro", "label": "Pro"},
+                        {"value": "team", "label": "Team"},
+                    ],
+                )
+            ],
+            div(cls="ufc-demo-toggles")[
+                FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)],
+                Switch(field=updates_field, label="Product updates"),
+                Switch(field=marketing_field, label="Marketing emails"),
+            ],
+            div(cls="ufc-demo-actions")[
+                button(type="submit", id="ufc-demo-submit")["Submit"],
+                button(type="button", id="ufc-demo-reset", on_click=_on_reset)["Reset"],
+            ],
+        ],
+        p(id="ufc-demo-status")[use_computed(lambda: submitted.value)],
+    ]
 
 
 UiFormControlsDemo.scoped_style = {

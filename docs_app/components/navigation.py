@@ -2,7 +2,7 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
 from webcompy.di import InjectionError, inject
-from webcompy.elements import html
+from webcompy.html import button, div, hr, li, nav, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.router import RouterLink
 from webcompy.signal import Signal, use_computed, use_state
@@ -86,15 +86,13 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
         if "groups" in page or "children" in page:
             main = (
                 [
-                    html.LI(
-                        {"role": "none"},
+                    li(role="none")[
                         RouterLink(
                             to=page["to"],
-                            text=[page["title"]],
                             attrs={"role": "menuitem", "@click": lambda _ev: _close_all()},
-                        ),
-                    ),
-                    html.LI({"role": "separator"}, html.HR({})),
+                        )[page["title"]]
+                    ],
+                    li(role="separator")[hr()],
                 ]
                 if "to" in page
                 else []
@@ -102,101 +100,73 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
             items: list[Any] = []
             if "groups" in page:
                 for group in page["groups"]:
-                    items.append(
-                        html.LI(
-                            {"class": "navbar-dropdown-section", "role": "presentation"},
-                            group["title"],
-                        )
-                    )
+                    items.append(li(cls="navbar-dropdown-section", role="presentation")[group["title"]])
                     for sub in group["items"]:
                         items.append(
-                            html.LI(
-                                {"role": "none"},
+                            li(role="none")[
                                 RouterLink(
                                     to=sub["to"],
-                                    text=[sub["title"]],
                                     attrs={"role": "menuitem", "@click": lambda ev: _close_all()},
-                                ),
-                            )
+                                )[sub["title"]]
+                            ]
                         )
             else:
                 for sub in page["children"]:
                     items.append(
-                        html.LI(
-                            {"role": "none"},
+                        li(role="none")[
                             RouterLink(
                                 to=sub["to"],
-                                text=[sub["title"]],
                                 attrs={"role": "menuitem", "@click": lambda ev: _close_all()},
-                            ),
-                        )
+                            )[sub["title"]]
+                        ]
                     )
-            return html.LI(
-                {"class": "navbar-item-dropdown"},
+            return li(cls="navbar-item-dropdown")[
                 Dropdown(
-                    {
-                        "open": _get_state(idx),
-                        "on_close": lambda idx=idx: _close_one(idx),
-                        "class_trigger": "navbar-dropdown-toggle",
-                        "class_menu": "navbar-dropdown",
-                        "render_closed": True,
-                        "align": "end",
-                    },
-                    slots={
-                        "trigger": lambda idx=idx: html.SPAN({}, page["title"]),
-                        "default": lambda: [*main, *items],
-                    },
-                ),
-            )
+                    open=_get_state(idx),
+                    on_close=lambda idx=idx: _close_one(idx),
+                    class_trigger="navbar-dropdown-toggle",
+                    class_menu="navbar-dropdown",
+                    render_closed=True,
+                    align="end",
+                )[
+                    slot("trigger", lambda idx=idx, title=page["title"]: span[title]),
+                    slot(lambda main=main, items=items: [*main, *items]),
+                ]
+            ]
         if "to" in page:
-            return html.LI(
-                {"class": "navbar-item"},
+            return li(cls="navbar-item")[
                 RouterLink(
                     to=page["to"],
-                    text=[page["title"]],
                     attrs={"@click": lambda ev: _close_all()},
-                ),
-            )
+                )[page["title"]]
+            ]
         return None
 
-    return html.NAV(
-        {"class": "navbar", "aria-label": "Primary navigation"},
-        html.DIV(
-            {"class": "navbar-inner"},
+    return nav(cls="navbar", aria_label="Primary navigation")[
+        div(cls="navbar-inner")[
             RouterLink(
                 to="/",
-                text=["WebComPy"],
                 attrs={"class": "navbar-brand", "@click": lambda _ev: _close_all()},
                 active_class="",
-            ),
-            html.DIV(
-                {"class": "navbar-right"},
-                html.DIV(
-                    {
-                        "id": "navbarNav",
-                        "class": use_computed(lambda: "navbar-nav open" if _mobile_open.value else "navbar-nav"),
-                    },
-                    html.UL(
-                        {"class": "navbar-list"},
-                        *tuple(_generate_navitem(page, idx) for idx, page in enumerate(context.props)),
-                    ),
-                ),
-                DocsSearch(None),
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": "navbar-mobile-toggle",
-                        "aria-controls": "navbarNav",
-                        "aria-expanded": use_computed(lambda: "true" if _mobile_open.value else "false"),
-                        "aria-label": "Toggle navigation",
-                        "@click": _toggle_mobile,
-                    },
-                    html.SPAN({}, "☰"),
-                ),
-                ThemeToggle(None),
-            ),
-        ),
-    )
+            )["WebComPy"],
+            div(cls="navbar-right")[
+                div(
+                    id="navbarNav",
+                    cls=use_computed(lambda: "navbar-nav open" if _mobile_open.value else "navbar-nav"),
+                )[ul(cls="navbar-list")[tuple(_generate_navitem(page, idx) for idx, page in enumerate(context.props))]],
+                DocsSearch(),
+                button(
+                    type="button",
+                    cls="navbar-mobile-toggle",
+                    aria_controls="navbarNav",
+                    aria_expanded=use_computed(lambda: "true" if _mobile_open.value else "false"),
+                    aria_label="Toggle navigation",
+                    on_click=_toggle_mobile,
+                )[span["☰"]],
+                ThemeToggle(),
+            ],
+        ]
+    ]
 
 
 DocsNavbar.scoped_style = {

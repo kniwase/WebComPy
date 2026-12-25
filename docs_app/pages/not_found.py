@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html
+from webcompy.html import div, h1, p, pre, section
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 
@@ -16,28 +16,22 @@ def NotFound(context: ComponentContext[RouterContext]):
 
     context.set_title("NotFound - WebComPy")
 
-    return html.DIV(
-        {"class": "page-container"},
-        html.SECTION(
-            {"class": "not-found-card"},
-            html.H1({"class": "not-found-heading"}, "404 - Not Found"),
-            html.DIV(
-                {"class": "not-found"},
-                html.P({}, "The requested path does not exist:"),
-                html.PRE({"class": "not-found-path"}, displayed_path),
-                html.DIV(
-                    {"class": "not-found-actions"},
-                    DocsButton({"text": "Back to Home", "to": "/", "variant": "primary"}),
+    return div(cls="page-container")[
+        section(cls="not-found-card")[
+            h1(cls="not-found-heading")["404 - Not Found"],
+            div(cls="not-found")[
+                p["The requested path does not exist:"],
+                pre(cls="not-found-path")[displayed_path],
+                div(cls="not-found-actions")[
+                    DocsButton(text="Back to Home", to="/", variant="primary"),
                     DocsButton(
-                        {
-                            "text": "Browse Documentation",
-                            "to": "/documents/getting-started/what-is-webcompy",
-                        }
+                        text="Browse Documentation",
+                        to="/documents/getting-started/what-is-webcompy",
                     ),
-                ),
-            ),
-        ),
-    )
+                ],
+            ],
+        ]
+    ]
 
 
 NotFound.scoped_style = {

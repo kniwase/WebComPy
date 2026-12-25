@@ -194,14 +194,14 @@ Set `base_url` on `WebComPyAppConfig` and ship `static/offline.html` alongside y
 ```python
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import main
 from webcompy_cli.config import ManifestConfig, PWAConfig, WebComPyBuildConfig
 import my_app.app as app_module
 
 
 @define_component()
 def Root(context: ComponentContext[None]):
-    return html.MAIN({}, "Prefixed PWA root")
+    return main["Prefixed PWA root"]
 
 
 app = WebComPyApp(

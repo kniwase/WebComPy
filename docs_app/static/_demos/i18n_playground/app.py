@@ -2,7 +2,7 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, h1, p, span
 from webcompy.i18n import I18N_KEY, I18nManager, use_i18n
 from webcompy.signal import use_computed, use_state
 
@@ -48,35 +48,29 @@ def I18nPlaygroundApp(_: ComponentContext[None]):
 
         return _on_click
 
-    return html.DIV(
-        {"class": "i18n-demo"},
-        html.H1({}, "Internationalization (i18n)"),
-        html.DIV(
-            {"class": "i18n-section"},
-            html.DIV(
-                {"class": "i18n-switcher"},
-                html.BUTTON({"type": "button", "@click": lambda _ev: controller.set("en")}, "English"),
-                html.BUTTON({"type": "button", "@click": lambda _ev: controller.set("ja")}, "日本語"),
-            ),
-            html.P({"class": "i18n-current"}, use_computed(lambda: t("demo.current", locale=controller.locale))),
-        ),
-        html.DIV(
-            {"class": "i18n-section"},
-            html.P({}, use_computed(lambda: t("demo.notice", framework="WebComPy"))),
-            html.P({}, use_computed(lambda: t("demo.greeting", name="WebComPy user"))),
-        ),
-        html.DIV(
-            {"class": "i18n-section"},
-            html.P({}, use_computed(lambda: t("demo.count_tip"))),
-            html.DIV(
-                {"class": "i18n-count-controls"},
-                html.BUTTON({"type": "button", "@click": _adjust(-1)}, "-"),
-                html.SPAN({"class": "i18n-count"}, use_computed(lambda: str(count.value))),
-                html.BUTTON({"type": "button", "@click": _adjust(1)}, "+"),
-            ),
-            html.P({"class": "i18n-items"}, use_computed(lambda: t("demo.items", count=count.value))),
-        ),
-    )
+    return div(cls="i18n-demo")[
+        h1["Internationalization (i18n)"],
+        div(cls="i18n-section")[
+            div(cls="i18n-switcher")[
+                button(type="button", on_click=lambda _ev: controller.set("en"))["English"],
+                button(type="button", on_click=lambda _ev: controller.set("ja"))["日本語"],
+            ],
+            p(cls="i18n-current")[use_computed(lambda: t("demo.current", locale=controller.locale))],
+        ],
+        div(cls="i18n-section")[
+            p[use_computed(lambda: t("demo.notice", framework="WebComPy"))],
+            p[use_computed(lambda: t("demo.greeting", name="WebComPy user"))],
+        ],
+        div(cls="i18n-section")[
+            p[use_computed(lambda: t("demo.count_tip"))],
+            div(cls="i18n-count-controls")[
+                button(type="button", on_click=_adjust(-1))["-"],
+                span(cls="i18n-count")[use_computed(lambda: str(count.value))],
+                button(type="button", on_click=_adjust(1))["+"],
+            ],
+            p(cls="i18n-items")[use_computed(lambda: t("demo.items", count=count.value))],
+        ],
+    ]
 
 
 I18nPlaygroundApp.scoped_style = {
@@ -133,7 +127,7 @@ I18nPlaygroundApp.scoped_style = {
 @define_component()
 def I18nPlaygroundRoot(context: ComponentContext[None]):
     context.provide(I18N_KEY, make_i18n_manager)
-    return I18nPlaygroundApp(None)
+    return I18nPlaygroundApp()
 
 
 app = WebComPyApp(root_component=I18nPlaygroundRoot)

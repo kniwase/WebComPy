@@ -20,7 +20,7 @@ Call `use_readonly_signal(initial)` to create a `(view, update)` pair. `view` is
 ```python
 from webcompy import use_computed, use_readonly_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, span
 from webcompy.signal import ReadonlySignal
 
 
@@ -29,11 +29,10 @@ def StatusBanner(context: ComponentContext[None]):
     online, set_online = use_readonly_signal(True)
     status_label = use_computed(lambda: "Online" if online.value else "Offline")
 
-    return html.DIV(
-        {},
-        html.SPAN({}, status_label),
-        html.BUTTON({"@click": lambda _ev: set_online(not online.value)}, "Toggle"),
-    )
+    return div[
+        span[status_label],
+        button(on_click=lambda _ev: set_online(not online.value))["Toggle"],
+    ]
 ```
 
 `view` has no `.value =` setter — assigning to `online.value` raises `AttributeError`. When annotating helper signatures, import `ReadonlySignal` from `webcompy.signal`.
@@ -47,7 +46,7 @@ Use `use_window_event(event_type, initial, transform=...)` inside component setu
 ```python
 from webcompy import use_computed, use_window_event
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import p
 
 
 @define_component()
@@ -59,7 +58,7 @@ def ViewportIndicator(context: ComponentContext[None]):
     )
     layout = use_computed(lambda: "mobile" if width.value < 768 else "desktop")
 
-    return html.P({}, use_computed(lambda: f"{width.value}px ({layout.value})"))
+    return p[use_computed(lambda: f"{width.value}px ({layout.value})")]
 ```
 
 ### Track document state with `use_document_event()`
@@ -69,7 +68,7 @@ def ViewportIndicator(context: ComponentContext[None]):
 ```python
 from webcompy import use_computed, use_document_event
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import span
 
 
 @define_component()
@@ -80,7 +79,7 @@ def VisibilityBadge(context: ComponentContext[None]):
         transform=lambda ev: str(ev.target.visibilityState),
     )
 
-    return html.SPAN({}, use_computed(lambda: f"Tab: {visibility.value}"))
+    return span[use_computed(lambda: f"Tab: {visibility.value}")]
 ```
 
 ### Share module-level external state without a component context
@@ -122,5 +121,5 @@ If an external service needs direct DOM or timer callbacks that start outside co
 - Convert between occurrence streams and signals in [Signals and Streams](/documents/advanced/signal-stream).
 - Revisit writable component state and `Computed` derivations in [Reactive State](/documents/basic/reactive-state).
 - Compare read-only DOM event signals with DI-managed cookie locale state in [Internationalization](/documents/advanced/i18n).
-- Handle inline element event handlers (`@click`, `@input`) in [Elements & Events](/documents/basic/elements-and-events).
+- Handle inline element event handlers (`on_click`, `on_input`) in [Elements & Events](/documents/basic/elements-and-events).
 - Full API: [Reactivity API](/documents/api/reactivity).

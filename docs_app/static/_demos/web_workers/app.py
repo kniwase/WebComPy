@@ -4,7 +4,8 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, h1, h2, li, p, section, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcStream, StreamingProcedure
 from webcompy.signal import use_computed, use_reactive_list, use_state
 from webcompy.worker import WebWorker, use_worker
@@ -144,102 +145,52 @@ def WebWorkersDemo(_: ComponentContext[None]):
     def _bump_main(_ev: Any) -> None:
         main_clicks.value += 1
 
-    return html.DIV(
-        {"class": "ww-demo"},
-        html.H1({}, "Web Worker Showcase"),
-        html.P(
-            {"class": "ww-lead"},
+    with reactive_view() as log_view:
+        log_view.set(ul(cls="ww-log")[[li[entry] for entry in stream_log.value]])
+
+    return div(cls="ww-demo")[
+        h1["Web Worker Showcase"],
+        p(cls="ww-lead")[
             "Every button below runs Python inside a background Pyodide worker. "
-            "The main-thread counter keeps responding while the worker is busy.",
-        ),
-        html.SECTION(
-            {"class": "ww-card"},
-            html.H2({}, "1. Offload CPU work"),
-            html.DIV(
-                {"class": "ww-row"},
-                *tuple(
-                    html.BUTTON(
-                        {
-                            "type": "button",
-                            "class": use_computed(
-                                lambda limit=limit: "active" if selected_limit.value == limit else ""
-                            ),
-                            "@click": _select_limit(limit),
-                        },
-                        f"{limit:,}",
-                    )
+            "The main-thread counter keeps responding while the worker is busy."
+        ],
+        section(cls="ww-card")[
+            h2["1. Offload CPU work"],
+            div(cls="ww-row")[
+                [
+                    button(
+                        type="button",
+                        cls=use_computed(lambda limit=limit: "active" if selected_limit.value == limit else ""),
+                        on_click=_select_limit(limit),
+                    )[f"{limit:,}"]
                     for limit in PRIME_LIMITS
-                ),
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": "primary-btn",
-                        "@click": _run_primes,
-                    },
-                    "Count primes",
-                ),
-            ),
-            html.P({"class": "ww-result primes-result"}, primes_output),
-        ),
-        html.SECTION(
-            {"class": "ww-card"},
-            html.H2({}, "2. Stream progress and cancel"),
-            html.DIV(
-                {"class": "ww-row"},
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": "primary-btn",
-                        "@click": _start_stream,
-                    },
-                    "Start stream",
-                ),
-                html.BUTTON(
-                    {"type": "button", "@click": _cancel_stream},
-                    "Cancel stream",
-                ),
-            ),
-            html.P(
-                {"class": "ww-result stream-status"},
-                use_computed(lambda: f"Status: {stream_status.value}"),
-            ),
-            html.UL(
-                {"class": "ww-log"},
-                repeat(stream_log, lambda entry: html.LI({}, entry)),
-            ),
-        ),
-        html.SECTION(
-            {"class": "ww-card"},
-            html.H2({}, "3. Transfer binary data"),
-            html.DIV(
-                {"class": "ww-row"},
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": "primary-btn",
-                        "@click": _run_binary,
-                    },
-                    "Transform bytes",
-                ),
-            ),
-            html.P({"class": "ww-result binary-result"}, binary_output),
-        ),
-        html.SECTION(
-            {"class": "ww-card"},
-            html.H2({}, "4. Main thread stays responsive"),
-            html.DIV(
-                {"class": "ww-row"},
-                html.BUTTON(
-                    {"type": "button", "@click": _bump_main},
-                    "+1 on main thread",
-                ),
-                html.SPAN(
-                    {"class": "ww-result main-counter"},
-                    use_computed(lambda: f"Main-thread clicks: {main_clicks.value}"),
-                ),
-            ),
-        ),
-    )
+                ],
+                button(type="button", cls="primary-btn", on_click=_run_primes)["Count primes"],
+            ],
+            p(cls="ww-result primes-result")[primes_output],
+        ],
+        section(cls="ww-card")[
+            h2["2. Stream progress and cancel"],
+            div(cls="ww-row")[
+                button(type="button", cls="primary-btn", on_click=_start_stream)["Start stream"],
+                button(type="button", on_click=_cancel_stream)["Cancel stream"],
+            ],
+            p(cls="ww-result stream-status")[use_computed(lambda: f"Status: {stream_status.value}")],
+            log_view,
+        ],
+        section(cls="ww-card")[
+            h2["3. Transfer binary data"],
+            div(cls="ww-row")[button(type="button", cls="primary-btn", on_click=_run_binary)["Transform bytes"],],
+            p(cls="ww-result binary-result")[binary_output],
+        ],
+        section(cls="ww-card")[
+            h2["4. Main thread stays responsive"],
+            div(cls="ww-row")[
+                button(type="button", on_click=_bump_main)["+1 on main thread"],
+                span(cls="ww-result main-counter")[use_computed(lambda: f"Main-thread clicks: {main_clicks.value}")],
+            ],
+        ],
+    ]
 
 
 WebWorkersDemo.scoped_style = {

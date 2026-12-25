@@ -5,7 +5,7 @@ from typing import Any, TypedDict
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html, switch
+from webcompy.html import button, div, h1, header, input_, main, p, span
 from webcompy.ports import (
     FetchMiddleware,
     FetchNext,
@@ -14,6 +14,7 @@ from webcompy.ports import (
     Response,
     add_fetch_middleware,
 )
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import Computed, ReactiveList, use_reactive_list, use_state
 from webcompy.template import render_template
 
@@ -63,15 +64,13 @@ class PageShellProps(TypedDict):
 
 @define_component()
 def PageShell(context: ComponentContext[PageShellProps]):
-    return html.DIV(
-        {"class": "page-shell"},
-        html.HEADER(
-            {"class": "shell-header"},
-            html.H1({}, context.props["title"]),
-            html.SPAN({"class": "shell-badge"}, "Live SPA"),
-        ),
-        html.MAIN({"class": "shell-main"}, context.slots("default")),
-    )
+    return div(cls="page-shell")[
+        header(cls="shell-header")[
+            h1[context.props["title"]],
+            span(cls="shell-badge")["Live SPA"],
+        ],
+        main(cls="shell-main")[context.slots("default")],
+    ]
 
 
 PageShell.scoped_style = {
@@ -170,39 +169,35 @@ def UserDirectory(_: ComponentContext[None]):
         )
 
     role_buttons = [
-        html.BUTTON(
-            {
-                "type": "button",
-                "class": Computed(lambda r=role: "role-btn active" if role_filter.value == r else "role-btn"),
-                "@click": _set_role(role),
-            },
-            label,
-        )
+        button(
+            type="button",
+            cls=Computed(lambda r=role: "role-btn active" if role_filter.value == r else "role-btn"),
+            on_click=_set_role(role),
+        )[label]
         for role, label in [("all", "All"), ("admin", "Admin"), ("editor", "Editor"), ("viewer", "Viewer")]
     ]
 
-    return html.DIV(
-        {"class": "users-demo"},
-        html.DIV(
-            {"class": "controls"},
-            html.INPUT(
-                {
-                    "type": "search",
-                    "class": "search-input",
-                    "placeholder": "Filter by name or email...",
-                    "aria-label": "Filter users",
-                    ":bind": query,
-                }
+    with reactive_view() as results_view:
+        if users_result.is_success.value:
+            results_view.set(_render_results())
+        else:
+            results_view.set(p(cls="loading-state")["Loading users..."])
+
+    return div(cls="users-demo")[
+        div(cls="controls")[
+            input_(
+                type="search",
+                cls="search-input",
+                placeholder="Filter by name or email...",
+                aria_label="Filter users",
+                bind=query,
             ),
-            html.BUTTON({"type": "button", "class": "clear-btn", "@click": _clear_filters}, "Clear"),
-        ),
-        html.DIV({"class": "role-tabs", "role": "group", "aria-label": "Filter by role"}, *role_buttons),
-        html.P({"class": "user-summary"}, summary_text),
-        switch(
-            {"case": users_result.is_success, "generator": _render_results},
-            default=lambda: html.P({"class": "loading-state"}, "Loading users..."),
-        ),
-    )
+            button(type="button", cls="clear-btn", on_click=_clear_filters)["Clear"],
+        ],
+        div(cls="role-tabs", role="group", aria_label="Filter by role")[role_buttons],
+        p(cls="user-summary")[summary_text],
+        results_view,
+    ]
 
 
 UserDirectory.scoped_style = {
@@ -299,10 +294,7 @@ UserDirectory.scoped_style = {
 @define_component()
 def MigrationUsersApp(_: ComponentContext[None]):
     add_fetch_middleware(create_users_mock())
-    return PageShell(
-        {"title": "Team Directory"},
-        slots={"default": lambda: UserDirectory(None)},
-    )
+    return PageShell(title="Team Directory")[UserDirectory()]
 
 
 app = WebComPyApp(root_component=MigrationUsersApp)

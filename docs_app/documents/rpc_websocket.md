@@ -59,9 +59,9 @@ On the client, instantiate `RpcWsClient()` inside component setup and pass it to
 
 ```python
 # Client component consuming the subscription
-from webcompy import ConnectionState, use_computed
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html, repeat
+from webcompy.html import div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcWsClient
 from webcompy.signal import use_reactive_list
 
@@ -77,11 +77,11 @@ def RoomFeed(context: ComponentContext[None]):
         async for msg in sub:
             messages.append(msg)
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"WS: {client.state.value.value} / sub: {sub.state.value.value}")),
-        html.UL({}, repeat(messages, lambda m: html.LI({}, f"{m.sender}: {m.text}"))),
-    )
+    with reactive_view:
+        return div[
+            p[f"WS: {client.state.value.value} / sub: {sub.state.value.value}"],
+            ul[[li[f"{m.sender}: {m.text}"] for m in messages]],
+        ]
 ```
 
 ## Recipes
@@ -132,7 +132,7 @@ async def handle_watch(params: FeedParams) -> AsyncIterator[FeedItem]:
 ```python
 # Client: monitor RESYNC_REQUIRED -> refetch via HTTP + resubscribe
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div
 from webcompy.rpc import RpcHttpClient, RpcSubscriptionState, RpcWsClient
 
 http_client = RpcHttpClient()
@@ -150,7 +150,7 @@ def ResyncableSubscription(context: ComponentContext[None]):
             sub.close()
             # Replace UI list from snapshot.items and open a new watch_feed(ws_client, ...)
 
-    return html.DIV({}, "Subscribed")
+    return div["Subscribed"]
 ```
 
 ### Multiplex `Procedure`, `batch`, and `notify` over `RpcWsClient`

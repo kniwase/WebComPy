@@ -6,8 +6,9 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html, repeat, switch
+from webcompy.html import button, div, h1, h2, input_, li, p, span, ul
 from webcompy.ports import FetchMiddleware, FetchNext, FetchRequest, FetchStream, Response, add_fetch_middleware
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveList, use_reactive_list, use_state
 
 
@@ -115,39 +116,36 @@ def FetchMiddlewareDemo(_: ComponentContext[None]):
 
         return _on_click
 
-    return html.DIV(
-        {"class": "fetch-mw-demo"},
-        html.H1({}, "Fetch Middleware Mock"),
-        html.DIV(
-            {"class": "note-form"},
-            html.INPUT({"type": "text", "placeholder": "New note title...", ":bind": title_input}),
-            html.BUTTON({"type": "button", "@click": _add_note}, "Add Note"),
-        ),
-        html.P({"class": "status-line"}, status),
-        switch(
-            {
-                "case": notes_result.is_success,
-                "generator": lambda: html.UL(
-                    {"class": "notes-list"},
-                    repeat(
-                        notes,
-                        lambda note, _key: html.LI(
-                            {"class": "note-item"},
-                            html.SPAN({"class": "note-title"}, f"{note.title} [{note.tag}]"),
-                            html.BUTTON({"type": "button", "@click": _delete_note(note.id)}, "Delete"),
-                        ),
-                        key=lambda note: note.id,
-                    ),
-                ),
-            },
-            default=lambda: html.P({}, "Loading notes..."),
-        ),
-        html.H2({}, "Middleware Trace"),
-        html.UL(
-            {"class": "trace-list"},
-            repeat(trace_log, lambda entry: html.LI({}, entry)),
-        ),
-    )
+    with reactive_view() as notes_view:
+        if notes_result.is_success.value:
+            notes_view.set(
+                ul(cls="notes-list")[
+                    [
+                        li(cls="note-item", key=note.id)[
+                            span(cls="note-title")[f"{note.title} [{note.tag}]"],
+                            button(type="button", on_click=_delete_note(note.id))["Delete"],
+                        ]
+                        for note in notes.value
+                    ]
+                ]
+            )
+        else:
+            notes_view.set(p["Loading notes..."])
+
+    with reactive_view() as trace_view:
+        trace_view.set(ul(cls="trace-list")[[li[entry] for entry in trace_log.value]])
+
+    return div(cls="fetch-mw-demo")[
+        h1["Fetch Middleware Mock"],
+        div(cls="note-form")[
+            input_(type="text", placeholder="New note title...", bind=title_input),
+            button(type="button", on_click=_add_note)["Add Note"],
+        ],
+        p(cls="status-line")[status],
+        notes_view,
+        h2["Middleware Trace"],
+        trace_view,
+    ]
 
 
 FetchMiddlewareDemo.scoped_style = {

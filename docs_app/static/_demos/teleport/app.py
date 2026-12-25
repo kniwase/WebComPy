@@ -1,33 +1,32 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, html, switch
+from webcompy.elements import Teleport
+from webcompy.html import button, div, h1, h2, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
 
 
 def _modal(close_handler):
     return Teleport(
         {"to": "body"},
-        html.DIV(
-            {"class": "demo-modal-backdrop"},
-            html.DIV(
-                {"class": "demo-modal"},
-                html.H2({}, "Teleported Modal"),
-                html.P({}, "This modal is rendered as a direct child of <body> via Teleport."),
-                html.BUTTON({"id": "close-modal", "@click": close_handler}, "Close"),
-            ),
-        ),
+        div(cls="demo-modal-backdrop")[
+            div(cls="demo-modal")[
+                h2["Teleported Modal"],
+                p["This modal is rendered as a direct child of <body> via Teleport."],
+                button(id="close-modal", on_click=close_handler)["Close"],
+            ]
+        ],
     )
 
 
 def _dropdown():
     return Teleport(
         {"to": "body"},
-        html.UL(
-            {"class": "demo-dropdown"},
-            html.LI({"class": "demo-dropdown-item"}, "Dropdown Action 1"),
-            html.LI({"class": "demo-dropdown-item"}, "Dropdown Action 2"),
-            html.LI({"class": "demo-dropdown-item"}, "Dropdown Action 3"),
-        ),
+        ul(cls="demo-dropdown")[
+            li(cls="demo-dropdown-item")["Dropdown Action 1"],
+            li(cls="demo-dropdown-item")["Dropdown Action 2"],
+            li(cls="demo-dropdown-item")["Dropdown Action 3"],
+        ],
     )
 
 
@@ -42,18 +41,28 @@ def TeleportDemo(_: ComponentContext[None]):
     def _toggle_dropdown(_ev):
         dropdown_open.value = not dropdown_open.value
 
-    return html.DIV(
-        {"class": "teleport-demo"},
-        html.H1({}, "Teleport Demo"),
-        html.P({}, "The modal and the dropdown below are rendered under <body> via Teleport."),
-        html.DIV(
-            {"class": "demo-controls"},
-            html.BUTTON({"id": "open-modal", "@click": _toggle_modal}, "Open Modal"),
-            html.BUTTON({"id": "toggle-dropdown", "@click": _toggle_dropdown}, "Toggle Dropdown"),
-        ),
-        switch({"case": modal_open, "generator": lambda: _modal(_toggle_modal)}, default=None),
-        switch({"case": dropdown_open, "generator": _dropdown}, default=None),
-    )
+    with reactive_view() as modal_view:
+        if modal_open.value:
+            modal_view.set(_modal(_toggle_modal))
+        else:
+            modal_view.set(None)
+
+    with reactive_view() as dropdown_view:
+        if dropdown_open.value:
+            dropdown_view.set(_dropdown())
+        else:
+            dropdown_view.set(None)
+
+    return div(cls="teleport-demo")[
+        h1["Teleport Demo"],
+        p["The modal and the dropdown below are rendered under <body> via Teleport."],
+        div(cls="demo-controls")[
+            button(id="open-modal", on_click=_toggle_modal)["Open Modal"],
+            button(id="toggle-dropdown", on_click=_toggle_dropdown)["Toggle Dropdown"],
+        ],
+        modal_view,
+        dropdown_view,
+    ]
 
 
 TeleportDemo.scoped_style = {

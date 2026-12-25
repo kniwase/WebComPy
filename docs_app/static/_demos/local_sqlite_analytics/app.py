@@ -3,8 +3,10 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, html, repeat, switch
+from webcompy.elements import DOMEvent
 from webcompy.files import download_bytes, extract_files
+from webcompy.html import button, div, h1, h2, input_, label, li, option, p, section, select, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcStream
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import as_completed, use_worker_executor
@@ -240,156 +242,126 @@ def LocalSqliteAnalyticsDemo(_: ComponentContext[None]):
     rows_list = use_computed(lambda: sales_q.data.value.items if sales_q.data.value is not None else [])
     row_count_label = use_computed(lambda: f"Rows shown: {len(rows_list.value)}")
 
-    return html.DIV(
-        {"class": "lsa-demo"},
-        html.H1({}, "Local SQLite & Parallel Analytics"),
-        html.P(
-            {"class": "lsa-lead"},
+    with reactive_view() as sales_view:
+        if sales_q.is_loading.value:
+            sales_view.set(p(cls="lsa-muted")["Querying SQLite worker..."])
+        else:
+            sales_view.set(
+                ul(cls="sales-list")[
+                    [
+                        li(
+                            cls="sales-row",
+                            data_row_id=str(row.id),
+                            key=f"{row.id}:{row.region}:{row.product}:{row.amount_cents}:{row.updated_at}",
+                        )[
+                            span(cls="sales-row-text")[
+                                f"#{row.id} [{row.region.upper()}] {row.product} — {_format_usd(row.amount_cents)}"
+                            ],
+                            button(
+                                type="button",
+                                cls="bump-row-btn",
+                                on_click=lambda _ev, rid=row.id: _on_bump_row(rid),
+                            )["+$10"],
+                        ]
+                        for row in rows_list.value
+                    ]
+                ]
+            )
+
+    with reactive_view() as agg_view:
+        agg_view.set(
+            ul(cls="agg-list")[
+                [
+                    li(cls="agg-item", key=agg.region)[
+                        f"{agg.region.upper()}: {agg.order_count} order(s), {_format_usd(agg.total_cents)}"
+                    ]
+                    for agg in aggregates.value
+                ]
+            ]
+        )
+
+    return div(cls="lsa-demo")[
+        h1["Local SQLite & Parallel Analytics"],
+        p(cls="lsa-lead")[
             "Browser-resident SqliteWorkerConnection persisted in IndexedDB, atomic TableSyncSpec sync, "
-            "WorkerPoolExecutor P2P aggregation, and .db snapshot export/import — 100% static.",
-        ),
-        html.SECTION(
-            {"class": "lsa-card"},
-            html.H2({}, "1. Server Sync & Durability"),
-            html.DIV(
-                {"class": "lsa-row"},
-                html.BUTTON(
-                    {"type": "button", "class": "primary-btn sync-replace-btn", "@click": _on_replace_sync},
-                    "Sync Seed (Replace)",
-                ),
-                html.BUTTON(
-                    {"type": "button", "class": "sync-upsert-btn", "@click": _on_upsert_sync},
-                    "Apply Delta Batch (Upsert)",
-                ),
-                html.BUTTON(
-                    {"type": "button", "class": "export-db-btn", "@click": _on_export_db},
-                    "Export .db",
-                ),
-                html.LABEL(
-                    {"class": "file-import-label"},
+            "WorkerPoolExecutor P2P aggregation, and .db snapshot export/import — 100% static."
+        ],
+        section(cls="lsa-card")[
+            h2["1. Server Sync & Durability"],
+            div(cls="lsa-row")[
+                button(type="button", cls="primary-btn sync-replace-btn", on_click=_on_replace_sync)[
+                    "Sync Seed (Replace)"
+                ],
+                button(type="button", cls="sync-upsert-btn", on_click=_on_upsert_sync)["Apply Delta Batch (Upsert)"],
+                button(type="button", cls="export-db-btn", on_click=_on_export_db)["Export .db"],
+                label(cls="file-import-label")[
                     "Import .db",
-                    html.INPUT(
-                        {
-                            "type": "file",
-                            "class": "import-db-input",
-                            "accept": ".db,.sqlite,.sqlite3",
-                            "@change": _on_import_file,
-                        }
+                    input_(
+                        type="file",
+                        cls="import-db-input",
+                        accept=".db,.sqlite,.sqlite3",
+                        on_change=_on_import_file,
                     ),
-                ),
-            ),
-            html.P({"class": "lsa-status"}, durability_status),
-        ),
-        html.SECTION(
-            {"class": "lsa-card"},
-            html.H2({}, "2. Add & Query Local SQLite Rows"),
-            html.DIV(
-                {"class": "lsa-row"},
-                html.SELECT(
-                    {"class": "new-region-select", "@change": _on_new_region_change},
-                    *[
-                        html.OPTION({"value": reg, "selected": reg == "americas"}, reg.upper())
+                ],
+            ],
+            p(cls="lsa-status")[durability_status],
+        ],
+        section(cls="lsa-card")[
+            h2["2. Add & Query Local SQLite Rows"],
+            div(cls="lsa-row")[
+                select(cls="new-region-select", on_change=_on_new_region_change)[
+                    [
+                        option(value=reg, selected=(reg == "americas"))[reg.upper()]
                         for reg in ("americas", "emea", "apac")
-                    ],
+                    ]
+                ],
+                input_(
+                    type="text",
+                    cls="product-input",
+                    placeholder="Product name",
+                    value=new_product,
+                    on_input=_on_product_input,
                 ),
-                html.INPUT(
-                    {
-                        "type": "text",
-                        "class": "product-input",
-                        "placeholder": "Product name",
-                        "value": new_product,
-                        "@input": _on_product_input,
-                    }
+                input_(
+                    type="number",
+                    cls="amount-input",
+                    placeholder="Amount ($)",
+                    value=new_amount,
+                    on_input=_on_amount_input,
                 ),
-                html.INPUT(
-                    {
-                        "type": "number",
-                        "class": "amount-input",
-                        "placeholder": "Amount ($)",
-                        "value": new_amount,
-                        "@input": _on_amount_input,
-                    }
-                ),
-                html.BUTTON(
-                    {"type": "button", "class": "primary-btn add-row-btn", "@click": _on_add_row},
-                    "Add Row",
-                ),
-            ),
-            html.DIV(
-                {"class": "lsa-row filter-bar"},
-                html.SPAN({"class": "lsa-label"}, "Filter:"),
-                *[
-                    html.BUTTON(
-                        {
-                            "type": "button",
-                            "class": use_computed(
-                                lambda r=reg: (
-                                    f"filter-btn filter-{r} active"
-                                    if selected_region.value == r
-                                    else f"filter-btn filter-{r}"
-                                )
-                            ),
-                            "@click": _on_select_filter(reg),
-                        },
-                        reg.upper(),
-                    )
+                button(type="button", cls="primary-btn add-row-btn", on_click=_on_add_row)["Add Row"],
+            ],
+            div(cls="lsa-row filter-bar")[
+                span(cls="lsa-label")["Filter:"],
+                [
+                    button(
+                        type="button",
+                        cls=use_computed(
+                            lambda r=reg: (
+                                f"filter-btn filter-{r} active"
+                                if selected_region.value == r
+                                else f"filter-btn filter-{r}"
+                            )
+                        ),
+                        on_click=_on_select_filter(reg),
+                    )[reg.upper()]
                     for reg in REGIONS
                 ],
-                html.SPAN({"class": "lsa-count"}, row_count_label),
-            ),
-            switch(
-                {
-                    "case": sales_q.is_loading,
-                    "generator": lambda: html.P({"class": "lsa-muted"}, "Querying SQLite worker..."),
-                },
-                default=lambda: html.UL(
-                    {"class": "sales-list"},
-                    repeat(
-                        rows_list,
-                        lambda row, _key: html.LI(
-                            {"class": "sales-row", "data-row-id": str(row.id)},
-                            html.SPAN(
-                                {"class": "sales-row-text"},
-                                f"#{row.id} [{row.region.upper()}] {row.product} — {_format_usd(row.amount_cents)}",
-                            ),
-                            html.BUTTON(
-                                {
-                                    "type": "button",
-                                    "class": "bump-row-btn",
-                                    "@click": lambda _ev, rid=row.id: _on_bump_row(rid),
-                                },
-                                "+$10",
-                            ),
-                        ),
-                        key=lambda row: f"{row.id}:{row.region}:{row.product}:{row.amount_cents}:{row.updated_at}",
-                    ),
-                ),
-            ),
-        ),
-        html.SECTION(
-            {"class": "lsa-card"},
-            html.H2({}, "3. Parallel P2P Analytics (WorkerPoolExecutor)"),
-            html.DIV(
-                {"class": "lsa-row"},
-                html.BUTTON(
-                    {"type": "button", "class": "primary-btn run-agg-btn", "@click": _on_parallel_agg},
-                    "Run Parallel Aggregation",
-                ),
-            ),
-            html.P({"class": "lsa-agg-status"}, agg_status),
-            html.UL(
-                {"class": "agg-list"},
-                repeat(
-                    aggregates,
-                    lambda agg, _key: html.LI(
-                        {"class": "agg-item"},
-                        f"{agg.region.upper()}: {agg.order_count} order(s), {_format_usd(agg.total_cents)}",
-                    ),
-                    key=lambda agg: agg.region,
-                ),
-            ),
-        ),
-    )
+                span(cls="lsa-count")[row_count_label],
+            ],
+            sales_view,
+        ],
+        section(cls="lsa-card")[
+            h2["3. Parallel P2P Analytics (WorkerPoolExecutor)"],
+            div(cls="lsa-row")[
+                button(type="button", cls="primary-btn run-agg-btn", on_click=_on_parallel_agg)[
+                    "Run Parallel Aggregation"
+                ],
+            ],
+            p(cls="lsa-agg-status")[agg_status],
+            agg_view,
+        ],
+    ]
 
 
 LocalSqliteAnalyticsDemo.scoped_style = {

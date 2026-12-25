@@ -25,7 +25,7 @@ Import utilities directly from `webcompy_testing`.
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, span
 from webcompy.signal import use_computed, use_state
 from webcompy_testing import TestRenderer, VirtualDOMEvent
 
@@ -37,11 +37,10 @@ def CounterButton(context: ComponentContext[None]):
     def _increment(_ev) -> None:
         count.value += 1
 
-    return html.DIV(
-        {"class": "counter"},
-        html.SPAN({}, use_computed(lambda: f"Count: {count.value}")),
-        html.BUTTON({"type": "button", "@click": _increment}, "Increment"),
-    )
+    return div(cls="counter")[
+        span[use_computed(lambda: f"Count: {count.value}")],
+        button(type="button", on_click=_increment)["Increment"],
+    ]
 
 
 def test_counter_updates_on_click() -> None:
@@ -120,7 +119,7 @@ Combine `FakeFetchPort`, `Response` (`webcompy.ports`), `FETCH_PORT_KEY`, `DISco
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.html import div
 from webcompy.ports import FETCH_PORT_KEY, Response
 from webcompy.signal import use_computed
 from webcompy_testing import FakeFetchPort, TestRenderer
@@ -129,16 +128,15 @@ from webcompy_testing import FakeFetchPort, TestRenderer
 @define_component()
 def TaskSummary(context: ComponentContext[None]):
     tasks = use_async_result(lambda: HttpClient.get("/api/tasks", response_type=list[dict]))
-    return html.DIV(
-        {"class": "task-summary"},
+    return div(cls="task-summary")[
         use_computed(
             lambda: (
                 f"Loaded {len(tasks.data.value or [])} tasks"
                 if not tasks.is_error.value
                 else "Request failed"
             )
-        ),
-    )
+        )
+    ]
 
 
 def test_task_summary_fetches_and_renders() -> None:

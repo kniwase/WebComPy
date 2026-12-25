@@ -71,6 +71,10 @@ def _extract_page_sources(entry: dict) -> tuple[str, str | None]:
                 for kw in node.keywords:
                     if kw.arg == "demo_app" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
                         demo_rel = f"static/_demos/{kw.value.value}/app.py"
+                    elif (
+                        kw.arg == "demo_path" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
+                    ):
+                        demo_rel = "static/" + kw.value.value.lstrip("/")
             elif isinstance(node, ast.Dict):
                 for key_node, val_node in zip(node.keys, node.values, strict=True):
                     if (

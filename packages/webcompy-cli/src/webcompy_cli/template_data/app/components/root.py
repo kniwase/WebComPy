@@ -1,7 +1,7 @@
 """Template root component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div
 from webcompy.router import RouterView
 
 from .navigation import SiteNavigation
@@ -9,8 +9,7 @@ from .navigation import SiteNavigation
 
 @define_component()
 def AppRoot(_: ComponentContext[None]):
-    return html.DIV(
-        {},
-        SiteNavigation(None),
+    return div[
+        SiteNavigation(),
         RouterView(),
-    )
+    ]

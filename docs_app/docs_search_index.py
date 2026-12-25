@@ -193,12 +193,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/basic/forms": {
         "description": "Manage reactive form state and validation with use_field(), "
-        "use_form(), two-way :bind attributes, and first-party UI form "
+        "use_form(), two-way bind= attributes, and first-party UI form "
         "controls.",
         "headings": (
             "Reactive fields and validators",
             "Grouping fields with use_form()",
-            "Native two-way :bind wiring",
+            "Native two-way bind= wiring",
             "First-party UI form controls",
             "File selection controls (FileInput and FileDropzone)",
         ),
@@ -761,7 +761,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Pitfalls",
             "Late client-side locale mutation breaks parity",
             "Providing a pre-built instance instead of a factory",
-            "Evaluating t() directly in html.* children without use_computed",
+            "Evaluating t() directly in webcompy.html children without reactive tracking",
             'Missing "other" key or duplicate rule registration',
         ),
     },

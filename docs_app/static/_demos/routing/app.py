@@ -3,7 +3,7 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_before_rendering
-from webcompy.elements import html
+from webcompy.html import aside, button, div, h1, h2, h3, header, main, nav, p, section, span
 from webcompy.router import Router, RouterContext, RouterLink, RouterView, use_router
 from webcompy.signal import use_computed, use_state
 
@@ -79,19 +79,14 @@ def _auth_guard(_from_path: str, to_path: str) -> str | None:
 
 @define_component()
 def HomeView(_: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "route-card"},
-        html.H2({}, "Home View"),
-        html.P(
-            {},
-            "Use the navigation bar to switch between nested workspace routes or trigger the guarded /admin route.",
-        ),
-        html.DIV(
-            {"class": "route-actions"},
-            RouterLink(to="/workspace", text=["Open Workspace"], attrs={"class": "action-link"}),
-            RouterLink(to="/admin", text=["Try Protected Admin"], attrs={"class": "action-link"}),
-        ),
-    )
+    return div(cls="route-card")[
+        h2["Home View"],
+        p["Use the navigation bar to switch between nested workspace routes or trigger the guarded /admin route."],
+        div(cls="route-actions")[
+            RouterLink(to="/workspace", attrs={"class": "action-link"})["Open Workspace"],
+            RouterLink(to="/admin", attrs={"class": "action-link"})["Try Protected Admin"],
+        ],
+    ]
 
 
 HomeView.scoped_style = {
@@ -107,11 +102,10 @@ HomeView.scoped_style = {
 
 @define_component()
 def WorkspaceOverview(_: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "leaf-panel"},
-        html.H3({}, "Workspace Overview"),
-        html.P({}, "Index child route ('') sharing WorkspaceLayout while preserving sidebar state."),
-    )
+    return div(cls="leaf-panel")[
+        h3["Workspace Overview"],
+        p["Index child route ('') sharing WorkspaceLayout while preserving sidebar state."],
+    ]
 
 
 WorkspaceOverview.scoped_style = _LEAF_PANEL_STYLE
@@ -119,11 +113,10 @@ WorkspaceOverview.scoped_style = _LEAF_PANEL_STYLE
 
 @define_component()
 def WorkspaceSettings(_: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "leaf-panel"},
-        html.H3({}, "Workspace Settings"),
-        html.P({}, "Sibling child route (/workspace/settings) mounted inside the outer layout RouterView."),
-    )
+    return div(cls="leaf-panel")[
+        h3["Workspace Settings"],
+        p["Sibling child route (/workspace/settings) mounted inside the outer layout RouterView."],
+    ]
 
 
 WorkspaceSettings.scoped_style = _LEAF_PANEL_STYLE
@@ -132,11 +125,10 @@ WorkspaceSettings.scoped_style = _LEAF_PANEL_STYLE
 @define_component()
 def WorkspaceItem(context: ComponentContext[RouterContext]):
     item_id = context.props.path_params.get("item_id", "unknown")
-    return html.DIV(
-        {"class": "leaf-panel"},
-        html.H3({}, f"Workspace Item #{item_id}"),
-        html.P({}, f"Dynamic parameter item_id={item_id!r} extracted from /workspace/items/{{item_id}}."),
-    )
+    return div(cls="leaf-panel")[
+        h3[f"Workspace Item #{item_id}"],
+        p[f"Dynamic parameter item_id={item_id!r} extracted from /workspace/items/{{item_id}}."],
+    ]
 
 
 WorkspaceItem.scoped_style = _LEAF_PANEL_STYLE
@@ -149,31 +141,20 @@ def WorkspaceLayout(_: ComponentContext[RouterContext]):
     def _toggle_sidebar(_ev: Any) -> None:
         sidebar_compact.value = not sidebar_compact.value
 
-    return html.DIV(
-        {"class": "workspace-shell"},
-        html.ASIDE(
-            {
-                "class": use_computed(
-                    lambda: "workspace-sidebar compact" if sidebar_compact.value else "workspace-sidebar"
-                )
-            },
-            html.P(
-                {"class": "sidebar-status"},
-                use_computed(lambda: "Sidebar: compact" if sidebar_compact.value else "Sidebar: expanded"),
-            ),
-            html.BUTTON(
-                {"type": "button", "class": "sidebar-toggle", "@click": _toggle_sidebar},
-                "Toggle Sidebar",
-            ),
-            html.NAV(
-                {"class": "sidebar-links"},
-                RouterLink(to="/workspace", text=["Overview"], active_class="active", exact=True),
-                RouterLink(to="/workspace/settings", text=["Settings"], active_class="active"),
-                RouterLink(to="/workspace/items/42", text=["Item 42"], active_class="active"),
-            ),
-        ),
-        html.SECTION({"class": "workspace-body"}, RouterView()),
-    )
+    return div(cls="workspace-shell")[
+        aside(cls=use_computed(lambda: "workspace-sidebar compact" if sidebar_compact.value else "workspace-sidebar"))[
+            p(cls="sidebar-status")[
+                use_computed(lambda: "Sidebar: compact" if sidebar_compact.value else "Sidebar: expanded")
+            ],
+            button(type="button", cls="sidebar-toggle", on_click=_toggle_sidebar)["Toggle Sidebar"],
+            nav(cls="sidebar-links")[
+                RouterLink(to="/workspace", active_class="active", exact=True)["Overview"],
+                RouterLink(to="/workspace/settings", active_class="active")["Settings"],
+                RouterLink(to="/workspace/items/42", active_class="active")["Item 42"],
+            ],
+        ],
+        section(cls="workspace-body")[RouterView()],
+    ]
 
 
 WorkspaceLayout.scoped_style = {
@@ -243,15 +224,11 @@ def LoginView(_: ComponentContext[RouterContext]):
         _AUTH_NOTICE = ""
         router.__set_path__("/admin", None)
 
-    return html.DIV(
-        {"class": "route-card"},
-        html.H2({}, "Sign In"),
-        html.P(
-            {"class": "guard-notice"},
-            _AUTH_NOTICE or "Sign in to unlock the /admin route.",
-        ),
-        html.BUTTON({"type": "button", "class": "primary-btn", "@click": _sign_in}, "Sign in as Admin"),
-    )
+    return div(cls="route-card")[
+        h2["Sign In"],
+        p(cls="guard-notice")[_AUTH_NOTICE or "Sign in to unlock the /admin route."],
+        button(type="button", cls="primary-btn", on_click=_sign_in)["Sign in as Admin"],
+    ]
 
 
 LoginView.scoped_style = {
@@ -279,12 +256,11 @@ def AdminView(_: ComponentContext[RouterContext]):
         _SESSION.authenticated = False
         router.__set_path__("/", None)
 
-    return html.DIV(
-        {"class": "route-card"},
-        html.H2({}, "Protected Admin"),
-        html.P({}, "Access granted by before_route_change guard."),
-        html.BUTTON({"type": "button", "class": "secondary-btn", "@click": _sign_out}, "Sign out"),
-    )
+    return div(cls="route-card")[
+        h2["Protected Admin"],
+        p["Access granted by before_route_change guard."],
+        button(type="button", cls="secondary-btn", on_click=_sign_out)["Sign out"],
+    ]
 
 
 AdminView.scoped_style = {
@@ -302,12 +278,11 @@ AdminView.scoped_style = {
 
 @define_component()
 def NotFoundView(context: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "route-card"},
-        html.H2({}, "Not Found"),
-        html.P({}, f"No route matched {context.props.path!r}."),
-        RouterLink(to="/", text=["Return Home"], attrs={"class": "action-link"}),
-    )
+    return div(cls="route-card")[
+        h2["Not Found"],
+        p[f"No route matched {context.props.path!r}."],
+        RouterLink(to="/", attrs={"class": "action-link"})["Return Home"],
+    ]
 
 
 NotFoundView.scoped_style = {
@@ -327,22 +302,19 @@ def RoutingDemoApp(_: ComponentContext[None]):
     router = use_router()
     current_path = use_computed(lambda: (router.current_match.value.path or "/") if router.current_match.value else "/")
 
-    return html.DIV(
-        {"class": "routing-demo"},
-        html.HEADER(
-            {"class": "demo-header"},
-            html.H1({}, "Routing & Guards Demo"),
-            html.SPAN({"class": "path-badge"}, use_computed(lambda: f"Path: {current_path.value}")),
-        ),
-        html.NAV(
-            {"class": "top-nav"},
-            RouterLink(to="/", text=["Home"], active_class="active", exact=True),
-            RouterLink(to="/workspace", text=["Workspace"], active_class="active"),
-            RouterLink(to="/admin", text=["Admin"], active_class="active"),
-            RouterLink(to="/login", text=["Login"], active_class="active"),
-        ),
-        html.MAIN({"class": "demo-stage"}, RouterView()),
-    )
+    return div(cls="routing-demo")[
+        header(cls="demo-header")[
+            h1["Routing & Guards Demo"],
+            span(cls="path-badge")[use_computed(lambda: f"Path: {current_path.value}")],
+        ],
+        nav(cls="top-nav")[
+            RouterLink(to="/", active_class="active", exact=True)["Home"],
+            RouterLink(to="/workspace", active_class="active")["Workspace"],
+            RouterLink(to="/admin", active_class="active")["Admin"],
+            RouterLink(to="/login", active_class="active")["Login"],
+        ],
+        main(cls="demo-stage")[RouterView()],
+    ]
 
 
 RoutingDemoApp.scoped_style = {

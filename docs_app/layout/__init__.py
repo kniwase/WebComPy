@@ -3,7 +3,7 @@ import os
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.elements import html
+from webcompy.html import a, article, div, footer, main, span
 from webcompy.router import RouterView
 from webcompy.signal import use_computed, use_state
 
@@ -23,15 +23,11 @@ _BANNER_DIV_STYLE = (
 
 
 def _dev_banner():
-    return html.DIV(
-        {"class": "dev-banner", "role": "note", "style": _BANNER_DIV_STYLE},
+    return div(cls="dev-banner", role="note", style=_BANNER_DIV_STYLE)[
         "You are viewing the development documentation. ",
-        html.A(
-            {"href": RELEASE_DOCS_URL, "style": "font-weight: 600"},
-            "Read the documentation for the current release",
-        ),
+        a(href=RELEASE_DOCS_URL, style="font-weight: 600")["Read the documentation for the current release"],
         ".",
-    )
+    ]
 
 
 @define_component()
@@ -73,44 +69,18 @@ def DocsRoot(_: ComponentContext[None]):
         },
     ]
     is_dev_docs = use_state(lambda: os.environ.get("WEBCOMPY_DOCS_VARIANT", "") == "dev")
-    return html.DIV(
-        {},
-        html.A({"class": "skip-link", "href": skip_href}, "Skip to main content"),
+    return div[
+        a(cls="skip-link", href=skip_href)["Skip to main content"],
         *([_dev_banner()] if is_dev_docs.value else []),
         DocsNavbar(pages),
-        html.MAIN(
-            {"id": "main-content", "tabindex": "-1"},
-            html.ARTICLE(
-                {},
-                RouterView(),
-            ),
-        ),
-        html.FOOTER(
-            {"class": "footer-strip"},
-            DocsLink(
-                {
-                    "href": "https://github.com/kniwase/WebComPy",
-                    "text": "Source Code",
-                }
-            ),
-            DocsLink(
-                {
-                    "href": "https://github.com/kniwase/WebComPy/discussions",
-                    "text": "Discussions",
-                }
-            ),
-            DocsLink(
-                {
-                    "href": "/llms.txt",
-                    "text": "llms.txt",
-                }
-            ),
-            html.SPAN(
-                {"class": "footer-note"},
-                "WebComPy is developed in the open — discussions and pull requests are welcome.",
-            ),
-        ),
-    )
+        main(id="main-content", tabindex="-1")[article[RouterView()]],
+        footer(cls="footer-strip")[
+            DocsLink(href="https://github.com/kniwase/WebComPy", text="Source Code"),
+            DocsLink(href="https://github.com/kniwase/WebComPy/discussions", text="Discussions"),
+            DocsLink(href="/llms.txt", text="llms.txt"),
+            span(cls="footer-note")["WebComPy is developed in the open — discussions and pull requests are welcome."],
+        ],
+    ]
 
 
 DocsRoot.scoped_style = {

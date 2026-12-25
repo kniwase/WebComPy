@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import br, div, h1, p, section, slot
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text
 
@@ -13,153 +13,120 @@ def _code(code: str) -> str:
 
 @define_component()
 def HomeContent(_: ComponentContext[None]):
-    return html.DIV(
-        {"class": "page-container home-page"},
-        html.SECTION(
-            {"class": "hero"},
-            html.H1({}, "Build Frontend in Python"),
-            html.P(
-                {"class": "hero-subtitle"},
+    return div(cls="page-container home-page")[
+        section(cls="hero")[
+            h1["Build Frontend in Python"],
+            p(cls="hero-subtitle")[
                 "Python-native reactive components with routing and SSR/SSG — "
-                "all in Python, running in the browser via Pyodide.",
-            ),
-            html.DIV(
-                {"class": "hero-actions"},
+                "all in Python, running in the browser via Pyodide."
+            ],
+            div(cls="hero-actions")[
                 DocsButton(
-                    {
-                        "text": "Get Started",
-                        "to": "/documents/getting-started/what-is-webcompy",
-                        "variant": "primary",
-                    }
+                    text="Get Started",
+                    to="/documents/getting-started/what-is-webcompy",
+                    variant="primary",
                 ),
                 DocsButton(
-                    {
-                        "text": "View on GitHub",
-                        "href": "https://github.com/kniwase/WebComPy",
-                    }
+                    text="View on GitHub",
+                    href="https://github.com/kniwase/WebComPy",
                 ),
-            ),
-        ),
-        html.SECTION(
-            {"class": "feature-cards"},
-            DocsCard(
-                {"title": "Reactive by default"},
-                slots={
-                    "default": lambda: (
-                        "Signals and computed values keep the DOM in sync automatically — no manual refresh calls."
-                    )
-                },
-            ),
-            DocsCard(
-                {"title": "Components & Router"},
-                slots={
-                    "default": lambda: (
+            ],
+        ],
+        section(cls="feature-cards")[
+            DocsCard(title="Reactive by default")[
+                slot(
+                    lambda: "Signals and computed values keep the DOM in sync automatically — no manual refresh calls."
+                )
+            ],
+            DocsCard(title="Components & Router")[
+                slot(
+                    lambda: (
                         "Function-style components with props, slots, and scoped CSS, plus client-side routing in history or hash mode."
                     )
-                },
-            ),
-            DocsCard(
-                {"title": "CLI, SSR & SSG"},
-                slots={
-                    "default": lambda: (
+                )
+            ],
+            DocsCard(title="CLI, SSR & SSG")[
+                slot(
+                    lambda: (
                         "Scaffold projects, run a dev server with live reload, and pre-render pages with server-side rendering or static site generation."
                     )
-                },
-            ),
-            DocsCard(
-                {"title": "Pyodide runtime"},
-                slots={
-                    "default": lambda: (
+                )
+            ],
+            DocsCard(title="Pyodide runtime")[
+                slot(
+                    lambda: (
                         "Your Python runs in the browser via Pyodide — reuse the ecosystem you know, including numpy and friends."
                     )
-                },
-            ),
-            DocsCard(
-                {"title": "Coming from Jinja2 + FastAPI?"},
-                slots={
-                    "default": lambda: html.DIV(
-                        {},
+                )
+            ],
+            DocsCard(title="Coming from Jinja2 + FastAPI?")[
+                slot(
+                    lambda: div[
                         "Migrate server-rendered FastAPI pages incrementally with ASGI host mounting and live before/after examples. ",
                         DocsLink(
-                            {
-                                "to": "/documents/migration/from-jinja2-fastapi",
-                                "text": "Read the Migration Guide →",
-                            }
+                            to="/documents/migration/from-jinja2-fastapi",
+                            text="Read the Migration Guide →",
                         ),
-                    )
-                },
-            ),
-            DocsCard(
-                {"title": "Accessible UI & Themes"},
-                slots={
-                    "default": lambda: html.DIV(
-                        {},
+                    ]
+                )
+            ],
+            DocsCard(title="Accessible UI & Themes")[
+                slot(
+                    lambda: div[
                         "Headless and token-themed dialogs, forms, and disclosures with built-in light and dark modes. ",
                         DocsLink(
-                            {
-                                "to": "/documents/basic/ui-primitives",
-                                "text": "Explore UI Primitives →",
-                            }
+                            to="/documents/basic/ui-primitives",
+                            text="Explore UI Primitives →",
                         ),
-                    )
-                },
-            ),
-        ),
-        DocsSection(
-            {"heading": "Try it in a minute"},
-            slots={
-                "default": lambda: html.DIV(
-                    {},
+                    ]
+                )
+            ],
+        ],
+        DocsSection(heading="Try it in a minute")[
+            slot(
+                lambda: div[
                     "Scaffold a project with the recommended uv setup:",
                     CodeBlock(
-                        {
-                            "lang": "bash",
-                            "code": _code(
-                                """
-                                mkdir webcompy-project && cd webcompy-project
-                                uv init
-                                uv add webcompy-cli
-                                uv run python -m webcompy init
-                                """
-                            ),
-                        }
+                        lang="bash",
+                        code=_code(
+                            """
+                            mkdir webcompy-project && cd webcompy-project
+                            uv init
+                            uv add webcompy-cli
+                            uv run python -m webcompy init
+                            """
+                        ),
                     ),
                     "Then define your first component:",
                     CodeBlock(
-                        {
-                            "lang": "python",
-                            "code": _code(
-                                """
-                                from webcompy.components import ComponentContext, define_component
-                                from webcompy.elements import html
+                        lang="python",
+                        code=_code(
+                            """
+                            from webcompy.components import ComponentContext, define_component
+                            from webcompy.html import h1
 
 
-                                @define_component()
-                                def HomePage(context: ComponentContext[None]):
-                                    return html.H1({}, "Hello WebComPy!")
-                                """
-                            ),
-                        }
+                            @define_component()
+                            def HomePage(context: ComponentContext[None]):
+                                return h1["Hello WebComPy!"]
+                            """
+                        ),
                     ),
                     DocsLink(
-                        {
-                            "to": "/documents/getting-started/installation",
-                            "text": "Full setup → Installation",
-                        }
+                        to="/documents/getting-started/installation",
+                        text="Full setup → Installation",
                     ),
-                    html.BR(),
+                    br(),
                     "Prefer Poetry? See the ",
                     DocsLink(
-                        {
-                            "to": "/documents/getting-started/installation",
-                            "text": "Installation",
-                        }
+                        to="/documents/getting-started/installation",
+                        text="Installation",
                     ),
                     " guide for the Poetry path.",
-                )
-            },
-        ),
-    )
+                ]
+            )
+        ],
+    ]
 
 
 HomeContent.scoped_style = {

@@ -21,7 +21,7 @@ Install fetch middlewares through `add_fetch_middleware` (`webcompy.ports`) and 
 ```python
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.ajax import HttpClient
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.ports import FetchNext, FetchRequest, add_fetch_middleware
 from webcompy import use_computed
 
@@ -35,12 +35,11 @@ def ApiConsumer(context: ComponentContext[None]):
     add_fetch_middleware(attach_auth)
     profile = use_async_result(lambda: HttpClient.get("/api/profile"))
 
-    return html.P(
-        {},
+    return p[
         use_computed(
             lambda: profile.data.value.text if profile.data.value is not None else "Loading..."
-        ),
-    )
+        )
+    ]
 ```
 
 Chains compose **outside-in** in registration order (`middlewares[0]` is outermost):

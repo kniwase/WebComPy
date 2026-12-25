@@ -1,7 +1,7 @@
 """Template not-found page component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, h3, pre
 from webcompy.router import RouterContext
 
 
@@ -9,14 +9,7 @@ from webcompy.router import RouterContext
 def NotFound(context: ComponentContext[RouterContext]):
     context.set_title("NotFound - WebCompy Template")
 
-    return html.DIV(
-        {},
-        html.H3(
-            {},
-            "NotFound",
-        ),
-        html.PRE(
-            {},
-            context.props.path,
-        ),
-    )
+    return div[
+        h3["NotFound"],
+        pre[context.props.path],
+    ]

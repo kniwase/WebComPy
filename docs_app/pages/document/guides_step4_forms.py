@@ -16,10 +16,8 @@ async def GuidesStep4FormsPage(context: ComponentContext[RouterContext]):
         doc,
         context.props.path,
         extra_content=DemoDisplay(
-            {
-                "title": "Step 4 Live Demo",
-                "app_name": "todo_tutorial/step4",
-                "demo_path": "/_demos/todo_tutorial/step4/app.py",
-            }
+            title="Step 4 Live Demo",
+            app_name="todo_tutorial/step4",
+            demo_path="/_demos/todo_tutorial/step4/app.py",
         ),
     )
