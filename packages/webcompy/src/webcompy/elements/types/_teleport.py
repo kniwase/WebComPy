@@ -391,7 +391,19 @@ class TeleportElement(DynamicElement):
             self._node_cache = self._init_node()
         return self._node_cache
 
+    def _try_adopt_prerendered_anchor(self) -> DOMNode | None:
+        if not is_live_client():
+            return None
+        existing = self._get_existing_node()
+        if existing and _is_unclaimed_prerendered(existing) and self._node_matches_existing(existing):
+            self._adopt_node(existing)
+            return existing
+        return None
+
     def _init_node(self) -> DOMNode:
+        adopted = self._try_adopt_prerendered_anchor()
+        if adopted is not None:
+            return adopted
         return self._create_node()
 
     def _create_node(self) -> DOMNode:
@@ -443,7 +455,10 @@ class TeleportElement(DynamicElement):
                     registry.enqueue_pending(self._to, self)
             return
         if not self._resolved:
-            self._resolve_target()
+            if self._node_cache is None and self._try_adopt_prerendered_anchor() is not None:
+                self._early_claim_ssr_block()
+            if not self._resolved:
+                self._resolve_target()
         if self._inline:
             if self._node_cache is not None and not _is_null_dom_node(self._node_cache.parentNode):
                 self._node_cache.remove()
