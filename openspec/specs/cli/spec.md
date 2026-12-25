@@ -997,3 +997,15 @@ Builds SHALL generate deterministic content-hashed bootstrap scripts under `/_we
 - **WHEN** an application registers no user workers and builds
 - **THEN** no executor bootstrap file SHALL be emitted and no worker code SHALL be imported on CPython during build
 - **AND** generated HTML SHALL expose `"__webcompy_executor__": {"role": "executor"}` in `#wc-manifest.workers.entries`
+
+### Requirement: Scaffolded init project components shall use the standard HTML expression DSL and reactive_view [REQ-CLI-052]
+
+- **Boundary**: `api`
+
+`python -m webcompy init` SHALL generate starter application components authored exclusively with `webcompy.html` lowercase tag factories, zero-argument or keyword-argument component calls, `RouterLink[...]` subscript children, and `with reactive_view:` blocks for reactive conditionals and list rendering, containing zero uppercase `html.DIV`-style element calls.
+
+#### Scenario: [API] Scaffolding a project produces standard DSL components that build and render
+
+- **WHEN** a developer runs `python -m webcompy init` in an empty directory and renders the scaffolded application
+- **THEN** every generated component module SHALL construct views via `webcompy.html` (and `with reactive_view:` on dynamic views) with zero uppercase `html.` tag factory calls
+- **AND** rendering the scaffolded home, input, and FizzBuzz routes SHALL succeed without errors
