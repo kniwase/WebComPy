@@ -142,3 +142,15 @@ Verification specification for `teleport`: each requirement traces exactly one `
 - **WHEN** the browser harness mounts and hydrates remote Teleports with element, text, and line-break children and dynamic containers into targets holding host siblings, opens an initially empty modal Teleport, and claims an SSR block
 - **THEN** host sibling identity, text, and order, absence of removals and recorded mismatches, host script presence, inline-fallback placement, and remaining comments SHALL match expectations exactly
 - **AND** Dynamic-container hydration leaves host text siblings unchanged with no mismatch recorded; inline fallback uses normal handling; no block comments remain after SSR claim.
+
+### Requirement: Async component Teleport anchor adoption and SSR block claim verification [TEST-TELEPORT-012]
+
+- **Traces**: `REQ-TELEPORT-012`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: async component Teleport against SSR anchor and block (empty and non-empty); missing-target inline fallback; client navigation without SSR anchor
+- **Pass-Criteria**: SHALL reuse SSR anchor with zero node-count mismatches, removed block markers, and no duplicate target nodes; fallback renders inline; navigation adds one anchor.
+
+#### Scenario: Traced requirement 012 holds
+
+- **WHEN** async components render Teleports for empty and non-empty SSR blocks, missing-target inline fallback, and client navigation without a prerendered anchor
+- **THEN** anchor identity, zero node-count mismatches, removed block markers, single target content, inline fallback placement, and preserved foreign siblings SHALL hold exactly
