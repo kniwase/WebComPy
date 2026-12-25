@@ -199,7 +199,7 @@ def test_router_link_reactive_to_preserves_subscript_child_reactive_bindings() -
 @pytest.mark.spec("TEST-ROUTER-039")
 def test_router_link_on_click_runs_before_navigation_across_subscript_text_and_reactive_to() -> None:
     router = _make_router()
-    to_sig = Signal("/docs")
+    to_sig = Signal("/")
     events: list[tuple[str, bool, str | None]] = []
     active_routers: list[Router] = []
 
@@ -231,6 +231,7 @@ def test_router_link_on_click_runs_before_navigation_across_subscript_text_and_r
             mounted_router = active_routers[0]
             links = result.query_selector_all("a")
             assert len(links) == 3
+            assert links[2].getAttribute("href") == "/"
 
             links[0].dispatchEvent(VirtualDOMEvent("click", cancelable=True))
             assert mounted_router.current_match.value is not None
@@ -243,6 +244,7 @@ def test_router_link_on_click_runs_before_navigation_across_subscript_text_and_r
             to_sig.value = "/docs"
             run_sync(inject(ASYNC_SCHEDULER_PORT_KEY).await_pending())
             links = result.query_selector_all("a")
+            assert links[2].getAttribute("href") == "/docs/"
             links[2].dispatchEvent(VirtualDOMEvent("click", cancelable=True))
             assert mounted_router.current_match.value is not None
             assert mounted_router.current_match.value.path.rstrip("/") == "/docs"
