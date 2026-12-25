@@ -67,10 +67,8 @@ def BrandSpinner(context: ComponentContext[BrandSpinnerProps]):
     classes = " ".join(part for part in ("brand-spinner", f"brand-spinner--{props.get('size', 'md')}", user_class) if part)
 
     return HeadlessSpinner(
-        {
-            "label": props.get("label", "Loading"),
-            "class_name": classes,
-        }
+        label=props.get("label", "Loading"),
+        class_name=classes,
     )
 
 
@@ -91,8 +89,8 @@ User classes are always appended **after** framework/default classes so consumer
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
 from webcompy.forms import Field, required
+from webcompy.html import div
 from webcompy.ui.headless import FormField, Input
 
 
@@ -100,21 +98,17 @@ from webcompy.ui.headless import FormField, Input
 def CustomEmailField(context: ComponentContext[None]):
     email = Field("", validators=[required()])
 
-    return html.DIV(
-        {},
+    return div[
         FormField(
-            {
-                "field": email,
-                "label": "Work Email",
-                "class_name": "field-row",
-                "class_label": "field-label",
-                "class_error": "field-error",
-            },
-            slots={"default": lambda: Input({"field": email, "class_name": "field-input"})},
-        ),
+            field=email,
+            label="Work Email",
+            class_name="field-row",
+            class_label="field-label",
+            class_error="field-error",
+        )[Input(field=email, class_name="field-input")],
         # Rendered outside FormField's slot: does NOT receive the email control_id or aria-describedby
-        Input({"value": "", "aria_label": "Standalone note", "class_name": "field-input"}),
-    )
+        Input(value="", aria_label="Standalone note", class_name="field-input"),
+    ]
 
 
 CustomEmailField.scoped_style = {
@@ -131,21 +125,19 @@ Before blur (`email.touched.value == False`), both `FormField` and `Input` carry
 Themed exports (`from webcompy.ui import ...`) delegate directly to the headless layer, so passing `class_name=` or part props (`class_panel`, `class_menu`, `class_tab`) appends your custom class last on top of the `@layer components` stylesheet:
 
 ```python
+from webcompy.html import slot
 from webcompy.ui import Card
 
-Card(
-    {"class_name": "pricing-card", "class_header": "pricing-card-head"},
-    slots={
-        "header": lambda: "Pro Plan",
-        "default": lambda: "$20 / month",
-    },
-)
+Card(class_name="pricing-card", class_header="pricing-card-head")[
+    slot("header", lambda: "Pro Plan"),
+    slot(lambda: "$20 / month"),
+]
 ```
 
 ## Behavior notes
 
 - **Hydration-stable generated IDs**: Multi-part widgets (`Tabs`, `Collapse`, `Dropdown`, `Modal`, `Drawer`, `RadioGroup`, `FormField`, `FileInput`, `FileDropzone`) compute `id`, `aria-controls`, `aria-labelledby`, `aria-describedby`, and radio group `name` from per-instance transfer IDs so SSR markup matches client hydration without ID collisions when multiple instances appear on the same page.
-- **`Field` vs. raw value mode on form controls**: Supplying `field=` connects a native input via `:bind` (`dirty` on edit, `touched` on blur, `data-state` validation gating). Omitting `field=` allows raw `value=` + `on_change=`: a plain scalar `value` seeds the control once, whereas passing a `Signal` synchronizes bidirectionally (`data-state` stays `"valid"` in raw mode). `FileInput` and `FileDropzone` follow the same `field=` vs. raw `value=` + `on_change=` contract using `list[LocalFile]` without `:bind`.
+- **`Field` vs. raw value mode on form controls**: Supplying `field=` connects a native input via `bind=` (`dirty` on edit, `touched` on blur, `data-state` validation gating). Omitting `field=` allows raw `value=` + `on_change=`: a plain scalar `value` seeds the control once, whereas passing a `Signal` synchronizes bidirectionally (`data-state` stays `"valid"` in raw mode). `FileInput` and `FileDropzone` follow the same `field=` vs. raw `value=` + `on_change=` contract using `list[LocalFile]` without `bind=`.
 - **Capture-phase outside click on `Dropdown`**: Opening a `Dropdown` attaches a capture-phase document click listener (stopping trigger click propagation cleanly) so clicking a second `Dropdown` closes the first without toggle races, and listeners clean up automatically on close or unmount.
 - **Toast timer lifecycle**: `use_toast()` clears auto-dismiss timers (`float` seconds, default `3.0`, or `None` to disable) on manual dismissal, timeout completion, and component destruction.
 
@@ -154,7 +146,7 @@ Card(
 - **Passing both `field=` and `value=` on a form control**: Supplying both props on `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`, `FileInput`, or `FileDropzone` raises an explicit conflict error. Choose either `field=` or raw controlled props.
 - **Expecting raw plain `value="abc"` strings to react externally**: Passing a non-`Signal` plain value seeds initial control state only; pass a `Signal[str]` / `Signal[bool]` / `Signal[list[LocalFile]]` as `value=` when programmatic updates must reflect inside the widget.
 - **Using `class` instead of `class_name` on components**: Because `class` is a reserved Python keyword in signatures and TypedDicts (though `"class"` works on raw HTML element attribute dicts), headless and themed primitives use `class_name` for the root class hook.
-- **Placing an `Input` outside `FormField`'s slot**: `FormField` confines its `FormFieldContext` DI provision strictly to its own slot render pass, so inputs rendered outside `slots={"default": ...}` stay independent.
+- **Placing an `Input` outside `FormField`'s slot**: `FormField` confines its `FormFieldContext` DI provision strictly to its own slot render pass, so inputs rendered outside `FormField(...)[...]` stay independent.
 - **Passing bare `class` or mutating `Tabs`/`Accordion` items in place**: Keep `Tabs` / `Accordion` definitions structural and put mutable per-panel signals inside each item's content generator.
 
 ## Next steps

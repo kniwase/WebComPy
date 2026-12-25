@@ -5,7 +5,7 @@ description: Render WebComPy Element trees from HTML strings with reactive {{ }}
 
 # HTML Templates
 
-`render_template()` lets you write HTML markup instead of nested `html.DIV(...)` calls. It parses your template string at compile time using Python's `html.parser.HTMLParser` and returns a standard WebComPy `Element` tree with full reactive bindings preserved.
+`render_template()` lets you write HTML markup instead of nested `div(...)` calls. It parses your template string at compile time using Python's `html.parser.HTMLParser` and returns a standard WebComPy `Element` tree with full reactive bindings preserved.
 
 Use HTML templates whenever a component view reads more cleanly as HTML, while keeping Python components and slots for composition.
 
@@ -141,7 +141,7 @@ Special attribute prefixes connect HTML elements directly to Python behavior:
 |---|---|---|
 | `@click="handler"` (any `@<event>`) | Callable or `async def` handler | Registers DOM event listener receiving `DOMEvent` |
 | `:ref="input_ref"` | `DomNodeRef` instance | Captures the mounted DOM node in `input_ref` |
-| `:bind="text_signal"` | Writable `Signal` (use Python `html.*` for `Field`) | Two-way binds input/textarea/select value or checkbox/radio checked state |
+| `:bind="text_signal"` | Writable `Signal` (use `webcompy.html` `bind=` for `Field`) | Two-way binds input/textarea/select value or checkbox/radio checked state |
 
 ```python
 from webcompy.elements import DomNodeRef
@@ -194,7 +194,7 @@ Note that `:`-prefixed prop names convert kebab-case to snake_case in `context.p
 > | Rejected directives | WebComPy alternative |
 > |---|---|
 > | `extends`, `block`/`endblock`, `include` | Compose layout and child components with `slots` or `RouterView` |
-> | `macro`/`endmacro`, `call`/`endcall`, `import`, `from` | Define a `@define_component()` function (or a helper returning `html.*` / `render_template(...)`) |
+> | `macro`/`endmacro`, `call`/`endcall`, `import`, `from` | Define a `@define_component()` function (or a helper returning `webcompy.html` elements / `render_template(...)`) |
 > | `set`, `with`/`endwith` | Compute local variables or `Computed` signals in Python before calling `render_template()` |
 > | `filter`/`endfilter`, `do`, `debug`, `autoescape`/`endautoescape` | Transform values in Python expressions / built-in filters |
 > | `trans`/`endtrans`, `pluralize` | Use `webcompy.i18n` (`use_i18n()`) and pass translated strings/signals into context |

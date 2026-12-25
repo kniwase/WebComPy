@@ -16,10 +16,8 @@ async def GuidesStep5RemoteDataPage(context: ComponentContext[RouterContext]):
         doc,
         context.props.path,
         extra_content=DemoDisplay(
-            {
-                "title": "Step 5 Live Demo",
-                "app_name": "todo_tutorial/step5",
-                "demo_path": "/_demos/todo_tutorial/step5/app.py",
-            }
+            title="Step 5 Live Demo",
+            app_name="todo_tutorial/step5",
+            demo_path="/_demos/todo_tutorial/step5/app.py",
         ),
     )

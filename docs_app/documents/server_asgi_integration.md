@@ -22,7 +22,7 @@ To mount a WebComPy UI at `/admin` inside an existing FastAPI host application:
 from fastapi import FastAPI
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import h1
 from webcompy.router import Router
 from webcompy_cli import create_asgi_app
 from webcompy_cli.config import WebComPyBuildConfig
@@ -33,7 +33,7 @@ import my_admin_app as app_module
 
 @define_component()
 def AdminHome(context: ComponentContext[None]):
-    return html.H1({}, "Admin Dashboard")
+    return h1["Admin Dashboard"]
 
 
 admin_router = Router(

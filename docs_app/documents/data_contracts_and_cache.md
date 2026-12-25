@@ -108,7 +108,8 @@ provide_cache_persistence(IndexedDBCachePersistence(prefix="my-app-cache:", max_
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, switch
+from webcompy.html import button, div, p
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
 from webcompy_data import use_mutation, use_query
 
@@ -125,21 +126,20 @@ def OrdersPanel(_: ComponentContext[None]):
         await creator.mutate(CreateOrderParams(region=region.value, amount_cents=2500))
         # All active queries tagged "orders" revalidate automatically
 
-    return html.DIV(
-        {},
-        html.BUTTON(
-            {"type": "button", "@click": add_sample, "disabled": creator.is_pending},
-            "Add Order",
-        ),
-        switch(
-            {"case": orders.is_loading, "generator": lambda: html.P({}, "Loading orders...")},
-            default=lambda: html.P(
-                {},
+    with reactive_view:
+        return div[
+            button(
+                type="button",
+                on_click=add_sample,
+                disabled=creator.is_pending.value,
+            )["Add Order"],
+            p["Loading orders..."]
+            if orders.is_loading.value
+            else p[
                 f"Rows: {len(orders.data.value.items) if orders.data.value else 0} "
-                f"(stale={orders.is_stale.value}, from_cache={orders.from_cache.value})",
-            ),
-        ),
-    )
+                f"(stale={orders.is_stale.value}, from_cache={orders.from_cache.value})"
+            ],
+        ]
 ```
 
 ### 2. Multi-source screens (`source="server"` and `source="local"`)
@@ -162,7 +162,7 @@ Calling `provide_data_source(WorkerDataSource(db_worker, pin=True), app=app)` al
 `ArrowTableBytes` and `ParquetBytes` are pure-Python `@dataclass(frozen=True)` wrappers around raw `bytes`. Over `WCPB` v1 HTTP/WebSocket RPC and Web Worker `MessageChannel`s, their `bytes` fields travel as zero-Base64 binary buffers:
 
 ```python
-from webcompy.elements import html
+from webcompy.html import button, div, p
 from webcompy.signal import use_computed
 from webcompy_data import DatasetTicket, use_streaming_query
 
@@ -174,11 +174,14 @@ def StreamMonitor(_: ComponentContext[None]):
     stream = use_streaming_query(stream_metrics, OrderFilter(region="us"))
     total_rows = use_computed(lambda: sum(chunk.row_count or 0 for chunk in stream.chunks))
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"Streamed rows: {total_rows.value} (streaming={stream.is_streaming.value})")),
-        html.BUTTON({"type": "button", "@click": lambda _ev: stream.close()}, "Stop"),
-    )
+    return div[
+        p[
+            use_computed(
+                lambda: f"Streamed rows: {total_rows.value} (streaming={stream.is_streaming.value})"
+            )
+        ],
+        button(type="button", on_click=lambda _ev: stream.close())["Stop"],
+    ]
 ```
 
 For multi-hundred-megabyte extracts hosted in S3, R2, GCS, or warehouse stages, return a short-lived `DatasetTicket(url=..., format="parquet", row_count=..., expires_at=...)` from a `QueryContract` (via `build_dataset_ticket()` on the server) and fetch `ticket.url` directly with `HttpClient` / `FetchPort` instead of streaming through an ASGI proxy.
