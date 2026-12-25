@@ -177,15 +177,16 @@ def _find_by_class(root: DOMNode, class_name: str) -> DOMNode | None:
 
 @pytest.mark.spec("TEST-ELEM-047")
 def test_empty_to_nonempty_sibling_switch_preserves_adopted_prerendered_sibling():
-    show_prev = Signal(False)
+    def _build_root(show_prev: Signal[bool]):
+        @define_component()
+        def PagerRoot(context):
+            prev_view = switch({"case": show_prev, "generator": lambda: div(cls="docs-pager-prev")["Prev"]})
+            next_view = switch(default=lambda: div(cls="docs-pager-next")["Next"])
+            return nav(cls="docs-pager")[prev_view, next_view]
 
-    @define_component()
-    def PagerRoot(context):
-        prev_view = switch({"case": show_prev, "generator": lambda: div(cls="docs-pager-prev")["Prev"]})
-        next_view = switch(default=lambda: div(cls="docs-pager-next")["Next"])
-        return nav(cls="docs-pager")[prev_view, next_view]
+        return PagerRoot
 
-    ssr_app = create_test_app(root_component=PagerRoot)
+    ssr_app = create_test_app(root_component=_build_root(Signal(False)))
     html_str = render_app_html(
         ssr_app,
         app_package_name="test_pkg",
@@ -194,7 +195,8 @@ def test_empty_to_nonempty_sibling_switch_preserves_adopted_prerendered_sibling(
         wheel_filename="test_pkg-0-py3-none-any.whl",
     )
 
-    client_app = WebComPyApp(root_component=PagerRoot, _render_context_class=_LiveHydrationContext)
+    show_prev = Signal(False)
+    client_app = WebComPyApp(root_component=_build_root(show_prev), _render_context_class=_LiveHydrationContext)
     ctx = client_app.create_render_context()
     assert isinstance(ctx, _LiveHydrationContext)
     try:
@@ -231,38 +233,41 @@ def test_empty_to_nonempty_sibling_switch_preserves_adopted_prerendered_sibling(
 
 @pytest.mark.spec("TEST-ELEM-047")
 def test_leaf_and_teleport_switches_skip_already_adopted_prerendered_siblings():
-    show_text = Signal(False)
-    show_br = Signal(False)
-    show_raw = Signal(False)
-    show_teleport = Signal(False)
+    def _build_root(
+        show_text: Signal[bool],
+        show_br: Signal[bool],
+        show_raw: Signal[bool],
+        show_teleport: Signal[bool],
+    ):
+        @define_component()
+        def SiblingCasesRoot(context):
+            return div(id="cases")[
+                div(cls="case-text")[
+                    switch({"case": show_text, "generator": lambda: text("new", enable_multiline=False)}),
+                    text("old", enable_multiline=False),
+                ],
+                div(cls="case-br")[
+                    switch({"case": show_br, "generator": break_line}),
+                    break_line(),
+                ],
+                div(cls="case-raw")[
+                    switch({"case": show_raw, "generator": lambda: raw_html("<b>new</b>", wrapper="span")}),
+                    raw_html("<b>old</b>", wrapper="span"),
+                ],
+                div(cls="case-teleport")[
+                    switch(
+                        {
+                            "case": show_teleport,
+                            "generator": lambda: Teleport({"to": "body"}, div(cls="tp-new")["new"]),
+                        }
+                    ),
+                    Teleport({"to": "body"}, div(cls="tp-old")["old"]),
+                ],
+            ]
 
-    @define_component()
-    def SiblingCasesRoot(context):
-        return div(id="cases")[
-            div(cls="case-text")[
-                switch({"case": show_text, "generator": lambda: text("new", enable_multiline=False)}),
-                text("old", enable_multiline=False),
-            ],
-            div(cls="case-br")[
-                switch({"case": show_br, "generator": break_line}),
-                break_line(),
-            ],
-            div(cls="case-raw")[
-                switch({"case": show_raw, "generator": lambda: raw_html("<b>new</b>", wrapper="span")}),
-                raw_html("<b>old</b>", wrapper="span"),
-            ],
-            div(cls="case-teleport")[
-                switch(
-                    {
-                        "case": show_teleport,
-                        "generator": lambda: Teleport({"to": "body"}, div(cls="tp-new")["new"]),
-                    }
-                ),
-                Teleport({"to": "body"}, div(cls="tp-old")["old"]),
-            ],
-        ]
+        return SiblingCasesRoot
 
-    ssr_app = create_test_app(root_component=SiblingCasesRoot)
+    ssr_app = create_test_app(root_component=_build_root(Signal(False), Signal(False), Signal(False), Signal(False)))
     html_str = render_app_html(
         ssr_app,
         app_package_name="test_pkg",
@@ -271,7 +276,14 @@ def test_leaf_and_teleport_switches_skip_already_adopted_prerendered_siblings():
         wheel_filename="test_pkg-0-py3-none-any.whl",
     )
 
-    client_app = WebComPyApp(root_component=SiblingCasesRoot, _render_context_class=_LiveHydrationContext)
+    show_text = Signal(False)
+    show_br = Signal(False)
+    show_raw = Signal(False)
+    show_teleport = Signal(False)
+    client_app = WebComPyApp(
+        root_component=_build_root(show_text, show_br, show_raw, show_teleport),
+        _render_context_class=_LiveHydrationContext,
+    )
     ctx = client_app.create_render_context()
     assert isinstance(ctx, _LiveHydrationContext)
     try:

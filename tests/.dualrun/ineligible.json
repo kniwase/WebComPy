@@ -9,6 +9,7 @@
   "tests/acceptance/api/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
   "tests/acceptance/cli/test_init_template_dsl.py": "pragma 'browser-dualrun: skip'",
   "tests/acceptance/components/test_deferred_setup.py": "module-scope side-effecting call at line 19",
+  "tests/acceptance/contracts/test_async_teleport_hydration.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 27",
   "tests/acceptance/contracts/test_fake_async_scheduler_port.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 5",
   "tests/acceptance/contracts/test_fake_fetch_port_stream.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 6",
   "tests/acceptance/contracts/test_fetch_port_bytes_body.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 8",
