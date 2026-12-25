@@ -2,7 +2,7 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, h1, input_, p
 from webcompy.signal import use_computed, use_state
 from webcompy.storage import use_local_storage
 
@@ -48,43 +48,27 @@ def StorageSyncDemo(_: ComponentContext[None]):
         shared.value = _default_payload()
         note_draft.value = ""
 
-    return html.DIV(
-        {
-            "class": use_computed(lambda: f"storage-sync-demo theme-{shared.value.get('theme', 'ocean')}"),
-        },
-        html.H1({}, "Cross-Tab Storage Sync"),
-        html.DIV(
-            {"class": "status-card"},
-            html.P({"class": "status-theme"}, use_computed(lambda: f"Theme: {shared.value.get('theme', 'ocean')}")),
-            html.P(
-                {"class": "status-note"},
-                use_computed(lambda: f"Note: {shared.value.get('note', 'Shared across tabs')}"),
-            ),
-            html.P({"class": "status-count"}, use_computed(lambda: f"Count: {shared.value.get('count', 0)}")),
-        ),
-        html.DIV(
-            {"class": "control-row"},
-            html.BUTTON({"type": "button", "@click": _set_theme("ocean")}, "Ocean"),
-            html.BUTTON({"type": "button", "@click": _set_theme("forest")}, "Forest"),
-            html.BUTTON({"type": "button", "@click": _set_theme("sunset")}, "Sunset"),
-        ),
-        html.DIV(
-            {"class": "note-row"},
-            html.INPUT(
-                {
-                    "type": "text",
-                    "placeholder": "Type a note to sync...",
-                    ":bind": note_draft,
-                }
-            ),
-            html.BUTTON({"type": "button", "@click": _save_note}, "Save Note"),
-        ),
-        html.DIV(
-            {"class": "control-row"},
-            html.BUTTON({"type": "button", "@click": _increment}, "+1 Counter"),
-            html.BUTTON({"type": "button", "@click": _reset}, "Reset"),
-        ),
-    )
+    return div(cls=use_computed(lambda: f"storage-sync-demo theme-{shared.value.get('theme', 'ocean')}"))[
+        h1["Cross-Tab Storage Sync"],
+        div(cls="status-card")[
+            p(cls="status-theme")[use_computed(lambda: f"Theme: {shared.value.get('theme', 'ocean')}")],
+            p(cls="status-note")[use_computed(lambda: f"Note: {shared.value.get('note', 'Shared across tabs')}")],
+            p(cls="status-count")[use_computed(lambda: f"Count: {shared.value.get('count', 0)}")],
+        ],
+        div(cls="control-row")[
+            button(type="button", on_click=_set_theme("ocean"))["Ocean"],
+            button(type="button", on_click=_set_theme("forest"))["Forest"],
+            button(type="button", on_click=_set_theme("sunset"))["Sunset"],
+        ],
+        div(cls="note-row")[
+            input_(type="text", placeholder="Type a note to sync...", bind=note_draft),
+            button(type="button", on_click=_save_note)["Save Note"],
+        ],
+        div(cls="control-row")[
+            button(type="button", on_click=_increment)["+1 Counter"],
+            button(type="button", on_click=_reset)["Reset"],
+        ],
+    ]
 
 
 StorageSyncDemo.scoped_style = {
