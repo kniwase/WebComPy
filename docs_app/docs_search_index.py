@@ -55,7 +55,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": (
             "Defining task state with use_reactive_list() and Signal",
             "Deriving counts and filtered views with use_computed()",
-            "Rendering keyed lists and filter buttons with with reactive_view:",
+            "Rendering keyed lists and filter buttons using with reactive_view:",
         ),
     },
     "/documents/guides/todo-components": {
@@ -88,7 +88,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "client-side FetchMiddleware mock.",
         "headings": (
             "Typed API payloads with @dataclass and HttpClient",
-            "Rendering loading and error UI with with reactive_view() as content:",
+            "Rendering loading and error UI using with reactive_view() as content:",
             "Client-side API mocking with FetchMiddleware",
         ),
     },

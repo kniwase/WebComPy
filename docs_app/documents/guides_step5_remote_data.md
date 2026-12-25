@@ -43,7 +43,7 @@ load_result = use_async_result(load_tasks)
 
 Use `async def` handlers for both creating tasks (`HttpClient.post("/api/tasks", json={"title": ...}, response_type=Task)`) and persisting checkbox changes (`HttpClient.patch(f"/api/tasks/{task['id']}", json={"done": checked}, response_type=Task)` triggered through `@AsyncWrapper()`).
 
-## Rendering loading and error UI with `with reactive_view() as content:`
+## Rendering loading and error UI using `with reactive_view() as content:`
 
 Use a handle-mode `with reactive_view() as content:` block to branch on `load_result.is_error.value` and `load_result.is_success.value` with standard Python `if`/`elif`/`else`, keeping the surrounding header, form, and toolbar static:
 

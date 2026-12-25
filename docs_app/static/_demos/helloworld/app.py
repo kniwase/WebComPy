@@ -5,7 +5,7 @@ from webcompy.html import div, h1
 
 @define_component("hello-world-app")
 def HelloWorld(_: ComponentContext[None]):
-    return div[h1["Hello WebComPy!"],]
+    return div[h1["Hello WebComPy!"]]
 
 
 app = WebComPyApp(root_component=HelloWorld)

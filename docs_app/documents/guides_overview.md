@@ -22,7 +22,7 @@ Each step runs a live interactive Pyodide demo and shows its full standalone `ap
 | 2 | [Step 2: Components](/documents/guides/todo-components) | Extracted `TodoItem` and `TodoToolbar` components using props and subscript slots | ~10 min |
 | 3 | [Step 3: Navigation](/documents/guides/todo-navigation) | Flat `Router` (`/`, `/active`, `/done`), `RouterLink[...]` active styling, and `RouterView` | ~10 min |
 | 4 | [Step 4: Forms](/documents/guides/todo-forms) | Add-task form with `use_field`, validators, `use_form`, `FormField`, `Input`, and `Checkbox` | ~15 min |
-| 5 | [Step 5: Remote Data](/documents/guides/todo-remote-data) | Typed `HttpClient` requests, `use_async_result` with `with reactive_view() as content:`, and an in-app `FetchMiddleware` mock | ~15 min |
+| 5 | [Step 5: Remote Data](/documents/guides/todo-remote-data) | Typed `HttpClient` requests, `use_async_result` using `with reactive_view() as content:`, and an in-app `FetchMiddleware` mock | ~15 min |
 | 6 | [Step 6: Deploy](/documents/guides/todo-deploy) | `ErrorBoundary` recovery and static build output with `webcompy generate` | ~10 min |
 
 ## How each step builds on the last

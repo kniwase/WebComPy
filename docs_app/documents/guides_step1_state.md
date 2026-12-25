@@ -59,7 +59,7 @@ visible_tasks = use_computed(
 
 Because `use_computed` tracks every signal read during execution, you never have to subscribe or recalculate counts manually when switching filters or toggling tasks.
 
-## Rendering keyed lists and filter buttons with `with reactive_view:`
+## Rendering keyed lists and filter buttons using `with reactive_view:`
 
 Import lowercase tag factories from `webcompy.html` and `reactive_view` from `webcompy.reactive_view`. Inside `with reactive_view:`, a standard Python list comprehension compiles into keyed reactive list reconciliation when you pass `key=task["id"]`, and `cls={...}` dictionaries toggle classes reactively:
 
