@@ -194,3 +194,89 @@ class TestRouterLinkPreload:
             link._event_handlers["mouseenter"](FakeDOMEvent())
             link._event_handlers["focus"](FakeDOMEvent())
         assert called_paths == ["/users/42", "/users/42"]
+
+
+class TestRouterLinkOnClick:
+    def test_on_click_non_callable_raises_type_error(self):
+        r = _make_router(mode="history")
+        with DIScope({_ROUTER_KEY: r}), pytest.raises(TypeError, match="on_click"):
+            TypedRouterLink(to="/home", text=["Home"], on_click=123)  # type: ignore[arg-type]
+
+    def test_on_click_runs_before_set_path_and_forwards_across_subscript(self):
+        r = _make_router(mode="history")
+        events: list[str] = []
+        orig_set_path = r.__set_path__
+
+        def _record_set_path(path: str, state):
+            events.append(f"nav:{path}")
+            orig_set_path(path, state)
+
+        r.__set_path__ = _record_set_path  # type: ignore[method-assign]
+
+        def _hook(ev):
+            ev_default = ev.preventDefault.called
+            events.append(f"hook:{ev_default}")
+
+        with DIScope({_ROUTER_KEY: r}):
+            link = TypedRouterLink(to="/home", on_click=_hook)["Home"]
+            ev = FakeDOMEvent(href="/home/")
+            link._on_click(ev)
+        assert events == ["hook:True", "nav:/home/"]
+
+    def test_on_click_preserved_across_refresh(self):
+        import asyncio
+
+        r = _make_router(mode="history")
+        calls: list[str] = []
+        to_sig = Signal("/home")
+
+        with DIScope({_ROUTER_KEY: r}):
+            link = TypedRouterLink(to=to_sig, on_click=lambda _ev: calls.append("clicked"))["Go"]
+            asyncio.run(link._refresh())
+            link._event_handlers["click"](FakeDOMEvent(href="/home/"))
+        assert calls == ["clicked"]
+
+    def test_on_click_sync_exception_aborts_navigation(self):
+        r = _make_router(mode="history")
+        navigated: list[str] = []
+        r.__set_path__ = lambda path, state: navigated.append(path)  # type: ignore[method-assign]
+
+        def _boom(_ev):
+            raise RuntimeError("sync boom")
+
+        with DIScope({_ROUTER_KEY: r}):
+            link = TypedRouterLink(to="/home", text=["Home"], on_click=_boom)
+            with pytest.raises(RuntimeError, match="sync boom"):
+                link._on_click(FakeDOMEvent(href="/home/"))
+        assert navigated == []
+
+    def test_on_click_coroutine_returning_callable_scheduled_and_navigates(self):
+        from webcompy.components import ComponentContext, define_component
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HISTORY_PORT_KEY
+        from webcompy.router import RouterKey
+        from webcompy_testing import FakeHistoryPort, TestRenderer, VirtualDOMEvent, run_sync
+
+        history = FakeHistoryPort(mode="history")
+        r = Router(
+            RouterPage(path="/", component=MagicMock(spec=object)),
+            RouterPage(path="/home", component=MagicMock(spec=object)),
+            history=history,
+        )
+        events: list[str] = []
+
+        async def _async_work():
+            events.append("async")
+
+        @define_component()
+        def LinkClickHost(_: ComponentContext[None]):
+            return TypedRouterLink(to="/home", text=["Home"], on_click=lambda _ev: _async_work())
+
+        parent_scope = DIScope({_ROUTER_KEY: r, RouterKey: r, HISTORY_PORT_KEY: history})
+        with TestRenderer.render(LinkClickHost, parent_scope=parent_scope) as res:
+            anchor = res.query_selector("a")
+            assert anchor is not None
+            anchor.dispatchEvent(VirtualDOMEvent("click", cancelable=True))
+            assert r.current_match.value is not None
+            assert r.current_match.value.path == "/home/"
+            run_sync(res._scope.inject(ASYNC_SCHEDULER_PORT_KEY).await_pending())
+        assert events == ["async"]

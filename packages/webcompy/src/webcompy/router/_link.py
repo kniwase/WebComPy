@@ -19,6 +19,7 @@ from webcompy.elements._dom_objs import DOMEvent
 from webcompy.elements.typealias._element_property import (
     AttrValue,
     ElementChildren,
+    EventHandler,
 )
 from webcompy.elements.types._element import Element
 from webcompy.router._pages import WebComPyRouterException
@@ -43,6 +44,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         active_class: Optional class name or signal applied when the route
             matches.
         exact: When ``True``, require an exact path match for active state.
+        on_click: Optional click callback invoked after preventing default
+            anchor navigation and before router navigation.
         _children_override: Pre-flattened child nodes supplied via subscript
             syntax.
         _from_subscript: Whether this instance was created via ``[...]``
@@ -50,6 +53,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
 
     Raises:
         WebComPyRouterException: If no ``Router`` instance is provided via DI.
+        TypeError: If ``on_click`` is neither ``None`` nor callable.
 
     """
 
@@ -72,9 +76,12 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         attrs: dict[str, AttrValue] | None = None,
         active_class: str | SignalBase[str] | None = None,
         exact: bool = False,
+        on_click: EventHandler | None = None,
         _children_override: list[ElementChildren] | None = None,
         _from_subscript: bool = False,
     ) -> None:
+        if on_click is not None:
+            raise NotImplementedError("RouterLink on_click is not implemented yet")
         try:
             router = inject(_ROUTER_KEY)
         except InjectionError:
