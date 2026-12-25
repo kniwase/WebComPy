@@ -52,6 +52,54 @@ TodoPanel.scoped_style = {
     ".panel-body": {
         "padding": "var(--space-3)",
     },
+    ".panel-body p": {
+        "display": "flex",
+        "flex-wrap": "wrap",
+        "align-items": "center",
+        "gap": "var(--space-2)",
+        "margin": "0 0 var(--space-3) 0",
+    },
+    ".panel-body input": {
+        "padding": "0.35rem 0.5rem",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-sm)",
+        "background": "var(--color-bg)",
+        "color": "var(--color-fg)",
+    },
+    ".filter-bar": {
+        "display": "flex",
+        "gap": "var(--space-2)",
+        "margin": "0 0 var(--space-3) 0",
+    },
+    ".panel-body ul": {
+        "padding": "0",
+        "margin": "0",
+    },
+    ".empty-state": {
+        "color": "var(--color-fg-muted)",
+        "font-size": "var(--font-size-sm)",
+        "margin": "var(--space-2) 0 0 0",
+    },
+    "button": {
+        "display": "inline-block",
+        "text-decoration": "none",
+        "padding": "0.35rem 0.75rem",
+        "border": "1px solid var(--color-accent)",
+        "border-radius": "var(--radius-sm)",
+        "transition": "background-color 0.15s ease, color 0.15s ease",
+        "background": "var(--color-bg-elevated)",
+        "color": "var(--color-fg)",
+        "cursor": "pointer",
+    },
+    "button:hover": {
+        "background": "var(--color-accent)",
+        "color": "var(--color-on-accent)",
+    },
+    ".filter-btn.active": {
+        "background": "var(--color-accent)",
+        "color": "var(--color-on-accent)",
+        "font-weight": "600",
+    },
 }
 
 
@@ -174,54 +222,6 @@ TodoApp.scoped_style = {
     ".todo-demo": {
         "padding": "var(--space-3)",
         "color": "var(--color-fg)",
-    },
-    ".todo-demo p": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".todo-demo input": {
-        "padding": "0.35rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".filter-bar": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".todo-demo ul": {
-        "padding": "0",
-        "margin": "0",
-    },
-    ".empty-state": {
-        "color": "var(--color-fg-muted)",
-        "font-size": "var(--font-size-sm)",
-        "margin": "var(--space-2) 0 0 0",
-    },
-    "button": {
-        "display": "inline-block",
-        "text-decoration": "none",
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-accent)",
-        "border-radius": "var(--radius-sm)",
-        "transition": "background-color 0.15s ease, color 0.15s ease",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    "button:hover": {
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-    ".filter-btn.active": {
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "font-weight": "600",
     },
 }
 
