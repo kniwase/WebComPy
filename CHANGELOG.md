@@ -16,6 +16,23 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.21] - 2026-12-26
+
+### Added
+
+- Added the expression-based Python HTML DSL (`webcompy.html` and lowercase `webcompy.elements.html` factories) with `tag(**attrs)[children]` construction, void factories, reactive `cls`/`style` dicts, directive keywords (`on_*`, `bind=`, `ref=`, `preserve_children=`, `key=`), recursive child flattening, unified `slot()` projection, deferred component setup, and static `.pyi` stubs (#383).
+- Added `with reactive_view:` / `with reactive_view() as h:` / `@reactive_view` AST desugaring for reactive conditionals and list comprehensions in component render functions (#384).
+- Added the optional `on_click=` side-effect hook parameter on `RouterLink` (`TypedRouterLink`) with sync/async handler support and framework event-error routing, and declared an explicit public `TEXT` stub in `elements/html/__init__.pyi` (#388).
+
+### Changed
+
+- Adopted `webcompy.html` and `reactive_view` across project scaffolding templates (`webcompy init`), runnable demos, deployment templates, guides, API reference, and `llms.txt` documentation (#385, #386).
+
+### Fixed
+
+- Guarded hydration node adoption against already-claimed DOM nodes and adopted prerendered anchors / claimed SSR blocks in async component `Teleport` elements (#387).
+- Hardened mutation testing gates, resolved core/CLI bugs, and removed remaining legacy PyScript terminology (#381).
+
 ## [0.0.20] - 2026-12-22
 
 ### Added
