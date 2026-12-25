@@ -1,7 +1,8 @@
 from contextlib import suppress
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
-from webcompy.elements import html, switch
+from webcompy.html import aside, button, div, nav, span
+from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext, RouterLink, RouterView, use_router
 from webcompy.signal import use_computed, use_state
 
@@ -33,56 +34,49 @@ def DocsLayout(context: ComponentContext[RouterContext]):
         with suppress(ValueError):
             router.after_route_change.remove(_close_mobile)
 
-    return html.DIV(
-        {"class": "docs-layout"},
-        html.BUTTON(
-            {
-                "type": "button",
-                "class": "docs-sidebar-toggle",
-                "aria-expanded": use_computed(lambda: "true" if mobile_open.value else "false"),
-                "aria-label": "Toggle documentation sidebar",
-                "@click": _toggle_mobile,
-            },
-            "Contents",
-        ),
-        html.ASIDE(
-            {"class": use_computed(lambda: "docs-sidebar open" if mobile_open.value else "docs-sidebar")},
-            DocsSidebar(None),
-        ),
-        html.DIV(
-            {"class": "docs-main"},
+    with reactive_view() as prev_view:
+        if pager.value[0] is not None:
+            prev_view.set(
+                div(cls="docs-pager-prev")[
+                    span(cls="docs-pager-label")["Previous"],
+                    RouterLink(to=use_computed(lambda: pager.value[0]["path"] if pager.value[0] else "/"))[
+                        use_computed(lambda: pager.value[0]["label"] if pager.value[0] else "")
+                    ],
+                ]
+            )
+        else:
+            prev_view.set(None)
+
+    with reactive_view() as next_view:
+        if pager.value[1] is not None:
+            next_view.set(
+                div(cls="docs-pager-next")[
+                    span(cls="docs-pager-label")["Next"],
+                    RouterLink(to=use_computed(lambda: pager.value[1]["path"] if pager.value[1] else "/"))[
+                        use_computed(lambda: pager.value[1]["label"] if pager.value[1] else "")
+                    ],
+                ]
+            )
+        else:
+            next_view.set(None)
+
+    return div(cls="docs-layout")[
+        button(
+            type="button",
+            cls="docs-sidebar-toggle",
+            aria_expanded=use_computed(lambda: "true" if mobile_open.value else "false"),
+            aria_label="Toggle documentation sidebar",
+            on_click=_toggle_mobile,
+        )["Contents"],
+        aside(cls=use_computed(lambda: "docs-sidebar open" if mobile_open.value else "docs-sidebar"))[DocsSidebar()],
+        div(cls="docs-main")[
             RouterView(),
-            html.NAV(
-                {"class": "docs-pager", "aria-label": "Page navigation"},
-                switch(
-                    {
-                        "case": use_computed(lambda: pager.value[0] is not None),
-                        "generator": lambda: html.DIV(
-                            {"class": "docs-pager-prev"},
-                            html.SPAN({"class": "docs-pager-label"}, "Previous"),
-                            RouterLink(
-                                to=use_computed(lambda: pager.value[0]["path"] if pager.value[0] else "/"),
-                                text=[use_computed(lambda: pager.value[0]["label"] if pager.value[0] else "")],
-                            ),
-                        ),
-                    },
-                ),
-                switch(
-                    {
-                        "case": use_computed(lambda: pager.value[1] is not None),
-                        "generator": lambda: html.DIV(
-                            {"class": "docs-pager-next"},
-                            html.SPAN({"class": "docs-pager-label"}, "Next"),
-                            RouterLink(
-                                to=use_computed(lambda: pager.value[1]["path"] if pager.value[1] else "/"),
-                                text=[use_computed(lambda: pager.value[1]["label"] if pager.value[1] else "")],
-                            ),
-                        ),
-                    },
-                ),
-            ),
-        ),
-    )
+            nav(cls="docs-pager", aria_label="Page navigation")[
+                prev_view,
+                next_view,
+            ],
+        ],
+    ]
 
 
 DocsLayout.scoped_style = {

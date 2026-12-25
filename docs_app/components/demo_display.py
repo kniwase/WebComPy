@@ -3,7 +3,7 @@ from typing import NotRequired, TypedDict
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import a, div, h2, iframe, slot
 from webcompy.signal import use_state
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text
@@ -20,13 +20,11 @@ class DemoComponentProps(TypedDict):
 
 
 def _demo_iframe(app_name: str, title: str):
-    return html.IFRAME(
-        {
-            "class": "demo-iframe",
-            "title": title,
-            "src": f"/_demos/standard.html?app={app_name}",
-            "data-demo-auto-resize": "true",
-        }
+    return iframe(
+        cls="demo-iframe",
+        title=title,
+        src=f"/_demos/standard.html?app={app_name}",
+        data_demo_auto_resize="true",
     )
 
 
@@ -59,49 +57,34 @@ def DemoDisplay(context: ComponentContext[DemoComponentProps]):
         new_tab_href = context.props.get("new_tab_href")
         if new_tab_href:
             actions = (
-                html.DIV(
-                    {"class": "demo-peer-actions"},
-                    html.A(
-                        {
-                            "class": "demo-new-tab-link",
-                            "href": new_tab_href,
-                            "target": "_blank",
-                            "rel": "noopener noreferrer",
-                        },
-                        "Open demo in new tab",
-                    ),
-                ),
+                div(cls="demo-peer-actions")[
+                    a(
+                        cls="demo-new-tab-link",
+                        href=new_tab_href,
+                        target="_blank",
+                        rel="noopener noreferrer",
+                    )["Open demo in new tab"]
+                ],
             )
-        return html.DIV(
-            {"class": "demo-peer-container"},
-            html.DIV(
-                {"class": "demo-peer-grid"},
-                html.DIV(
-                    {"class": "demo-peer-pane"},
-                    html.DIV({"class": "demo-peer-label"}, "Window A"),
+        return div(cls="demo-peer-container")[
+            div(cls="demo-peer-grid")[
+                div(cls="demo-peer-pane")[
+                    div(cls="demo-peer-label")["Window A"],
                     _demo_iframe(app_name, "Window A"),
-                ),
-                html.DIV(
-                    {"class": "demo-peer-pane"},
-                    html.DIV({"class": "demo-peer-label"}, "Window B"),
+                ],
+                div(cls="demo-peer-pane")[
+                    div(cls="demo-peer-label")["Window B"],
                     _demo_iframe(app_name, "Window B"),
-                ),
-            ),
+                ],
+            ],
             *actions,
-        )
+        ]
 
-    return html.DIV(
-        {"class": "demo-display-root"},
-        html.H2({"class": "demo-display-title"}, context.props["title"]),
-        DocsCard(
-            {"title": "Demo"},
-            slots={"default": _render_demo_body},
-        ),
-        DocsCard(
-            {"title": "Code"},
-            slots={"default": lambda: CodeBlock({"code": source_code, "lang": "python", "copyable": True})},
-        ),
-    )
+    return div(cls="demo-display-root")[
+        h2(cls="demo-display-title")[context.props["title"]],
+        DocsCard(title="Demo")[slot(_render_demo_body)],
+        DocsCard(title="Code")[slot(lambda: CodeBlock(code=source_code, lang="python", copyable=True))],
+    ]
 
 
 DemoDisplay.scoped_style = {

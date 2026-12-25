@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import button, div, li, nav, ul
 from webcompy.router import RouterLink
 from webcompy.signal import Signal, use_computed
 
@@ -13,18 +13,16 @@ def _render_section_items(pages: list[DocsPageEntry]):
         group = page.get("group")
         if group is not None and group != current_group:
             current_group = group
-            items.append(html.LI({"class": "docs-sidebar-group", "role": "presentation"}, current_group))
+            items.append(li(cls="docs-sidebar-group", role="presentation")[current_group])
         elif group is None:
             current_group = None
         items.append(
-            html.LI(
-                {},
+            li[
                 RouterLink(
                     to=page["path"],
-                    text=[page["label"]],
                     active_class="docs-sidebar-active",
-                ),
-            )
+                )[page["label"]]
+            ]
         )
     return tuple(items)
 
@@ -43,30 +41,21 @@ def DocsSidebar(_: ComponentContext[None]):
         state.value = not state.value
 
     sections = tuple(
-        html.DIV(
-            {"class": "docs-sidebar-section"},
-            html.BUTTON(
-                {
-                    "type": "button",
-                    "class": "docs-sidebar-section-toggle",
-                    "aria-expanded": use_computed(lambda idx=idx: "true" if _section_state(idx).value else "false"),
-                    "@click": lambda ev, idx=idx: _toggle_section(idx, ev),
-                },
-                section["title"],
-            ),
-            html.UL(
-                {
-                    "class": "docs-sidebar-links",
-                    "style": use_computed(
-                        lambda idx=idx: f"display: {'block' if _section_state(idx).value else 'none'};"
-                    ),
-                },
-                *_render_section_items(section["pages"]),
-            ),
-        )
+        div(cls="docs-sidebar-section")[
+            button(
+                type="button",
+                cls="docs-sidebar-section-toggle",
+                aria_expanded=use_computed(lambda idx=idx: "true" if _section_state(idx).value else "false"),
+                on_click=lambda ev, idx=idx: _toggle_section(idx, ev),
+            )[section["title"]],
+            ul(
+                cls="docs-sidebar-links",
+                style=use_computed(lambda idx=idx: f"display: {'block' if _section_state(idx).value else 'none'};"),
+            )[_render_section_items(section["pages"])],
+        ]
         for idx, section in enumerate(DOCS_SECTIONS)
     )
-    return html.NAV({"class": "docs-sidebar-nav", "aria-label": "Documentation navigation"}, *sections)
+    return nav(cls="docs-sidebar-nav", aria_label="Documentation navigation")[sections]
 
 
 DocsSidebar.scoped_style = {

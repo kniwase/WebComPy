@@ -4,8 +4,10 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
 from webcompy.di import inject
-from webcompy.elements import html, raw_html, repeat, switch
+from webcompy.elements import raw_html
+from webcompy.html import button, div, input_, kbd, li, p, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
+from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterLink, use_router
 from webcompy.signal import Computed, Signal, use_computed
 from webcompy.ui import Modal
@@ -212,7 +214,7 @@ def DocsSearch(_: ComponentContext[None]):
         def _cleanup_keydown() -> None:
             remove_keydown()
 
-    def _render_result(entry: SearchEntry, _key: str | int = ""):
+    def _render_result(entry: SearchEntry):
         path = entry["path"]
         meta = f"{entry['section']} / {entry['group']}" if entry["group"] else entry["section"]
         item_class = Computed(
@@ -221,88 +223,68 @@ def DocsSearch(_: ComponentContext[None]):
         main_children: list[Any] = [
             RouterLink(
                 to=path,
-                text=[entry["label"]],
                 attrs={"class": "docs-search-result-link"},
                 active_class="",
-            ),
+            )[entry["label"]],
         ]
         if entry["description"]:
-            main_children.append(html.SPAN({"class": "docs-search-result-desc"}, entry["description"]))
-        return html.LI(
-            {"class": item_class, "@click": lambda _ev: _close()},
-            html.DIV({"class": "docs-search-result-main"}, *main_children),
-            html.SPAN({"class": "docs-search-result-meta"}, meta),
-        )
+            main_children.append(span(cls="docs-search-result-desc")[entry["description"]])
+        return li(cls=item_class, on_click=lambda _ev: _close(), key=path)[
+            div(cls="docs-search-result-main")[main_children],
+            span(cls="docs-search-result-meta")[meta],
+        ]
 
+    @reactive_view
     def _render_modal_body():
-        return html.DIV(
-            {"class": "docs-search-body"},
-            html.DIV(
-                {"class": "docs-search-header"},
-                html.INPUT(
-                    {
-                        "type": "search",
-                        "id": "docs-search-input",
-                        "class": "docs-search-input",
-                        "placeholder": "Search documentation...",
-                        "aria-label": "Search documentation",
-                        ":bind": query,
-                        "@input": _on_input,
-                        "@keydown": _on_input_keydown,
-                    }
-                ),
-                html.BUTTON(
-                    {
-                        "type": "button",
-                        "class": "docs-search-close",
-                        "aria-label": "Close search",
-                        "@click": lambda _ev: _close(),
-                    },
-                    raw_html(_CLOSE_SVG, wrapper="span"),
-                ),
-            ),
-            switch(
-                {
-                    "case": has_results,
-                    "generator": lambda: html.UL(
-                        {"class": "docs-search-results"},
-                        repeat(results, _render_result, key=lambda item: item["path"]),
-                    ),
-                },
-                {
-                    "case": has_empty,
-                    "generator": lambda: html.P(
-                        {"class": "docs-search-empty"},
-                        "No matching documentation pages found.",
-                    ),
-                },
-            ),
-        )
+        with reactive_view() as results_view:
+            if has_results.value:
+                results_view.set(ul(cls="docs-search-results")[[_render_result(item) for item in results.value]])
+            elif has_empty.value:
+                results_view.set(p(cls="docs-search-empty")["No matching documentation pages found."])
+            else:
+                results_view.set(None)
 
-    return html.DIV(
-        {"class": "docs-search-root"},
-        html.BUTTON(
-            {
-                "type": "button",
-                "class": "docs-search-trigger",
-                "aria-label": "Search documentation",
-                "aria-keyshortcuts": "Control+K Meta+K /",
-                "@click": _open,
-            },
+        return div(cls="docs-search-body")[
+            div(cls="docs-search-header")[
+                input_(
+                    type="search",
+                    id="docs-search-input",
+                    cls="docs-search-input",
+                    placeholder="Search documentation...",
+                    aria_label="Search documentation",
+                    bind=query,
+                    on_input=_on_input,
+                    on_keydown=_on_input_keydown,
+                ),
+                button(
+                    type="button",
+                    cls="docs-search-close",
+                    aria_label="Close search",
+                    on_click=lambda _ev: _close(),
+                )[raw_html(_CLOSE_SVG, wrapper="span")],
+            ],
+            results_view,
+        ]
+
+    return div(cls="docs-search-root")[
+        button(
+            type="button",
+            cls="docs-search-trigger",
+            aria_label="Search documentation",
+            aria_keyshortcuts="Control+K Meta+K /",
+            on_click=_open,
+        )[
             raw_html(_SEARCH_SVG, wrapper="span"),
-            html.SPAN({"class": "docs-search-trigger-label"}, "Search"),
-            html.KBD({"class": "docs-search-kbd"}, "/"),
-        ),
+            span(cls="docs-search-trigger-label")["Search"],
+            kbd(cls="docs-search-kbd")["/"],
+        ],
         Modal(
-            {
-                "open": is_open,
-                "on_close": _close,
-                "aria_label": "Search documentation",
-                "class_panel": "docs-search-panel",
-            },
-            slots={"default": _render_modal_body},
-        ),
-    )
+            open=is_open,
+            on_close=_close,
+            aria_label="Search documentation",
+            class_panel="docs-search-panel",
+        )[slot(_render_modal_body)],
+    ]
 
 
 DocsSearch.scoped_style = {

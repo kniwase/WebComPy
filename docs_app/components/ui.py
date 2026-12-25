@@ -1,7 +1,7 @@
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import a, button, code, div, h2, section, slot
 from webcompy.router import RouterLink
 from webcompy.ui import Card
 
@@ -12,10 +12,7 @@ class InlineCodeProps(TypedDict, total=False):
 
 @define_component()
 def InlineCode(context: ComponentContext[InlineCodeProps]):
-    return html.CODE(
-        {"class": "ui-inline-code"},
-        context.props.get("text", ""),
-    )
+    return code(cls="ui-inline-code")[context.props.get("text", "")]
 
 
 class CardProps(TypedDict, total=False):
@@ -24,12 +21,15 @@ class CardProps(TypedDict, total=False):
 
 @define_component()
 def DocsCard(context: ComponentContext[CardProps]):
-    body = context.slots("default")
     title = context.props.get("title")
-    slots: dict = {"default": lambda: body}
     if title:
-        slots["header"] = lambda: title
-    return html.DIV({"class": "ui-card"}, Card({}, slots=slots))
+        return div(cls="ui-card")[
+            Card()[
+                slot("header", lambda: title),
+                slot(lambda: context.slots("default")),
+            ]
+        ]
+    return div(cls="ui-card")[Card()[slot(lambda: context.slots("default"))]]
 
 
 class SectionProps(TypedDict, total=False):
@@ -38,11 +38,10 @@ class SectionProps(TypedDict, total=False):
 
 @define_component()
 def DocsSection(context: ComponentContext[SectionProps]):
-    return html.SECTION(
-        {"class": "ui-section"},
-        html.H2({"class": "ui-section-heading"}, context.props.get("heading", "")),
-        html.DIV({"class": "ui-section-body"}, context.slots("default")),
-    )
+    return section(cls="ui-section")[
+        h2(cls="ui-section-heading")[context.props.get("heading", "")],
+        div(cls="ui-section-body")[context.slots("default")],
+    ]
 
 
 class LinkProps(TypedDict, total=False):
@@ -57,14 +56,10 @@ def DocsLink(context: ComponentContext[LinkProps]):
     if "to" in props:
         return RouterLink(
             to=props["to"],
-            text=[props.get("text", "")],
             attrs={"class": "ui-link"},
             active_class="",
-        )
-    return html.A(
-        {"class": "ui-link", "href": props.get("href", "#")},
-        props.get("text", ""),
-    )
+        )[props.get("text", "")]
+    return a(cls="ui-link", href=props.get("href", "#"))[props.get("text", "")]
 
 
 class ButtonProps(TypedDict, total=False):
@@ -87,39 +82,40 @@ def DocsButton(context: ComponentContext[ButtonProps]):
     variant = props.get("variant", "default")
     classes = "ui-button" + (f" ui-button-{variant}" if variant != "default" else "")
 
-    attrs: dict = {"class": classes, "type": props.get("type", "button")}
+    kwargs: dict[str, Any] = {"cls": classes}
+    link_attrs: dict[str, Any] = {"class": classes}
 
     if "href" in props:
-        attrs["href"] = props["href"]
+        kwargs["href"] = props["href"]
     if "aria_label" in props:
-        attrs["aria-label"] = props["aria_label"]
+        kwargs["aria_label"] = props["aria_label"]
+        link_attrs["aria-label"] = props["aria_label"]
     if "role" in props:
-        attrs["role"] = props["role"]
+        kwargs["role"] = props["role"]
+        link_attrs["role"] = props["role"]
     if "aria_checked" in props:
-        attrs["aria-checked"] = props["aria_checked"]
+        kwargs["aria_checked"] = props["aria_checked"]
+        link_attrs["aria-checked"] = props["aria_checked"]
     if "aria_expanded" in props:
-        attrs["aria-expanded"] = props["aria_expanded"]
+        kwargs["aria_expanded"] = props["aria_expanded"]
+        link_attrs["aria-expanded"] = props["aria_expanded"]
     if "aria_controls" in props:
-        attrs["aria-controls"] = props["aria_controls"]
+        kwargs["aria_controls"] = props["aria_controls"]
+        link_attrs["aria-controls"] = props["aria_controls"]
     if "onclick" in props:
-        attrs["@click"] = props["onclick"]
+        kwargs["on_click"] = props["onclick"]
 
     if "to" in props:
-        link_attrs = {k: v for k, v in attrs.items() if k not in ("@click", "type")}
-        link_attrs["class"] = classes
         return RouterLink(
             to=props["to"],
-            text=[props.get("text", "")],
             attrs=link_attrs,
             active_class="",
-        )
-    tag = html.A if "href" in props else html.BUTTON
-    if tag is html.A:
-        attrs.pop("type", None)
-    return tag(
-        attrs,
-        props.get("text", ""),
-    )
+        )[props.get("text", "")]
+    label = props.get("text", "")
+    if "href" in props:
+        return a(**kwargs)[label]
+    kwargs["type"] = props.get("type", "button")
+    return button(**kwargs)[label]
 
 
 InlineCode.scoped_style = {
