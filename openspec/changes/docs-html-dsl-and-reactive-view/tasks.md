@@ -22,7 +22,7 @@
 
 ## 5. LLM Documentation
 
-- [ ] 5.1 Update `docs_app/llms_preamble.md` with a canonical `webcompy.html` + `slot()` + `with reactive_view:` example (imported from `webcompy.reactive_view`, covering decoration-time grammar rules and linking `/documents/advanced/programmatic-elements` for low-level primitives), regenerate `docs_app/docs_search_index.py`, and verify `python3 scripts/check_llms_docs.py`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/generate_docs_search_index.py --check` pass (`REQ-DOCSLLMS-008`).
+- [x] 5.1 Update `docs_app/llms_preamble.md` with a canonical `webcompy.html` + `slot()` + `with reactive_view:` example (imported from `webcompy.reactive_view`, covering decoration-time grammar rules and linking `/documents/advanced/programmatic-elements` for low-level primitives), regenerate `docs_app/docs_search_index.py`, and verify `python3 scripts/check_llms_docs.py`, `python3 scripts/check-doc-spec-refs.py`, and `python3 scripts/generate_docs_search_index.py --check` pass (`REQ-DOCSLLMS-008`).
 
 ## 6. Docs E2E and End-to-End Verification
 

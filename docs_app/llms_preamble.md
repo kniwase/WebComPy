@@ -5,7 +5,7 @@
 **Core concepts**
 
 - **Dual-environment execution**: The same Python `webcompy` core code renders live DOM nodes in the browser (Pyodide) and HTML strings on the server (CPython or server-side Emscripten/Pyodide ASGI), separating active live-client lifecycle detection (`webcompy.utils.is_live_client()`, scoped per `RenderContext` via `RenderContext.is_live_client`) from the 3-value `ENVIRONMENT` (`"browser-main" | "browser-worker" | "server"`), convenience flags (`IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`), and Emscripten runtime mechanics (`IS_EMSCRIPTEN`, i.e., `platform.system() == "Emscripten"`) while switching ports via dependency injection (`RenderContext`).
-- **Reactivity by default**: `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` track dependencies automatically and update bound DOM text, attributes, lists (`repeat`), and conditional branches (`switch`) without manual DOM orchestration.
+- **Reactivity by default**: `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` track dependencies automatically and update bound DOM text, attributes, lists, and conditional branches inside `webcompy.html` and `with reactive_view:` without manual DOM orchestration.
 - **Light DOM custom elements**: Components are Python functions decorated with `@define_component()` returning virtual element trees with props, slots, lifecycle hooks (`on_before_rendering`, `on_mounted`, `on_before_destroy`), and component-scoped CSS.
 - **SSR hydration transfer**: State created inside component setup with `use_state`, `use_computed`, `use_reactive_list`, `use_reactive_dict`, and `use_async_result` (and `HttpClient` / `load_text` results) transfers cleanly from SSR/SSG HTML into the browser without flash or double-fetching.
 - **ASGI coexistence**: WebComPy dev/prod servers are standard Starlette ASGI applications that can mount sub-apps (`WebComPyServerConfig.mounts`) or be embedded inside host FastAPI/Starlette applications, alongside typed JSON-RPC (`webcompy.rpc`).
@@ -14,6 +14,8 @@
 **Important notes**
 
 - Always call `@define_component()` with parentheses; omitting arguments derives the custom-element tag from the function name (`HomePage` -> `<home-page>`), and passing `"custom-tag"` overrides it explicitly.
+- Author views with lowercase tag factories and `slot()` from `webcompy.html` (`tag(**attrs)[children]`, `tag[children]`, `cls`/`style` dicts, `on_*`, `bind=`, `ref=`, `key=`, `input_`/`del_`/`map_`/`object_`, and `RouterLink[...]`). Use `/documents/advanced/programmatic-elements` for low-level primitives (`ElementFactory`, `Element`, `create_element`, `switch`, `repeat`, `slots={...}`, custom hyphenated/colon DOM events, or non-`.py` environments).
+- Always import `reactive_view` from `webcompy.reactive_view` (it is not re-exported from `webcompy` or `webcompy.html`). Inside `with reactive_view:` (final statement, return mode), `with reactive_view() as h:` (handle mode), or `@reactive_view` helpers, only `if`/`elif`/`else`, single-name assignment, `pass`, and `return expr` / `h.set(expr)` are allowed; every path must terminate in one `return` or `h.set(...)`. Loops, attribute/subscript mutations, `def`/`class`/`with`/`try`, `:=`, `await`, `yield`, async comprehensions, nested `with reactive_view` blocks, and handle reassignment are rejected outside `lambda` bodies (`lambda` bodies stay untransformed). Functions using `reactive_view` require importable `.py` source files (no REPL/`exec()`/`.pyc`-only); functions without `reactive_view` take the zero-parse fast path.
 - Create reactive state via `use_state` / `use_reactive_list` / `use_reactive_dict` inside component setup functions when SSR-to-browser value transfer is needed.
 - No JavaScript build step or Node.js bundler is required for WebComPy applications.
 - Keep server/build configuration (`WebComPyBuildConfig`, `WebComPyServerConfig`, `StaticRoute`, `ServerPlugin`, `allow_secret_like_files`) in `webcompy_config.py`; keep browser-visible runtime config (`WebComPyAppConfig`) in your app module so server-only code and credential files never enter browser wheels.
@@ -25,8 +27,18 @@
 ```python
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, html
+from webcompy.elements import DOMEvent
+from webcompy.html import button, div, h1, h2, p, section, slot
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_computed, use_state
+
+
+@define_component()
+def PanelCard(context: ComponentContext[None]):
+    return section[
+        context.slots("header"),
+        div[context.slots("default")],
+    ]
 
 
 @define_component()
@@ -37,12 +49,13 @@ def CounterApp(context: ComponentContext[None]):
     def increment(_ev: DOMEvent) -> None:
         count.value += 1
 
-    return html.DIV(
-        {},
-        html.H1({}, "Counter"),
-        html.P({}, "Count: ", count, " (doubled: ", doubled, ")"),
-        html.BUTTON({"@click": increment}, "+1"),
-    )
+    with reactive_view:
+        return PanelCard[
+            slot("header")[h1["Counter"]],
+            h2[f"Count: {count.value}"],
+            p[f"Doubled: {doubled.value}"] if count.value > 0 else p["Click +1 to start."],
+            button(type="button", on_click=increment)["+1"],
+        ]
 
 
 app = WebComPyApp(root_component=CounterApp)

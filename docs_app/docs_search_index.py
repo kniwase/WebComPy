@@ -50,17 +50,18 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/guides/todo-app-shell": {
         "description": "Model tasks in a ReactiveList, track a filter signal with "
         "use_state, derive counts and filtered views with "
-        "use_computed, and render keyed lists with repeat().",
+        "use_computed, and render keyed lists with webcompy.html and "
+        "reactive_view.",
         "headings": (
             "Defining task state with use_reactive_list() and Signal",
             "Deriving counts and filtered views with use_computed()",
-            "Rendering keyed lists with repeat() and filter buttons",
+            "Rendering keyed lists and filter buttons with with reactive_view:",
         ),
     },
     "/documents/guides/todo-components": {
         "description": "Extract TodoItem and TodoToolbar into reusable "
-        "@define_component() components using props, named slots, "
-        "and component-scoped styles.",
+        "@define_component() components using props, subscript "
+        "slots, webcompy.html, and reactive_view.",
         "headings": (
             "Defining multi-word components with @define_component()",
             "Passing props and default slots into TodoToolbar",
@@ -68,8 +69,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/guides/todo-navigation": {
         "description": "Add client-side routes for All, Active, and Done views "
-        "using flat Router definitions, RouterLink active classes, "
-        "and RouterView inside TodoApp.",
+        "using flat Router definitions, RouterLink subscript "
+        "children, and RouterView inside TodoApp.",
         "headings": ("Sharing tasks across routed views", "Wiring Router, RouterLink, and RouterView"),
     },
     "/documents/guides/todo-forms": {
@@ -77,7 +78,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "FormField, and Input, and toggle task completion with Checkbox.",
         "headings": (
             "Validating input with use_field() and use_form()",
-            "Rendering controls with FormField, Input, and :bind",
+            "Rendering controls with FormField, Input, and bind=",
             "Toggling completion with Checkbox",
         ),
     },
@@ -87,7 +88,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "client-side FetchMiddleware mock.",
         "headings": (
             "Typed API payloads with @dataclass and HttpClient",
-            "Rendering loading and error UI with switch()",
+            "Rendering loading and error UI with with reactive_view() as content:",
             "Client-side API mocking with FetchMiddleware",
         ),
     },
@@ -925,13 +926,13 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/examples/hello-world": {
         "description": "Minimal WebComPy application demonstrating @define_component, "
-        "ComponentContext, html helpers, and WebComPyApp "
-        "bootstrapping.",
+        "ComponentContext, webcompy.html tag factories, and "
+        "WebComPyApp bootstrapping.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/examples/todo": {
-        "description": "Reactive list and dictionary mutations, fine-grained derived counts, "
-        "DomNodeRef inputs, child components, and scoped CSS in a browser "
+        "description": "Reactive list filtering, empty states, rich cls/style dictionaries, "
+        "slot() projection, and handle-mode reactive_view blocks in a browser "
         "ToDo app.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
