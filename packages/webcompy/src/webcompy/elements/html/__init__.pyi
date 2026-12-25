@@ -4,11 +4,11 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal, NoReturn, Protocol, TypeAlias, overload
 
 from webcompy.elements.generators import DomNodeRefKey, EventKey
-from webcompy.elements.generators import text as TEXT
 from webcompy.elements.typealias._element_property import AttrValue, ElementChildren, EventHandler
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._refference import DomNodeRef
-from webcompy.elements.types._text import NewLine
+from webcompy.elements.types._repeat import MultiLineTextElement
+from webcompy.elements.types._text import NewLine, TextElement
 from webcompy.signal import SignalBase
 
 StrAttr: TypeAlias = str | SignalBase[Any] | None
@@ -875,6 +875,7 @@ class _TextareaFactory(Protocol):
     def __getitem__(self, children: ChildInput) -> Element: ...
 
 def BR() -> NewLine: ...
+def TEXT(text: str | SignalBase[Any], enable_multiline: bool = True) -> MultiLineTextElement | TextElement: ...
 
 A: _LegacyFactory
 ABBR: _LegacyFactory
@@ -1085,4 +1086,4 @@ video: ElementFactory
 wbr: _VoidFactory
 
 __all__: list[str]
-_ = (ElementChildren, Iterable, TEXT, _LegacyAttrs)
+_ = (ElementChildren, Iterable, _LegacyAttrs)

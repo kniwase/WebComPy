@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import urllib.parse
+from inspect import iscoroutine, iscoroutinefunction
 from typing import (
     Any,
     Generic,
@@ -12,6 +13,7 @@ from typing import (
     cast,
 )
 
+from webcompy.aio import resolve_async
 from webcompy.di import inject
 from webcompy.di._exceptions import InjectionError
 from webcompy.di._keys import _ROUTER_KEY
@@ -19,6 +21,7 @@ from webcompy.elements._dom_objs import DOMEvent
 from webcompy.elements.typealias._element_property import (
     AttrValue,
     ElementChildren,
+    EventHandler,
 )
 from webcompy.elements.types._element import Element
 from webcompy.router._pages import WebComPyRouterException
@@ -43,6 +46,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         active_class: Optional class name or signal applied when the route
             matches.
         exact: When ``True``, require an exact path match for active state.
+        on_click: Optional click callback invoked after preventing default
+            anchor navigation and before router navigation.
         _children_override: Pre-flattened child nodes supplied via subscript
             syntax.
         _from_subscript: Whether this instance was created via ``[...]``
@@ -50,6 +55,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
 
     Raises:
         WebComPyRouterException: If no ``Router`` instance is provided via DI.
+        TypeError: If ``on_click`` is neither ``None`` nor callable.
 
     """
 
@@ -58,6 +64,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
     _path_params: SignalBase[dict[str, str]] | None
     _active_class: str | SignalBase[str] | None
     _exact: bool
+    _user_on_click: EventHandler | None
     _class_attr: Computed[str | bool] | None
     _aria_current_attr: Computed[str | bool] | None
 
@@ -72,9 +79,12 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         attrs: dict[str, AttrValue] | None = None,
         active_class: str | SignalBase[str] | None = None,
         exact: bool = False,
+        on_click: EventHandler | None = None,
         _children_override: list[ElementChildren] | None = None,
         _from_subscript: bool = False,
     ) -> None:
+        if on_click is not None and not callable(on_click):
+            raise TypeError(f"Event handler 'on_click' must be callable, got {type(on_click).__name__}")
         try:
             router = inject(_ROUTER_KEY)
         except InjectionError:
@@ -95,6 +105,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         self._router = router
         self._active_class = active_class
         self._exact = exact
+        self._user_on_click = on_click
         self._class_attr = None
         self._aria_current_attr = None
         self._reactive_attrs_initialized = False
@@ -155,6 +166,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             attrs=dict(self._given_attrs) if self._given_attrs else None,
             active_class=self._active_class,
             exact=self._exact,
+            on_click=self._user_on_click,
             _children_override=flat,
             _from_subscript=True,
         )
@@ -173,8 +185,20 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
     def _generate_children(self) -> list[ElementChildren]:
         return cast("list[ElementChildren]", self._text)
 
+    def _route_event_error(self, err: Exception) -> None:
+        from webcompy.elements.types._error_boundary import route_error_sync
+
+        route_error_sync(self, err, is_event_error=True)
+
     def _on_click(self, ev: DOMEvent) -> None:
         ev.preventDefault()
+        if self._user_on_click is not None:
+            if iscoroutinefunction(self._user_on_click):
+                resolve_async(self._user_on_click(ev), on_error=self._route_event_error)
+            else:
+                result = self._user_on_click(ev)
+                if iscoroutine(result):
+                    resolve_async(result, on_error=self._route_event_error)
         if self._query is not None:
             if not isinstance(self._query, SignalBase) or not isinstance(self._query.value, dict):  # type: ignore
                 raise WebComPyRouterException("Argument 'query' of RouterLink must be Signal Object of Dict.")

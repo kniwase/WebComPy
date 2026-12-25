@@ -89,7 +89,8 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
                     li(role="none")[
                         RouterLink(
                             to=page["to"],
-                            attrs={"role": "menuitem", "@click": lambda _ev: _close_all()},
+                            attrs={"role": "menuitem"},
+                            on_click=lambda _ev: _close_all(),
                         )[page["title"]]
                     ],
                     li(role="separator")[hr()],
@@ -106,7 +107,8 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
                             li(role="none")[
                                 RouterLink(
                                     to=sub["to"],
-                                    attrs={"role": "menuitem", "@click": lambda ev: _close_all()},
+                                    attrs={"role": "menuitem"},
+                                    on_click=lambda _ev: _close_all(),
                                 )[sub["title"]]
                             ]
                         )
@@ -116,7 +118,8 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
                         li(role="none")[
                             RouterLink(
                                 to=sub["to"],
-                                attrs={"role": "menuitem", "@click": lambda ev: _close_all()},
+                                attrs={"role": "menuitem"},
+                                on_click=lambda _ev: _close_all(),
                             )[sub["title"]]
                         ]
                     )
@@ -137,7 +140,7 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
             return li(cls="navbar-item")[
                 RouterLink(
                     to=page["to"],
-                    attrs={"@click": lambda ev: _close_all()},
+                    on_click=lambda _ev: _close_all(),
                 )[page["title"]]
             ]
         return None
@@ -146,8 +149,9 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
         div(cls="navbar-inner")[
             RouterLink(
                 to="/",
-                attrs={"class": "navbar-brand", "@click": lambda _ev: _close_all()},
+                attrs={"class": "navbar-brand"},
                 active_class="",
+                on_click=lambda _ev: _close_all(),
             )["WebComPy"],
             div(cls="navbar-right")[
                 div(

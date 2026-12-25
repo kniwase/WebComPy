@@ -34,7 +34,7 @@
   "tests/acceptance/contracts/test_transfer_meta.py": "pragma 'browser-dualrun: skip'",
   "tests/acceptance/contracts/test_typed_transfer.py": "module-scope side-effecting call at line 27",
   "tests/acceptance/reactive_view/test_import_protocol.py": "module-scope side-effecting call at line 14",
-  "tests/acceptance/router/test_router_link_dsl.py": "top-level import of 'webcompy_testing.FakeHistoryPort' at line 17",
+  "tests/acceptance/router/test_router_link_dsl.py": "top-level import of 'webcompy_testing.FakeHistoryPort' at line 19",
   "tests/conformance/test_gfm_spec.py": "pragma 'browser-dualrun: skip'",
   "tests/conformance/test_html_parity.py": "pragma 'browser-dualrun: skip'",
   "tests/conformance/test_spec_examples.py": "pragma 'browser-dualrun: skip'",

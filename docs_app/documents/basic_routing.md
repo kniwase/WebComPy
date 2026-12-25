@@ -156,6 +156,7 @@ RouterLink(
 - Subscript brackets `[...]` accept strings, signals, elements, or tuples of children — matching the same flattening rules as `webcompy.html`.
 - Pass `path_params`, `query`, or `params` as `Signal`s when parameterized targets or history state change dynamically.
 - When `active_class` is set and the link matches the active URL (`exact=False` matches child prefixes by default; `exact=True` requires an exact match), `RouterLink` appends `active_class` to `class` and sets `aria-current="page"`.
+- Pass `on_click=` (a sync callable or `async def` handler receiving the click `DOMEvent`) for click side effects such as closing menus or logging analytics; `RouterLink` runs it after calling `preventDefault()` and before navigating (synchronous exceptions skip navigation and route to event-error handling, while route cancellation belongs in `before_route_change`).
 
 ## Reading the active match with `use_router()`
 
