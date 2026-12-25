@@ -16,24 +16,24 @@ Pass a config dict (`{"name": "<prefix>"}`, optional `"duration"` in ms and `"on
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition, html
+from webcompy.elements import Transition
+from webcompy.html import button, div
 
 
 @define_component()
 def FadeNotice(context: ComponentContext[None]):
     visible = use_state(lambda: False)
 
-    return html.DIV(
-        {},
-        html.BUTTON(
-            {"type": "button", "@click": lambda _ev: setattr(visible, "value", not visible.value)},
-            "Toggle Notice",
-        ),
+    return div[
+        button(
+            type="button",
+            on_click=lambda _ev: setattr(visible, "value", not visible.value),
+        )["Toggle Notice"],
         Transition(
             {"name": "fade"},
-            lambda: html.DIV({"class": "notice-box"}, "Saved changes.") if visible.value else None,
+            lambda: div(cls="notice-box")["Saved changes."] if visible.value else None,
         ),
-    )
+    ]
 
 
 FadeNotice.scoped_style = {
@@ -99,7 +99,7 @@ All end-event listeners are detached cleanly on finalization.
 
 ## Single-child rule and replacement behavior
 
-`Transition`'s generator **must** return either `None` or a single element owning **one real DOM node** (any standard `html.*` element or a `Component` wrapper):
+`Transition`'s generator **must** return either `None` or a single element owning **one real DOM node** (any standard `webcompy.html` element or a `Component` wrapper):
 
 - Multi-node structures (`Fragment`, `Teleport`, `switch`, `repeat`, `Suspense`) and non-element values (bare strings, signals, text nodes) raise `WebComPyException` without inserting partial nodes.
 - **Replacing element A with element B**: `Transition` runs sequentially—element A completes (or finalizes) its leave sequence *before* element B mounts and starts entering, so two children never occupy the slot simultaneously.
@@ -113,7 +113,7 @@ When the browser matches `(prefers-reduced-motion: reduce)` (queried via `MediaQ
 
 ## Pitfalls
 
-- **Wrapping components default to `display: contents`**: Because `@define_component()` defaults its custom-element wrapper to `display: contents`, CSS transitions/animations cannot execute directly on that host box and never fire `transitionend`. WebComPy detects computed `display` values of `contents` or `none` during style resolution and logs a warning—declare `@define_component(display="block")` (or another box-generating `ComponentDisplay` / `:host` display rule) on transitioned components, or wrap an inner `html.DIV`.
+- **Wrapping components default to `display: contents`**: Because `@define_component()` defaults its custom-element wrapper to `display: contents`, CSS transitions/animations cannot execute directly on that host box and never fire `transitionend`. WebComPy detects computed `display` values of `contents` or `none` during style resolution and logs a warning—declare `@define_component(display="block")` (or another box-generating `ComponentDisplay` / `:host` display rule) on transitioned components, or wrap an inner `div`.
 - **Reactive `class` attributes on the transitioned child**: Avoid binding a changing `Signal`/`Computed` directly to the transitioned child's `"class"` attribute if that signal updates while an animation runs. When a bound class signal updates, WebComPy rewrites the full `class` attribute string and overwrites the active `-enter-*` / `-leave-*` classes. Put animated classes on an outer wrapper or toggle visual state classes on a descendant instead.
 - **`transition-property: all` with multiple durations**: Browsers can dispatch multiple property end events per duration entry when `all` is used; the timeout fallback guarantees the sequence still settles cleanly at the longest declared duration.
 

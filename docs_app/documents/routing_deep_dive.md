@@ -22,26 +22,24 @@ Define nested routes using `children` (and an optional `""` index child), wrap c
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, h2, main, nav
 from webcompy.router import Router, RouterContext, RouterLink, RouterView, lazy
 
 
 @define_component()
 def AdminLayout(context: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "admin-shell"},
-        html.NAV(
-            {},
-            RouterLink(to="/admin", text=["Overview"], active_class="active", exact=True),
-            RouterLink(to="/admin/users", text=["Users"], active_class="active"),
-        ),
-        html.MAIN({}, RouterView()),  # depth 1 renders matched child route
-    )
+    return div(cls="admin-shell")[
+        nav[
+            RouterLink(to="/admin", active_class="active", exact=True)["Overview"],
+            RouterLink(to="/admin/users", active_class="active")["Users"],
+        ],
+        main[RouterView()],  # depth 1 renders matched child route
+    ]
 
 
 @define_component()
 def AdminIndex(context: ComponentContext[RouterContext]):
-    return html.H2({}, "Admin Overview")
+    return h2["Admin Overview"]
 
 
 router = Router(
@@ -122,7 +120,7 @@ Use `SubRouter` to split routes across modules with shared prefixes, optional la
 
 ```python
 from webcompy.components import ComponentContext
-from webcompy.elements import html
+from webcompy.html import article, div, h1
 from webcompy.router import Router, RouterContext, RouterView, SubRouter
 
 docs_router = SubRouter(prefix="/documents", prerender=True, resources=["index.json"])
@@ -130,17 +128,17 @@ docs_router = SubRouter(prefix="/documents", prerender=True, resources=["index.j
 
 @docs_router.layout  # -> <documents-layout>
 def docs_layout(context: ComponentContext[RouterContext]):
-    return html.DIV({"class": "docs-layout"}, RouterView())
+    return div(cls="docs-layout")[RouterView()]
 
 
 @docs_router.page("")  # /documents -> <documents-page>
 def index(context: ComponentContext[RouterContext]):
-    return html.H1({}, "Documentation")
+    return h1["Documentation"]
 
 
 @docs_router.page("/{slug}", path_params=[{"slug": "intro"}, {"slug": "guide"}])
-def article(context: ComponentContext[RouterContext]):
-    return html.ARTICLE({}, context.props.path_params["slug"])
+def article_page(context: ComponentContext[RouterContext]):
+    return article[context.props.path_params["slug"]]
 
 
 docs_router.add_lazy_page("/playground", "my_app.pages.playground:PlaygroundPage", __file__)
@@ -201,10 +199,10 @@ from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.router import RouterLink
 
 # Prefix match (/admin/users keeps "/admin" active), segment-boundary safe ("/adminx" does not match)
-nav_link = RouterLink(to="/admin", text=["Admin"], active_class="is-active")
+nav_link = RouterLink(to="/admin", active_class="is-active")["Admin"]
 
 # Exact match ("/" or index tabs)
-home_link = RouterLink(to="/", text=["Home"], active_class="is-active", exact=True)
+home_link = RouterLink(to="/", active_class="is-active", exact=True)["Home"]
 
 # Disable framework scroll restoration if your app manages scroll manually
 app = WebComPyApp(

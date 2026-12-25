@@ -28,7 +28,7 @@ from webcompy.components import (
     define_component,
     on_before_rendering,
 )
-from webcompy.elements import html
+from webcompy.html import section
 from webcompy.template import render_markdown
 
 
@@ -40,7 +40,7 @@ async def ReleaseNotesPanel(context: ComponentContext[dict[str, str]]):
     async def log_visit():
         print("Rendering release notes")
 
-    return html.SECTION({"class": "notes"}, render_markdown(source))
+    return section(cls="notes")[render_markdown(source)]
 ```
 
 Key execution contracts:
@@ -55,15 +55,16 @@ Wrap one or more `async def` components in `Suspense` (or its helper `suspense()
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Suspense, html
+from webcompy.elements import Suspense
+from webcompy.html import p
 
 
 @define_component()
 def DashboardSection(context: ComponentContext[None]):
     return Suspense(
-        fallback=lambda: html.P({"class": "skeleton"}, "Loading dashboard metrics…"),
-        children=lambda: MetricsGrid(None),
-        error_fallback=lambda: html.P({"class": "error"}, "Failed to load dashboard."),
+        fallback=lambda: p(cls="skeleton")["Loading dashboard metrics…"],
+        children=lambda: MetricsGrid(),
+        error_fallback=lambda: p(cls="error")["Failed to load dashboard."],
         timeout=8.0,
     )
 ```
@@ -86,16 +87,17 @@ def DashboardSection(context: ComponentContext[None]):
 Wrap browser-only widgets (charts, canvas tools, WebGL/audio wrappers, components importing browser packages) inside `ClientOnly` or `client_only` from `webcompy.elements`:
 
 ```python
-from webcompy.elements import ClientOnly, client_only, html
+from webcompy.elements import ClientOnly, client_only
+from webcompy.html import div
 
 chart = ClientOnly(
-    children=lambda: InteractiveChart(None),
-    fallback=lambda: html.DIV({"class": "chart-placeholder"}, "Loading chart…"),
+    children=lambda: InteractiveChart(),
+    fallback=lambda: div(cls="chart-placeholder")["Loading chart…"],
 )
 
 # Functional helper with identical behavior:
 analytics = client_only(
-    children=lambda: AnalyticsTracker(None),
+    children=lambda: AnalyticsTracker(),
     fallback=None,  # renders an empty placeholder text node on the server
 )
 ```
@@ -126,7 +128,7 @@ Async signal callbacks (`@signal.on_after_updating async def ...`) follow intent
 
 ## Behavior notes & pitfalls
 
-- **Always wrap `children` and `fallback` in lambdas**: `ClientOnly(InteractiveChart(None))` would evaluate `InteractiveChart(None)` immediately during SSR before `ClientOnly` runs! Always pass `children=lambda: InteractiveChart(None)` and `fallback=lambda: ...`.
+- **Always wrap `children` and `fallback` in lambdas**: `ClientOnly(InteractiveChart())` would evaluate `InteractiveChart()` immediately during SSR before `ClientOnly` runs! Always pass `children=lambda: InteractiveChart()` and `fallback=lambda: ...`.
 - **Keep `provide()` scoped cleanly inside `Suspense`**: `Suspense` snapshots and restores the active DI scope after probing children, so a `provide()` inside a child does not leak into sibling components.
 - **`ErrorBoundary` vs `Suspense(error_fallback=...)`**: Use `error_fallback` when an async fetch/setup failure should stay local to that `Suspense`; omit it when errors should escalate to an enclosing `ErrorBoundary` (which provides `reset()` to retry and obeys SSG fail-fast rules).
 

@@ -39,7 +39,7 @@ Import `css_text` and `css_text_template` from `webcompy.template` to write stan
 ```python
 from webcompy import load_text
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div
 from webcompy.template import css_text
 
 
@@ -47,7 +47,7 @@ from webcompy.template import css_text
 async def ExternalStyledCard(context: ComponentContext[None]):
     css_src = await load_text("styles/card.css")
     ExternalStyledCard.scoped_style = css_text(css_src)
-    return html.DIV({"class": "card-body"}, "Styled from styles/card.css")
+    return div(cls="card-body")["Styled from styles/card.css"]
 ```
 
 For reactive CSS strings with `{{ var }}` or `{{ a.b.c }}` interpolations, combine `css_text_template(source, context)` with `reactive_scoped_style(...)`:
@@ -55,7 +55,7 @@ For reactive CSS strings with `{{ var }}` or `{{ a.b.c }}` interpolations, combi
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component, reactive_scoped_style
-from webcompy.elements import html
+from webcompy.html import div
 from webcompy.template import css_text_template
 
 
@@ -78,7 +78,7 @@ def SwatchBox(context: ComponentContext[None]):
         )
     )
 
-    return html.DIV({"class": "box"}, "Reactive swatch")
+    return div(cls="box")["Reactive swatch"]
 ```
 
 `css_text_template()` returns a synchronous factory that resolves holes when `reactive_scoped_style` evaluates its internal `Computed`. When loading templates from disk via `await load_text(...)`, await the file before passing the string into `css_text_template()`.
@@ -90,7 +90,7 @@ Declare signal-driven component CSS inside setup using `reactive_scoped_style(fu
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component, reactive_scoped_style
-from webcompy.elements import html
+from webcompy.html import div
 
 
 @define_component()
@@ -104,7 +104,7 @@ def ProgressMeter(context: ComponentContext[None]):
     )
     context.use_reactive_scoped_style(style)
 
-    return html.DIV({"class": "track"}, html.DIV({"class": "fill"}))
+    return div(cls="track")[div(cls="fill")]
 ```
 
 Runtime behavior and lifecycle:
@@ -157,7 +157,7 @@ When theme or UI customization (accent colors, density, contrast mode) is persis
 ```python
 from webcompy.app import WebComPyApp, pre_paint_vars, use_pre_paint_style
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, option, select
 
 accent_style = pre_paint_vars(
     key="accent",
@@ -173,11 +173,10 @@ accent_style = pre_paint_vars(
 def AccentSwitcher(context: ComponentContext[None]):
     accent = use_pre_paint_style(accent_style)
 
-    return html.SELECT(
-        {":bind": accent},
-        html.OPTION({"value": "ocean"}, "Ocean"),
-        html.OPTION({"value": "amber"}, "Amber"),
-    )
+    return select(bind=accent)[
+        option(value="ocean")["Ocean"],
+        option(value="amber")["Amber"],
+    ]
 
 app = WebComPyApp(root_component=AccentSwitcher)
 app.append_style(accent_style)
@@ -215,7 +214,7 @@ def AccordionCard(context: ComponentContext[None]):
             }
         )
     )
-    return html.DIV({"class": "inner"}, "...")
+    return div(cls="inner")["..."]
 ```
 
 WebComPy rewrites `:host` selectors to target the component's custom-element tag paired with its `webcompy-cid-*` attribute, working identically in SSR HTML and browser runtime updates. Display precedence on the wrapper is strictly layered: framework default (`contents` in `components`) < `@define_component(display=...)` < component `:host` rules in `webcompy-scope` < unlayered `app.append_style`.

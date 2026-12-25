@@ -22,14 +22,14 @@ Always invoke `@define_component(...)` as a decorator factory with parentheses. 
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import footer, header, main
 
 
 @define_component(custom_element_name="app-status-card", display="block")
 def StatusCard(context: ComponentContext[None]):
     return [
-        html.HEADER({}, "System"),
-        html.MAIN({}, "All services operational"),
+        header["System"],
+        main["All services operational"],
     ]
 ```
 
@@ -37,15 +37,15 @@ def StatusCard(context: ComponentContext[None]):
 
 ### 1. Return multiple roots with a single parent-facing DOM node
 
-Returning a sequence (`list` / `tuple`) renders those elements directly as Light DOM children of the custom-element wrapper while preserving the parent's single-node identity contract (`repeat`, `switch`, and hydration reconciliation treat `<article-card>` as one node):
+Returning a sequence (`list` / `tuple`) renders those elements directly as Light DOM children of the custom-element wrapper while preserving the parent's single-node identity contract (dynamic list rendering, conditional branches, and hydration reconciliation treat `<article-card>` as one node):
 
 ```python
 @define_component()
 def ArticleCard(context: ComponentContext[None]):
     return [
-        html.HEADER({}, "Title"),
-        html.MAIN({}, "Body"),
-        html.FOOTER({}, "Footer"),
+        header["Title"],
+        main["Body"],
+        footer["Footer"],
     ]
 ```
 
@@ -57,7 +57,7 @@ Use `@on_mounted` / `@on_unmounted` (or `context.on_mounted(...)` / `context.on_
 
 ```python
 from webcompy.components import ComponentContext, define_component, on_mounted, on_unmounted
-from webcompy.elements import html
+from webcompy.html import div
 
 
 @define_component()
@@ -70,10 +70,10 @@ def ChartWidget(context: ComponentContext[None]):
     def disconnected():
         print("Wrapper disconnected from document")
 
-    return html.DIV({"class": "chart-host"})
+    return div(cls="chart-host")
 ```
 
-In the browser, connection callbacks run after the current render commits so the wrapper's children are already in the DOM, and temporary moves within the same document (such as keyed `repeat` reordering) are coalesced so neither hook fires spuriously. When a component is removed, its wrapper detaches first, then `on_unmounted` runs, and finally `on_before_destroy` runs.
+In the browser, connection callbacks run after the current render commits so the wrapper's children are already in the DOM, and temporary moves within the same document (such as keyed list reordering) are coalesced so neither hook fires spuriously. When a component is removed, its wrapper detaches first, then `on_unmounted` runs, and finally `on_before_destroy` runs.
 
 ### 3. Bridge external JavaScript attributes with `observed_attributes`
 
@@ -82,13 +82,13 @@ Declare `observed_attributes=("theme-color", ...)` to expose DOM attribute chang
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import span
 
 
 @define_component(observed_attributes=("theme-color",))
 def ThemeBadge(context: ComponentContext[dict]):
     label = use_computed(lambda: context.props["theme_color"] or "default")
-    return html.SPAN({}, label)
+    return span[label]
 ```
 
 External JavaScript updating the custom element drives WebComPy reactively without recreating the wrapper:
@@ -106,7 +106,7 @@ Because unknown custom elements default to `display: inline`, WebComPy emits `[w
 ```python
 @define_component(display="block")
 def CardPanel(context: ComponentContext[None]):
-    return html.DIV({"class": "body"}, "Box-generating wrapper")
+    return div(cls="body")["Box-generating wrapper"]
 
 
 CardPanel.scoped_style = {
@@ -126,7 +126,7 @@ Cascade precedence runs strictly: `[webcompy-component] { display: contents; }` 
 ## Pitfalls
 
 - **Structural CSS selectors across component wrappers**: Every component contributes one real DOM node (`<user-card>`), so sibling/child selectors like `.parent > div` or `:first-child` see the custom-element tag unless styled inside the template or via `:host`.
-- **Root attribute hoisting assumptions**: Placing `id`, `class`, or `@click` on the outermost returned template element attaches them to that child, not `<my-component>`.
+- **Root attribute hoisting assumptions**: Placing `id`, `class`, or `on_click` on the outermost returned template element attaches them to that child, not `<my-component>`.
 - **Mutating caller prop dicts with `observed_attributes`**: When `observed_attributes` is set, `context.props` receives a copied snapshot merged with observed attribute state, so mutating the caller's original dict afterwards has no effect.
 - **Omitting `display="block"` inside `Transition`**: Components wrapped directly inside `Transition` require a real CSS box (`display="block"` or `:host { display: block; }`); layout-transparent (`display: contents`) wrappers cannot animate dimensions/transforms.
 - **Legacy bare `@define_component` decorator**: The old un-parenthesized `@define_component` form is removed — always write `@define_component(...)` (and verify `lazy("mod:Attr", __file__)` strings after any component rename).
