@@ -1,6 +1,6 @@
 ---
 title: Step 3 — Navigation
-description: Add client-side routes for All, Active, and Done views using flat Router definitions, RouterLink active classes, and RouterView inside TodoApp.
+description: Add client-side routes for All, Active, and Done views using flat Router definitions, RouterLink subscript children, and RouterView inside TodoApp.
 ---
 
 # Step 3 — Navigation
@@ -13,15 +13,17 @@ The live interactive demo and complete source for this step appear at the bottom
 
 Each routed page component mounts when its path matches, so the task list needs to outlive an individual route transition. This tutorial keeps `tasks` in a module-level `ReactiveList` (`tasks: ReactiveList[TaskItem] = ReactiveList(_seed_tasks())`) for client-side simplicity; in server-rendered (SSR) applications, share cross-page state through Dependency Injection (covered in Advanced Usage) rather than module globals.
 
-A small helper builds the filtered list view for all three pages:
+A small standalone helper decorated with `@reactive_view` builds the filtered list view for all three pages:
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
-from webcompy.router import RouterContext, RouterLink
+from webcompy.html import ul
+from webcompy.reactive_view import reactive_view
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed
 
 
+@reactive_view
 def _render_task_list(mode: str):
     filtered = use_computed(
         lambda: [
@@ -30,10 +32,8 @@ def _render_task_list(mode: str):
             if mode == "all" or (mode == "active" and not t["done"].value) or (mode == "done" and t["done"].value)
         ]
     )
-    return html.UL(
-        {"class": "task-list"},
-        repeat(filtered, lambda task, _key: TodoItem(task), key=lambda task: task["id"]),
-    )
+    with reactive_view:
+        return ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in filtered.value]]
 
 
 @define_component()
@@ -50,6 +50,8 @@ def TodoActivePage(_: ComponentContext[RouterContext]):
 def TodoDonePage(_: ComponentContext[RouterContext]):
     return _render_task_list("done")
 ```
+
+Because `_render_task_list` is outside `@define_component()`, decorating it with `@reactive_view` compiles its `with reactive_view:` block so the list comprehension tracks `filtered.value` reactively.
 
 ## Wiring `Router`, `RouterLink`, and `RouterView`
 
@@ -70,24 +72,22 @@ router = Router(
 app = WebComPyApp(root_component=TodoApp, router=router)
 ```
 
-Inside `TodoApp`, replace the filter `<button>`s in `TodoToolbar`'s `"default"` slot with `RouterLink` and render matched pages via `RouterView()`:
+Inside `TodoApp`, replace the filter `<button>`s in `TodoToolbar`'s default slot with `RouterLink[...]` and render matched pages via `RouterView()`:
 
 ```python
-TodoToolbar(
-    {"remaining": remaining},
-    slots={
-        "default": lambda: html.NAV(
-            {"class": "filters"},
-            RouterLink(to="/", text=["All"], active_class="active", exact=True),
-            RouterLink(to="/active", text=["Active"], active_class="active", exact=True),
-            RouterLink(to="/done", text=["Done"], active_class="active", exact=True),
-        )
-    },
-),
-html.MAIN({}, RouterView()),
+from webcompy.html import main, nav
+
+TodoToolbar(remaining=remaining)[
+    nav(cls="filters")[
+        RouterLink(to="/", active_class="active", exact=True)["All"],
+        RouterLink(to="/active", active_class="active", exact=True)["Active"],
+        RouterLink(to="/done", active_class="active", exact=True)["Done"],
+    ]
+],
+main[RouterView()],
 ```
 
-Remember to pass `text=[...]` as a `list` and set `exact=True` on `"/"` so `"/"` does not stay active on `"/active"` or `"/done"`. The embedded demo uses `mode="hash"` so navigation works inside an iframe URL; standalone apps deployed with `webcompy generate` or ASGI can also use `mode="history"`.
+Set `exact=True` on `"/"` so `"/"` does not stay active on `"/active"` or `"/done"`. The embedded demo uses `mode="hash"` so navigation works inside an iframe URL; standalone apps deployed with `webcompy generate` or ASGI can also use `mode="history"`.
 
 ## Next steps
 

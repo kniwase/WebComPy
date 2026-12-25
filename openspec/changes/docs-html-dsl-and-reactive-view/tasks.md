@@ -12,8 +12,8 @@
 
 ## 3. Tutorial Guides and Synchronized Demos
 
-- [ ] 3.1 Update `docs_app/documents/guides_overview.md`, `guides_step1_state.md`, `guides_step2_components.md`, `guides_step3_navigation.md`, and `docs_app/static/_demos/todo_tutorial/step1..3/app.py` to use `webcompy.html`, `slot()`/subscript slots, keyword/positional component calls, `RouterLink[...]`, and `with reactive_view:` (`REQ-DOCSSITE-049`, `REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
-- [ ] 3.2 Update `docs_app/documents/guides_step4_forms.md`, `guides_step5_remote_data.md`, `guides_step6_deploy.md`, and `docs_app/static/_demos/todo_tutorial/step4..6/app.py` with `webcompy.html`, `bind=`, and `with reactive_view:` conditionals/lists (`REQ-DOCSSITE-049`, `REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
+- [x] 3.1 Update `docs_app/documents/guides_overview.md`, `guides_step1_state.md`, `guides_step2_components.md`, `guides_step3_navigation.md`, and `docs_app/static/_demos/todo_tutorial/step1..3/app.py` to use `webcompy.html`, `slot()`/subscript slots, keyword/positional component calls, `RouterLink[...]`, and `with reactive_view:` (`REQ-DOCSSITE-049`, `REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
+- [x] 3.2 Update `docs_app/documents/guides_step4_forms.md`, `guides_step5_remote_data.md`, `guides_step6_deploy.md`, and `docs_app/static/_demos/todo_tutorial/step4..6/app.py` with `webcompy.html`, `bind=`, and `with reactive_view:` conditionals/lists (`REQ-DOCSSITE-049`, `REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
 
 ## 4. Interactive Demos
 
