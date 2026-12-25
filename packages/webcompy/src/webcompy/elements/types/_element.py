@@ -16,6 +16,7 @@ from webcompy.elements.typealias._element_property import (
     EventHandler,
 )
 from webcompy.elements.typealias._html_tag_names import HtmlTags
+from webcompy.elements.types._abstract import _is_unclaimed_prerendered
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.ports._keys import DOM_PORT_KEY, FFI_PORT_KEY
@@ -151,10 +152,7 @@ class ElementBase(ElementWithChildren):
     def _init_node(self) -> DOMNode:
         existing_node = self._get_existing_node()
         if existing_node:
-            if (
-                getattr(existing_node, "__webcompy_prerendered_node__", False)
-                and existing_node.nodeName.lower() == self._tag_name
-            ):
+            if _is_unclaimed_prerendered(existing_node) and existing_node.nodeName.lower() == self._tag_name:
                 self._adopt_node(existing_node)
                 return existing_node
             # preserve framework-managed sibling nodes at this index

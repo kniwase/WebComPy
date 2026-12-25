@@ -11,7 +11,11 @@ from webcompy.di import inject
 from webcompy.di._keys import _TELEPORT_REGISTRY_KEY
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.typealias._element_property import ElementChildren
-from webcompy.elements.types._abstract import ElementAbstract, _is_null_dom_node
+from webcompy.elements.types._abstract import (
+    ElementAbstract,
+    _is_null_dom_node,
+    _is_unclaimed_prerendered,
+)
 from webcompy.elements.types._dynamic import DynamicElement, _position_element_nodes
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
@@ -571,11 +575,7 @@ class TeleportElement(DynamicElement):
 
     def _hydrate_node(self) -> None:
         existing = self._get_existing_node()
-        if (
-            existing
-            and getattr(existing, "__webcompy_prerendered_node__", False)
-            and self._node_matches_existing(existing)
-        ):
+        if existing and _is_unclaimed_prerendered(existing) and self._node_matches_existing(existing):
             self._adopt_node(existing)
         else:
             if existing and not getattr(existing, "__webcompy_node__", False):
