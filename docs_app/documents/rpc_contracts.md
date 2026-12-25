@@ -81,7 +81,7 @@ Invoke the same `get_user` contract in a component with `RpcHttpClient()`:
 # my_app/components/user_card.py — client / SSR component side
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.rpc import RpcHttpClient
 from my_app.contracts import GetUserParams, get_user
 
@@ -92,14 +92,13 @@ client = RpcHttpClient()
 def UserCard(context: ComponentContext[None]):
     user_req = use_async_result(lambda: get_user(client, GetUserParams(id=1)))
 
-    return html.P(
-        {},
+    return p[
         use_computed(
             lambda: f"{user_req.data.value.name} ({user_req.data.value.role})"
             if user_req.data.value is not None
             else "Loading..."
-        ),
-    )
+        )
+    ]
 ```
 
 ## Recipes
@@ -261,7 +260,7 @@ async def handle_secret(params: SecretParams) -> SecretData:
 # Client component installing auth header middleware
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 
 client = RpcHttpClient()
@@ -276,12 +275,11 @@ def ProtectedPanel(context: ComponentContext[None]):
     add_rpc_middleware(attach_bearer)
     secret = use_async_result(lambda: read_secret(client, SecretParams(scope="read")))
 
-    return html.P(
-        {},
+    return p[
         use_computed(
             lambda: secret.data.value.token if secret.data.value is not None else "..."
-        ),
-    )
+        )
+    ]
 ```
 
 For `batch(...)`, `ctx.is_batch` is `True`, `ctx.method` is `""`, and `ctx.batch_entries` lists each `RpcBatchEntry` in order. In middleware tests or serverless previews, `return await next(response={"result": ...})` skips the network round trip while still enforcing contract schema validation.

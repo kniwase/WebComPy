@@ -79,7 +79,7 @@ Invoke `stream_tokens(client, params)` on the client with `RpcHttpClient` and it
 # my_app/components/streamer.py — browser component
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html
+from webcompy.html import div, p, pre
 from webcompy.rpc import RpcError, RpcHttpClient, RpcStreamState
 from my_app.contracts import PromptParams, stream_tokens
 
@@ -99,11 +99,10 @@ def TokenViewer(context: ComponentContext[None]):
         except RpcError as err:
             output.value += f"\n[Error {err.code}: {err.message}]"
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"Stream state: {stream.state.value.value}")),
-        html.PRE({}, output),
-    )
+    return div[
+        p[use_computed(lambda: f"Stream state: {stream.state.value.value}")],
+        pre[output],
+    ]
 ```
 
 ## Recipes
@@ -144,10 +143,10 @@ async def handle_export(params: ExportParams) -> AsyncIterator[ExportStep]:
 
 ```python
 # Client component
-from webcompy import use_computed
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcHttpClient, RpcStreamState
 
 client = RpcHttpClient()
@@ -158,16 +157,11 @@ def ExportProgress(context: ComponentContext[None]):
     stream = export_report(client, ExportParams(report_id="q4-sales"))
     steps = to_reactive_list(stream)
 
-    return html.DIV(
-        {},
-        html.P(
-            {},
-            use_computed(
-                lambda: "Done" if stream.state.value == RpcStreamState.CLOSED else "Running..."
-            ),
-        ),
-        html.UL({}, repeat(steps.items, lambda s: html.LI({}, f"{s.percent}% — {s.message}"))),
-    )
+    with reactive_view:
+        return div[
+            p["Done" if stream.state.value == RpcStreamState.CLOSED else "Running..."],
+            ul[[li[f"{s.percent}% — {s.message}"] for s in steps.items]],
+        ]
 ```
 
 ### Cancel a stream early and clean up server resources
@@ -258,7 +252,7 @@ async def handle_export_live(params: ExportParams) -> AsyncIterator[ExportStep]:
 # Client component installing a mock stream for offline demos / tests
 import json
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.ports import FetchStream
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 from webcompy.signal import use_state
@@ -299,7 +293,7 @@ def OfflineStreamPreview(context: ComponentContext[None]):
         async for step in stream:
             preview.value = f"{step.percent}% {step.message}"
 
-    return html.P({}, preview)
+    return p[preview]
 ```
 
 ## Behavior notes

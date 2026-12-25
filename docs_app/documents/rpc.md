@@ -27,7 +27,7 @@ from starlette.routing import Route
 
 from webcompy import WebComPyApp, use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html
+from webcompy.html import p
 from webcompy.rpc import Procedure, RpcHttpClient
 from webcompy_server.rpc import create_dispatcher_app
 
@@ -50,10 +50,9 @@ def RootView(context: ComponentContext[None]):
     client = RpcHttpClient()
     reply = use_async_result(lambda: ping(client, PingParams(message="hello")))
 
-    return html.P(
-        {},
-        use_computed(lambda: reply.data.value.echo if reply.data.value is not None else "..."),
-    )
+    return p[
+        use_computed(lambda: reply.data.value.echo if reply.data.value is not None else "...")
+    ]
 
 
 app = WebComPyApp(RootView)
@@ -170,7 +169,7 @@ async def handle_ping_authed(params: PingParams) -> PingReply:
 # Client middleware registered in component setup
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html
+from webcompy.html import span
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 
 client = RpcHttpClient()
@@ -185,12 +184,11 @@ def AuthedPing(context: ComponentContext[None]):
     add_rpc_middleware(add_trace_header)
     result = use_async_result(lambda: ping(client, PingParams(message="ok")))
 
-    return html.SPAN(
-        {},
+    return span[
         use_computed(
             lambda: result.data.value.echo if result.data.value is not None else "Pending"
-        ),
-    )
+        )
+    ]
 ```
 
 For full middleware composition details, see [Middleware](/documents/advanced/middleware) (same DI-scoped registry pattern as `add_fetch_middleware`).

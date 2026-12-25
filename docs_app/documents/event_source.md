@@ -19,10 +19,10 @@ Server-Sent Events (SSE) push a continuous stream of text events from your serve
 Call `use_event_source(url)` in component setup and bridge it with `to_reactive_list` (or iterate in `@on_mounted`):
 
 ```python
-from webcompy import ConnectionState, use_computed
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import div, li, p, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 
 
@@ -31,14 +31,11 @@ def EventFeed(context: ComponentContext[None]):
     es = use_event_source("/api/events")
     feed = to_reactive_list(es, maxlen=50)
 
-    return html.DIV(
-        {},
-        html.P({}, use_computed(lambda: f"State: {es.state.value.value}")),
-        html.UL(
-            {},
-            repeat(feed.items, lambda ev: html.LI({}, ev.data)),
-        ),
-    )
+    with reactive_view:
+        return div[
+            p[f"State: {es.state.value.value}"],
+            ul[[li[ev.data] for ev in feed.items]],
+        ]
 ```
 
 Each yielded `SSEvent` is a frozen dataclass with three string attributes: `event` (defaults to `"message"`), `data`, and `last_event_id`.
@@ -52,7 +49,7 @@ Pass `events=(...)` as a non-empty tuple of event names and observe `es.state.va
 ```python
 from webcompy import ConnectionState, use_computed
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import html
+from webcompy.html import div, p, span
 from webcompy.realtime import use_event_source
 from webcompy.signal import use_state
 
@@ -71,14 +68,14 @@ def DeployMonitor(context: ComponentContext[None]):
                 status.value = f"Finished ({ev.data}) [id={ev.last_event_id}]"
                 es.close()
 
-    return html.DIV(
-        {},
-        html.SPAN(
-            {},
-            use_computed(lambda: "Live" if es.state.value == ConnectionState.OPEN else es.state.value.value),
-        ),
-        html.P({}, status),
-    )
+    return div[
+        span[
+            use_computed(
+                lambda: "Live" if es.state.value == ConnectionState.OPEN else es.state.value.value
+            )
+        ],
+        p[status],
+    ]
 ```
 
 ### Share one connection across components
@@ -104,7 +101,8 @@ import json
 
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import div, span
+from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 
 
@@ -119,10 +117,8 @@ def SummaryStream(context: ComponentContext[None]):
     )
     tokens = to_reactive_list(es)
 
-    return html.DIV(
-        {},
-        repeat(tokens.items, lambda ev: html.SPAN({}, ev.data)),
-    )
+    with reactive_view:
+        return div[[span[ev.data] for ev in tokens.items]]
 ```
 
 Fetch-based SSE connections are keyed in the shared registry by `(url, method, body, normalized_headers)` (with lowercased header names) and filter `events` per subscriber on the client without reopening the request when another subscriber asks for another event type.

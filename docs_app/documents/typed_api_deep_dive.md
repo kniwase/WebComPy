@@ -53,7 +53,7 @@ def read_invoice(invoice_id: str) -> TypedJSONResponse:
 from webcompy import use_computed
 from webcompy.ajax import HttpClient, TypedResponseError
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.elements import html
+from webcompy.html import div
 from my_app.schemas import Invoice
 
 
@@ -61,14 +61,13 @@ from my_app.schemas import Invoice
 def InvoiceView(context: ComponentContext[None]):
     req = use_async_result(lambda: HttpClient.get("/api/invoices/42", response_type=Invoice))
 
-    return html.DIV(
-        {},
+    return div[
         use_computed(
             lambda: f"Total: {req.data.value.total}"
             if req.data.value is not None
             else (f"Error: {req.error.value}" if req.is_error.value else "Loading...")
-        ),
-    )
+        )
+    ]
 ```
 
 Plain REST APIs returning standard JSON (without `TypedJSONResponse`) work identically via schema-driven coercion in `from_json`.
