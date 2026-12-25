@@ -1,17 +1,11 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.html import div, h1
 
 
 @define_component("hello-world-app")
 def HelloWorld(_: ComponentContext[None]):
-    return html.DIV(
-        {},
-        html.H1(
-            {},
-            "Hello WebComPy!",
-        ),
-    )
+    return div[h1["Hello WebComPy!"],]
 
 
 app = WebComPyApp(root_component=HelloWorld)

@@ -122,6 +122,40 @@ def test_todo_remove_done_items():
             assert any("Create WebComPy project" in (item.textContent or "") for item in items)
 
 
+def test_todo_filter_and_empty_state():
+    with mock_app_run():
+        from static._demos.todo.app import TodoApp as App
+
+        with TestRenderer.render(App) as result:
+            done_btn = result.find_by_text("Done")
+            assert done_btn is not None
+            done_btn.dispatchEvent(VirtualDOMEvent("click"))
+            assert len(result.query_selector_all("li")) == 0
+            assert "No matching tasks." in result.to_html()
+
+            all_btn = result.find_by_text("All")
+            assert all_btn is not None
+            all_btn.dispatchEvent(VirtualDOMEvent("click"))
+            checkboxes = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "checkbox"]
+            checkboxes[0].checked = True
+            checkboxes[0].dispatchEvent(VirtualDOMEvent("change"))
+
+            done_btn = result.find_by_text("Done")
+            assert done_btn is not None
+            done_btn.dispatchEvent(VirtualDOMEvent("click"))
+            done_items = result.query_selector_all("li")
+            assert len(done_items) == 1
+            assert "Try WebComPy" in (done_items[0].textContent or "")
+            assert "No matching tasks." not in result.to_html()
+
+            active_btn = result.find_by_text("Active")
+            assert active_btn is not None
+            active_btn.dispatchEvent(VirtualDOMEvent("click"))
+            active_items = result.query_selector_all("li")
+            assert len(active_items) == 1
+            assert "Create WebComPy project" in (active_items[0].textContent or "")
+
+
 def test_teleport_demo_renders_controls():
     with mock_app_run():
         from static._demos.teleport.app import TeleportDemo as App

@@ -17,8 +17,8 @@
 
 ## 4. Interactive Demos
 
-- [ ] 4.1 Refresh `docs_app/static/_demos/helloworld/app.py` and `docs_app/documents/example_hello_world.md` with `webcompy.html` (`REQ-DOCSSITE-049`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
-- [ ] 4.2 Refresh `docs_app/static/_demos/todo/app.py` and `docs_app/documents/example_todo.md` with `webcompy.html`, `TodoPanel` (`slot()`), rich `cls`/`style` dicts, filter buttons, `with reactive_view() as list_view:`, keyed list comprehension, and conditional empty state, and add filter/empty-state assertions in `tests/unit/test_docs_demos.py` (`REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
+- [x] 4.1 Refresh `docs_app/static/_demos/helloworld/app.py` and `docs_app/documents/example_hello_world.md` with `webcompy.html` (`REQ-DOCSSITE-049`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
+- [x] 4.2 Refresh `docs_app/static/_demos/todo/app.py` and `docs_app/documents/example_todo.md` with `webcompy.html`, `TodoPanel` (`slot()`), rich `cls`/`style` dicts, filter buttons, `with reactive_view() as list_view:`, keyed list comprehension, and conditional empty state, and add filter/empty-state assertions in `tests/unit/test_docs_demos.py` (`REQ-DOCSSITE-050`); verify `uv run python -m pytest tests/unit/test_docs_demos.py --tb=short` and `uv run python -m webcompy generate --config docs_app.webcompy_config` pass.
 
 ## 5. LLM Documentation
 
