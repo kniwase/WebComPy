@@ -23,6 +23,8 @@ def test_guides_overview_page(docs_page_on, assert_no_console_errors):
 def test_guides_step1_state_page(docs_page_on, assert_no_console_errors):
     page = docs_page_on("/documents/guides/todo-app-shell")
     _assert_doc_chrome(page, "Step 1 — App Shell and Reactive State")
+    expect(page.locator("article.prose")).to_contain_text("from webcompy.html import")
+    expect(page.locator("article.prose")).to_contain_text("with reactive_view:")
     frame = _wait_for_demo_iframe(page, "todo_tutorial/step1")
     expect(frame.locator("h1")).to_have_text("ToDo Tutorial")
     expect(frame.locator("li").filter(has_text="Read Getting Started")).to_be_visible()

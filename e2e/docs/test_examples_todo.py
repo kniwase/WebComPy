@@ -40,6 +40,26 @@ def test_examples_todo_remove_done_items(docs_page_on, page, assert_no_console_e
 
 
 @pytest.mark.e2e
+def test_examples_todo_filter_and_empty_state(docs_page_on, assert_no_console_errors):
+    page = docs_page_on("/documents/examples/todo")
+    frame = _wait_for_demo_iframe(page, "todo")
+    frame.get_by_role("button", name="Done", exact=True).click()
+    expect(frame.locator("li")).to_have_count(0)
+    expect(frame.get_by_text("No matching tasks.")).to_be_visible()
+
+    frame.get_by_role("button", name="All", exact=True).click()
+    frame.locator("input[type='checkbox']").first.check()
+    frame.get_by_role("button", name="Done", exact=True).click()
+    expect(frame.locator("li")).to_have_count(1)
+    expect(frame.locator("li").filter(has_text="Try WebComPy")).to_be_visible()
+    expect(frame.get_by_text("No matching tasks.")).to_have_count(0)
+
+    frame.get_by_role("button", name="Active", exact=True).click()
+    expect(frame.locator("li")).to_have_count(1)
+    expect(frame.locator("li").filter(has_text="Create WebComPy project")).to_be_visible()
+
+
+@pytest.mark.e2e
 def test_examples_todo_reload_no_error(docs_page_on, docs_console_messages, assert_no_console_errors):
     page = docs_page_on("/documents/examples/todo")
     page.reload()

@@ -12,6 +12,7 @@ def test_examples_hello_world_renders(docs_page_on, assert_no_console_errors):
     expect(page.locator(".docs-toc a").first).to_be_visible()
     expect(page.get_by_role("heading", name="Next steps")).to_be_visible()
     expect(page.locator(".demo-display-root .code-block")).to_contain_text("HelloWorld")
+    expect(page.locator(".demo-display-root .code-block")).to_contain_text("from webcompy.html import")
 
     frame = _wait_for_demo_iframe(page, "helloworld")
     expect(frame.get_by_role("heading", name="Hello WebComPy!")).to_be_visible()
