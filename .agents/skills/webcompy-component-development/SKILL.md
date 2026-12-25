@@ -16,7 +16,8 @@ You do NOT edit the WebComPy framework internals in `packages/webcompy/src/webco
 
 ## Patterns
 
-- Use the public component API: `define_component`, `ComponentContext`, `props`, `slots()`
+- Use the public component API: `define_component()`, `ComponentContext`, `props`, `slots()`
+- Author views with the standard view DSL: lowercase factories and `slot()` from `webcompy.html`, keyword-argument component calls (`MyComponent(prop=value)[...]`), `RouterLink(to=...)["Label"]`, `bind=` / `on_<event>=`, and `with reactive_view:` / `@reactive_view` imported from `webcompy.reactive_view` (lazy `slot(lambda: ...)` for reopened overlays and panels)
 - Apply standalone lifecycle decorators: `@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`
 - Use the reactive state primitives and composables specified in `openspec/specs/reactive/spec.md` and `openspec/specs/composables/spec.md` for state management
 - Define scoped CSS via `generator.scoped_style`

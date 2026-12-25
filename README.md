@@ -8,7 +8,7 @@
 
 ### Features
 
-- **Component-based declarative rendering** — Define UI components as pure Python functions with `@define_component`
+- **Component-based declarative rendering** — Define UI components as pure Python functions with `@define_component()`
 - **Reactive state management** — `Signal`, `Computed`, `ReactiveList`, `ReactiveDict` with automatic DOM diffing
 - **Built-in router** — History and hash mode routing with path parameters
 - **Dependency Injection** — `provide()` / `inject()` pattern for scoped services
@@ -39,10 +39,10 @@
 <body>
   <div id="webcompy-app"></div>
   <script type="py" config='{"packages": ["webcompy"]}'>
-    from webcompy.signal import Signal
-    from webcompy.elements import html
     from webcompy.app import WebComPyApp, WebComPyAppConfig
-    from webcompy.components import define_component, ComponentContext
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.html import button, div, p
+    from webcompy.signal import Signal
 
     @define_component("counter-app")
     def CounterApp(context: ComponentContext[None]):
@@ -51,11 +51,10 @@
         def increment(ev):
             count.value += 1
 
-        return html.DIV(
-            {},
-            html.P({}, "Count: ", count),
-            html.BUTTON({"@click": increment}, "+1"),
-        )
+        return div[
+            p["Count: ", count],
+            button(on_click=increment)["+1"],
+        ]
 
     app = WebComPyApp(
         root_component=CounterApp,
@@ -122,8 +121,10 @@ import uuid
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, DomNodeRef, html, repeat
-from webcompy.signal import Signal, use_computed, use_reactive_dict, use_state
+from webcompy.elements import DOMEvent, DomNodeRef
+from webcompy.html import button, div, input_, label, li, p, span, ul
+from webcompy.reactive_view import reactive_view
+from webcompy.signal import Signal, use_reactive_dict, use_state
 
 
 @define_component()
@@ -133,24 +134,20 @@ def ToDoItem(context: ComponentContext[dict]):
     def on_change_state(_: DOMEvent):
         context.props["done"].value = input_ref.checked
 
-    return html.LI(
-        {},
-        html.LABEL(
-            {},
-            html.INPUT(
-                {
-                    "type": "checkbox",
-                    "@change": on_change_state,
-                    ":ref": input_ref,
-                },
-            ),
-        ),
-        " ",
-        html.SPAN(
-            {"style": use_computed(lambda: "text-decoration: line-through;" if context.props["done"].value else "")},
-            context.props["title"],
-        ),
-    )
+    with reactive_view:
+        return li[
+            label[
+                input_(
+                    type="checkbox",
+                    on_change=on_change_state,
+                    ref=input_ref,
+                )
+            ],
+            " ",
+            span(
+                style="text-decoration: line-through;" if context.props["done"].value else ""
+            )[context.props["title"]],
+        ]
 
 
 ToDoItem.scoped_style = {
@@ -196,23 +193,16 @@ def TodoApp(_: ComponentContext[None]):
         for k in keys_to_remove:
             del data[k]
 
-    return html.DIV(
-        {},
-        html.P(
-            {},
-            "Title: ",
-            html.INPUT({":ref": input_ref}),
-            html.BUTTON({"@click": append_item}, "Add ToDo"),
-            html.BUTTON({"@click": remove_done_items}, "Remove Done Items"),
-        ),
-        html.UL(
-            {},
-            repeat(
-                data,
-                lambda v, k: ToDoItem(v),
-            ),
-        ),
-    )
+    with reactive_view:
+        return div[
+            p[
+                "Title: ",
+                input_(ref=input_ref),
+                button(on_click=append_item)["Add ToDo"],
+                button(on_click=remove_done_items)["Remove Done Items"],
+            ],
+            ul[[ToDoItem(key=k, title=v["title"], done=v["done"]) for k, v in data.items()]],
+        ]
 
 
 app = WebComPyApp(root_component=TodoApp)
