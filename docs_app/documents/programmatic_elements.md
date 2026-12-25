@@ -105,7 +105,7 @@ def CardWrapper(context: ComponentContext[dict[str, Any]]):
     return InnerCard(context.props, slots=forwarded)
 ```
 
-Application callers should still pass slots via `CardWrapper[slot("header")[...], ...]` rather than constructing `slots={...}` dictionaries manually.
+Application callers should still pass slots via `CardWrapper[slot("header")[...], ...]` rather than constructing `slots={...}` dictionaries manually (in the snippet above, `InnerCard` represents the wrapped component accepting `slots=`).
 
 ## Custom hyphenated and namespaced DOM events
 

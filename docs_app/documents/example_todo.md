@@ -15,7 +15,7 @@ Use this pattern whenever a view manages a filterable collection of interactive 
 - **Rich `style` and `cls` dictionaries**: `ToDoItem` toggles `style={"text_decoration": "line-through" if item["done"].value else None}` inside return-mode `with reactive_view:`, and the filter bar toggles `cls={"filter-btn": True, "active": filter_mode.value == ...}` reactively.
 - **Handle-mode `with reactive_view() as list_view:`**: Only the list region swaps between `p(cls="empty-state")["No matching tasks."]` and the keyed comprehension `ul[[ToDoItem(item, key=item["id"]) for item in filtered.value]]`, keeping the panel chrome and input bar static.
 - **Per-item nested signals and `DomNodeRef`**: Passing `checked=item["done"]` keeps checkbox state synchronized across filter switches, while `ref=input_ref` reads and clears the uncontrolled input on `"Add ToDo"`.
-- **Isolated scoped CSS**: Styles declared on `TodoPanel.scoped_style`, `ToDoItem.scoped_style`, and `TodoApp.scoped_style` target only elements inside each component boundary.
+- **Isolated scoped CSS**: Styles declared on `TodoPanel.scoped_style`, `ToDoItem.scoped_style`, and `TodoApp.scoped_style` target only elements inside each component boundary. Because slotted children projected into `TodoPanel[...]` materialize in `TodoPanel`'s render scope, rules for the control bar, filter buttons, list container, and empty state live on `TodoPanel.scoped_style`.
 
 ## Key mechanisms and how to adapt
 
