@@ -10,6 +10,11 @@ _INTEGRATION_PAGES = [
     ("/documents/advanced/ui-headless-contract", "UI Headless Contract", "Data-state vocabulary and part-class hooks"),
     ("/documents/advanced/custom-elements", "Custom Elements", "Behavior notes"),
     ("/documents/advanced/persistence-patterns", "Persistence Patterns", "Choosing a persistence mechanism"),
+    (
+        "/documents/advanced/programmatic-elements",
+        "Programmatic & Low-Level Elements",
+        "When to use low-level primitives",
+    ),
 ]
 
 
@@ -49,4 +54,8 @@ def test_advanced_integration_pager_boundaries(docs_page_on, assert_no_console_e
 
     page = docs_page_on("/documents/advanced/persistence-patterns")
     expect(page.locator(".docs-pager-prev a")).to_have_text("Custom Elements")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Programmatic & Low-Level Elements")
+
+    page = docs_page_on("/documents/advanced/programmatic-elements")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Persistence Patterns")
     expect(page.locator(".docs-pager-next a")).to_have_text("Internationalization")

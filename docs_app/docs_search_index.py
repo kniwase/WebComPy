@@ -31,7 +31,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/getting-started/quickstart": {
-        "description": "Create a WebComPy project, start the dev server, and render your first component.",
+        "description": "Create a WebComPy project, start the dev server, and "
+        "render your first component using webcompy.html.",
         "headings": ("Create a project", "Start the dev server", "Your first component"),
     },
     "/documents/getting-started/project-structure": {
@@ -49,17 +50,18 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/guides/todo-app-shell": {
         "description": "Model tasks in a ReactiveList, track a filter signal with "
         "use_state, derive counts and filtered views with "
-        "use_computed, and render keyed lists with repeat().",
+        "use_computed, and render keyed lists with webcompy.html and "
+        "reactive_view.",
         "headings": (
             "Defining task state with use_reactive_list() and Signal",
             "Deriving counts and filtered views with use_computed()",
-            "Rendering keyed lists with repeat() and filter buttons",
+            "Rendering keyed lists and filter buttons using with reactive_view:",
         ),
     },
     "/documents/guides/todo-components": {
         "description": "Extract TodoItem and TodoToolbar into reusable "
-        "@define_component() components using props, named slots, "
-        "and component-scoped styles.",
+        "@define_component() components using props, subscript "
+        "slots, webcompy.html, and reactive_view.",
         "headings": (
             "Defining multi-word components with @define_component()",
             "Passing props and default slots into TodoToolbar",
@@ -67,8 +69,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/guides/todo-navigation": {
         "description": "Add client-side routes for All, Active, and Done views "
-        "using flat Router definitions, RouterLink active classes, "
-        "and RouterView inside TodoApp.",
+        "using flat Router definitions, RouterLink subscript "
+        "children, and RouterView inside TodoApp.",
         "headings": ("Sharing tasks across routed views", "Wiring Router, RouterLink, and RouterView"),
     },
     "/documents/guides/todo-forms": {
@@ -76,7 +78,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "FormField, and Input, and toggle task completion with Checkbox.",
         "headings": (
             "Validating input with use_field() and use_form()",
-            "Rendering controls with FormField, Input, and :bind",
+            "Rendering controls with FormField, Input, and bind=",
             "Toggling completion with Checkbox",
         ),
     },
@@ -86,7 +88,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "client-side FetchMiddleware mock.",
         "headings": (
             "Typed API payloads with @dataclass and HttpClient",
-            "Rendering loading and error UI with switch()",
+            "Rendering loading and error UI using with reactive_view() as content:",
             "Client-side API mocking with FetchMiddleware",
         ),
     },
@@ -101,13 +103,13 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/components": {
-        "description": "Define Light DOM components with @define_component(), receive "
-        "props and slots, hook into lifecycle events, and apply static "
-        "scoped styles.",
+        "description": "Define Light DOM components with @define_component(), "
+        "zero-arg/keyword/positional props, slot() projection, lifecycle "
+        "hooks, and scoped styles.",
         "headings": (
             "Defining components and tag names",
             "Returning multiple roots",
-            "Props and slots",
+            "Calling components: props and slot() projection",
             "Lifecycle hooks",
             "Scoped styles and host display",
             "The display keyword argument and :host",
@@ -140,16 +142,27 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/elements-and-events": {
-        "description": "Build reactive DOM trees directly in Python with the "
-        "html namespace, repeat(), switch(), DOMEvent handlers, "
-        "and DomNodeRef.",
+        "description": "Build reactive DOM trees in Python with webcompy.html "
+        "call-and-subscript factories, rich cls/style bindings, "
+        "events, two-way bind, and DomNodeRef.",
         "headings": (
-            "The html namespace and element structure",
-            "Text, line breaks, raw HTML, and fragments",
-            "Conditional rendering with switch()",
-            "Lists and keyed reconciliation with repeat()",
-            "DOM events and DOMEvent",
-            "Capturing DOM nodes with DomNodeRef",
+            "The webcompy.html expression DSL",
+            "Attributes, rich cls, and inline style",
+            "Events, two-way bind, refs, and keys",
+            "Specialized element helpers",
+            "Choosing a view style",
+        ),
+    },
+    "/documents/basic/reactive-view": {
+        "description": "Write reactive conditionals, list and dict comprehensions, and "
+        "derived text or attributes using standard Python syntax inside "
+        "with reactive_view: blocks and @reactive_view helpers.",
+        "headings": (
+            "Return-mode blocks (with reactive_view:)",
+            "Scoped partial subviews (with reactive_view() as handle:)",
+            "Standalone view helpers (@reactive_view)",
+            "Reactive comprehensions",
+            "Decoration-time grammar and constraints",
         ),
     },
     "/documents/basic/markdown-documents": {
@@ -166,9 +179,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/routing": {
-        "description": "Configure client-side routes with Router, RouterView, RouterLink, "
-        "route parameters, query strings, hash vs history modes, and "
-        "use_router().",
+        "description": "Configure client-side routes with Router, RouterView, "
+        "RouterLink[...], route parameters, query strings, hash vs history "
+        "modes, and use_router().",
         "headings": (
             "Flat route table and RouterView",
             "Decorator-based route registration",
@@ -712,6 +725,22 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Pitfalls",
         ),
     },
+    "/documents/advanced/programmatic-elements": {
+        "description": "Build dynamic element trees, explicit reactive "
+        "control flow, custom DOM event bindings, and "
+        "programmatic slot forwarding for plugins, "
+        "libraries, and non-.py environments.",
+        "headings": (
+            "When to use low-level primitives",
+            "Dynamic tags and direct Element construction",
+            "Explicit reactive control flow",
+            "Conditional branching with switch()",
+            "Reactive collections with repeat()",
+            "Programmatic slot forwarding",
+            "Custom hyphenated and namespaced DOM events",
+            "Backward-compatibility syntax reference",
+        ),
+    },
     "/documents/advanced/i18n": {
         "description": "Add multi-language support with webcompy.i18n — DI-managed "
         "I18nManager, dot-path catalogs with interpolation and CLDR plurals, "
@@ -897,13 +926,13 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/examples/hello-world": {
         "description": "Minimal WebComPy application demonstrating @define_component, "
-        "ComponentContext, html helpers, and WebComPyApp "
-        "bootstrapping.",
+        "ComponentContext, webcompy.html tag factories, and "
+        "WebComPyApp bootstrapping.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/examples/todo": {
-        "description": "Reactive list and dictionary mutations, fine-grained derived counts, "
-        "DomNodeRef inputs, child components, and scoped CSS in a browser "
+        "description": "Reactive list filtering, empty states, rich cls/style dictionaries, "
+        "slot() projection, and handle-mode reactive_view blocks in a browser "
         "ToDo app.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
@@ -1164,7 +1193,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/api/elements-and-routing": {
-        "description": "API reference for webcompy.elements, webcompy.router, and webcompy.di.",
+        "description": "API reference for webcompy.elements, webcompy.html, "
+        "webcompy.reactive_view, webcompy.router, and webcompy.di.",
         "headings": (
             "Elements, Control Flow & Head",
             "AttrValue",

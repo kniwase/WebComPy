@@ -136,6 +136,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "source": "documents/basic_elements_events.md",
             },
             {
+                "label": "Reactive View",
+                "path": "/documents/basic/reactive-view",
+                "source": "documents/basic_reactive_view.md",
+            },
+            {
                 "label": "Markdown Documents",
                 "path": "/documents/basic/markdown-documents",
                 "source": "documents/basic_markdown_documents.md",
@@ -352,6 +357,12 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "Persistence Patterns",
                 "path": "/documents/advanced/persistence-patterns",
                 "source": "documents/persistence_patterns.md",
+                "group": "Architecture & Integration",
+            },
+            {
+                "label": "Programmatic & Low-Level Elements",
+                "path": "/documents/advanced/programmatic-elements",
+                "source": "documents/programmatic_elements.md",
                 "group": "Architecture & Integration",
             },
             {

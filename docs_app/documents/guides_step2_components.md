@@ -1,6 +1,6 @@
 ---
 title: Step 2 — Components
-description: Extract TodoItem and TodoToolbar into reusable @define_component() components using props, named slots, and component-scoped styles.
+description: Extract TodoItem and TodoToolbar into reusable @define_component() components using props, subscript slots, webcompy.html, and reactive_view.
 ---
 
 # Step 2 — Components
@@ -15,17 +15,15 @@ Call `@define_component()` with parentheses so WebComPy derives the Light DOM cu
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
-from webcompy.signal import use_computed
+from webcompy.html import li, span
+from webcompy.reactive_view import reactive_view
 
 
 @define_component()
 def TodoItem(context: ComponentContext[TaskItem]):
     task = context.props
-    return html.LI(
-        {"class": use_computed(lambda: "todo-item done" if task["done"].value else "todo-item")},
-        html.SPAN({}, task["title"]),
-    )
+    with reactive_view:
+        return li(cls={"todo-item": True, "done": task["done"].value})[span[task["title"]]]
 ```
 
 Moving `.todo-item` rules onto `TodoItem.scoped_style` keeps item styling encapsulated alongside its markup.
@@ -37,6 +35,7 @@ Moving `.todo-item` rules onto `TodoItem.scoped_style` keeps item styling encaps
 ```python
 from typing import TypedDict
 
+from webcompy.html import div, span
 from webcompy.signal import SignalBase
 
 
@@ -47,27 +46,36 @@ class ToolbarProps(TypedDict):
 @define_component()
 def TodoToolbar(context: ComponentContext[ToolbarProps]):
     remaining = context.props["remaining"]
-    return html.DIV(
-        {"class": "toolbar"},
-        html.SPAN({"class": "remaining"}, use_computed(lambda: f"{remaining.value} remaining")),
-        context.slots("default", fallback=lambda: None),
-    )
+    with reactive_view:
+        return div(cls="toolbar")[
+            span(cls="remaining")[f"{remaining.value} remaining"],
+            context.slots("default", fallback=lambda: None),
+        ]
 ```
 
-In `TodoApp`, pass the filter button strip inside `slots={"default": lambda: ...}`:
+In `TodoApp`, pass props as keyword arguments and place the filter button strip directly inside `[...]` as the default slot, and pass `key=task["id"]` when rendering `TodoItem` in a list comprehension:
 
 ```python
-TodoToolbar(
-    {"remaining": remaining},
-    slots={
-        "default": lambda: html.DIV(
-            {"class": "filters"},
-            filter_button("All", "all"),
-            filter_button("Active", "active"),
-            filter_button("Done", "done"),
-        )
-    },
-)
+TodoToolbar(remaining=remaining)[
+    div(cls="filters")[
+        button(
+            type="button",
+            cls={"active": filter_mode.value == "all"},
+            on_click=lambda _ev: setattr(filter_mode, "value", "all"),
+        )["All"],
+        button(
+            type="button",
+            cls={"active": filter_mode.value == "active"},
+            on_click=lambda _ev: setattr(filter_mode, "value", "active"),
+        )["Active"],
+        button(
+            type="button",
+            cls={"active": filter_mode.value == "done"},
+            on_click=lambda _ev: setattr(filter_mode, "value", "done"),
+        )["Done"],
+    ]
+],
+ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in visible_tasks.value]],
 ```
 
 Keeping the navigation region as a slot prepares `TodoToolbar` for Step 3, where those buttons become router links without rewriting `TodoToolbar` itself.
@@ -75,4 +83,4 @@ Keeping the navigation region as a slot prepares `TodoToolbar` for Step 3, where
 ## Next steps
 
 - Replace local filter buttons with client-side routes in [Step 3: Navigation](/documents/guides/todo-navigation).
-- Learn more about component tag derivation, props, slots, and `:host` styling in [Components](/documents/basic/components).
+- Learn more about component tag derivation, props, `slot()` projection, and `:host` styling in [Components](/documents/basic/components).

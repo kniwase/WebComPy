@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 def test_quickstart_page_title(docs_page_on, assert_no_console_errors):
     page = docs_page_on("/documents/getting-started/quickstart")
     assert page.title() == "Quickstart - WebComPy Docs"
+    expect(page.locator("article.prose")).to_contain_text("from webcompy.html import")
 
 
 @pytest.mark.e2e

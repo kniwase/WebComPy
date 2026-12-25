@@ -2,8 +2,9 @@ from typing import Any, TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
 from webcompy.forms import min_length, required, use_field, use_form
+from webcompy.html import button, div, form, h1, li, main, nav, p, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.router import Router, RouterContext, RouterLink, RouterView
 from webcompy.signal import ReactiveList, Signal, SignalBase, use_computed, use_state
 from webcompy.ui import Checkbox, FormField, Input
@@ -33,11 +34,11 @@ tasks: ReactiveList[TaskItem] = ReactiveList(_seed_tasks())
 @define_component()
 def TodoItem(context: ComponentContext[TaskItem]):
     task = context.props
-    return html.LI(
-        {"class": use_computed(lambda: "todo-item done" if task["done"].value else "todo-item")},
-        Checkbox({"value": task["done"], "aria_label": f"Toggle {task['title']}"}),
-        html.SPAN({"class": "task-title"}, task["title"]),
-    )
+    with reactive_view:
+        return li(cls={"todo-item": True, "done": task["done"].value})[
+            Checkbox(value=task["done"], aria_label=f"Toggle {task['title']}"),
+            span(cls="task-title")[task["title"]],
+        ]
 
 
 TodoItem.scoped_style = {
@@ -59,11 +60,11 @@ TodoItem.scoped_style = {
 @define_component()
 def TodoToolbar(context: ComponentContext[ToolbarProps]):
     remaining = context.props["remaining"]
-    return html.DIV(
-        {"class": "toolbar"},
-        html.SPAN({"class": "remaining"}, use_computed(lambda: f"{remaining.value} remaining")),
-        context.slots("default", fallback=lambda: None),
-    )
+    with reactive_view:
+        return div(cls="toolbar")[
+            span(cls="remaining")[f"{remaining.value} remaining"],
+            context.slots("default", fallback=lambda: None),
+        ]
 
 
 TodoToolbar.scoped_style = {
@@ -96,6 +97,7 @@ _TASK_LIST_STYLE = {
 }
 
 
+@reactive_view
 def _render_task_list(mode: str):
     filtered = use_computed(
         lambda: [
@@ -104,10 +106,8 @@ def _render_task_list(mode: str):
             if mode == "all" or (mode == "active" and not t["done"].value) or (mode == "done" and t["done"].value)
         ]
     )
-    return html.UL(
-        {"class": "task-list"},
-        repeat(filtered, lambda task, _key: TodoItem(task), key=lambda task: task["id"]),
-    )
+    with reactive_view:
+        return ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in filtered.value]]
 
 
 @define_component()
@@ -136,11 +136,10 @@ TodoDonePage.scoped_style = _TASK_LIST_STYLE
 
 @define_component()
 def TodoNotFoundPage(_: ComponentContext[RouterContext]):
-    return html.DIV(
-        {"class": "not-found"},
-        html.P({}, "View not found."),
-        RouterLink(to="/", text=["Back to all tasks"]),
-    )
+    return div(cls="not-found")[
+        p["View not found."],
+        RouterLink(to="/")["Back to all tasks"],
+    ]
 
 
 TodoNotFoundPage.scoped_style = {
@@ -157,39 +156,32 @@ def TodoApp(_: ComponentContext[None]):
         validators=[required("Enter a task title"), min_length(3, "At least 3 characters")],
         name="title",
     )
-    form = use_form(title=title_field)
+    task_form = use_form(title=title_field)
     remaining = use_computed(lambda: sum(1 for t in tasks.value if not t["done"].value))
 
     def on_submit(values: dict[str, Any]) -> None:
         title = str(values["title"]).strip()
         next_id = max((t["id"] for t in tasks.value), default=0) + 1
         tasks.append(TaskItem(id=next_id, title=title, done=Signal(False)))
-        form.reset()
+        task_form.reset()
 
-    return html.DIV(
-        {"class": "todo-shell"},
-        html.H1({}, "ToDo Tutorial"),
-        html.FORM(
-            {"class": "todo-form", "@submit": form.submit(on_submit)},
-            FormField(
-                {"field": title_field, "label": "New task"},
-                slots={"default": lambda: Input({"field": title_field, "placeholder": "What needs to be done?"})},
-            ),
-            html.BUTTON({"type": "submit"}, "Add Task"),
-        ),
-        TodoToolbar(
-            {"remaining": remaining},
-            slots={
-                "default": lambda: html.NAV(
-                    {"class": "filters"},
-                    RouterLink(to="/", text=["All"], active_class="active", exact=True),
-                    RouterLink(to="/active", text=["Active"], active_class="active", exact=True),
-                    RouterLink(to="/done", text=["Done"], active_class="active", exact=True),
-                )
-            },
-        ),
-        html.MAIN({}, RouterView()),
-    )
+    return div(cls="todo-shell")[
+        h1["ToDo Tutorial"],
+        form(cls="todo-form", on_submit=task_form.submit(on_submit))[
+            FormField(field=title_field, label="New task")[
+                Input(field=title_field, placeholder="What needs to be done?"),
+            ],
+            button(type="submit")["Add Task"],
+        ],
+        TodoToolbar(remaining=remaining)[
+            nav(cls="filters")[
+                RouterLink(to="/", active_class="active", exact=True)["All"],
+                RouterLink(to="/active", active_class="active", exact=True)["Active"],
+                RouterLink(to="/done", active_class="active", exact=True)["Done"],
+            ]
+        ],
+        main[RouterView()],
+    ]
 
 
 TodoApp.scoped_style = {

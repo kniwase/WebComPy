@@ -31,37 +31,42 @@ Inside `TodoApp`, fetch initial tasks with `HttpClient.get("/api/tasks", respons
 ```python
 from webcompy.components import use_async_result
 
+
 async def load_tasks() -> list[Task]:
     loaded = await HttpClient.get("/api/tasks", response_type=list[Task])
     tasks.value = [_to_item(t) for t in loaded]
     return loaded
+
 
 load_result = use_async_result(load_tasks)
 ```
 
 Use `async def` handlers for both creating tasks (`HttpClient.post("/api/tasks", json={"title": ...}, response_type=Task)`) and persisting checkbox changes (`HttpClient.patch(f"/api/tasks/{task['id']}", json={"done": checked}, response_type=Task)` triggered through `@AsyncWrapper()`).
 
-## Rendering loading and error UI with `switch()`
+## Rendering loading and error UI using `with reactive_view() as content:`
 
-Bind `load_result.is_loading`, `load_result.is_error`, and `load_result.is_success` with `switch()` so users see feedback while waiting or a retry button if loading fails:
+Use a handle-mode `with reactive_view() as content:` block to branch on `load_result.is_error.value` and `load_result.is_success.value` with standard Python `if`/`elif`/`else`, keeping the surrounding header, form, and toolbar static:
 
 ```python
-from webcompy.elements import html, switch
+from webcompy.html import button, div, main, p
+from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterView
 
-switch(
-    {
-        "case": load_result.is_error,
-        "generator": lambda: html.DIV(
-            {"class": "status error"},
-            html.P({}, f"Failed to load tasks: {load_result.error.value}"),
-            html.BUTTON({"type": "button", "@click": lambda _ev: load_result.refetch()}, "Retry"),
-        ),
-    },
-    {"case": load_result.is_success, "generator": lambda: html.MAIN({}, RouterView())},
-    default=lambda: html.P({"class": "status"}, "Loading tasks..."),
-)
+with reactive_view() as content:
+    if load_result.is_error.value:
+        content.set(
+            div(cls="status error")[
+                p[f"Failed to load tasks: {load_result.error.value}"],
+                button(type="button", on_click=lambda _ev: load_result.refetch())["Retry"],
+            ]
+        )
+    elif load_result.is_success.value:
+        content.set(main[RouterView()])
+    else:
+        content.set(p(cls="status")["Loading tasks..."])
 ```
+
+Embed `content` directly inside the returned `div(cls="todo-shell")[..., content]`.
 
 ## Client-side API mocking with `FetchMiddleware`
 

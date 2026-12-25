@@ -48,6 +48,7 @@
   "tests/invariants/test_reactive_view_oracle.py": "module-scope side-effecting call at line 19",
   "tests/invariants/test_release_scripts.py": "pragma 'browser-dualrun: skip'",
   "tests/unit/test_ajax.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 15",
+  "tests/unit/test_api_reference_html_dsl.py": "module-scope side-effecting call at line 10",
   "tests/unit/test_app_di_scope_server_error.py": "module-scope side-effecting call at line 9",
   "tests/unit/test_app_instance.py": "module-scope side-effecting call at line 13",
   "tests/unit/test_asgi_embed.py": "top-level import from 'webcompy_cli._build' at line 12",

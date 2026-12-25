@@ -1,11 +1,11 @@
 ---
 title: Step 1 — App Shell and Reactive State
-description: Model tasks in a ReactiveList, track a filter signal with use_state, derive counts and filtered views with use_computed, and render keyed lists with repeat().
+description: Model tasks in a ReactiveList, track a filter signal with use_state, derive counts and filtered views with use_computed, and render keyed lists with webcompy.html and reactive_view.
 ---
 
 # Step 1 — App Shell and Reactive State
 
-In this first step (~10 minutes), you build the root `TodoApp` shell with three seeded tasks, reactive filter buttons (`All`, `Active`, `Done`), and a live counter showing how many tasks remain. There are no input forms or subcomponents yet — the goal is to wire reactive state and keyed list rendering cleanly.
+In this first step (~10 minutes), you build the root `TodoApp` shell with three seeded tasks, reactive filter buttons (`All`, `Active`, `Done`), and a live counter showing how many tasks remain. There are no input forms or subcomponents yet — the goal is to wire reactive state and keyed list rendering cleanly with `webcompy.html` and `with reactive_view:`.
 
 The live interactive demo and complete source for this step appear at the bottom of the page.
 
@@ -59,29 +59,49 @@ visible_tasks = use_computed(
 
 Because `use_computed` tracks every signal read during execution, you never have to subscribe or recalculate counts manually when switching filters or toggling tasks.
 
-## Rendering keyed lists with `repeat()` and filter buttons
+## Rendering keyed lists and filter buttons using `with reactive_view:`
 
-Pass `visible_tasks` to `repeat(..., key=lambda task: task["id"])` inside `html.UL(...)`. Supplying a stable `key=` lets WebComPy reuse existing `<li>` nodes across filter switches:
+Import lowercase tag factories from `webcompy.html` and `reactive_view` from `webcompy.reactive_view`. Inside `with reactive_view:`, a standard Python list comprehension compiles into keyed reactive list reconciliation when you pass `key=task["id"]`, and `cls={...}` dictionaries toggle classes reactively:
 
 ```python
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, h1, li, span, ul
+from webcompy.reactive_view import reactive_view
 
-html.UL(
-    {"class": "task-list"},
-    repeat(
-        visible_tasks,
-        lambda task, _key: html.LI(
-            {"class": use_computed(lambda: "todo-item done" if task["done"].value else "todo-item")},
-            task["title"],
-        ),
-        key=lambda task: task["id"],
-    ),
-)
+with reactive_view:
+    return div(cls="todo-shell")[
+        h1["ToDo Tutorial"],
+        div(cls="toolbar")[
+            span(cls="remaining")[f"{remaining.value} remaining"],
+            div(cls="filters")[
+                button(
+                    type="button",
+                    cls={"active": filter_mode.value == "all"},
+                    on_click=lambda _ev: setattr(filter_mode, "value", "all"),
+                )["All"],
+                button(
+                    type="button",
+                    cls={"active": filter_mode.value == "active"},
+                    on_click=lambda _ev: setattr(filter_mode, "value", "active"),
+                )["Active"],
+                button(
+                    type="button",
+                    cls={"active": filter_mode.value == "done"},
+                    on_click=lambda _ev: setattr(filter_mode, "value", "done"),
+                )["Done"],
+            ],
+        ],
+        ul(cls="task-list")[
+            [
+                li(cls={"todo-item": True, "done": task["done"].value}, key=task["id"])[task["title"]]
+                for task in visible_tasks.value
+            ]
+        ],
+    ]
 ```
 
-Each filter button updates `filter_mode.value` on `@click` and highlights the selected button using a computed `"class"` attribute. Attach CSS rules to `TodoApp.scoped_style` using WebComPy's semantic design tokens (`var(--color-accent)`, `var(--space-2)`).
+Attach CSS rules to `TodoApp.scoped_style` using WebComPy's semantic design tokens (`var(--color-accent)`, `var(--space-2)`). Keep the filter buttons directly inside the `with reactive_view:` block so each button's `cls={"active": ...}` expression updates whenever `filter_mode.value` changes.
 
 ## Next steps
 
 - Extract `TodoItem` and `TodoToolbar` into reusable components in [Step 2: Components](/documents/guides/todo-components).
-- Review reactive primitives in [Reactive State](/documents/basic/reactive-state) and list reconciliation in [Elements & Events](/documents/basic/elements-and-events).
+- Review reactive primitives in [Reactive State](/documents/basic/reactive-state), element syntax in [Elements & Events](/documents/basic/elements-and-events), and reactive control flow in [Reactive View](/documents/basic/reactive-view).

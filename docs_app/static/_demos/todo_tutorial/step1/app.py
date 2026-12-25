@@ -2,7 +2,8 @@ from typing import TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, h1, li, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, use_computed, use_reactive_list, use_state
 
 
@@ -34,41 +35,36 @@ def TodoApp(_: ComponentContext[None]):
         ]
     )
 
-    def filter_button(label: str, mode: str):
-        return html.BUTTON(
-            {
-                "type": "button",
-                "class": use_computed(lambda: "active" if filter_mode.value == mode else ""),
-                "@click": lambda _ev: setattr(filter_mode, "value", mode),
-            },
-            label,
-        )
-
-    return html.DIV(
-        {"class": "todo-shell"},
-        html.H1({}, "ToDo Tutorial"),
-        html.DIV(
-            {"class": "toolbar"},
-            html.SPAN({"class": "remaining"}, use_computed(lambda: f"{remaining.value} remaining")),
-            html.DIV(
-                {"class": "filters"},
-                filter_button("All", "all"),
-                filter_button("Active", "active"),
-                filter_button("Done", "done"),
-            ),
-        ),
-        html.UL(
-            {"class": "task-list"},
-            repeat(
-                visible_tasks,
-                lambda task, _key: html.LI(
-                    {"class": use_computed(lambda: "todo-item done" if task["done"].value else "todo-item")},
-                    task["title"],
-                ),
-                key=lambda task: task["id"],
-            ),
-        ),
-    )
+    with reactive_view:
+        return div(cls="todo-shell")[
+            h1["ToDo Tutorial"],
+            div(cls="toolbar")[
+                span(cls="remaining")[f"{remaining.value} remaining"],
+                div(cls="filters")[
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "all"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "all"),
+                    )["All"],
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "active"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "active"),
+                    )["Active"],
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "done"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "done"),
+                    )["Done"],
+                ],
+            ],
+            ul(cls="task-list")[
+                [
+                    li(cls={"todo-item": True, "done": task["done"].value}, key=task["id"])[task["title"]]
+                    for task in visible_tasks.value
+                ]
+            ],
+        ]
 
 
 TodoApp.scoped_style = {

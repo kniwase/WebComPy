@@ -19,8 +19,11 @@ from _api_surface import (  # noqa: E402
     PACKAGE_ROOTS,
     ROOT,
     DocstringSections,
+    Registry,
     ResolvedMember,
     ResolvedSymbol,
+    SourceIndex,
+    _extract_all_names,
     clean_rst_markup,
     collect_public_surface,
 )
@@ -123,7 +126,7 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_core_elements_routing.md",
         slug="elements-and-routing",
         title="Elements, Routing & DI API",
-        description="API reference for webcompy.elements, webcompy.reactive_view, webcompy.router, and webcompy.di.",
+        description="API reference for webcompy.elements, webcompy.html, webcompy.reactive_view, webcompy.router, and webcompy.di.",
         clusters=(
             ApiClusterRule(
                 "Elements, Control Flow & Head",
@@ -135,8 +138,8 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
             ApiClusterRule("Dependency Injection", ("webcompy.di",)),
             ApiClusterRule("HTML Tag Factories", ("webcompy.elements.html.html_tags",), compact_table=True),
         ),
-        default_intro="Reference for element construction, reactive_view blocks, control-flow primitives, document head helpers, client-side routing, dependency injection, and HTML tag factories.",
-        default_see_also="- Concept guides: [Elements & Events](/documents/basic/elements-and-events), [Routing](/documents/basic/routing), and [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).",
+        default_intro="Reference for `webcompy.html` (`ElementFactory`, `slot`, lowercase tag factories, and non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.elements`, `webcompy.router`, and `webcompy.di`.",
+        default_see_also="- Concept guides: [Elements & Events](/documents/basic/elements-and-events), [Reactive View](/documents/basic/reactive-view), [Routing](/documents/basic/routing), [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements), and [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).",
     ),
     ApiPageSpec(
         filename="api_core_data.md",
@@ -613,6 +616,63 @@ def generate_reference(
     return written
 
 
+REQUIRED_ALL_EXPORT_MODULES: tuple[str, ...] = ("webcompy.html", "webcompy.reactive_view")
+
+
+def _find_missing_required_all_exports(
+    surface: dict[str, ResolvedSymbol],
+    roots: list[Path],
+    assigned: dict[str, dict[str, list[ResolvedSymbol]]],
+    pages: Sequence[ApiPageSpec],
+    output_dir: Path,
+) -> dict[Path, list[str]]:
+    """Verify every symbol in required modules' ``__all__`` is resolved and documented."""
+    index = SourceIndex()
+    registry = Registry(roots, index)
+    exports_by_mod_name: dict[tuple[str, str], ResolvedSymbol] = {}
+    for sym in surface.values():
+        for mod_name, export_name in sym.exports:
+            exports_by_mod_name[(mod_name, export_name)] = sym
+
+    key_to_page: dict[str, str] = {}
+    for page_name, clusters in assigned.items():
+        for syms in clusters.values():
+            for sym in syms:
+                key_to_page[sym.key] = page_name
+
+    fallback_page = next((p.filename for p in pages if p.slug == "elements-and-routing"), pages[0].filename)
+    generated_slices: dict[str, str] = {}
+    for page in pages:
+        target = output_dir / page.filename
+        if target.is_file():
+            generated_slices[page.filename] = _extract_generated_slice(target.read_text(encoding="utf-8"))
+
+    missing_by_page: dict[Path, list[str]] = {}
+    for mod_name in REQUIRED_ALL_EXPORT_MODULES:
+        mod_path = registry.locate(mod_name)
+        if mod_path is None:
+            continue
+        all_names = _extract_all_names(index.tree(mod_path))
+        if all_names is None:
+            continue
+        for export_name in sorted(all_names):
+            sym = exports_by_mod_name.get((mod_name, export_name))
+            if sym is None:
+                target_path = output_dir / fallback_page
+                missing_by_page.setdefault(target_path, []).append(f"{mod_name}.{export_name} (unresolved)")
+                continue
+            page_name = key_to_page.get(sym.key)
+            if page_name is None:
+                target_path = output_dir / fallback_page
+                missing_by_page.setdefault(target_path, []).append(f"{mod_name}.{export_name} (unassigned)")
+                continue
+            gen_slice = generated_slices.get(page_name)
+            if gen_slice is None or f"`{sym.key}`" not in gen_slice:
+                target_path = output_dir / page_name
+                missing_by_page.setdefault(target_path, []).append(f"{mod_name}.{export_name} (missing from page)")
+    return missing_by_page
+
+
 def check_reference(
     *,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
@@ -634,7 +694,7 @@ def check_reference(
     """
     surface = collect_public_surface(roots=roots, important_internals=important_internals)
     assigned = assign_symbols_to_pages(surface, pages=pages)
-    drifts: list[tuple[Path, list[str]]] = []
+    drifts_by_path: dict[Path, list[str]] = {}
 
     for page in pages:
         target = output_dir / page.filename
@@ -644,13 +704,21 @@ def check_reference(
         )
         if not target.is_file():
             all_syms = [sym.name for syms in clusters.values() for sym in syms]
-            drifts.append((target, all_syms))
+            drifts_by_path[target] = all_syms
             continue
         disk_text = target.read_text(encoding="utf-8")
         if disk_text != expected:
-            drifts.append((target, _drifted_symbols(disk_text, expected)))
+            drifts_by_path[target] = _drifted_symbols(disk_text, expected)
 
-    return drifts
+    if pages:
+        missing_exports = _find_missing_required_all_exports(surface, roots, assigned, pages, output_dir)
+        for target, missing_syms in missing_exports.items():
+            existing_syms = drifts_by_path.setdefault(target, [])
+            for label in missing_syms:
+                if label not in existing_syms:
+                    existing_syms.append(label)
+
+    return list(drifts_by_path.items())
 
 
 def build_arg_parser() -> argparse.ArgumentParser:

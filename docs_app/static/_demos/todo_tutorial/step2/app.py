@@ -2,7 +2,8 @@ from typing import TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.html import button, div, h1, li, span, ul
+from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, SignalBase, use_computed, use_reactive_list, use_state
 
 
@@ -19,10 +20,8 @@ class ToolbarProps(TypedDict):
 @define_component()
 def TodoItem(context: ComponentContext[TaskItem]):
     task = context.props
-    return html.LI(
-        {"class": use_computed(lambda: "todo-item done" if task["done"].value else "todo-item")},
-        html.SPAN({}, task["title"]),
-    )
+    with reactive_view:
+        return li(cls={"todo-item": True, "done": task["done"].value})[span[task["title"]]]
 
 
 TodoItem.scoped_style = {
@@ -41,11 +40,11 @@ TodoItem.scoped_style = {
 @define_component()
 def TodoToolbar(context: ComponentContext[ToolbarProps]):
     remaining = context.props["remaining"]
-    return html.DIV(
-        {"class": "toolbar"},
-        html.SPAN({"class": "remaining"}, use_computed(lambda: f"{remaining.value} remaining")),
-        context.slots("default", fallback=lambda: None),
-    )
+    with reactive_view:
+        return div(cls="toolbar")[
+            span(cls="remaining")[f"{remaining.value} remaining"],
+            context.slots("default", fallback=lambda: None),
+        ]
 
 
 TodoToolbar.scoped_style = {
@@ -96,35 +95,30 @@ def TodoApp(_: ComponentContext[None]):
         ]
     )
 
-    def filter_button(label: str, mode: str):
-        return html.BUTTON(
-            {
-                "type": "button",
-                "class": use_computed(lambda: "active" if filter_mode.value == mode else ""),
-                "@click": lambda _ev: setattr(filter_mode, "value", mode),
-            },
-            label,
-        )
-
-    return html.DIV(
-        {"class": "todo-shell"},
-        html.H1({}, "ToDo Tutorial"),
-        TodoToolbar(
-            {"remaining": remaining},
-            slots={
-                "default": lambda: html.DIV(
-                    {"class": "filters"},
-                    filter_button("All", "all"),
-                    filter_button("Active", "active"),
-                    filter_button("Done", "done"),
-                )
-            },
-        ),
-        html.UL(
-            {"class": "task-list"},
-            repeat(visible_tasks, lambda task, _key: TodoItem(task), key=lambda task: task["id"]),
-        ),
-    )
+    with reactive_view:
+        return div(cls="todo-shell")[
+            h1["ToDo Tutorial"],
+            TodoToolbar(remaining=remaining)[
+                div(cls="filters")[
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "all"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "all"),
+                    )["All"],
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "active"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "active"),
+                    )["Active"],
+                    button(
+                        type="button",
+                        cls={"active": filter_mode.value == "done"},
+                        on_click=lambda _ev: setattr(filter_mode, "value", "done"),
+                    )["Done"],
+                ]
+            ],
+            ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in visible_tasks.value]],
+        ]
 
 
 TodoApp.scoped_style = {

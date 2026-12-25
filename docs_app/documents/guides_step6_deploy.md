@@ -14,16 +14,16 @@ The live interactive demo and complete source for this step appear at the bottom
 Wrap `RouterView()` inside `ErrorBoundary` (`webcompy.elements`) with a `fallback` generator receiving `(error, reset)` so an unexpected exception inside a route view offers recovery without breaking the surrounding shell:
 
 ```python
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.html import button, div, p
 from webcompy.router import RouterView
 
 ErrorBoundary(
     children=lambda: RouterView(),
-    fallback=lambda err, reset: html.DIV(
-        {"class": "status error"},
-        html.P({}, f"Something went wrong: {err}"),
-        html.BUTTON({"type": "button", "@click": lambda _ev: reset()}, "Try again"),
-    ),
+    fallback=lambda err, reset: div(cls="status error")[
+        p[f"Something went wrong: {err}"],
+        button(type="button", on_click=lambda _ev: reset())["Try again"],
+    ],
     catch_events=True,
 )
 ```
@@ -60,5 +60,5 @@ Because Step 5's `tasks_api` middleware runs inside the browser as well as on th
 
 Congratulations on completing the ToDo application tutorial! Continue exploring WebComPy by topic:
 
-- **Basic Usage**: dive deeper into [Components](/documents/basic/components), [HTML Templates](/documents/basic/template-html), [Reactive State](/documents/basic/reactive-state), [Routing](/documents/basic/routing), [Forms](/documents/basic/forms), [HTTP & Async](/documents/basic/http-and-async), and [Error Handling](/documents/basic/error-handling).
+- **Basic Usage**: dive deeper into [Components](/documents/basic/components), [Elements & Events](/documents/basic/elements-and-events), [Reactive View](/documents/basic/reactive-view), [HTML Templates](/documents/basic/template-html), [Reactive State](/documents/basic/reactive-state), [Routing](/documents/basic/routing), [Forms](/documents/basic/forms), [HTTP & Async](/documents/basic/http-and-async), and [Error Handling](/documents/basic/error-handling).
 - **Advanced Usage**: explore [SSR & SSG](/documents/advanced/ssr-and-ssg), [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer), [Custom Elements](/documents/advanced/custom-elements), [RPC Contracts](/documents/advanced/rpc-contracts), [WebSocket](/documents/advanced/websocket), and [Progressive Web App](/documents/advanced/pwa).
