@@ -392,4 +392,3 @@ def test_router_link_on_click_rejects_non_callable_and_leaves_zero_intermediate_
             assert _consumer_count(active_router.current_match) == 0
     finally:
         ctx.dispose()
-
