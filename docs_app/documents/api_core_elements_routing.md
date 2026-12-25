@@ -1,12 +1,12 @@
 ---
 title: Elements, Routing & DI API
-description: API reference for webcompy.elements, webcompy.router, and webcompy.di.
+description: API reference for webcompy.elements, webcompy.html, webcompy.reactive_view, webcompy.router, and webcompy.di.
 ---
 
 # Elements, Routing & DI API
 
 <!-- author:start:intro -->
-API reference for `webcompy.elements` (DOM element constructors, control-flow primitives, boundaries, head props, and HTML tag factories), `webcompy.router`, and `webcompy.di`.
+API reference for `webcompy.html` (`ElementFactory`, `slot`, `SlotEntry`, lowercase tag factories, and non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.elements`, `webcompy.router`, and `webcompy.di`.
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -1989,6 +1989,6 @@ Key for the flag set while a `Suspense` boundary is resolving its async children
 ## Next steps
 
 <!-- author:start:see-also -->
-- Core guides: [Elements & Events](/documents/basic/elements-and-events) and [Routing](/documents/basic/routing).
-- Advanced guides: [Routing Deep Dive](/documents/advanced/routing-deep-dive), [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive), [Transition](/documents/advanced/transition), [Teleport](/documents/advanced/teleport), and [Async Rendering & Boundaries](/documents/advanced/async-rendering-and-boundaries).
+- Core guides: [Elements & Events](/documents/basic/elements-and-events), [Reactive View](/documents/basic/reactive-view), and [Routing](/documents/basic/routing).
+- Advanced guides: [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements), [Routing Deep Dive](/documents/advanced/routing-deep-dive), [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive), [Transition](/documents/advanced/transition), [Teleport](/documents/advanced/teleport), and [Async Rendering & Boundaries](/documents/advanced/async-rendering-and-boundaries).
 <!-- author:end:see-also -->

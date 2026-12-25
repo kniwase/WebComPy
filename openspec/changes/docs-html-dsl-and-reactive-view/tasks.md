@@ -2,7 +2,7 @@
 
 ## 1. API Reference Surface and Export Gate
 
-- [ ] 1.1 Update `scripts/generate_api_reference.py` metadata and enforce `__all__` completeness checks for `webcompy.html` and `webcompy.reactive_view` in `--check` mode, update `docs_app/documents/api_core_elements_routing.md` frontmatter and author regions (noting non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), regenerate API docs, and add `tests/unit/test_api_reference_html_dsl.py`; verify `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check-docstrings.py`, and `uv run python -m pytest tests/unit/test_api_reference_html_dsl.py tests/invariants/test_docs_api_reference.py --tb=short` pass (`REQ-DOCSAPI-004`).
+- [x] 1.1 Update `scripts/generate_api_reference.py` metadata and enforce `__all__` completeness checks for `webcompy.html` and `webcompy.reactive_view` in `--check` mode, update `docs_app/documents/api_core_elements_routing.md` frontmatter and author regions (noting non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), regenerate API docs, and add `tests/unit/test_api_reference_html_dsl.py`; verify `python3 scripts/generate_api_reference.py --check`, `python3 scripts/check-docstrings.py`, and `uv run python -m pytest tests/unit/test_api_reference_html_dsl.py tests/invariants/test_docs_api_reference.py --tb=short` pass (`REQ-DOCSAPI-004`).
 
 ## 2. Primary Guides and Low-Level Split
 
