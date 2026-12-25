@@ -392,7 +392,7 @@ For file-based CSS, compose with `await load_text(path)` inside an async compone
 async def CardPanel(ctx):
     css_src = await load_text("styles/card.css")
     CardPanel.scoped_style = css_text(css_src)
-    return html.DIV(...)
+    return div(cls="card")[...]
 ```
 
 See `parse_css` for parsing details and limitations.

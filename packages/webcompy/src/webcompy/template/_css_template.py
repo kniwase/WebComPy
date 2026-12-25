@@ -25,7 +25,7 @@ def css_text(source: str) -> dict[str, StyleDict]:
         async def CardPanel(ctx):
             css_src = await load_text("styles/card.css")
             CardPanel.scoped_style = css_text(css_src)
-            return html.DIV(...)
+            return div(cls="card")[...]
 
     See ``parse_css`` for parsing details and limitations.
 

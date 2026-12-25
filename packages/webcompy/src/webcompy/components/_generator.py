@@ -272,7 +272,8 @@ _UNSET: Any = object()
 class ComponentGenerator(Generic[PropsType]):
     """Component instance factory created by ``define_component``.
 
-    Calling a generator (``MyComponent(props, slots={...})``) produces a
+    Calling a generator (``MyComponent(prop=value)[...]``, zero-arg
+    ``MyComponent()``, or with named ``slot(...)`` entries) produces a
     ``Component`` element node. The generator also owns the component's
     scoped style declarations, custom element name, observed attribute
     list, and ``display`` mode, and registers itself in the active
@@ -659,7 +660,8 @@ def define_component(
 
     The component setup function receives the ``ComponentContext`` and
     returns the component template. The decorated function keeps its
-    name and becomes callable as ``ComponentName(props, slots={...})``.
+    name and becomes callable as ``ComponentName(prop=value)[...]``,
+    zero-arg ``ComponentName()``, or with named ``slot(...)`` entries.
 
     See https://webcompy.net/llms.txt for LLM-readable component docs.
 
