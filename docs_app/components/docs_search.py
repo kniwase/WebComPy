@@ -9,7 +9,7 @@ from webcompy.html import button, div, input_, kbd, li, p, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterLink, use_router
-from webcompy.signal import Computed, Signal, use_computed
+from webcompy.signal import Signal, use_computed
 from webcompy.ui import Modal
 
 from ..docs_manifest import DOCS_SECTIONS
@@ -214,31 +214,39 @@ def DocsSearch(_: ComponentContext[None]):
         def _cleanup_keydown() -> None:
             remove_keydown()
 
-    def _render_result(entry: SearchEntry):
-        path = entry["path"]
-        meta = f"{entry['section']} / {entry['group']}" if entry["group"] else entry["section"]
-        item_class = Computed(
-            lambda: "docs-search-result active" if active_path.value == path else "docs-search-result"
-        )
-        main_children: list[Any] = [
-            RouterLink(
-                to=path,
-                attrs={"class": "docs-search-result-link"},
-                active_class="",
-            )[entry["label"]],
-        ]
-        if entry["description"]:
-            main_children.append(span(cls="docs-search-result-desc")[entry["description"]])
-        return li(cls=item_class, on_click=lambda _ev: _close(), key=path)[
-            div(cls="docs-search-result-main")[main_children],
-            span(cls="docs-search-result-meta")[meta],
-        ]
-
     @reactive_view
     def _render_modal_body():
         with reactive_view() as results_view:
             if has_results.value:
-                results_view.set(ul(cls="docs-search-results")[[_render_result(item) for item in results.value]])
+                results_view.set(
+                    ul(cls="docs-search-results")[
+                        [
+                            li(
+                                cls={
+                                    "docs-search-result": True,
+                                    "active": active_path.value == item["path"],
+                                },
+                                on_click=lambda _ev: _close(),
+                                key=item["path"],
+                            )[
+                                div(cls="docs-search-result-main")[
+                                    RouterLink(
+                                        to=item["path"],
+                                        attrs={"class": "docs-search-result-link"},
+                                        active_class="",
+                                    )[item["label"]],
+                                    span(cls="docs-search-result-desc")[item["description"]]
+                                    if item["description"]
+                                    else None,
+                                ],
+                                span(cls="docs-search-result-meta")[
+                                    f"{item['section']} / {item['group']}" if item["group"] else item["section"]
+                                ],
+                            ]
+                            for item in results.value
+                        ]
+                    ]
+                )
             elif has_empty.value:
                 results_view.set(p(cls="docs-search-empty")["No matching documentation pages found."])
             else:
