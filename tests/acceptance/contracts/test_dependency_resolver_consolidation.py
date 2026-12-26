@@ -5,7 +5,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -35,7 +35,7 @@ def _create_app_project(
     dependencies: list[str] | None = None,
     workers: list[WebWorker] | None = None,
     worker_configs: dict[str, WorkerBuildConfig] | None = None,
-    wheel_mode: str = "split",
+    wheel_mode: Literal["bundled", "split"] = "split",
     sources: dict[str, str] | None = None,
 ) -> tuple[Path, WebComPyApp, WebComPyBuildConfig]:
     pkg_dir = tmp_path / pkg_name
@@ -67,13 +67,13 @@ def _create_app_project(
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.app = app  # type: ignore[attr-defined]
+    mod.__dict__["app"] = app
 
     cfg = WebComPyBuildConfig(
         mod,
         dependencies=dependencies if dependencies is not None else [],
         workers=worker_configs or {},
-        wheel_mode=wheel_mode,  # type: ignore[arg-type]
+        wheel_mode=wheel_mode,
         prerender="static",
     )
     return pkg_dir, app, cfg

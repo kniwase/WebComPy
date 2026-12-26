@@ -1237,22 +1237,26 @@ class TestSplitZipWorkerFwPruning:
         assert artifacts.app_package_files is not None
         assert not any(name.startswith("webcompy_worker-") for name in artifacts.app_package_files)
 
-        html_out = asyncio.run(
-            generate_html(
-                ServerRenderContext(app),
-                "worker_pkg",
-                False,
-                False,
-                artifacts.wheel_filename,
-                extra_wheel_filenames=artifacts.extra_wheel_filenames,
-                pyodide_package_names=artifacts.pyodide_package_names,
-                worker_scripts=artifacts.worker_script_map,
-                worker_fw_archives={"data_only": "webcompy_worker-0+sha.deadbeef.zip"},
-                single_file=True,
-                app_package_files=artifacts.app_package_files,
-                worker_script_files=artifacts.worker_script_files,
+        ctx = ServerRenderContext(app)
+        try:
+            html_out = asyncio.run(
+                generate_html(
+                    ctx,
+                    "worker_pkg",
+                    False,
+                    False,
+                    artifacts.wheel_filename,
+                    extra_wheel_filenames=artifacts.extra_wheel_filenames,
+                    pyodide_package_names=artifacts.pyodide_package_names,
+                    worker_scripts=artifacts.worker_script_map,
+                    worker_fw_archives={"data_only": "webcompy_worker-0+sha.deadbeef.zip"},
+                    single_file=True,
+                    app_package_files=artifacts.app_package_files,
+                    worker_script_files=artifacts.worker_script_files,
+                )
             )
-        )
+        finally:
+            ctx.dispose()
         marker = '<script type="application/json" id="wc-manifest">'
         raw_json = html_out.split(marker, 1)[1].split("</script>", 1)[0]
         manifest_json = json.loads(raw_json)
