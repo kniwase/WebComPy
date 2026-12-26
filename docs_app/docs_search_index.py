@@ -1194,8 +1194,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/api/elements-and-routing": {
-        "description": "API reference for webcompy.elements, webcompy.html, "
-        "webcompy.reactive_view, webcompy.router, and webcompy.di.",
+        "description": "API reference for webcompy.elements, "
+        "webcompy.elements.raw, webcompy.reactive_view, "
+        "webcompy.router, and webcompy.di.",
         "headings": (
             "Elements, Control Flow & Head",
             "AttrValue",

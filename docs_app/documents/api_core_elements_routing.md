@@ -1,6 +1,6 @@
 ---
 title: Elements, Routing & DI API
-description: API reference for webcompy.elements, webcompy.html, webcompy.reactive_view, webcompy.router, and webcompy.di.
+description: API reference for webcompy.elements, webcompy.elements.raw, webcompy.reactive_view, webcompy.router, and webcompy.di.
 ---
 
 # Elements, Routing & DI API
