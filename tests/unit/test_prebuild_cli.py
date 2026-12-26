@@ -154,7 +154,7 @@ class TestArgparserPrebuildAndStartPrebuilt:
 
 class TestEmitPythonAndRunPrebuild:
     @pytest.mark.asyncio
-    async def test_cli_prebuild_emit_python_ruff_pyright_and_zero_fs_runtime(
+    async def test_cli_prebuild_emit_python_ruff_ty_and_zero_fs_runtime(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -205,14 +205,14 @@ class TestEmitPythonAndRunPrebuild:
             )
             assert ruff_res.returncode == 0, ruff_res.stdout + ruff_res.stderr
 
-            pyright_res = subprocess.run(
-                ["uv", "run", "pyright", str(emit_file)],
+            ty_res = subprocess.run(
+                [sys.executable, "-m", "ty", "check", str(emit_file)],
                 cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            assert pyright_res.returncode == 0, pyright_res.stdout + pyright_res.stderr
+            assert ty_res.returncode == 0, ty_res.stdout + ty_res.stderr
 
             spec = importlib.util.spec_from_file_location("generated_prebuilt_mod", emit_file)
             assert spec is not None and spec.loader is not None
@@ -230,7 +230,7 @@ class TestEmitPythonAndRunPrebuild:
 
             ssr_manifest = dataclasses.replace(prebuild_obj, ssr_enabled=True)
             (root / "my_cli_app" / "content" / "hello.txt").unlink()
-            import my_cli_app.app as app_mod
+            app_mod = importlib.import_module("my_cli_app.app")
 
             asgi = create_prebuilt_asgi_app(app_mod.app, ssr_manifest, serve_assets=False)
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=asgi), base_url="http://test") as client:
@@ -241,7 +241,7 @@ class TestEmitPythonAndRunPrebuild:
             for k in [name for name in sys.modules if name in ("my_cli_app", "my_cli_app.app", "my_cfg")]:
                 sys.modules.pop(k, None)
 
-    def test_emit_python_without_resources_or_static_routes_passes_ruff_and_pyright(
+    def test_emit_python_without_resources_or_static_routes_passes_ruff_and_ty(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -273,14 +273,14 @@ class TestEmitPythonAndRunPrebuild:
             )
             assert ruff_res.returncode == 0, ruff_res.stdout + ruff_res.stderr
 
-            pyright_res = subprocess.run(
-                ["uv", "run", "pyright", str(emit_file)],
+            ty_res = subprocess.run(
+                [sys.executable, "-m", "ty", "check", str(emit_file)],
                 cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            assert pyright_res.returncode == 0, pyright_res.stdout + pyright_res.stderr
+            assert ty_res.returncode == 0, ty_res.stdout + ty_res.stderr
         finally:
             for k in [name for name in sys.modules if name in ("my_cli_app", "my_cli_app.app", "my_cfg")]:
                 sys.modules.pop(k, None)

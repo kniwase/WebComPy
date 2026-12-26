@@ -14,7 +14,7 @@
 
 ## 3. Subprocess Typing Tests & Protected/Browser Test Layers
 
-- [ ] 3.1 **(<= 1.5h)** Migrate the remaining subprocess type-check tests (`tests/acceptance/html_dsl/test_type_stubs.py`, `tests/acceptance/html_dsl/test_component_invocation.py`, `tests/unit/test_prebuild_cli.py`) from `pyright` to `ty check` (`--output-format gitlab` or `concise`). Verify with `uv run python -m pytest tests/acceptance/html_dsl/test_type_stubs.py tests/acceptance/html_dsl/test_component_invocation.py tests/unit/test_prebuild_cli.py --tb=short`.
+- [x] 3.1 **(<= 1.5h)** Migrate the remaining subprocess type-check tests (`tests/acceptance/html_dsl/test_type_stubs.py`, `tests/acceptance/html_dsl/test_component_invocation.py`, `tests/unit/test_prebuild_cli.py`) from `pyright` to `ty check` (`--output-format gitlab` or `concise`). Verify with `uv run python -m pytest tests/acceptance/html_dsl/test_type_stubs.py tests/acceptance/html_dsl/test_component_invocation.py tests/unit/test_prebuild_cli.py --tb=short`.
 - [ ] 3.2 **(<= 1.5h)** Fix all remaining `ty` diagnostics and remove all 15 `# pyright: ignore[...]` comments across `tests/acceptance/`, `tests/invariants/`, `tests/conformance/`, `tests/browser/`, and `tests/conftest.py` (including fixing `assert_type` in `tests/acceptance/contracts/test_rpc_contracts_typing.py` with zero suppression comments and preserving all assertions without weakening). Verify with `uv run ty check tests/acceptance tests/invariants tests/conformance tests/browser tests/conftest.py && python3 scripts/check_protected_tests.py && python3 scripts/check_protected_tests.py --trace`.
 
 ## 4. Docs App, E2E Suites, Scripts, Templates, and Starter Template
