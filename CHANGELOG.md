@@ -16,6 +16,21 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.22] - 2026-12-27
+
+### Breaking Changes
+
+- Consolidated the six workspace distributions down to four (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`): absorbed `webcompy-data` into lazy `webcompy.data` (`webcompy_data` → `webcompy.data`, `webcompy_data.testing` → `webcompy.data.testing`) and `webcompy-data-server` into `webcompy_server.data` (`webcompy_data_server` → `webcompy_server.data`, `webcompy_data_server.testing` → `webcompy_server.data.testing`, `webcompy-data-server[arrow]` → `webcompy-server[arrow]` / `webcompy[arrow]`), renamed the connector entry-point group from `webcompy_data.connectors` to `webcompy_server.data.connectors`, and retired separate `webcompy_data.zip` demo/build archives (#390).
+- Unified the lowercase Python HTML DSL (`ElementFactory`, lowercase tag factories, `slot`, `SlotEntry`) in `webcompy.elements` and removed `webcompy.html`, `webcompy.elements.html`, and the `"html"` export from `webcompy`; moved uppercase HTML tag factories (`A`–`WBR`, `BR`, `TEXT`) and raw element helpers (`create_element`, `event`, `noderef`, `break_line`, `EventKey`, `DomNodeRefKey`, `PreserveChildrenKey`, `preserve_children_key`) into lazily loaded `webcompy.elements.raw` (#391).
+
+### Changed
+
+- Pruned `webcompy/ui/` from non-UI worker framework archives (`worker_fw_archives`) via static AST inspection in split-zip builds, and migrated scaffolding templates, deployment blueprints, demos, docs, API reference, and `llms.txt` to the 4-package layout and unified `webcompy.elements` DSL (#390, #391).
+
+### Fixed
+
+- Fixed a demo iframe boot race in `docs_app/static/_demos/standard.html` by waiting for both `#wc-manifest` and the parent runtime module script before booting (#390).
+
 ## [0.0.21] - 2026-12-26
 
 ### Added
