@@ -15,9 +15,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from dataclasses import dataclass
 from typing import Any, ClassVar, Generic, Literal, TypeVar
 
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy.di import InjectionError, InjectKey, inject
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy_server.data.cache import ServerCacheStore
 from webcompy_server.data.config import CacheScope, ConnectionScope
 from webcompy_server.data.secrets import ConnectionConfigError, SecretValue

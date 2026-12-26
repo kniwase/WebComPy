@@ -19,7 +19,9 @@ from webcompy_server import load_prebuild_manifest
 
 
 def _read_pyodide_version() -> str:
-    html_py = Path(__file__).resolve().parents[3] / "packages" / "webcompy-server" / "src" / "webcompy_server" / "_html.py"
+    html_py = (
+        Path(__file__).resolve().parents[3] / "packages" / "webcompy-server" / "src" / "webcompy_server" / "_html.py"
+    )
     text = html_py.read_text(encoding="utf-8")
     match = re.search(r'^PYODIDE_VERSION\s*=\s*"([^"]+)"', text, flags=re.MULTILINE)
     assert match is not None, "Could not locate PYODIDE_VERSION in _html.py"

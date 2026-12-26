@@ -8,11 +8,6 @@ import pytest
 
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope, provide
-from webcompy.elements import html
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
-from webcompy.rpc import RpcStream, RpcStreamState
-from webcompy.signal import use_state
 from webcompy.data import (
     ArrowTableBytes,
     DataSource,
@@ -28,6 +23,11 @@ from webcompy.data import (
     use_query,
     use_streaming_query,
 )
+from webcompy.di import DIScope, provide
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcStream, RpcStreamState
+from webcompy.signal import use_state
 from webcompy_testing import FakeIndexedDBPort, TestRenderer
 
 
@@ -386,9 +386,9 @@ class TestCacheAndHooks:
 
     @pytest.mark.asyncio
     async def test_ssr_generic_list_transfer_and_sync_stream_error_handling(self) -> None:
-        from webcompy.rpc import RpcStreamState
         from webcompy.data import StreamingQueryContract
         from webcompy.data.testing import FakeQueryClient
+        from webcompy.rpc import RpcStreamState
 
         list_contract = QueryContract("orders.list_items", OrderFilter, list, tags=("orders",))
         stream_contract = StreamingQueryContract("orders.stream_err", OrderFilter, OrderSummary)

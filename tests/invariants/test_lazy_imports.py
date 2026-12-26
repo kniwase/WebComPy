@@ -241,4 +241,3 @@ def test_data_and_ui_submodules_resolve_lazily_without_sqlite3() -> None:
         "ui_cached": True,
         "sqlite3_after_data": False,
     }
-

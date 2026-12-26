@@ -11,10 +11,10 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar
 
+from webcompy.data.cache import canonical_params_key
 from webcompy.di import InjectionError, inject
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.rpc._context import RpcRequestContext
-from webcompy.data.cache import canonical_params_key
 from webcompy_server.data.config import CacheScope
 from webcompy_server.data.secrets import ConnectionConfigError
 

@@ -48,9 +48,7 @@ _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version = "([^"]*)"$')
 _MODULE_VERSION_RE = re.compile(r'(?m)^__version__ = "([^"]*)"$')
 _DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
 _DEP_SPEC_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?")
-_INTERNAL_PIN_RE = re.compile(
-    r'"(webcompy(?:-(?:server|cli|testing))?(?:\[[A-Za-z0-9._,-]+\])?)==([^";]*)(;[^"]*)?"'
-)
+_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing))?(?:\[[A-Za-z0-9._,-]+\])?)==([^";]*)(;[^"]*)?"')
 _CONVENTIONAL_RE = re.compile(r"^([a-z]+)(?:\([^)]+\))?(!)?:\s*(.+)$", re.IGNORECASE)
 
 _CHANGELOG_GROUPS = (

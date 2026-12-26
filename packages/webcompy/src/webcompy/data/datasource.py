@@ -11,6 +11,12 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 from weakref import WeakSet
 
 from webcompy.aio._aio import _aio_run_task
+from webcompy.data.contracts import (
+    INTERNAL_CONTROL_PREFIX,
+    MutationContract,
+    QueryContract,
+    StreamingQueryContract,
+)
 from webcompy.di import DIScope, InjectKey, inject, provide
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY, _WORKER_PEER_POOL_KEY
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
@@ -20,12 +26,6 @@ from webcompy.rpc._errors import METHOD_NOT_FOUND
 from webcompy.worker import WebWorker, WorkerClient, inject_worker_peer
 from webcompy.worker._composable import _WorkerClientPool
 from webcompy.worker._peer import _PeerClientPool
-from webcompy.data.contracts import (
-    INTERNAL_CONTROL_PREFIX,
-    MutationContract,
-    QueryContract,
-    StreamingQueryContract,
-)
 
 if TYPE_CHECKING:
     from webcompy.app import WebComPyApp

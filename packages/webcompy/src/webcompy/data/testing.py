@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from webcompy.rpc import RpcError, RpcStream
-from webcompy.rpc._errors import SERVER_ERROR
 from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy.data.datasource import DataSource, WorkerDataSource
 from webcompy.data.sqlite_worker import (
@@ -20,6 +18,8 @@ from webcompy.data.sqlite_worker import (
     _ControlEmptyParams,
     _ImportDbParams,
 )
+from webcompy.rpc import RpcError, RpcStream
+from webcompy.rpc._errors import SERVER_ERROR
 
 if TYPE_CHECKING:
     import sqlite3

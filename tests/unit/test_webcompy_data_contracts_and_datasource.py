@@ -7,11 +7,6 @@ from dataclasses import dataclass
 
 import pytest
 
-from webcompy.di import DIScope
-from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.rpc import RpcError, decode_wcpb, encode_wcpb
-from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
-from webcompy.worker._codec import pack_frame, unpack_frame
 from webcompy.data import (
     ArrowTableBytes,
     DatasetTicket,
@@ -26,6 +21,11 @@ from webcompy.data import (
     provide_data_source,
 )
 from webcompy.data.datasource import _FLUSH_PROCEDURE, _ControlAckResult, _ControlEmptyParams
+from webcompy.di import DIScope
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.rpc import RpcError, decode_wcpb, encode_wcpb
+from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
+from webcompy.worker._codec import pack_frame, unpack_frame
 from webcompy_testing import InProcessWorkerPort
 
 
@@ -373,9 +373,9 @@ class TestDataSourceDIAndPinning:
 
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
         from webcompy.data import IndexedDBCachePersistence, provide_cache_persistence
         from webcompy.data.cache_persistence import get_cache_persistence
+        from webcompy.elements import html
         from webcompy_server._context import ServerRenderContext
 
         @define_component("test-app-root")
@@ -417,10 +417,10 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_child_uses_root_provided_data_source(self) -> None:
         from webcompy.components import define_component
-        from webcompy.elements import html
-        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy.data import use_query
         from webcompy.data.testing import FakeQueryClient
+        from webcompy.elements import html
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_testing import TestRenderer
 
         root_fake = FakeQueryClient(name="default")
@@ -447,10 +447,10 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_shadowing_does_not_leak_to_async_sibling(self) -> None:
         from webcompy.components import define_component
-        from webcompy.elements import html
-        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy.data import use_query
         from webcompy.data.testing import FakeQueryClient
+        from webcompy.elements import html
+        from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_testing import TestRenderer
 
         root_fake = FakeQueryClient(name="default")

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from webcompy.worker import WebWorker
 from webcompy.data import ArrowTableBytes, QueryContract, StreamingQueryContract
+from webcompy.worker import WebWorker
 
 
 @dataclass(frozen=True)

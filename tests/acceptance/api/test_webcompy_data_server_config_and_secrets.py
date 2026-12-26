@@ -470,4 +470,3 @@ class TestConsolidatedDataServerContracts:
         )
         assert blocked_proc.returncode == 0, blocked_proc.stderr
         assert blocked_proc.stdout.strip() == "OK"
-

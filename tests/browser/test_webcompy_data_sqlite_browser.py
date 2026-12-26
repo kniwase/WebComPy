@@ -9,10 +9,6 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from webcompy.di import inject
-from webcompy.files import download_bytes
-from webcompy.ports._keys import INDEXED_DB_PORT_KEY
-from webcompy.worker import WebWorker, WorkerPoolExecutor
 from webcompy.data import (
     ArrowTableBytes,
     MutationContract,
@@ -22,6 +18,10 @@ from webcompy.data import (
     WorkerDataSource,
     provide_data_source,
 )
+from webcompy.di import inject
+from webcompy.files import download_bytes
+from webcompy.ports._keys import INDEXED_DB_PORT_KEY
+from webcompy.worker import WebWorker, WorkerPoolExecutor
 
 
 @dataclass(frozen=True)
@@ -243,12 +243,12 @@ async def test_query_cache_singleflight_and_use_query_in_browser(app, dom_root) 
     from webcompy import use_computed
     from webcompy.aio import AsyncState
     from webcompy.components import ComponentContext, define_component
+    from webcompy.data import ClientQueryCache, DataSource, get_query_cache, use_query
+    from webcompy.data.testing import FakeQueryClient
     from webcompy.di import DIScope
     from webcompy.elements.types._element import Element
     from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
     from webcompy.template import render_template
-    from webcompy.data import ClientQueryCache, DataSource, get_query_cache, use_query
-    from webcompy.data.testing import FakeQueryClient
 
     gate = asyncio.Event()
     calls = [0]

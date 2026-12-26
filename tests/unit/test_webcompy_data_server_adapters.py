@@ -16,6 +16,7 @@ import httpx
 import pyarrow as pa
 import pytest
 
+from webcompy.data import ArrowTableBytes, MutationContract, QueryContract, StreamingQueryContract
 from webcompy.rpc import ProcedureRegistry, RpcRequestContext
 from webcompy.rpc._binary_codec import (
     WCPB_FRAME_MEDIA_TYPE,
@@ -24,7 +25,7 @@ from webcompy.rpc._binary_codec import (
     decode_wcpb,
     encode_wcpb,
 )
-from webcompy.data import ArrowTableBytes, MutationContract, QueryContract, StreamingQueryContract
+from webcompy_server._plugin import ServerPluginRunner
 from webcompy_server.data import (
     AsyncClientConnection,
     DBAPIConnection,
@@ -34,7 +35,6 @@ from webcompy_server.data import (
 )
 from webcompy_server.data.secrets import ConnectionConfigError
 from webcompy_server.data.testing import create_test_data_plugin
-from webcompy_server._plugin import ServerPluginRunner
 from webcompy_server.rpc._dispatcher import create_dispatcher_app
 from webcompy_testing import test_rpc_context
 

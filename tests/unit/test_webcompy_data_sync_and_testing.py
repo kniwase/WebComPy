@@ -8,12 +8,6 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope
-from webcompy.elements import html
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
-from webcompy.rpc import RpcError
-from webcompy.worker import WebWorker
-from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
 from webcompy.data import (
     MutationContract,
     QueryContract,
@@ -26,6 +20,12 @@ from webcompy.data import (
     use_table_sync,
 )
 from webcompy.data.testing import FakeQueryClient, SqliteTestHarness, build_seed_bytes
+from webcompy.di import DIScope
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcError
+from webcompy.worker import WebWorker
+from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
 from webcompy_testing import FakeIndexedDBPort, TestRenderer
 
 
@@ -327,9 +327,9 @@ class TestTableSyncAndHarnesses:
     async def test_streaming_replace_applies_all_chunks_atomically_and_preserves_state_on_midstream_error(
         self,
     ) -> None:
+        from webcompy.data import StreamingQueryContract
         from webcompy.rpc import RpcStream
         from webcompy.rpc._errors import SERVER_ERROR
-        from webcompy.data import StreamingQueryContract
 
         stream_contract = StreamingQueryContract("products.stream_snap", CursorParams, ProductBatch)
         idb = FakeIndexedDBPort()

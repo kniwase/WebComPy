@@ -9,13 +9,13 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from webcompy.ajax._serde import from_json
+from webcompy.data.cache import CacheKey
 from webcompy.di import InjectKey, inject, provide
 from webcompy.hydration._transfer_meta import apply_transfer_meta, encode_with_meta
 from webcompy.ports._keys import INDEXED_DB_PORT_KEY
 from webcompy.rpc import WcpbDecodeError, decode_wcpb
 from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
 from webcompy.storage import StorageQuotaError
-from webcompy.data.cache import CacheKey
 
 if TYPE_CHECKING:
     from webcompy.app import WebComPyApp

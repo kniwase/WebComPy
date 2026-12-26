@@ -9,10 +9,11 @@ from pathlib import Path
 from types import EllipsisType
 from typing import Any, TypeVar
 
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy.di._scope import DIScope
 from webcompy.rpc._errors import INTERNAL_ERROR, RpcError
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
+from webcompy_server._plugin import NextServerRpcCall, ServerPlugin, ServerRpcCall, ServerRpcMiddleware
 from webcompy_server.data.cache import PrincipalResolver, ServerCacheBackend, ServerCacheStore
 from webcompy_server.data.config import CacheScope, ConnectionsConfig, load_connections_config
 from webcompy_server.data.connection import (
@@ -28,7 +29,6 @@ from webcompy_server.data.connection import (
 )
 from webcompy_server.data.registry import ConnectorRegistry, get_default_registry
 from webcompy_server.data.secrets import ConnectionConfigError, SecretValue, sanitize_error_message
-from webcompy_server._plugin import NextServerRpcCall, ServerPlugin, ServerRpcCall, ServerRpcMiddleware
 
 _logger = logging.getLogger(__name__)
 

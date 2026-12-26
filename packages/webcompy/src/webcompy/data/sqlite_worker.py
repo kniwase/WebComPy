@@ -16,10 +16,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from webcompy.aio._aio import _aio_run_task
-from webcompy.di import inject
-from webcompy.ports._keys import INDEXED_DB_PORT_KEY
-from webcompy.rpc import Procedure
-from webcompy.worker import WebWorker, leaf_worker_guard
 from webcompy.data.contracts import INTERNAL_CONTROL_PREFIX, MutationContract, QueryContract
 from webcompy.data.datasource import _ControlAckResult, _ControlEmptyParams
 from webcompy.data.sync import (
@@ -29,6 +25,10 @@ from webcompy.data.sync import (
     _GetSyncCursorParams,
     _GetSyncCursorResult,
 )
+from webcompy.di import inject
+from webcompy.ports._keys import INDEXED_DB_PORT_KEY
+from webcompy.rpc import Procedure
+from webcompy.worker import WebWorker, leaf_worker_guard
 
 if TYPE_CHECKING:
     import sqlite3

@@ -12,11 +12,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
+from webcompy.data.contracts import QueryContract, _normalize_tags
+from webcompy.data.datasource import inject_data_source
 from webcompy.di import DIScope, InjectKey
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.hydration._transfer_meta import encode_with_meta
-from webcompy.data.contracts import QueryContract, _normalize_tags
-from webcompy.data.datasource import inject_data_source
 
 P = TypeVar("P")
 R = TypeVar("R")

@@ -4,10 +4,10 @@ from sales_app.contracts import CreateOrderParams, OrderFilter, create_order, li
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.data import ServerDataSource, provide_data_source, use_mutation, use_query
 from webcompy.html import button, h1, li, main, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_computed, use_state
-from webcompy.data import ServerDataSource, provide_data_source, use_mutation, use_query
 
 
 @define_component()

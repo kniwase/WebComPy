@@ -158,6 +158,7 @@ class TestDocsAppLlmsWiring:
             worker_script_map=None,
             worker_packages=None,
             worker_dep_archives=None,
+            worker_fw_archives=None,
             worker_lockfile_url=None,
             dist_dir=None,
             dev_mode=False,

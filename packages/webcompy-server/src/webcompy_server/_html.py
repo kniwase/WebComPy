@@ -905,9 +905,9 @@ async def _generate_html_impl(
         archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
         if archive_name:
             if single_file:
-                worker_files_cfg[_to_inline_uri(archive_name, _extract_archive_bytes(archive_name, app_package_files))] = (
-                    "./_wc_worker_deps"
-                )
+                worker_files_cfg[
+                    _to_inline_uri(archive_name, _extract_archive_bytes(archive_name, app_package_files))
+                ] = "./_wc_worker_deps"
             else:
                 worker_files_cfg[f"{base_url}_webcompy-app-package/{archive_name}"] = "./_wc_worker_deps"
         fw_archive_name = worker_fw_archives.get(name) if worker_fw_archives else None

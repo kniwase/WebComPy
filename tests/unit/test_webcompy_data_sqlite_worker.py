@@ -6,13 +6,6 @@ from typing import Any
 
 import pytest
 
-from webcompy.di import DIScope
-from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.ports._keys import INDEXED_DB_PORT_KEY, WORKER_PORT_KEY
-from webcompy.rpc import RpcError
-from webcompy.storage import StorageQuotaError
-from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer, leaf_worker_guard, use_worker_executor
-from webcompy.worker._composable import _WorkerClientPool
 from webcompy.data import (
     MutationContract,
     QueryContract,
@@ -20,6 +13,13 @@ from webcompy.data import (
     WorkerDataSource,
     provide_data_source,
 )
+from webcompy.di import DIScope
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.ports._keys import INDEXED_DB_PORT_KEY, WORKER_PORT_KEY
+from webcompy.rpc import RpcError
+from webcompy.storage import StorageQuotaError
+from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer, leaf_worker_guard, use_worker_executor
+from webcompy.worker._composable import _WorkerClientPool
 from webcompy_testing import FakeIndexedDBPort, InProcessWorkerPort
 
 

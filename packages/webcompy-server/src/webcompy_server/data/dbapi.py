@@ -13,9 +13,9 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Any, ClassVar, Protocol, runtime_checkable
 
+from webcompy.data.types import ArrowTableBytes
 from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
-from webcompy.data.types import ArrowTableBytes
 from webcompy_server.data.config import CacheScope, ConnectionScope
 from webcompy_server.data.connection import BaseConnection, coerce_rows_to_result_type
 from webcompy_server.data.secrets import ConnectionConfigError
