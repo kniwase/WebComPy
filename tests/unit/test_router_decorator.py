@@ -237,28 +237,31 @@ class TestPageAndLazyContract:
 
 
 class TestStaticTypeContract:
-    def _run_pyright(self, fixture_dir: Path, target_file: Path) -> subprocess.CompletedProcess[str]:
-        config_path = fixture_dir / "pyrightconfig.json"
-        config_path.write_text(
-            json.dumps(
-                {
-                    "pythonVersion": "3.12",
-                    "typeCheckingMode": "basic",
-                    "reportInvalidTypeForm": "warning",
-                    "extraPaths": [str(_REPO_ROOT / "packages" / "webcompy" / "src")],
-                    "include": [target_file.name],
-                }
-            ),
-            encoding="utf-8",
-        )
+    def _run_ty(
+        self,
+        target_file: Path,
+        *,
+        extra_args: tuple[str, ...] = (),
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["uv", "run", "pyright", "--project", str(config_path), "--outputjson"],
+            [
+                sys.executable,
+                "-m",
+                "ty",
+                "check",
+                "--output-format",
+                "gitlab",
+                "--extra-search-path",
+                str(_REPO_ROOT / "packages" / "webcompy" / "src"),
+                *extra_args,
+                str(target_file),
+            ],
             capture_output=True,
             text=True,
             check=False,
         )
 
-    def test_valid_signatures_pass_pyright(self, tmp_path: Path):
+    def test_valid_signatures_pass_ty(self, tmp_path: Path):
         valid_file = tmp_path / "valid_routes.py"
         valid_file.write_text(
             """
@@ -333,10 +336,11 @@ def on_error(exc: Exception) -> bool | None:
 """,
             encoding="utf-8",
         )
-        proc = self._run_pyright(tmp_path, valid_file)
+        proc = self._run_ty(valid_file, extra_args=("--ignore", "invalid-type-form"))
+        assert proc.stdout, proc.stderr
         payload = json.loads(proc.stdout)
-        assert proc.returncode == 0, f"Unexpected pyright errors: {payload}"
-        assert payload["summary"]["errorCount"] == 0
+        assert proc.returncode == 0, f"Unexpected ty diagnostics: {payload}"
+        assert payload == []
 
     @pytest.mark.parametrize(
         ("fixture_name", "func_code"),
@@ -355,7 +359,7 @@ def on_error(exc: Exception) -> bool | None:
             ),
         ],
     )
-    def test_invalid_signatures_fail_pyright(self, tmp_path: Path, fixture_name: str, func_code: str):
+    def test_invalid_signatures_fail_ty(self, tmp_path: Path, fixture_name: str, func_code: str):
         bad_file = tmp_path / fixture_name
         bad_file.write_text(
             "from webcompy.components import ComponentContext\n"
@@ -365,10 +369,12 @@ def on_error(exc: Exception) -> bool | None:
             "@router.page('/bad')\n" + func_code,
             encoding="utf-8",
         )
-        proc = self._run_pyright(tmp_path, bad_file)
+        proc = self._run_ty(bad_file)
+        assert proc.stdout, proc.stderr
         payload = json.loads(proc.stdout)
+        lines = [d["location"]["positions"]["begin"]["line"] for d in payload]
         assert proc.returncode != 0
-        assert payload["summary"]["errorCount"] >= 1
+        assert len(lines) >= 1
 
 
 class TestCustomElementNameDerivationAndCollision:
