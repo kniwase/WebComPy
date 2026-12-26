@@ -4,9 +4,9 @@
 
 - **Boundary**: `end-user`
 
-`webcompy.elements` SHALL export `ClassValue` in `__all__`. `cls` SHALL accept `str`, `CssClass`, `SignalBase[str]`, recursive `list`/`tuple` of `ClassValue`, `dict` mapping tokens to `bool`/`SignalBase[bool]`, `None`, or `False`. `None`, `False` (by identity), and blanks SHALL be omitted; tokens split on whitespace, deduplicate first-seen, and register `CssClass` rules in `RenderContext`. Static inputs fold once; reactive ones update DOM `class`.
+`cls` SHALL accept `str`, `CssClass`, `SignalBase[str]`, recursive `list`/`tuple` of `ClassValue`, `dict` mapping tokens to `bool`/`SignalBase[bool]`, `None`, or `False`. `None`, `False` (by identity), and blanks SHALL be omitted (omitting empty `class`); tokens split on whitespace and deduplicate first-seen. Static inputs fold once with zero signal edges; reactive ones update the DOM `class` attribute.
 
 #### Scenario: [EndUser] Reactive dictionary and list classes update the DOM on signal changes
 
-- **WHEN** `active = Signal(False)` and `div(cls=["card primary", [CardStyles.accent, None, False, ""], "card"])` and `div(cls={"btn": True, "is-active": active})` render and `active.value` becomes `True`
-- **THEN** `ClassValue` SHALL be exported in `webcompy.elements.__all__`, `CardStyles.accent` SHALL register in `RenderContext`, the first element SHALL render `f"card primary {CardStyles.accent}"` with zero signal edges, and the second SHALL update from `"btn"` to `"btn is-active"`
+- **WHEN** `active = Signal(False)` and `div(cls=["card primary", [CardStyles.accent, None, False, ""], "card"])`, `div(cls=[None, False, ""])`, and `div(cls={"btn": True, "is-active": active})` render and `active.value` becomes `True`
+- **THEN** the first element SHALL render `f"card primary {CardStyles.accent}"` with zero signal edges, the second SHALL omit `class`, and the third SHALL update from `"btn"` to `"btn is-active"`

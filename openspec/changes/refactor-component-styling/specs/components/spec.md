@@ -21,6 +21,35 @@
 - **WHEN** a component sets `display="block"` and also applies a `cls` stylesheet rule with `display: flex`
 - **THEN** the author `cls` rule SHALL override the `display` kwarg rule and compute to `display: flex`
 
+## MODIFIED Requirements
+
+### Requirement: Component registration shall enforce unique names with per-app stores [REQ-COMP-018]
+
+- **Boundary**: `contract`
+
+Each app SHALL own a component registry keyed by component name and custom-element name. A duplicate name or tag within one app SHALL raise `WebComPyComponentException`. Import-time registration without an app scope SHALL defer to the first activated app scope and SHALL NOT register into a second app.
+
+#### Scenario: [Contract] Registering duplicate component names within the same app
+
+- **WHEN** a developer defines two components with the same name in one application
+- **THEN** `WebComPyComponentException` SHALL be raised naming the duplicate
+
+#### Scenario: [Contract] Registering colliding custom-element names within the same app
+
+- **WHEN** two distinct generators in one app resolve to the same custom-element name
+- **THEN** `WebComPyComponentException` SHALL be raised identifying the colliding custom-element name
+
+#### Scenario: [Contract] Per-app component store isolation
+
+- **WHEN** two `WebComPyApp` instances exist with different component sets
+- **THEN** each app's registry SHALL contain only its own components and `webcompy.css` Critical CSS collection SHALL be isolated per app
+
+#### Scenario: [Contract] Import-time registration without DI scope
+
+- **WHEN** a `@define_component` function is defined at module level before any app exists
+- **THEN** registration information SHALL be retained locally and the component SHALL register into the first app whose scope becomes active
+- **AND** it SHALL NOT also register into a second app's registry
+
 ## REMOVED Requirements
 
 ### Requirement: define_component shall accept a display keyword argument for the wrapper element [REQ-COMP-029]
@@ -70,3 +99,15 @@
 ### Requirement: Scoped attribute selector shall be inserted before trailing pseudo-elements [REQ-COMP-024]
 **Reason**: Abolished with runtime `webcompy-cid-*` selector rewriting.
 **Migration**: Use `webcompy.css.StyleSheet` nested pseudo-elements.
+
+### Requirement: Declaration-body at-rules shall be rendered unscoped [REQ-COMP-025]
+**Reason**: Abolished with `scoped_style` and cid-based selector rewriting.
+**Migration**: Author `@font-face`, `@page`, `@property`, `@counter-style`, and keyframes via `GlobalStyleSheet` (`REQ-CSSSTYLE-004`) or `keyframes()` (`REQ-CSSSTYLE-005`).
+
+### Requirement: CSS nesting parent selector shall be rejected [REQ-COMP-026]
+**Reason**: Contradicts `StyleSheet` native `&` parent-selector nesting (`REQ-CSSSTYLE-003`).
+**Migration**: Use `webcompy.css.StyleSheet` or `css.raw()` which support `&` nesting directly.
+
+### Requirement: Component scoped styles shall support the named host selector [REQ-COMP-033]
+**Reason**: Abolished with `scoped_style` and `:host` cid rewriting.
+**Migration**: Apply static `ClassValue` onto the custom-element host wrapper via `@define_component(cls=...)` (`REQ-CSSSTYLE-006`).

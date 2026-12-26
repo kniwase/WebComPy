@@ -5,7 +5,7 @@
 - **Boundary**: `contract`
 - **Scope**: `packages/webcompy/src/webcompy/ui/_styles/index.css`, `packages/webcompy/src/webcompy/ui/_styles/prose.css`
 
-Shipped stylesheets SHALL declare the six-layer cascade order `reset, tokens, layout, components, prose, app` before any rule using those layers. Duplicate declarations of the same layer names SHALL merge without reordering. The only unlayered style source SHALL be dynamic application styles.
+Shipped stylesheets SHALL declare `reset, tokens, layout, components, prose, app` before rules using those layers; duplicate declarations merge without reordering. Only dynamic `str`/`Computed[str]`/`PrePaintStyle` stay unlayered (`GlobalStyleSheet` uses `@layer app`).
 
 #### Scenario: [Contract] Layer order is fixed in rendered CSS
 
@@ -18,6 +18,31 @@ Shipped stylesheets SHALL declare the six-layer cascade order `reset, tokens, la
 - **WHEN** an application injects a dynamic style via `app.append_style` with a string or `Computed[str]`
 - **THEN** the emitted dynamic style element SHALL NOT be wrapped in a layer block
 - **AND** those rules SHALL override layered framework rules without importance flags
+
+### Requirement: Reset stylesheet lives in the reset layer [INV-CSSARCH-003]
+
+- **Boundary**: `contract`
+- **Scope**: `packages/webcompy/src/webcompy/ui/_styles/reset.css`
+
+The framework SHALL provide a reset stylesheet in the reset layer with a box-sizing reset and body color and background resets using theme tokens.
+
+#### Scenario: [Contract] Reset applies before component styles
+
+- **WHEN** a page combines the reset stylesheet and a `webcompy.css` `@layer app` rule
+- **THEN** body background and color SHALL match the reset rules
+- **AND** `@layer app` body overrides SHALL win because reset has the lowest layered priority
+
+### Requirement: Dynamic styles are emitted unlayered [INV-CSSARCH-006]
+
+- **Boundary**: `contract`
+- **Scope**: `packages/webcompy/src/webcompy/app/_app.py` (`append_style`)
+
+Dynamic `str`, `Computed[str]`, and `PrePaintStyle` styles SHALL be emitted without any layer wrapper so application overrides win over layered framework CSS. `GlobalStyleSheet` passed to `app.append_style` SHALL instead emit into `@layer app`. Users overriding unlayered application CSS SHALL use importance flags on their own declarations.
+
+#### Scenario: [Contract] Dynamic style has no layer wrapper
+
+- **WHEN** a developer appends a dynamic root style string
+- **THEN** the emitted dynamic style element text SHALL equal the appended CSS without a surrounding layer block
 
 ### Requirement: Components stylesheet lives in the components layer [INV-CSSARCH-004]
 

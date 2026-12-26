@@ -46,3 +46,21 @@ Per-`RenderContext` Critical CSS (`<style data-webcompy-css>`) SHALL be owned by
 
 - **WHEN** components using `webcompy.css` render and the head updates repeatedly
 - **THEN** each referenced rule ID SHALL appear once inside `<style data-webcompy-css>` without duplicating SSR elements or rules
+
+### Requirement: HeadElement SHALL support testing via FakeBrowserDOMPort [REQ-HEAD-006]
+
+- **Boundary**: `contract`
+
+Live-client head rendering SHALL be verifiable without a real browser through `FakeBrowserDOMPort`. The fake port SHALL return its document-tree head node for the head selector and SHALL accept appended style children, making injected styles and repeat-render counts observable on that tree.
+
+#### Scenario: [Contract] Fake-port rendering injects head styles
+
+- **WHEN** a test renders a component using `webcompy.css`, installs the fake port, and renders the head
+- **THEN** the fake head node SHALL contain the hidden-element style with text `*[hidden]{display: none;}`
+- **AND** it SHALL contain `<style data-webcompy-css>` holding the collected `webcompy.css` rule
+
+#### Scenario: [Contract] Fake-port rendering is idempotent
+
+- **WHEN** head rendering runs a second time with unchanged state
+- **THEN** the fake head node style child count SHALL be unchanged
+- **AND** no duplicate style element SHALL be added

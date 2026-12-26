@@ -4,10 +4,10 @@
 
 - **Traces**: `REQ-PORTPROV-020`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; `CLIPBOARD_PORT_KEY` resolution in `BrowserRenderContext` and `ServerRenderContext`
-- **Pass-Criteria**: SHALL hold: `BrowserRenderContext` resolves `BrowserClipboardPort` and `ServerRenderContext` resolves `ServerClipboardPort` with `noop == True`.
+- **Boundary-Classes**: `contract`; lazy factory, `BrowserRenderContext`/`ServerRenderContext`/`TestRenderer` resolution, parent-scope override
+- **Pass-Criteria**: SHALL lazily supply `BrowserClipboardPort`, `ServerClipboardPort` (`noop=True`), and `FakeClipboardPort`, with explicit parent-scope override winning.
 
 #### Scenario: Traced requirement 020 holds
 
-- **WHEN** `CLIPBOARD_PORT_KEY` is injected in browser and server render contexts
-- **THEN** each context SHALL return its corresponding `ClipboardPort` implementation
+- **WHEN** `CLIPBOARD_PORT_KEY` is resolved in browser, server, and test render contexts with and without a parent-scope override
+- **THEN** each context SHALL lazily return its expected implementation or the explicit override

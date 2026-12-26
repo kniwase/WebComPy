@@ -4,9 +4,9 @@
 
 - **Boundary**: `contract`
 
-`CLIPBOARD_PORT_KEY` SHALL be provisioned in `BrowserRenderContext` with `BrowserClipboardPort` and in `ServerRenderContext` with `ServerClipboardPort`, allowing UI components to inject clipboard access via DI without importing browser globals.
+`CLIPBOARD_PORT_KEY` SHALL be provisioned via lazy callable factory in `BrowserRenderContext` (`BrowserClipboardPort`) and `ServerRenderContext` (`ServerClipboardPort`, `noop=True`) when no parent scope provides the key, and `TestRenderer` SHALL supply `FakeClipboardPort` as the fallback so UI components inject clipboard access via DI without importing browser globals.
 
-#### Scenario: [Contract] Clipboard port resolves in browser and server contexts
+#### Scenario: [Contract] Clipboard port resolves in browser, server, and test contexts
 
-- **WHEN** `CLIPBOARD_PORT_KEY` is resolved from `BrowserRenderContext` and `ServerRenderContext`
-- **THEN** `BrowserRenderContext` SHALL provide `BrowserClipboardPort` and `ServerRenderContext` SHALL provide `ServerClipboardPort` with `noop == True`
+- **WHEN** `CLIPBOARD_PORT_KEY` is resolved from `BrowserRenderContext`, `ServerRenderContext`, and `TestRenderer` without an explicit override
+- **THEN** they SHALL lazily provide `BrowserClipboardPort`, `ServerClipboardPort` (`noop == True`), and `FakeClipboardPort` respectively, while an explicit parent-scope override SHALL win

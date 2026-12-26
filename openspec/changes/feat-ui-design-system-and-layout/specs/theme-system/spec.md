@@ -4,14 +4,14 @@
 
 - **Boundary**: `api`
 
-`ThemeManager` SHALL accept app-configured `preset` (`"default"`, `"slate"`, `"scientific"`) and `density` (`"comfortable"`, `"compact"`) reactive signals (non-persisted; no cookies or `localStorage`), emit identical SSR and CSR CSS overrides before first paint with zero FOUC and no `data-theme` attributes, meet WCAG 2.1 AA contrast (`>= 4.5:1` text, `>= 3:1` non-text/focus rings) in light and dark modes, and raise `ValueError` for unknown names.
+`ThemeManager` SHALL accept `preset` (`"default"`, `"slate"`, `"scientific"`) and `density` (`"comfortable"`, `"compact"`), expose non-persisted signals/properties/setters, raise `ValueError` on unknown names, keep `("default", "comfortable")` byte-identical to base CSS, emit overrides without `data-theme`, and meet WCAG 2.1 AA.
 
 #### Scenario: [API] Switching preset and density updates emitted theme CSS
 
-- **WHEN** `ThemeManager` switches `preset` to `"scientific"` and `density` to `"compact"`
-- **THEN** SSR and CSR emitted theme CSS SHALL include identical `scientific` palette overrides (meeting `>= 4.5:1` text contrast and `>= 3:1` non-text/focus-ring contrast in light and dark modes) and `compact` spacing custom properties without setting `data-theme` DOM attributes
+- **WHEN** `ThemeManager` uses `("default", "comfortable")` and switches via `preset_signal`/`preset`/`set_preset("scientific")` and `density_signal`/`density`/`set_density("compact")` across `LIGHT`, `DARK`, and `SYSTEM`
+- **THEN** `("default", "comfortable")` SHALL emit CSS byte-identical to base theme output, `("scientific", "compact")` SHALL emit identical SSR/CSR and pre-paint overrides without `data-theme` or cookie/`localStorage` writes, and WCAG 2.1 AA contrast SHALL hold in light and dark modes
 
 #### Scenario: [API] Invalid preset or density name raises ValueError
 
-- **WHEN** `ThemeManager` receives an unknown preset or density identifier
+- **WHEN** `ThemeManager` receives an unknown preset or density identifier in construction or setter calls
 - **THEN** it SHALL raise `ValueError`

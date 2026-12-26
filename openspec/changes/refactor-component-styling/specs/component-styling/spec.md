@@ -10,78 +10,79 @@ Unified pure-Python CSS authoring (`webcompy.css`: `css`, `css.raw`, `CssClass`,
 
 - **Boundary**: `api`
 
-`webcompy.css.css(declarations=None, /, **kwargs)` SHALL accept a CSS declaration mapping and/or keyword arguments (converting Python snake_case keys to kebab-case), canonicalize declarations, compute a deterministic 8-character hex hash class name `.wc-<hash8>`, and return an immutable `CssClass` (`str` subclass accepted anywhere `ClassValue` is accepted) that registers its `@layer app` rule in the active `RenderContext` when rendered.
+`css(declarations=None, /, **kwargs)` SHALL convert snake_case keys to kebab-case (`--*` verbatim; kwargs override mapping), reject non-mappings or non-string keys with `TypeError`, return empty `CssClass("")` for empty input, and else SHA-256 hash canonical declarations (first 8 hex chars) into an immutable `str` subclass `CssClass` (`wc-<hash8>`) rendered in `@layer app`. `webcompy.elements` SHALL export `ClassValue` in `__all__`.
 
 #### Scenario: [API] Identical declarations yield identical CssClass tokens across runs
 
-- **WHEN** `css({"display": "flex", "gap": "8px"})` is called twice with keys in different insertion orders and rendered
-- **THEN** both calls SHALL return `CssClass` values equal to the exact same `wc-<hash8>` string and emit one deduplicated rule in `@layer app`
+- **WHEN** `css({"display": "flex", "gap": "8px"})` and `css(gap="8px", display="flex")` run, `css()` runs empty, `css({"--my_var": "1"}, display="block")` runs, and `css(123)` runs
+- **THEN** identical declarations SHALL return equal `CssClass` (`wc-<hash8>`) emitted once in `@layer app`, empty input SHALL return `""`, `--my_var` SHALL stay verbatim, and `css(123)` SHALL raise `TypeError`
+- **AND** `ClassValue` SHALL be present in `webcompy.elements.__all__`
 
 ### Requirement: css.raw() SHALL register raw CSS blocks inside the app layer [REQ-CSSSTYLE-002]
 
 - **Boundary**: `api`
 
-`webcompy.css.css.raw(css_text)` SHALL register an authored CSS rule block wrapped inside `@layer app` in the active render context without rewriting selectors.
+`webcompy.css.css.raw(css_text)` SHALL reject non-`str` inputs with `TypeError`, treat empty or whitespace-only strings as no-ops, no-op outside an active `RenderContext`, deduplicate identical blocks, wrap authored rules inside `@layer app` without rewriting selectors, and escape `</style>` in serialized `<style>` output.
 
 #### Scenario: [API] Raw CSS block registers under @layer app
 
-- **WHEN** `css.raw(".custom-grid > :nth-child(2n) { opacity: 0.9; }")` is invoked during rendering
-- **THEN** the collected stylesheet output SHALL wrap the exact rule inside `@layer app`
+- **WHEN** `css.raw(".custom-grid > :nth-child(2n) { opacity: 0.9; }")` runs twice during render, blank text and `"</style>"` payloads run, and `css.raw(123)` runs
+- **THEN** the rule SHALL emit once verbatim inside `@layer app`, blank input SHALL emit nothing, `</style>` SHALL be escaped, and `css.raw(123)` SHALL raise `TypeError`
 
 ### Requirement: StyleSheet SHALL declare typed component class maps with nested selectors and at-rules [REQ-CSSSTYLE-003]
 
 - **Boundary**: `api`
 
-Subclassing `webcompy.css.StyleSheet` SHALL transform class-level declaration dictionaries into deterministic `wc-<hash8>` `CssClass` attributes supporting pseudo-classes (`:hover`, `:focus-visible`), `&` parent references, and nested `@media`, `@container`, and `@supports` blocks.
+Subclassing `webcompy.css.StyleSheet` SHALL compile class-level declaration mappings into inherited deterministic `wc-<hash8>` `CssClass` attributes supporting `&:hover` and `:hover` pseudo-classes, `&` parent references, and `@media`, `@container`, and `@supports` blocks. Empty subclasses SHALL be valid; methods, docstrings, and underscore-prefixed names SHALL be ignored.
 
 #### Scenario: [API] StyleSheet compiles nested pseudo-selectors and media queries
 
-- **WHEN** a `StyleSheet` defines a `card` rule containing `&:hover` and `@media (max-width: 640px)` entries and `Styles.card` is rendered
-- **THEN** `Styles.card` SHALL be a `CssClass` equal to `wc-<hash8>` and emit valid CSS rules for base, hover, and media blocks in `@layer app`
+- **WHEN** a `StyleSheet` subclass inherits a base rule, adds a method and a `card` rule with `&:hover`, `:focus-visible`, and `@media (max-width: 640px)`, and renders `Styles.card`
+- **THEN** `Styles.card` SHALL be a `CssClass` matching `wc-<hash8>`, emit base, pseudo, and media blocks inside `@layer app`, preserve inherited rules, and ignore methods and docstrings
 
 ### Requirement: GlobalStyleSheet SHALL declare application-wide rules emitted in the app layer [REQ-CSSSTYLE-004]
 
 - **Boundary**: `api`
 
-Subclassing `webcompy.css.GlobalStyleSheet` SHALL declare global selector mappings (such as `:root`, `body`, or element selectors) that compile into `@layer app` CSS blocks without hashing selector names.
+Subclassing `webcompy.css.GlobalStyleSheet` SHALL declare global selector mappings (such as `:root`, `body`, element selectors, and `@font-face`, `@property`, `@page`, and `@counter-style` at-rules) that compile verbatim into `@layer app` without hashing selector names.
 
 #### Scenario: [API] GlobalStyleSheet preserves authored global selectors
 
-- **WHEN** a `GlobalStyleSheet` defines rules for `body` and `a:focus-visible`
-- **THEN** compiling the stylesheet SHALL emit `body` and `a:focus-visible` selectors verbatim inside `@layer app`
+- **WHEN** a `GlobalStyleSheet` defines rules for `body`, `a:focus-visible`, and `@font-face`
+- **THEN** compiling the stylesheet SHALL emit `body`, `a:focus-visible`, and `@font-face` verbatim inside `@layer app`
 
 ### Requirement: keyframes() SHALL register deterministic CSS keyframe animations [REQ-CSSSTYLE-005]
 
 - **Boundary**: `api`
 
-`webcompy.css.keyframes(frames)` SHALL compile a keyframe mapping (such as `from`/`to` or percentage stops) into a deterministic `@keyframes wc-kf-<hash8>` rule and return the animation identifier string.
+`webcompy.css.keyframes(frames)` SHALL raise `ValueError` on empty frames, execute at module scope without an active `RenderContext`, SHA-256 hash canonical frames (first 8 hex chars) into `@keyframes wc-kf-<hash8>`, return `wc-kf-<hash8>`, and collect the rule into `RenderContext` when referenced by a rendered rule.
 
 #### Scenario: [API] Keyframes animation name matches emitted @keyframes rule
 
-- **WHEN** `keyframes({"from": {"opacity": "0"}, "to": {"opacity": "1"}})` is invoked
-- **THEN** the returned name SHALL equal `wc-kf-<hash8>` and the collected CSS SHALL define `@keyframes wc-kf-<hash8>` with both stops
+- **WHEN** `name = keyframes({"from": {"opacity": "0"}, "to": {"opacity": "1"}})` runs at module scope, is referenced by a rendered rule, and `keyframes({})` runs
+- **THEN** `name` SHALL equal `wc-kf-<hash8>`, collected CSS SHALL define `@keyframes wc-kf-<hash8>` with both stops, and `keyframes({})` SHALL raise `ValueError`
 
-### Requirement: define_component SHALL accept an optional cls argument for root styling [REQ-CSSSTYLE-006]
+### Requirement: define_component SHALL accept an optional cls argument for host wrapper styling [REQ-CSSSTYLE-006]
 
 - **Boundary**: `api`
 
-`@define_component(cls=...)` SHALL accept static `ClassValue` (`str`, `CssClass`, nested sequences, or `dict[str, bool]`), reject any reactive `SignalBase` inside decorator `cls` with `TypeError`, merge resolved classes onto the component's rendered root element ahead of per-instance root classes while registering `CssClass` rules in the active `RenderContext`, and stamp zero `webcompy-cid-*` attributes.
+`@define_component(cls=...)` SHALL accept static `ClassValue` (`str`, `CssClass`, nested sequences, or `dict[str, bool]`), reject any reactive `SignalBase` with `TypeError`, apply resolved classes onto the custom-element host wrapper after any `display` rule (uniformly for element, `FragmentElement`, text, or `Teleport` roots), register `CssClass` rules in `RenderContext`, and emit zero `webcompy-cid-*` attributes.
 
-#### Scenario: [API] Component root receives static ClassValue cls without cid attribute and rejects SignalBase
+#### Scenario: [API] Component host wrapper receives static ClassValue cls without cid attribute and rejects SignalBase
 
-- **WHEN** `@define_component(cls=CardStyles.root)` renders a root `div(cls="instance")` and `@define_component(cls=Signal("bad"))` is evaluated
-- **THEN** the rendered `div` SHALL carry `CardStyles.root` followed by `"instance"` with zero `webcompy-cid-*` attributes, `CardStyles.root` SHALL register in the active `RenderContext`, and `@define_component(cls=Signal("bad"))` SHALL raise `TypeError`
+- **WHEN** `@define_component(display="block", cls=CardStyles.root)` renders a `div` or `FragmentElement` root and `@define_component(cls=Signal("bad"))` is evaluated
+- **THEN** the `<tag-name webcompy-component>` host wrapper SHALL carry the `display` rule class followed by `CardStyles.root` (zero `webcompy-cid-*`), `CardStyles.root` SHALL register in `RenderContext`, and `Signal("bad")` SHALL raise `TypeError`
 
 ### Requirement: Critical CSS SHALL be collected per RenderContext in SSR and injected idempotently in CSR [REQ-CSSSTYLE-007]
 
 - **Boundary**: `contract`
 
-CSS rules referenced during rendering SHALL be collected into the active `RenderContext` rather than a process-global mutable singleton. SSR and single-file builds SHALL emit only referenced rules inside `<style data-webcompy-css>` without `eval` or inline handlers (preserving configured CSP nonces). Browser hydration SHALL adopt pre-rendered rule IDs without duplicating rules, and CSR SHALL inject each new rule ID at most once.
+CSS rules referenced during rendering SHALL collect into the active `RenderContext` in deterministic first-seen order without global mutable singletons. SSR and single-file builds SHALL emit `<style data-webcompy-css>` escaping `</style>` without `eval` or inline handlers, and SHALL omit the element when zero rules are collected. Browser hydration SHALL adopt pre-rendered rule IDs without duplicates, and CSR SHALL inject each rule ID at most once.
 
 #### Scenario: [Contract] Independent RenderContexts collect isolated rule sets
 
-- **WHEN** two separate `RenderContext` instances render components using disjoint `StyleSheet` rules
-- **THEN** each SSR output SHALL contain only its own referenced rules inside `<style data-webcompy-css>`
+- **WHEN** two separate `RenderContext` instances render disjoint `StyleSheet` rules and a third renders zero `webcompy.css` rules
+- **THEN** each disjoint SSR output SHALL emit only its own first-seen rules inside `<style data-webcompy-css>`, and the empty render SHALL omit `<style data-webcompy-css>`
 
 #### Scenario: [Contract] Repeated CSR renders do not duplicate style rules
 
@@ -92,9 +93,9 @@ CSS rules referenced during rendering SHALL be collected into the active `Render
 
 - **Boundary**: `api`
 
-Elements SHALL accept `Signal` or `Computed` values for CSS custom property keys (`--*`) in their `style` mapping and update the element's inline custom property when the reactive value changes without regenerating stylesheet blocks.
+Elements SHALL accept `Signal` or `Computed` values for CSS custom property keys (`--*`) in their `style` mapping, updating the element's inline custom property when the value changes and removing it when the value becomes `None`, `False`, or `""`, without regenerating stylesheet blocks.
 
 #### Scenario: [API] Signal-bound CSS custom property updates element inline style
 
-- **WHEN** an element binds `style={"--accent": accent_signal}` and `accent_signal.value` changes from `"#111"` to `"#222"`
-- **THEN** the element's inline `--accent` property SHALL update to `"#222"` without modifying `<style data-webcompy-css>`
+- **WHEN** an element binds `style={"--accent": accent_signal}` and `accent_signal.value` changes `"#111"` -> `"#222"` -> `None`
+- **THEN** the inline `--accent` property SHALL update to `"#222"` and then be removed without modifying `<style data-webcompy-css>`

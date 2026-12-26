@@ -8,8 +8,8 @@
 
 #### Scenario: [API] Raw function decorated with `@router.page` returns a usable ComponentGenerator
 
-- **WHEN** a raw sync or async function `home(context: ComponentContext[RouterContext])` is decorated with `@router.page("/", cls=PageStyles.root)`
-- **THEN** the returned object SHALL be a `ComponentGenerator` registered under `"/"`, applying `PageStyles.root` to its root element when rendered via `RouterView`
+- **WHEN** a raw sync or async function `home(context: ComponentContext[RouterContext])` is decorated with `@router.page("/", cls=PageStyles.root)` and `@router.page("/bad", cls=Signal("x"))`
+- **THEN** the returned object SHALL be a `ComponentGenerator` registered under `"/"`, applying `PageStyles.root` to its custom-element host wrapper when rendered via `RouterView`, and reactive `Signal` `cls` SHALL raise `TypeError`
 
 #### Scenario: [API] Pre-decorated ComponentGenerator passed with conflicting element options fails closed
 
@@ -35,7 +35,7 @@
 #### Scenario: [API] SubRouter with layout produces nested RouterView chain
 
 - **WHEN** `docs = SubRouter(prefix="/docs")` defines `@docs.layout(cls="docs-shell")` and `@docs.page("/{slug}")`, included via `router.include_router(docs)`
-- **THEN** navigating to `"/docs/intro"` SHALL match a 2-level chain `[DocsLayout, ArticlePage]` preserving `DocsLayout` (with root class `"docs-shell"`) across sibling navigations
+- **THEN** navigating to `"/docs/intro"` SHALL match a 2-level chain `[DocsLayout, ArticlePage]` preserving `DocsLayout` (with host wrapper class `"docs-shell"`) across sibling navigations
 
 #### Scenario: [API] SubRouter without layout expands flat prefixed routes
 
@@ -51,7 +51,7 @@
 #### Scenario: [API] Bare and parameterized `@router.not_found` render on unmatched paths
 
 - **WHEN** `@router.not_found` or `@router.not_found(cls="missing-shell")` decorates `def missing(context: ComponentContext[RouterContext])`
-- **THEN** the component SHALL receive custom element name `"not-found-page"`, apply `"missing-shell"` when configured, and render on unmatched paths
+- **THEN** the component SHALL receive custom element name `"not-found-page"`, apply `"missing-shell"` to its host wrapper when configured, and render on unmatched paths
 
 ## ADDED Requirements
 

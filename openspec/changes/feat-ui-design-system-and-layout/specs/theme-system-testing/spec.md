@@ -4,10 +4,10 @@
 
 - **Traces**: `REQ-THEME-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; presets (`default`/`slate`/`scientific`), density (`comfortable`/`compact`), WCAG 2.1 AA ratios, SSR/CSR parity, zero `data-theme`, invalid `ValueError`
-- **Pass-Criteria**: SHALL hold: every `(preset, density)` pair emits identical SSR/CSR CSS without DOM attributes or storage reads, meets WCAG 2.1 AA contrast, and rejects unknown names.
+- **Boundary-Classes**: `api`; `(preset, density)` pairs, base-pair parity, `LIGHT`/`DARK`/`SYSTEM` + pre-paint SSR/CSR parity, zero storage/attrs, WCAG 2.1 AA, `ValueError`
+- **Pass-Criteria**: SHALL match base `TEST-TOKENS-001`/`003` for `("default", "comfortable")`, match SSR/CSR/pre-paint without `data-theme`/cookies, pass text `>= 4.5:1` and focus `>= 3:1`, and raise `ValueError` for unknown names.
 
 #### Scenario: Traced requirement 009 holds
 
-- **WHEN** `ThemeManager` is configured across all `(preset, density)` combinations in SSR and CSR, WCAG 2.1 contrast is computed for text pairs (`--color-fg`/`--color-bg`, `--color-fg`/`--color-bg-card`, `--color-fg-muted`/`--color-bg`, `--color-link`/`--color-bg`, `--color-on-accent`/`--color-accent`, status fg/surface) and focus/non-text pairs, and an unknown preset or density is passed
-- **THEN** SSR and CSR CSS outputs SHALL match byte-for-byte with zero `data-theme` attributes, text pairs SHALL be `>= 4.5:1`, focus/non-text pairs SHALL be `>= 3:1`, and unknown values SHALL raise `ValueError`
+- **WHEN** `ThemeManager` runs across all `(preset, density)` and `Theme` combinations (plus pre-paint variants), contrast is computed for text (`--color-fg`/`--color-bg`, `--color-fg`/`--color-bg-card`, `--color-fg-muted`/`--color-bg`, `--color-link`/`--color-bg`, `--color-on-accent`/`--color-accent`, `--tok-comment`/`--color-bg-code`, `--color-{info,success,warning,danger}-fg`/`-subtle`) and focus (`--color-focus-ring` vs `--color-bg`, `--color-bg-card`), and unknown values are passed
+- **THEN** parity, base-pair equality, zero storage writes/attributes, WCAG ratios (`>= 4.5:1` text, `>= 3:1` focus), and `ValueError` SHALL hold exactly

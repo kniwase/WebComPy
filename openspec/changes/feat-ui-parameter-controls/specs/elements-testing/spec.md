@@ -16,12 +16,12 @@
 
 - **Traces**: `REQ-ELEM-029`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `number`/`range` `int` and `float` conversion, `0`/`0.0` preservation, Option-C empty/unparseable DOM preservation and `Field` dirty/invalid state
-- **Pass-Criteria**: SHALL hold: `int`/`float` signals convert deterministically preserving `0`/`0.0`; empty/unparseable input keeps DOM text and signal unchanged while flagging bound `Field` dirty/invalid.
+- **Boundary-Classes**: `api`; `number`/`range` `int`/`float` (`"42"` -> `42.0`), `0`/`0.0`, Option-C DOM/signal/Field state, same-value recovery
+- **Pass-Criteria**: SHALL convert `int`/`float` preserving `0`/`0.0`, keep DOM text and signal on bad input with `Field` dirty/invalid, and clear parse error on same valid value.
 
 #### Scenario: Traced requirement 029 holds
 
-- **WHEN** `number` and `range` `:bind` write-back receives `"42"`, `"0"`, `"1.25"`, `"0.0"`, `""`, and `"-"`
+- **WHEN** `number` and `range` `:bind` write-back receives `"42"`, `"0"`, `"1.25"`, `"0.0"`, `""`, `"-"`, and `"5"` recovering `Field(Signal(5))`
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: Binding validation verification [TEST-ELEM-030]

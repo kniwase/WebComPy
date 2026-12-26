@@ -4,11 +4,22 @@
 
 - **Traces**: `REQ-FORMS-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; passed signal identity, initial state, Option-C parse-error inclusion in `errors`/`invalid`, clearing on valid input, `reset` restoration
-- **Pass-Criteria**: SHALL hold: `field.value` is the passed signal; parse errors surface in `errors`/`invalid`, clear on valid input or `reset()`, and `reset()` restores initial value and clears `touched`/`dirty`.
+- **Boundary-Classes**: `api`; signal identity, Option-C parse-error `errors`/`invalid`, SSR exclusion, same-value recovery, `reset()`
+- **Pass-Criteria**: SHALL keep `field.value is signal`, surface parse errors in `errors`/`invalid`, exclude them from SSR transfer, clear on valid write-back or `reset()`.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** a field is created with `required()`, receives an Option-C parse error, then valid input, and `reset()` is called after `touched`/`dirty` change
+- **WHEN** a field receives an Option-C parse error, valid re-entry of the same value, SSR transfer inspection, and `reset()` after `touched`/`dirty` change
 - **THEN** every stated pass criterion SHALL hold with exact value equality
-- **AND** `reset()` restores the construction value and clears parse errors, `touched`, and `dirty`.
+
+### Requirement: `:bind` Field interaction verification [TEST-FORMS-003]
+
+- **Traces**: `REQ-FORMS-003`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `end-user`; write-back `dirty` ordering before value update, Option-C parse-failure `dirty` + unchanged value, `blur` touched transition, user `blur` handler ordering
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: valid and Option-C unparseable write-backs set `dirty` to `True` (with value unchanged on parse failure); `blur` sets `touched` to `True`; a user `blur` handler runs after the touched handler.
+
+#### Scenario: Traced requirement 003 holds
+
+- **WHEN** a numeric `Field` is bound to a fake input, an unparseable edit fires, a valid edit fires, then `blur` fires with a user `blur` handler registered
+- **THEN** `dirty`, `touched`, parse-error state, value updates, and handler order SHALL match the stated values exactly

@@ -24,3 +24,15 @@
 
 - **WHEN** head rendering runs repeatedly across initial SSR, hydration, and subsequent CSR renders
 - **THEN** every stated pass criterion SHALL hold with exact value equality
+
+### Requirement: Fake-port head rendering verification [TEST-HEAD-006]
+
+- **Traces**: `REQ-HEAD-006`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `contract`; fake-port initial style injection, `<style data-webcompy-css>` presence, repeated unchanged render idempotency
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the fake head node contains text `*[hidden]{display: none;}` and `<style data-webcompy-css>` for referenced `webcompy.css` rules after one render; a second unchanged render leaves the style child count equal with zero duplicates.
+
+#### Scenario: Traced requirement 006 holds
+
+- **WHEN** head rendering runs twice against `FakeBrowserDOMPort` with unchanged state
+- **THEN** every stated pass criterion SHALL hold with exact value equality

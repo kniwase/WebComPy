@@ -4,12 +4,12 @@
 
 - **Traces**: `REQ-ROUTER-030`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; raw sync/async with `cls`, pre-decorated, conflicting `custom_element_name`/`display`/`cls`, lazy page
-- **Pass-Criteria**: SHALL hold: raw functions return a `ComponentGenerator` applying `cls`; pre-decorated returns identical; conflicting options raise `WebComPyRouterException`; `add_lazy_page` preloads.
+- **Boundary-Classes**: `api`; raw sync/async with static/reactive `cls`, pre-decorated, conflicting options, lazy page
+- **Pass-Criteria**: SHALL return `ComponentGenerator` applying `cls` to host wrapper; reject `Signal` `cls` (`TypeError`); keep pre-decorated identical; raise `WebComPyRouterException` on conflict; preload lazy pages.
 
 #### Scenario: Traced requirement 030 holds
 
-- **WHEN** raw (with and without `cls`), pre-decorated, conflicting, and lazy registrations run on both `Router` and `SubRouter`
+- **WHEN** raw (with static, reactive `Signal`, and omitted `cls`), pre-decorated, conflicting, and lazy registrations run on both `Router` and `SubRouter`
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: sub-router two-mode expansion verification [TEST-ROUTER-033]

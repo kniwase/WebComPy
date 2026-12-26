@@ -61,7 +61,7 @@
 
 - **Boundary**: `api`
 
-Write-back for `number` and `range` inputs SHALL convert parseable text to `int` when the signal holds an integer (excluding `bool`), else `float`, preserving numeric `0`/`0.0`. Under Option-C, empty or unparseable text SHALL leave the signal unchanged, preserve the DOM text without snapping back, and mark any bound `Field` dirty with parse-error invalid state.
+Write-back for `number` and `range` inputs SHALL convert parseable text to `int` when the signal holds an integer (excluding `bool`), else `float` (so `"42"` becomes `42.0` on a `float` signal), preserving numeric `0`/`0.0`. Under Option-C, empty or unparseable text SHALL leave the signal unchanged, preserve DOM text, mark any bound `Field` dirty with parse-error state; valid input clears it even if unchanged (`5 -> "" -> "5"`).
 
 #### Scenario: [API] Integer conversion
 
@@ -70,13 +70,18 @@ Write-back for `number` and `range` inputs SHALL convert parseable text to `int`
 
 #### Scenario: [API] Float conversion
 
-- **WHEN** a user enters `"1.25"` or `"0.0"` in a `number` or `range` input bound to a float signal
-- **THEN** the signal SHALL become float `1.25` or `0.0`
+- **WHEN** a user enters `"1.25"`, `"0.0"`, or `"42"` in a `number` or `range` input bound to a float signal
+- **THEN** the signal SHALL become float `1.25`, `0.0`, or `42.0`
 
 #### Scenario: [API] Empty input skipped
 
-- **WHEN** the user clears a number input or enters `"-"` while bound to signal `5` (or a `Field` wrapping `5`)
-- **THEN** the signal SHALL remain `5`, the DOM text SHALL remain `""` or `"-"`, and a bound `Field` SHALL record dirty and parse-error invalid state
+- **WHEN** the user clears a number input bound to signal `5`
+- **THEN** the signal SHALL remain `5`
+
+#### Scenario: [API] Unparseable input sets Option-C error and recovers on same value
+
+- **WHEN** the user clears a number input or enters `"-"` while bound to `Field(Signal(5))` and then enters `"5"`
+- **THEN** the signal SHALL remain `5`, DOM text SHALL remain `""` or `"-"` with `dirty` and parse-error invalid state, and entering `"5"` SHALL clear the parse error
 
 ### Requirement: `:bind` shall validate the Signal kind and value type at construction time [REQ-ELEM-030]
 

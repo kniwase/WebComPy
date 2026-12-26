@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-`WebComPyApp.append_style(content)` SHALL accept a `str`, a `Computed[str]`, a `PrePaintStyle`, or a `GlobalStyleSheet`. Strings, `Computed[str]`, and `PrePaintStyle` emit unlayered `<style data-webcompy-dynamic="{id}">` elements; `GlobalStyleSheet` emits rules inside `@layer app` via the active `RenderContext`.
+`WebComPyApp.append_style(content)` SHALL accept `str`, `Computed[str]`, `PrePaintStyle`, or a `GlobalStyleSheet` subclass/instance, raising `TypeError` for other types. `str`, `Computed[str]`, and `PrePaintStyle` emit `<style data-webcompy-dynamic="{id}">` unlayered with 0-based `{id}` (equal `PrePaintStyle` deduplicates). `GlobalStyleSheet` deduplicates and emits in `@layer app` via `RenderContext`.
 
 #### Scenario: [API] Registering a static string
 
@@ -26,11 +26,11 @@
 
 #### Scenario: [API] Registering a PrePaintStyle
 
-- **WHEN** a developer calls `app.append_style(spec)` with a `PrePaintStyle` instance
-- **THEN** the framework SHALL emit `<style data-webcompy-dynamic="0">` containing the CSS for the server-resolved initial variant
+- **WHEN** a developer calls `app.append_style(spec)` twice with equal `PrePaintStyle` instances
+- **THEN** the framework SHALL emit one `<style data-webcompy-dynamic="0">` containing the server-resolved initial variant
 - **AND** the framework SHALL include the entry in the `#wc-pre-paint` manifest when at least one pre-paint style is registered
 
 #### Scenario: [API] Registering a GlobalStyleSheet
 
-- **WHEN** a developer calls `app.append_style(AppGlobalStyles)` with a `GlobalStyleSheet`
-- **THEN** the framework SHALL register its global rules inside `@layer app` in the active `RenderContext`
+- **WHEN** a developer calls `app.append_style(AppGlobalStyles)` twice with a `GlobalStyleSheet` subclass or instance and calls `app.append_style(123)`
+- **THEN** the global rules SHALL emit once inside `@layer app` in the active `RenderContext` without a `data-webcompy-dynamic` element, and `123` SHALL raise `TypeError`

@@ -25,3 +25,7 @@
 ### Requirement: CSS text helpers shall be importable from the template package verification [TEST-TMPL-032]
 **Reason**: Retired with `REQ-TMPL-032`.
 **Migration**: Import from `webcompy.css`.
+
+### Requirement: Scoped CSS limitations shall be observable in parsed output verification [TEST-TMPL-058]
+**Reason**: Retired with `REQ-TMPL-058`.
+**Migration**: Covered by `TEST-CSSSTYLE-003`, `TEST-CSSSTYLE-004`, and `TEST-CSSSTYLE-005`.

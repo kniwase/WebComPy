@@ -62,3 +62,15 @@
 ### Requirement: pseudo-element cid insertion verification [TEST-COMP-024]
 **Reason**: Retired with `REQ-COMP-024`.
 **Migration**: Covered by `TEST-CSSSTYLE-003`.
+
+### Requirement: declaration-body at-rule verification [TEST-COMP-025]
+**Reason**: Retired with `REQ-COMP-025`.
+**Migration**: Covered by `TEST-CSSSTYLE-004` and `TEST-CSSSTYLE-005`.
+
+### Requirement: nesting parent rejection verification [TEST-COMP-026]
+**Reason**: Retired with `REQ-COMP-026`.
+**Migration**: `&` nesting is verified by `TEST-CSSSTYLE-003`.
+
+### Requirement: host selector verification [TEST-COMP-033]
+**Reason**: Retired with `REQ-COMP-033`.
+**Migration**: Host wrapper styling is verified by `TEST-CSSSTYLE-006`.

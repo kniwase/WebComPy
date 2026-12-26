@@ -29,3 +29,7 @@
 ### Requirement: CSS text helpers shall be importable from the template package [REQ-TMPL-032]
 **Reason**: `css_text` and `css_text_template` are removed from `webcompy.template`.
 **Migration**: Import styling helpers from `webcompy.css`.
+
+### Requirement: Scoped CSS limitations shall be observable in parsed output [REQ-TMPL-058]
+**Reason**: Abolished with `css_text` and `css_text_template` scoped CSS parser removal.
+**Migration**: Use `webcompy.css.GlobalStyleSheet`, `StyleSheet`, and `keyframes()`.

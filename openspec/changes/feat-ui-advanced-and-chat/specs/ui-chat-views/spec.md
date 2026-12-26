@@ -10,36 +10,42 @@ Streaming conversational UI components (`ChatMessage`, `ChatInput`, `ChatThread`
 
 - **Boundary**: `end-user`
 
-`ChatMessage` SHALL accept `role` (`"user"`, `"assistant"`, `"system"`), optional `avatar`, `timestamp`, and `streaming` flag, exposing `data-role` and `data-streaming`, strictly escaping raw string content as text nodes (forbidding raw HTML injection) and delegating Markdown content to sanitized `ui.Markdown` alongside rich child slots.
+`ChatMessage` SHALL accept `role` (`"user"`, `"assistant"`, `"system"`), optional `avatar` (rejecting `javascript:`, `data:`, and `vbscript:` URL schemes), `timestamp`, and `streaming` flag, exposing `data-role` and `data-streaming`, strictly escaping raw string content as text nodes and delegating Markdown content to pre-sanitized `ui.Markdown` (`REQ-UISCI-004`) alongside rich child slots.
 
-#### Scenario: [EndUser] Streaming assistant ChatMessage escapes raw string payloads and projects children
+#### Scenario: [EndUser] Streaming assistant ChatMessage escapes payloads and validates avatar URL
 
-- **WHEN** `ChatMessage(role="assistant", streaming=True)` renders raw text containing `<script>alert(1)</script>` or sanitized `ui.Markdown` children
-- **THEN** the root SHALL expose `data-role="assistant"` and `data-streaming="true"` and SHALL emit zero unescaped `<script>` elements
+- **WHEN** `ChatMessage({"role": "assistant", "streaming": True, "avatar": "javascript:alert(1)"})` renders raw `<script>alert(1)</script>` or pre-sanitized `ui.Markdown` children
+- **THEN** it SHALL expose `data-role="assistant"` and `data-streaming="true"`, emit zero unescaped `<script>` elements, and omit/neutralize unsafe `avatar` URLs
 
 ### Requirement: ChatInput SHALL guard Enter-to-send against IME composition, auto-grow, and toggle Stop [REQ-UICHAT-002]
 
 - **Boundary**: `end-user`
 
-`ChatInput` SHALL submit non-empty trimmed text on `Enter` (`Shift+Enter` inserts newline), ignore `Enter` while `isComposing` is `True` or `keyCode == 229`, auto-grow textarea height in CSR (falling back to fixed `rows` in SSR), and switch submit to a Stop action invoking `on_stop` when `streaming=True`.
+`ChatInput` SHALL submit non-empty trimmed text on `Enter` (`Shift+Enter` inserts newline), reject whitespace-only input, clear input on submit, suppress `Enter` submit while `streaming=True` or during IME composition (`isComposing` or `keyCode == 229`), auto-grow in CSR capped at `max_rows` (SSR fixed `rows`), and show a Stop button invoking `on_stop` when `streaming=True`.
 
-#### Scenario: [EndUser] Enter during IME composition does not submit ChatInput
+#### Scenario: [EndUser] Enter during IME, whitespace, or streaming does not submit ChatInput
 
-- **WHEN** a user presses `Enter` with `isComposing=True` or `keyCode=229` in `ChatInput` and then presses `Enter` with `isComposing=False`
-- **THEN** IME-guarded `Enter` events SHALL invoke `on_submit` zero times and the final `Enter` SHALL invoke `on_submit` once with trimmed text
+- **WHEN** a user presses `Enter` with `isComposing=True`, `keyCode=229`, whitespace-only text, or `streaming=True`, then presses `Enter` with `" hello "` while idle
+- **THEN** guarded `Enter` events SHALL invoke `on_submit` zero times, the final `Enter` SHALL invoke `on_submit("hello")` once and clear the input, and clicking Stop while streaming SHALL invoke `on_stop` once
 
-#### Scenario: [EndUser] Stop button invokes on_stop while streaming
-
-- **WHEN** `ChatInput(streaming=True, on_stop=stop_cb)` renders and the user clicks the Stop button
-- **THEN** `stop_cb` SHALL be invoked once and `on_submit` SHALL NOT be invoked
-
-### Requirement: ChatThread SHALL implement smart streaming auto-scroll, SSR safety, cleanup, and three-namespace parity [REQ-UICHAT-003]
+### Requirement: ChatThread SHALL implement smart streaming auto-scroll, SSR safety, and teardown [REQ-UICHAT-003]
 
 - **Boundary**: `end-user`
 
-`ChatThread` SHALL render `role="log"` with `aria-live="polite"` and configurable `bottom_threshold`, auto-scroll on message appends and in-place token growth while `is_pinned=True`, pause with jump-to-bottom on scroll-up, perform zero DOM scroll reads in SSR, tear down scroll/resize/observer listeners on unmount, and enforce `cls`/`cls_*` (`ClassValue`, `class_name` `TypeError`) and three-namespace exports across all 3 `ui-chat-views` components.
+`ChatThread` SHALL render `role="log"` with `aria-label`, `aria-live="polite"`, and `bottom_threshold` (`<= 0` clamped to `0`), tracking `is_pinned` to auto-scroll on message appends and in-place streaming token growth via a CSR growth observer/effect, pausing with jump-to-bottom on scroll-up, performing zero DOM scroll reads in SSR, and tearing down all listeners/observers on unmount.
 
-#### Scenario: [EndUser] ChatThread handles append, in-place streaming growth, scroll-up pause, SSR, unmount cleanup, and cls parity
+#### Scenario: [EndUser] ChatThread handles append, in-place streaming growth, scroll-up pause, SSR, and cleanup
 
-- **WHEN** `ChatThread(bottom_threshold=40)` streams appended and in-place updates, scrolls up, jumps to bottom, renders in SSR, unmounts, and all 3 components are tested for `cls`/`cls_*` and `class_name` rejection
-- **THEN** auto-scroll SHALL track `is_pinned`, SSR SHALL perform zero scroll reads, unmount SHALL remove all listeners, `cls`/`cls_*` SHALL append after defaults (`class_name` raising `TypeError`), and all 3 components SHALL satisfy `ui.<Name> is ui.components.<Name>` (`is not ui.headless.<Name>`)
+- **WHEN** `ChatThread({"bottom_threshold": 0})` streams appended and in-place growing messages, scrolls up, jumps to bottom, renders in SSR, and unmounts
+- **THEN** `role="log"` with `aria-label` SHALL render, auto-scroll SHALL track `is_pinned`, SSR SHALL perform zero scroll reads, and unmount SHALL tear down all listeners and observers
+
+### Requirement: Chat UI components SHALL enforce cls hooks and three-namespace parity [REQ-UICHAT-004]
+
+- **Boundary**: `api`
+
+All 3 components (`ChatMessage`, `ChatInput`, `ChatThread`) SHALL use `TypedDict` props with `cls`/`cls_*` (`ClassValue`, raising `TypeError` on `class_name`/`class_*`) and export across `webcompy.ui.headless` (`headless-*`), `webcompy.ui.components` (`webcompy-*`), and `webcompy.ui`.
+
+#### Scenario: [API] All 3 chat components satisfy cls hooks and three-namespace parity
+
+- **WHEN** `ChatMessage`, `ChatInput`, and `ChatThread` render with `TypedDict` `cls`/`cls_*`, receive legacy `class_name`/`class_*`, and are imported from all three namespaces
+- **THEN** `cls`/`cls_*` SHALL append after defaults, legacy props SHALL raise `TypeError`, and all 3 SHALL satisfy `ui.<Name> is ui.components.<Name>` (`is not ui.headless.<Name>`) with matching custom-element tags

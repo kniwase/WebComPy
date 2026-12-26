@@ -4,9 +4,9 @@
 
 - **Boundary**: `api`
 
-`webcompy.ui.composables` SHALL export `use_id`, `use_outside_click`, `use_focus_trap`, and `use_media_query`. Calling lifecycle composables outside component setup SHALL emit `UserWarning` and register no listener; async-setup failure or cancellation SHALL clean up registered listeners; `use_media_query` SHALL return `ReadonlySignal[bool]` backed by `MediaQueryPort`.
+`webcompy.ui.composables` SHALL export `use_id(prefix="wc") -> str`, `use_outside_click(ref, handler, *, enabled=True)`, `use_focus_trap(ref, *, enabled=True)`, and `use_media_query(query, *, default=False) -> ReadonlySignal[bool]`. Outside setup SHALL emit `UserWarning` with zero listeners; async failure/cancel SHALL clean up; SSR SHALL skip listeners and seed `use_media_query` with `default`.
 
-#### Scenario: [API] Composables enforce setup guards, async cleanup, and MediaQueryPort backing
+#### Scenario: [API] Composables enforce setup guards, async cleanup, SSR fallback, and MediaQueryPort backing
 
-- **WHEN** `use_outside_click` or `use_focus_trap` is called outside setup, inside a cancelled/failing async setup, or mounted normally, and `use_media_query` is called in SSR and browser contexts
-- **THEN** outside-setup calls SHALL emit `UserWarning` without registering listeners, cancelled/failing async setups SHALL remove registered listeners, and `use_media_query` SHALL return `ReadonlySignal[bool]` backed by `MediaQueryPort`
+- **WHEN** `use_outside_click` or `use_focus_trap` runs outside setup, in failing/cancelled async setup, or in SSR, and `use_media_query("(max-width: 640px)", default=True)` runs under `FakeMediaQueryPort` and SSR
+- **THEN** outside-setup calls SHALL emit `UserWarning` without listeners, async failure/cancel SHALL tear down listeners, `use_id` SHALL return prefixed unique ids, and `use_media_query` SHALL return `ReadonlySignal[bool]` tracking `MediaQueryPort.subscribe` (returning `default` in SSR)

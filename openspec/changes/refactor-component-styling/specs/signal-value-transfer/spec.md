@@ -4,7 +4,7 @@
 
 - **Boundary**: `contract`
 
-Each component instance SHALL be assigned an internal hydration transfer id of the form `<component_hash>#<ordinal>`, where `ordinal` is a per-render creation-order counter per component name starting at `0`, assigned before setup runs. Server collection and browser restoration SHALL both key by this internal id without stamping `webcompy-cid-*` DOM attributes.
+Each component instance SHALL be assigned an internal hydration transfer id of the form `<component_hash>#<ordinal>`, where `<component_hash>` is the MD5 hex digest of the component name (replacement deferred) and `ordinal` is a per-render creation-order counter per component name starting at `0`, assigned before setup runs. Server collection and browser restoration SHALL both key by this internal id without stamping `webcompy-cid-*` DOM attributes.
 
 #### Scenario: [Contract] Two instances restore their own values
 

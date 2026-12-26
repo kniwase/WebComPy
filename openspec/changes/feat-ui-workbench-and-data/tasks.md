@@ -2,26 +2,26 @@
 
 ## 1. Shared Overlay Anchor Helper, `Tooltip`, and `Popover` (<= 2h)
 
-- [ ] **1.1 (Red)** Add failing tests for `Tooltip` (`TEST-UIOVERLAY-012`) and `Popover` (`TEST-UIOVERLAY-013`) covering `Teleport`/`Transition`, hydration-stable IDs, `positioning="anchor"|"none"`, `data-state`, listener cleanup, and three-namespace parity.
-  - Verify: `uv run pytest tests/ui/test_overlay.py` (expected Red).
-- [ ] **1.2 (Green)** Extract shared overlay anchor helper from `Dropdown` and implement three-namespace `Tooltip` and `Popover` across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`.
-  - Verify: `uv run pytest tests/ui/test_overlay.py && uv run pyright`
+- [ ] **1.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `Tooltip` and `Popover` passing `uv run pyright`, plus failing tier-1 tests in `tests/unit/test_ui_overlay.py` covering `TEST-UIOVERLAY-012`, `TEST-UIOVERLAY-013`, and `TEST-UIOVERLAY-014`, and tier-2 capture-phase browser tests for `TEST-UIOVERLAY-FLOW-001`.
+  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_overlay.py` (expected Red).
+- [ ] **1.2 (Green)** Extract shared overlay anchor helper (`placement`/`align`, `to="body"`) from `Dropdown` and implement three-namespace `Tooltip` and `Popover` across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui` without weakening protected tests.
+  - Verify: `uv run python -m pytest tests/unit/test_ui_overlay.py && uv run pyright`
 
 ## 2. `SplitPane`, `KeyValue`, `EmptyState`, `Chip`, and `Stat` (<= 2h)
 
-- [ ] **2.1 (Red)** Add failing tests for `SplitPane` (`TEST-UIDATA-001`), `Stat` (`TEST-UIDATA-005`), `KeyValue` with `ClipboardPort` (`TEST-UIDATA-006`), and `EmptyState`/`Chip` + three-namespace parity (`TEST-UIDATA-007`).
-  - Verify: `uv run pytest tests/ui/test_workbench_kpi.py` (expected Red).
-- [ ] **2.2 (Green)** Implement three-namespace `SplitPane`, `Stat` (inverse delta + pure-SVG sparkline), `KeyValue` (`ClipboardPort`), `EmptyState`, and `Chip`.
-  - Verify: `uv run pytest tests/ui/test_workbench_kpi.py && uv run pyright`
+- [ ] **2.1 (Red)** Add `TypedDict` props and custom-element stubs for `SplitPane`, `Stat`, `KeyValue`, `EmptyState`, and `Chip` passing `uv run pyright`, plus failing tests in `tests/unit/test_ui_workbench_kpi.py` (new) covering `TEST-UIDATA-001`, `TEST-UIDATA-005`, `TEST-UIDATA-006`, and `TEST-UIDATA-007`.
+  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_workbench_kpi.py` (expected Red).
+- [ ] **2.2 (Green)** Implement three-namespace `SplitPane`, `Stat` (neutral/inverse delta + guarded pure-SVG sparkline), `KeyValue` (`AsyncSchedulerPort` + `str()` + `ClipboardPort`), `EmptyState`, and `Chip`.
+  - Verify: `uv run python -m pytest tests/unit/test_ui_workbench_kpi.py && uv run pyright`
 
 ## 3. `DataTable` and `Pagination` (<= 2h)
 
-- [ ] **3.1 (Red)** Add failing tests for `DataTable` normalization + `QueryResult[R]` loading/fetching/error/`None` states (`TEST-UIDATA-002`), `row_key` + filter→sort→paginate + `DownloadPort` CSV export (`TEST-UIDATA-003`), and `Pagination` (`TEST-UIDATA-004`).
-  - Verify: `uv run pytest tests/ui/test_data_table.py` (expected Red).
-- [ ] **3.2 (Green)** Implement three-namespace `DataTable` (`ColumnConfig`, duck-typing, `QueryResult[R]`, `DownloadPort` CSV export) and `Pagination`.
-  - Verify: `uv run pytest tests/ui/test_data_table.py && uv run pyright`
+- [ ] **3.1 (Red)** Add `TypedDict` props and custom-element stubs for `DataTable`, `ColumnConfig`, and `Pagination` passing `uv run pyright`, plus failing tests in `tests/unit/test_ui_data_table.py` (new) covering `TEST-UIDATA-002`, `TEST-UIDATA-003`, `TEST-UIDATA-004`, and `TEST-UIDATA-008` (all 7 components `cls`/`cls_*` + 3-namespace parity).
+  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_data_table.py` (expected Red).
+- [ ] **3.2 (Green)** Implement three-namespace `DataTable` (`ColumnConfig`, shallow `dataclasses.fields()`, `QueryResult[R]` with `AsyncSchedulerPort` retry, `text/csv;charset=utf-8` `DownloadPort` CSV export) and `Pagination`, wiring lazy exports in `webcompy/ui/__init__.py`.
+  - Verify: `uv run python -m pytest tests/unit/test_ui_data_table.py && uv run pyright`
 
 ## 4. Docs, Governance Sync & Full Suite Verification (<= 1h)
 
-- [ ] **4.1** Update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md`, `docs_app/_llms.py`, and API reference pages with workbench and data components.
-  - Verify: `uv run python scripts/check-docstrings.py && uv run python scripts/generate_api_reference.py --check && uv run python scripts/check_llms_docs.py && uv run python scripts/audit_specs.py --strict --check-legacy && uv run pytest && uv run ruff check && uv run pyright`
+- [ ] **4.1** Register `UIDATA` in `openspec/SPEC_INDEX.md`, update `openspec/SPEC_INDEX.md` mappings, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md`, `docs_app/_llms.py`, and API reference pages (`python3 scripts/generate_api_reference.py`) with workbench and data components.
+  - Verify: `python3 scripts/check-doc-spec-refs.py && python3 scripts/check-docstrings.py && python3 scripts/generate_api_reference.py --check && python3 scripts/check_llms_docs.py && python3 scripts/audit_specs.py --strict --check-legacy && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run python -m pytest tests/ --tb=short`

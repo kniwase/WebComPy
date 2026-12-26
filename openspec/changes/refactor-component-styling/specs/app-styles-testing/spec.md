@@ -4,10 +4,10 @@
 
 - **Traces**: `REQ-APPSTYLE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `app.append_style` with `str`, `Computed[str]`, and `GlobalStyleSheet` subclass/instance, layer placement check
-- **Pass-Criteria**: SHALL hold: `str` and `Computed[str]` emit unlayered `<style>` elements; `GlobalStyleSheet` emits rules wrapped in `@layer app`.
+- **Boundary-Classes**: `api`; `str`/`Computed[str]`/`PrePaintStyle` (+ dedup)/`GlobalStyleSheet` (+ dedup), ids `0..2`, invalid `TypeError`
+- **Pass-Criteria**: SHALL emit unlayered `<style data-webcompy-dynamic="{id}">` (`0..2`), dedup equal `PrePaintStyle`, emit `GlobalStyleSheet` once in `@layer app`, and raise `TypeError` on invalid types.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** `app.append_style` is called with all three accepted types
-- **THEN** layer placement and emitted CSS text SHALL satisfy the pass criteria
+- **WHEN** `app.append_style` is called with all four accepted types (including duplicate `PrePaintStyle` and `GlobalStyleSheet`), three distinct dynamic entries, and an unsupported type
+- **THEN** layer placement, 0-based ids, deduplication, emitted CSS text, and `TypeError` SHALL satisfy the pass criteria
