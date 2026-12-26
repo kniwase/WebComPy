@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, li, nav, ul
+from webcompy.elements import button, div, li, nav, ul
 from webcompy.router import RouterLink
 from webcompy.signal import Signal, use_computed
 

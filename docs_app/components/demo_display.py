@@ -3,7 +3,7 @@ from typing import NotRequired, TypedDict
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import a, div, h2, iframe, slot
+from webcompy.elements import a, div, h2, iframe, slot
 from webcompy.signal import use_state
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text

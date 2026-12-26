@@ -4,7 +4,7 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, h1, h2, li, p, span, ul
+from webcompy.elements import button, div, h1, h2, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcContext, RpcHttpClient, RpcMiddleware, add_rpc_middleware, batch
 from webcompy.signal import ReactiveList, use_computed, use_reactive_list, use_state

@@ -1,10 +1,10 @@
 from typing import Any
 
 from webcompy.components._component import Component
+from webcompy.elements import a, article, aside, div, li, nav, ul
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
 from webcompy.elements.types._text import TextElement
-from webcompy.html import a, article, aside, div, li, nav, ul
 from webcompy.template import MarkdownDocument
 
 from .demo_display import DemoComponentProps, DemoDisplay

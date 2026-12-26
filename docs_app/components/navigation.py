@@ -2,7 +2,7 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
 from webcompy.di import InjectionError, inject
-from webcompy.html import button, div, hr, li, nav, slot, span, ul
+from webcompy.elements import button, div, hr, li, nav, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.router import RouterLink
 from webcompy.signal import Signal, use_computed, use_state

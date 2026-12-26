@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import code, div, h1, h2, li, p, section, slot, ul
+from webcompy.elements import code, div, h1, h2, li, p, section, slot, ul
 from webcompy.router import RouterContext, RouterLink
 
 from ...components.ui import DocsCard, DocsLink

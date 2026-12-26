@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.router import RouterContext
 
 from ..templates.home import HomeContent

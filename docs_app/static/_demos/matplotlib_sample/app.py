@@ -6,8 +6,7 @@ from matplotlib import pyplot as plt
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, DomNodeRef
-from webcompy.html import button, div, h5, img, input_, p
+from webcompy.elements import DOMEvent, DomNodeRef, button, div, h5, img, input_, p
 from webcompy.signal import use_computed, use_state
 
 

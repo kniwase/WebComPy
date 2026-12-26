@@ -3,9 +3,8 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent
+from webcompy.elements import DOMEvent, button, div, h1, h2, input_, label, li, option, p, section, select, span, ul
 from webcompy.files import download_bytes, extract_files
-from webcompy.html import button, div, h1, h2, input_, label, li, option, p, section, select, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcStream
 from webcompy.signal import use_computed, use_state

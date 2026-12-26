@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import div, h1, p, pre, section
+from webcompy.elements import div, h1, p, pre, section
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 

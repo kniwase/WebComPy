@@ -1,7 +1,7 @@
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import a, button, code, div, h2, section, slot
+from webcompy.elements import a, button, code, div, h2, section, slot
 from webcompy.router import RouterLink
 from webcompy.ui import Card
 

@@ -1,6 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import raw_html
-from webcompy.html import button
+from webcompy.elements import button, raw_html
 from webcompy.signal import use_computed
 from webcompy.ui.theme import Theme, use_theme
 

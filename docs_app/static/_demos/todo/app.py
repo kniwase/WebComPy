@@ -3,8 +3,23 @@ from typing import TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, DomNodeRef
-from webcompy.html import button, div, h2, header, input_, label, li, p, section, slot, small, span, ul
+from webcompy.elements import (
+    DOMEvent,
+    DomNodeRef,
+    button,
+    div,
+    h2,
+    header,
+    input_,
+    label,
+    li,
+    p,
+    section,
+    slot,
+    small,
+    span,
+    ul,
+)
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, use_computed, use_reactive_list, use_state
 

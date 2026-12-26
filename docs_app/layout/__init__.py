@@ -3,7 +3,7 @@ import os
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.html import a, article, div, footer, main, span
+from webcompy.elements import a, article, div, footer, main, span
 from webcompy.router import RouterView
 from webcompy.signal import use_computed, use_state
 

@@ -6,8 +6,8 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
+from webcompy.elements import button, div, form, h1, li, main, nav, p, span, ul
 from webcompy.forms import min_length, required, use_field, use_form
-from webcompy.html import button, div, form, h1, li, main, nav, p, span, ul
 from webcompy.ports import (
     FetchMiddleware,
     FetchNext,

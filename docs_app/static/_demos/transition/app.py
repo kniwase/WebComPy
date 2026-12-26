@@ -1,7 +1,6 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition
-from webcompy.html import button, div, h1, p
+from webcompy.elements import Transition, button, div, h1, p
 from webcompy.signal import use_state
 
 
