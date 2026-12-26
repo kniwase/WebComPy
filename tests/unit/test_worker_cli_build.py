@@ -1097,3 +1097,118 @@ class TestBuiltinExecutorEmission:
         sw_cfg = json.loads(cfg_line.removeprefix("const CONFIG = ").rstrip(";"))
         for hashed in load_runtime_manifest().values():
             assert f"{RUNTIME_URL_PREFIX}/{hashed}" in sw_cfg["precache"]
+
+
+class TestSplitZipWorkerFwPruning:
+    def test_split_zip_prunes_ui_only_for_non_ui_workers_and_wires_manifest_pwa_and_asgi(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        import io
+
+        from webcompy_cli import prebuild_app
+        from webcompy_cli._pwa import precache_entries_for_artifacts
+        from webcompy_server import create_prebuilt_asgi_app, load_prebuild_manifest
+
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode="split",
+            workers=[
+                WebWorker("data_only", entrypoint="worker_pkg.data_worker:worker"),
+                WebWorker("ui_helper", entrypoint="worker_pkg.ui_worker:worker"),
+            ],
+            pwa=PWAConfig(
+                enabled=True,
+                precache="auto",
+                manifest=ManifestConfig(name="WorkerApp", short_name="WApp"),
+            ),
+        )
+        (pkg_dir / "data_worker.py").write_text(
+            "import webcompy\nfrom webcompy.data import SqliteWorkerConnection\nworker = object()\n",
+            encoding="utf-8",
+        )
+        (pkg_dir / "ui_leaf.py").write_text(
+            "from webcompy.ui import Button\n",
+            encoding="utf-8",
+        )
+        (pkg_dir / "ui_worker.py").write_text(
+            "from .ui_leaf import Button\nworker = object()\n",
+            encoding="utf-8",
+        )
+
+        artifacts = resolve_build_artifacts(app, config)
+        assert artifacts.worker_fw_archives is not None
+        assert set(artifacts.worker_fw_archives) == {"data_only"}
+        pruned_name = artifacts.worker_fw_archives["data_only"]
+        assert pruned_name.startswith("webcompy_worker-0+sha.")
+        assert pruned_name.endswith(".zip")
+        assert artifacts.extra_wheel_filenames is not None
+        assert pruned_name not in artifacts.extra_wheel_filenames
+        assert artifacts.app_package_files is not None
+        assert pruned_name in artifacts.app_package_files
+
+        with zipfile.ZipFile(io.BytesIO(artifacts.app_package_files[pruned_name][0])) as zf:
+            names = set(zf.namelist())
+            assert any(n.startswith("webcompy/data/") for n in names)
+            assert not any(n.startswith("webcompy/ui/") for n in names)
+
+        serving = create_asgi_app(app, config, mode="prod")
+        with TestClient(serving.asgi) as client:
+            html_resp = client.get("/")
+            assert html_resp.status_code == 200
+            marker = '<script type="application/json" id="wc-manifest">'
+            raw_json = html_resp.text.split(marker, 1)[1].split("</script>", 1)[0]
+            manifest_json = json.loads(raw_json)
+            full_fw_url = f"/_webcompy-app-package/{artifacts.fw_wheel_filename}"
+            pruned_fw_url = f"/_webcompy-app-package/{pruned_name}"
+            data_files = manifest_json["workers"]["entries"]["data_only"]["config"]["files"]
+            assert data_files[full_fw_url] is None
+            assert data_files[pruned_fw_url] == "./_wc_fw"
+            assert "config" not in manifest_json["workers"]["entries"]["ui_helper"]
+
+            zip_resp = client.get(pruned_fw_url)
+            assert zip_resp.status_code == 200
+
+        prebuilt_dir = tmp_path / "prebuilt"
+        prebuild_app(app, config, output_dir=prebuilt_dir, embed_resources=False)
+        manifest = load_prebuild_manifest(prebuilt_dir)
+        assert dict(manifest.worker_fw_archives) == {"data_only": pruned_name}
+        prebuild_json = json.loads((prebuilt_dir / "prebuild.json").read_text(encoding="utf-8"))
+        assert prebuild_json["worker_fw_archives"] == {"data_only": pruned_name}
+
+        prebuilt_asgi = create_prebuilt_asgi_app(app, prebuilt_dir)
+        with TestClient(prebuilt_asgi) as client:
+            assert client.get(f"/_webcompy-app-package/{pruned_name}").status_code == 200
+            pb_html = client.get("/")
+            assert pb_html.status_code == 200
+            raw_pb = pb_html.text.split(marker, 1)[1].split("</script>", 1)[0]
+            pb_manifest = json.loads(raw_pb)
+            pb_data_files = pb_manifest["workers"]["entries"]["data_only"]["config"]["files"]
+            assert pb_data_files[full_fw_url] is None
+            assert pb_data_files[pruned_fw_url] == "./_wc_fw"
+
+        precache = precache_entries_for_artifacts(
+            PWAConfig(enabled=True, precache="auto"),
+            artifacts,
+            dist_dir=prebuilt_dir / "public",
+        )
+        assert f"_webcompy-app-package/{artifacts.fw_wheel_filename}" in precache
+        assert f"_webcompy-app-package/{pruned_name}" not in precache
+
+    def test_prebuild_manifest_omits_empty_worker_fw_archives(self, tmp_path: Path) -> None:
+        from webcompy_cli import prebuild_app
+        from webcompy_server import load_prebuild_manifest
+
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode="split",
+            workers=[WebWorker("ui_only", entrypoint="worker_pkg.ui_worker:worker")],
+        )
+        (pkg_dir / "ui_worker.py").write_text("from webcompy import ui\nworker = object()\n", encoding="utf-8")
+
+        prebuilt_dir = tmp_path / "prebuilt_empty"
+        prebuild_app(app, config, output_dir=prebuilt_dir, embed_resources=False)
+        manifest = load_prebuild_manifest(prebuilt_dir)
+        assert dict(manifest.worker_fw_archives) == {}
+        prebuild_json = json.loads((prebuilt_dir / "prebuild.json").read_text(encoding="utf-8"))
+        assert "worker_fw_archives" not in prebuild_json
