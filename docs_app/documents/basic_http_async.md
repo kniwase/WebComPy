@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import button, div, p
+from webcompy.elements import button, div, p
 from webcompy.reactive_view import reactive_view
 
 

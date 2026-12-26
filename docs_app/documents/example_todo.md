@@ -5,13 +5,13 @@ description: Reactive list filtering, empty states, rich cls/style dictionaries,
 
 # ToDo List
 
-This example builds a client-side ToDo application using `webcompy.html` and `with reactive_view:`. Adding tasks, removing completed items, toggling checkboxes, switching between `All` / `Active` / `Done` filters, and rendering the empty state all update reactively without manual DOM syncing.
+This example builds a client-side ToDo application using `webcompy.elements` and `with reactive_view:`. Adding tasks, removing completed items, toggling checkboxes, switching between `All` / `Active` / `Done` filters, and rendering the empty state all update reactively without manual DOM syncing.
 
 Use this pattern whenever a view manages a filterable collection of interactive items with per-row reactive state and named slots.
 
 ## What this demonstrates
 
-- **Typed HTML DSL and named `slot()` projection**: `TodoPanel` exposes `"header"` and `"default"` slots consumed via `slot("header")[...]` inside `TodoPanel[...]` alongside lowercase tag factories from `webcompy.html` (including `input_` for the reserved keyword collision).
+- **Typed HTML DSL and named `slot()` projection**: `TodoPanel` exposes `"header"` and `"default"` slots consumed via `slot("header")[...]` inside `TodoPanel[...]` alongside lowercase tag factories from `webcompy.elements` (including `input_` for the reserved keyword collision).
 - **Rich `style` and `cls` dictionaries**: `ToDoItem` toggles `style={"text_decoration": "line-through" if item["done"].value else None}` inside return-mode `with reactive_view:`, and the filter bar toggles `cls={"filter-btn": True, "active": filter_mode.value == ...}` reactively.
 - **Handle-mode `with reactive_view() as list_view:`**: Only the list region swaps between `p(cls="empty-state")["No matching tasks."]` and the keyed comprehension `ul[[ToDoItem(item, key=item["id"]) for item in filtered.value]]`, keeping the panel chrome and input bar static.
 - **Per-item nested signals and `DomNodeRef`**: Passing `checked=item["done"]` keeps checkbox state synchronized across filter switches, while `ref=input_ref` reads and clears the uncontrolled input on `"Add ToDo"`.

@@ -205,7 +205,7 @@ Use this quick lookup while porting `.html` templates into components and `rende
 | `{% extends "base.html" %}` | **Rejected** | Root layout component wrapping `RouterView()` or shell component with `slots` | [Components](/documents/basic/components) / [Routing](/documents/basic/routing) |
 | `{% block body %}...{% endblock %}` | **Rejected** | Named/default entries via `slot("body", lambda: ...)` read with `context.slots(...)` | [Components](/documents/basic/components#props-and-slots) |
 | `{% include "part.html" %}` | **Rejected** | Extract a `@define_component()` and render via Python call or `<my-part>` tag | [HTML Templates](/documents/basic/template-html#component-tags-in-templates) |
-| `{% macro %}` / `{% call %}` | **Rejected** | Define a helper function returning `webcompy.html` elements or a `@define_component()` with slots | [Components](/documents/basic/components) |
+| `{% macro %}` / `{% call %}` | **Rejected** | Define a helper function returning `webcompy.elements` elements or a `@define_component()` with slots | [Components](/documents/basic/components) |
 | `{% import %}` / `{% from ... import %}` | **Rejected** | Standard Python `import` statements at module or setup scope | [Components](/documents/basic/components) |
 | `{% set x = ... %}` / `{% with %}` | **Rejected** | Python local variables or `Computed(...)` / `use_computed(...)` signals passed in context | [Reactive State](/documents/basic/reactive-state) |
 | `{% filter upper %}...{% endfilter %}` | **Rejected** | Apply expression filter `{{ text \| upper }}` or Python helper function | [Compatibility Notes](/documents/migration/compatibility-notes#built-in-filters-and-filter-differences) |

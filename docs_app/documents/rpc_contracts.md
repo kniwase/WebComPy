@@ -81,7 +81,7 @@ Invoke the same `get_user` contract in a component with `RpcHttpClient()`:
 # my_app/components/user_card.py — client / SSR component side
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.rpc import RpcHttpClient
 from my_app.contracts import GetUserParams, get_user
 
@@ -260,7 +260,7 @@ async def handle_secret(params: SecretParams) -> SecretData:
 # Client component installing auth header middleware
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 
 client = RpcHttpClient()

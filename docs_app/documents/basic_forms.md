@@ -15,7 +15,7 @@ from typing import Any
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component
 from webcompy.forms import email, min_length, required, use_field, use_form
-from webcompy.html import button, form as form_el, p
+from webcompy.elements import button, form as form_el, p
 from webcompy.ui import Checkbox, FormField, Input, Select
 
 
@@ -100,7 +100,7 @@ You can also bind native HTML form elements directly to any `Field` or writable 
 ```python
 from webcompy import use_state
 from webcompy.forms import required, use_field
-from webcompy.html import input_
+from webcompy.elements import input_
 
 username = use_field(use_state(lambda: ""), validators=[required()])
 

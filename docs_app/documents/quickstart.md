@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Create a WebComPy project, start the dev server, and render your first component using webcompy.html.
+description: Create a WebComPy project, start the dev server, and render your first component using webcompy.elements.
 ---
 
 # Quickstart
@@ -27,11 +27,11 @@ The server prints the URL of your app (default: `http://localhost:8080`). Open i
 
 ## Your first component
 
-Components are plain functions decorated with the `@define_component()` factory. Open `app/components/home.py` and replace its body with your own view built with `webcompy.html`:
+Components are plain functions decorated with the `@define_component()` factory. Open `app/components/home.py` and replace its body with your own view built with `webcompy.elements`:
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h1, p
+from webcompy.elements import div, h1, p
 from webcompy.router import RouterContext
 
 
@@ -47,7 +47,7 @@ def HomePage(context: ComponentContext[RouterContext]):
 
 The custom element name is derived from the function name (`HomePage` → `<home-page>`); pass it explicitly with `@define_component(custom_element_name="home-page")` when you want a different tag. Every component renders as a Light DOM custom element.
 
-Components return an element tree constructed with lowercase `webcompy.html` factories (`tag(**attrs)[children]` and `tag[children]`). Reactive state comes from `Signal`, `use_state`, and `use_computed`, and scoped `with reactive_view:` blocks turn Python conditionals, comprehensions, and expressions into fine-grained reactive DOM updates.
+Components return an element tree constructed with lowercase `webcompy.elements` factories (`tag(**attrs)[children]` and `tag[children]`). Reactive state comes from `Signal`, `use_state`, and `use_computed`, and scoped `with reactive_view:` blocks turn Python conditionals, comprehensions, and expressions into fine-grained reactive DOM updates.
 
 ## Next steps
 

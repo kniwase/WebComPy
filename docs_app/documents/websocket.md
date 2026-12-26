@@ -20,7 +20,7 @@ Call `use_websocket(url)` in component setup, monitor `.state` with `ConnectionS
 
 ```python
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import button, div, li, p, ul
+from webcompy.elements import button, div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 from webcompy.signal import use_reactive_list
@@ -64,7 +64,7 @@ By default (`reconnect=True`), unexpected drops switch `.state.value` to `Connec
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.realtime import use_websocket
 
 

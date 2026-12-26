@@ -48,7 +48,7 @@ Use `async def` handlers for both creating tasks (`HttpClient.post("/api/tasks",
 Use a handle-mode `with reactive_view() as content:` block to branch on `load_result.is_error.value` and `load_result.is_success.value` with standard Python `if`/`elif`/`else`, keeping the surrounding header, form, and toolbar static:
 
 ```python
-from webcompy.html import button, div, main, p
+from webcompy.elements import button, div, main, p
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterView
 

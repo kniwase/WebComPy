@@ -33,7 +33,7 @@ Pass `sync_tabs=True` to `use_local_storage()` inside component setup (within an
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button
+from webcompy.elements import button
 from webcompy.storage import use_local_storage
 
 
@@ -61,7 +61,7 @@ Pass a zero-argument callable (`lambda: ...`) as `default` when storing mutable 
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, span
+from webcompy.elements import button, div, span
 from webcompy.storage import use_local_storage
 
 

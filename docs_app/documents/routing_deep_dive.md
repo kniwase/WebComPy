@@ -22,7 +22,7 @@ Define nested routes using `children` (and an optional `""` index child), wrap c
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h2, main, nav
+from webcompy.elements import div, h2, main, nav
 from webcompy.router import Router, RouterContext, RouterLink, RouterView, lazy
 
 
@@ -120,7 +120,7 @@ Use `SubRouter` to split routes across modules with shared prefixes, optional la
 
 ```python
 from webcompy.components import ComponentContext
-from webcompy.html import article, div, h1
+from webcompy.elements import article, div, h1
 from webcompy.router import Router, RouterContext, RouterView, SubRouter
 
 docs_router = SubRouter(prefix="/documents", prerender=True, resources=["index.json"])

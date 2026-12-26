@@ -108,7 +108,7 @@ provide_cache_persistence(IndexedDBCachePersistence(prefix="my-app-cache:", max_
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, p
+from webcompy.elements import button, div, p
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
 from webcompy_data import use_mutation, use_query
@@ -162,7 +162,7 @@ Calling `provide_data_source(WorkerDataSource(db_worker, pin=True), app=app)` al
 `ArrowTableBytes` and `ParquetBytes` are pure-Python `@dataclass(frozen=True)` wrappers around raw `bytes`. Over `WCPB` v1 HTTP/WebSocket RPC and Web Worker `MessageChannel`s, their `bytes` fields travel as zero-Base64 binary buffers:
 
 ```python
-from webcompy.html import button, div, p
+from webcompy.elements import button, div, p
 from webcompy.signal import use_computed
 from webcompy_data import DatasetTicket, use_streaming_query
 

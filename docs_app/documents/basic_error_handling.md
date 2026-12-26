@@ -12,8 +12,7 @@ An uncaught exception inside one widget should not break an entire page. `ErrorB
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ErrorBoundary
-from webcompy.html import button, div, p
+from webcompy.elements import ErrorBoundary, button, div, p
 
 
 @define_component()

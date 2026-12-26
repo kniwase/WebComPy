@@ -53,7 +53,7 @@ def read_invoice(invoice_id: str) -> TypedJSONResponse:
 from webcompy import use_computed
 from webcompy.ajax import HttpClient, TypedResponseError
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import div
+from webcompy.elements import div
 from my_app.schemas import Invoice
 
 

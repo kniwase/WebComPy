@@ -18,7 +18,7 @@
 ## 4. Docs App, Live Demos, READMEs, and Agent Skills
 
 - [x] 4.1 **(<= 2h)** Migrate `docs_app/` UI files (`templates/home.py`, `layout/`, `components/`, `pages/`) and all 22 live demos under `docs_app/static/_demos/` to import lowercase tag factories from `webcompy.elements`, preserving rendered DOM output and interactive behaviors. Verify with `uv run pyright && uv run ruff check docs_app/ && uv run python -m webcompy generate`.
-- [ ] 4.2 **(<= 2h)** Update all documentation pages under `docs_app/documents/` to import lowercase tag factories from `webcompy.elements`, rewrite `docs_app/documents/programmatic_elements.md` directly around `webcompy.elements.raw` (`DIV`, `create_element`, `event`, `noderef`, `break_line`) with zero backward-compatibility rewrite tables, and update `README.md`, `README.ja.md`, `packages/webcompy/README.md`, and `.agents/skills/*/SKILL.md`. Verify zero unintended `webcompy.html` / `webcompy.elements.html` references remain outside change archives and run `uv run python -m webcompy generate`.
+- [x] 4.2 **(<= 2h)** Update all documentation pages under `docs_app/documents/` to import lowercase tag factories from `webcompy.elements`, rewrite `docs_app/documents/programmatic_elements.md` directly around `webcompy.elements.raw` (`DIV`, `create_element`, `event`, `noderef`, `break_line`) with zero backward-compatibility rewrite tables, and update `README.md`, `README.ja.md`, `packages/webcompy/README.md`, and `.agents/skills/*/SKILL.md`. Verify zero unintended `webcompy.html` / `webcompy.elements.html` references remain outside change archives and run `uv run python -m webcompy generate`.
 
 ## 5. API Reference, LLM Docs, Indexes, and Full Local CI
 

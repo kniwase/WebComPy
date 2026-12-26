@@ -27,7 +27,7 @@ from starlette.routing import Route
 
 from webcompy import WebComPyApp, use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.rpc import Procedure, RpcHttpClient
 from webcompy_server.rpc import create_dispatcher_app
 
@@ -169,7 +169,7 @@ async def handle_ping_authed(params: PingParams) -> PingReply:
 # Client middleware registered in component setup
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import span
+from webcompy.elements import span
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 
 client = RpcHttpClient()

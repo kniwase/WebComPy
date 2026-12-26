@@ -1,20 +1,19 @@
 ---
 title: Elements & Events
-description: Build reactive DOM trees in Python with webcompy.html call-and-subscript factories, rich cls/style bindings, events, two-way bind, and DomNodeRef.
+description: Build reactive DOM trees in Python with webcompy.elements call-and-subscript factories, rich cls/style bindings, events, two-way bind, and DomNodeRef.
 ---
 
 # Elements & Events
 
-WebComPy lets you construct DOM trees directly in Python with `webcompy.html`. Lowercase HTML tag factories use keyword arguments for attributes and subscript brackets for children (`tag(**attrs)[children]` or `tag[children]`), giving you static type checking, IDE autocomplete, immutable element reuse, and fine-grained reactive bindings.
+WebComPy lets you construct DOM trees directly in Python with `webcompy.elements`. Lowercase HTML tag factories use keyword arguments for attributes and subscript brackets for children (`tag(**attrs)[children]` or `tag[children]`), giving you static type checking, IDE autocomplete, immutable element reuse, and fine-grained reactive bindings.
 
-Use `webcompy.html` for all standard Python component views, pairing it with `with reactive_view:` whenever a view needs reactive conditionals or comprehensions.
+Use `webcompy.elements` for all standard Python component views, pairing it with `with reactive_view:` whenever a view needs reactive conditionals or comprehensions.
 
 ## At a glance
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent
-from webcompy.html import button, div, span
+from webcompy.elements import DOMEvent, button, div, span
 from webcompy.signal import use_computed, use_state
 
 
@@ -31,14 +30,14 @@ def StepperControl(context: ComponentContext[None]):
     ]
 ```
 
-## The `webcompy.html` expression DSL
+## The `webcompy.elements` expression DSL
 
-Import lowercase tag factories directly from `webcompy.html` (or access them lazily through `from webcompy import html` as `html.div(...)`):
+Import lowercase tag factories directly from `webcompy.elements` (or access them lazily through `from webcompy import elements` as `elements.div(...)`):
 
 - **Two-stage immutable construction**: call `tag(**attrs)` to configure attributes, subscript `tag[children]` when no attributes are needed, or combine both as `tag(**attrs)[children]`. Reusing a configured base element creates independent copies without mutation:
 
 ```python
-from webcompy.html import span
+from webcompy.elements import span
 
 pill = span(cls="pill")
 alpha = pill["Alpha"]
@@ -48,7 +47,7 @@ beta = pill["Beta"]
   Subscripting an element that already has children raises `WebComPyException`.
 
 - **Void elements**: HTML void tags (`area`, `br`, `col`, `embed`, `hr`, `img`, `input_`, `param`, `source`, `track`, `wbr`) reject `[...]` with `WebComPyException`. Uncalled void factories placed directly inside `[...]` materialize as zero-attribute void tags (`div["Line 1", br, hr, "Line 2"]`).
-- **Python keyword and builtin collision aliases**: tags colliding with Python keywords or builtins are exported as `del_`, `input_`, `map_`, and `object_` (listed in `webcompy.html.__all__`). When accessed through the module namespace, `html.input`, `html.map`, and `html.object` also exist as aliases (omitted from `__all__` so wildcard imports stay safe).
+- **Python keyword and builtin collision aliases**: tags colliding with Python keywords or builtins are exported as `del_`, `input_`, `map_`, and `object_` (listed in `webcompy.elements.__all__`). When accessed through the module namespace, `elements.input`, `elements.map`, and `elements.object` also exist as aliases (omitted from `__all__` so wildcard imports stay safe).
 - **Child flattening and falsy filtering**: `[...]` accepts a single child or tuple of children and recursively flattens nested `list`, `tuple`, and generator iterables in document order. `None` and boolean `False` are omitted (supporting short-circuit `cond and el`), `int` and `float` convert to text nodes (preserving `"0"`), empty strings `""` are kept, and boolean `True` or unsupported object types raise `TypeError`.
 
 ## Attributes, rich `cls`, and inline `style`
@@ -78,8 +77,7 @@ Directive keywords integrate DOM interactions without dictionary keys:
 
 ```python
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.elements import DOMEvent, DomNodeRef
-from webcompy.html import button, form, input_
+from webcompy.elements import DOMEvent, DomNodeRef, button, form, input_
 from webcompy.signal import use_state
 
 
@@ -112,9 +110,9 @@ def QuickSearch(context: ComponentContext[None]):
 
 | Approach | Best for | Key characteristics |
 |---|---|---|
-| **`webcompy.html` + `with reactive_view:`** *(default)* | All standard Python components and interactive views | Static typing and IDE completion, immutable element composition, reactive `if`/`elif`/`else`, comprehensions, and f-strings in standard Python syntax. |
+| **`webcompy.elements` + `with reactive_view:`** *(default)* | All standard Python components and interactive views | Static typing and IDE completion, immutable element composition, reactive `if`/`elif`/`else`, comprehensions, and f-strings in standard Python syntax. |
 | **`render_template()`** | HTML-first markup or Jinja2 migrations | Compile-time parsed HTML strings with `{{ }}` interpolation, filters, and template directives. |
-| **Programmatic primitives** | Plugins, headless wrappers, dynamic tags, non-`.py` environments | Direct `ElementFactory(tag)`, `Element`, `create_element()`, `switch()`, `repeat()`, and custom hyphenated DOM events. See [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements). |
+| **Programmatic & raw primitives (`webcompy.elements.raw`)** | Plugins, headless wrappers, dynamic tags, custom events, non-`.py` environments | Direct `ElementFactory(tag)`, `Element`, `raw.DIV(...)`, `raw.create_element()`, `raw.event()`, `raw.noderef`, `raw.break_line()`, `switch()`, and `repeat()`. See [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements). |
 
 ## Notes & caveats
 
@@ -128,5 +126,5 @@ def QuickSearch(context: ComponentContext[None]):
 - Render Markdown files into element trees in [Markdown Documents](/documents/basic/markdown-documents).
 - Compare Python element trees with HTML strings in [HTML Templates](/documents/basic/template-html).
 - Use `bind=` with validated form controls in [Forms](/documents/basic/forms).
-- Explore low-level dynamic element builders, custom hyphenated DOM events, and backward-compatibility notes in [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements).
+- Explore low-level dict-based element builders in `webcompy.elements.raw`, explicit `switch()`/`repeat()`, and custom hyphenated DOM events in [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements).
 - Full API: [Elements, Routing & DI API](/documents/api/elements-and-routing).

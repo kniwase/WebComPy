@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import li, p, ul
+from webcompy.elements import li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 from webcompy.signal import use_reactive_list
@@ -60,7 +60,7 @@ Malformed frames (invalid JSON, schema mismatches, or rejected metadata tags) ne
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.realtime import use_websocket
 
 

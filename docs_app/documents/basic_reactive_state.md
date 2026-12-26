@@ -14,7 +14,7 @@ Use the `use_*` composables inside component setup for stateful UI (especially w
 ```python
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, p
+from webcompy.elements import button, div, p
 
 
 @define_component()

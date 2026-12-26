@@ -17,7 +17,7 @@ A small standalone helper decorated with `@reactive_view` builds the filtered li
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import ul
+from webcompy.elements import ul
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
 from webcompy.signal import use_computed
@@ -75,7 +75,7 @@ app = WebComPyApp(root_component=TodoApp, router=router)
 Inside `TodoApp`, replace the filter `<button>`s in `TodoToolbar`'s default slot with `RouterLink[...]` and render matched pages via `RouterView()`:
 
 ```python
-from webcompy.html import main, nav
+from webcompy.elements import main, nav
 
 TodoToolbar(remaining=remaining)[
     nav(cls="filters")[

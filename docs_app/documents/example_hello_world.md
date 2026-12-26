@@ -1,6 +1,6 @@
 ---
 title: Hello World
-description: Minimal WebComPy application demonstrating @define_component, ComponentContext, webcompy.html tag factories, and WebComPyApp bootstrapping.
+description: Minimal WebComPy application demonstrating @define_component, ComponentContext, webcompy.elements tag factories, and WebComPyApp bootstrapping.
 ---
 
 # Hello World
@@ -12,7 +12,7 @@ Use this structure when checking your environment, testing a standalone widget, 
 ## What this demonstrates
 
 - **Function component definition**: `@define_component("hello-world-app")` registers a Light DOM custom element wrapping the returned virtual elements cleanly (or omit the argument to derive the tag from the function name).
-- **Declarative elements**: `div[h1["Hello WebComPy!"]]` constructs typed elements directly in Python with lowercase tag factories from `webcompy.html` and no string templates.
+- **Declarative elements**: `div[h1["Hello WebComPy!"]]` constructs typed elements directly in Python with lowercase tag factories from `webcompy.elements` and no string templates.
 - **Browser bootstrap**: Creating `app = WebComPyApp(root_component=HelloWorld)` and calling `app.run()` mounts the component inside the page's `#webcompy-app` container.
 
 ## Key mechanisms and how to adapt
@@ -23,6 +23,6 @@ Use this structure when checking your environment, testing a standalone widget, 
 
 ## Next steps
 
-- Continue to [ToDo List](/documents/examples/todo) for `webcompy.html`, `slot()`, `with reactive_view:`, reactive lists, filtering, and child components.
+- Continue to [ToDo List](/documents/examples/todo) for `webcompy.elements`, `slot()`, `with reactive_view:`, reactive lists, filtering, and child components.
 - Learn component props, slots, and lifecycle hooks in [Components](/documents/basic/components) and [What is WebComPy](/documents/getting-started/what-is-webcompy).
 - Follow the multi-step build guide in [Guides Overview](/documents/guides/overview).

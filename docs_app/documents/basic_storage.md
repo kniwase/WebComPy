@@ -14,7 +14,7 @@ Use `use_local_storage()` / `use_session_storage()` for small, synchronous prefe
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, input_, p
+from webcompy.elements import button, div, input_, p
 from webcompy.storage import use_indexed_db, use_local_storage, use_session_storage
 
 

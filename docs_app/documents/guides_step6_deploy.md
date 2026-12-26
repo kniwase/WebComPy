@@ -14,8 +14,7 @@ The live interactive demo and complete source for this step appear at the bottom
 Wrap `RouterView()` inside `ErrorBoundary` (`webcompy.elements`) with a `fallback` generator receiving `(error, reset)` so an unexpected exception inside a route view offers recovery without breaking the surrounding shell:
 
 ```python
-from webcompy.elements import ErrorBoundary
-from webcompy.html import button, div, p
+from webcompy.elements import ErrorBoundary, button, div, p
 from webcompy.router import RouterView
 
 ErrorBoundary(
