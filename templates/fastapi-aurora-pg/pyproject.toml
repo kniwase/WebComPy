@@ -10,7 +10,6 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "webcompy>=0.0.18",
     "webcompy-cli>=0.0.18",
-    "webcompy-data>=0.0.18",
-    "webcompy-data-server>=0.0.18",
+    "webcompy-server>=0.0.21",
     "webcompy-server>=0.0.18",
 ]

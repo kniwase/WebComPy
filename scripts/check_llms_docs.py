@@ -93,8 +93,6 @@ def _collect_public_module_exports() -> dict[str, set[str]]:
         "webcompy_server": set(),
         "webcompy_cli": set(),
         "webcompy_testing": set(),
-        "webcompy_data": set(),
-        "webcompy_data_server": set(),
     }
 
     for sym in surface.values():

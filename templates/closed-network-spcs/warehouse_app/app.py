@@ -12,7 +12,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.html import button, h1, main, p
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import use_worker
-from webcompy_data import ServerDataSource, provide_data_source, use_streaming_query
+from webcompy.data import ServerDataSource, provide_data_source, use_streaming_query
 
 
 @define_component()

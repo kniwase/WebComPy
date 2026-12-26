@@ -184,7 +184,7 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
             ApiClusterRule(
                 "Server & CLI Configuration",
                 ("webcompy_server", "webcompy_cli"),
-                exclude_prefixes=("webcompy_server.rpc", "webcompy_server.ports"),
+                exclude_prefixes=("webcompy_server.rpc", "webcompy_server.ports", "webcompy_server.data"),
             ),
             ApiClusterRule("Typed RPC (Client & Server)", ("webcompy.rpc", "webcompy_server.rpc")),
             ApiClusterRule("Hydration & State Transfer", ("webcompy.hydration",)),
@@ -197,32 +197,32 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_data_packages.md",
         slug="data-packages",
         title="Data Packages API",
-        description="API reference for webcompy_data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_data_server Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.",
+        description="API reference for webcompy.data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_server.data Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.",
         clusters=(
             ApiClusterRule(
                 "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
-                ("webcompy_data",),
-                exclude_prefixes=("webcompy_data.testing",),
+                ("webcompy.data",),
+                exclude_prefixes=("webcompy.data.testing",),
             ),
             ApiClusterRule(
                 "Server Config, Secrets, Registry, Cache & DataServerPlugin",
-                ("webcompy_data_server",),
+                ("webcompy_server.data",),
                 exclude_prefixes=(
-                    "webcompy_data_server.dbapi",
-                    "webcompy_data_server.async_client",
-                    "webcompy_data_server.testing",
+                    "webcompy_server.data.dbapi",
+                    "webcompy_server.data.async_client",
+                    "webcompy_server.data.testing",
                 ),
             ),
             ApiClusterRule(
                 "PEP 249 DBAPIConnection & AsyncClientConnection Adapters",
-                ("webcompy_data_server.dbapi", "webcompy_data_server.async_client"),
+                ("webcompy_server.data.dbapi", "webcompy_server.data.async_client"),
             ),
             ApiClusterRule(
                 "Data Testing Harnesses & Server Doubles",
-                ("webcompy_data.testing", "webcompy_data_server.testing"),
+                ("webcompy.data.testing", "webcompy_server.data.testing"),
             ),
         ),
-        default_intro="Reference for the pure-Python `webcompy-data` package and the CPython `webcompy-data-server` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.",
+        default_intro="Reference for `webcompy.data` (built into `webcompy`, lazily loaded via PEP 562) and `webcompy_server.data` (built into `webcompy-server`): declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.",
         default_see_also=(
             "- Concept guides: [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), "
             "[Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), "

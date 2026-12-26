@@ -20,7 +20,7 @@ The repository ships three runnable starter blueprints under `templates/` demons
 ```text
 templates/fastapi-aurora-pg/
 ├── connections.toml.example     # Outside sales_app/; uses ${DATABASE_URL}
-├── pyproject.toml               # sqlalchemy[asyncio], asyncpg, fastapi, webcompy-data-server
+├── pyproject.toml               # sqlalchemy[asyncio], asyncpg, fastapi, webcompy-server
 ├── Dockerfile
 ├── compose.yaml                 # App container + postgres:16 service
 ├── server.py                    # FastAPI + compose_server_lifespan([data_plugin]) + host.add_route
@@ -28,14 +28,14 @@ templates/fastapi-aurora-pg/
 ```
 
 - **Why `server.py` mounts WebComPy**: `server.py` builds `serving = create_asgi_app(app, build_config, mode="prod")` (with `DataServerPlugin`), attaches `lifespan=compose_server_lifespan([data_plugin])` on a FastAPI `host`, registers `create_dispatcher_app(app.rpc, plugin_runner=lifespan.runner)` via `host.add_route(app.rpc.path, ..., methods=["POST"])` (avoiding `host.mount()` trailing-slash `307` redirects on `POST /_webcompy-rpc`), mounts `serving.asgi` at `"/"`, and calls `configure_server_context(app, root_app=host)` so SSR self-site fetches dispatch in-process.
-- **Secret isolation**: `DATABASE_URL` and `connections.toml` live strictly at the container root; `sales_app/` contains only `contracts.py`, UI components, and `webcompy_config.py` (with `dependencies=["webcompy-data"]`).
+- **Secret isolation**: `DATABASE_URL` and `connections.toml` live strictly at the container root; `sales_app/` contains only `contracts.py`, UI components, and `webcompy_config.py` (with `dependencies=[]`).
 
 ## 2. Cloudflare D1 + Edge Proxy (`templates/cloudflare-d1-edge/`)
 
 ```text
 templates/cloudflare-d1-edge/
 ├── connections.toml.example     # Common options (URL/token via D1_PROXY_URL & D1_PROXY_TOKEN_FILE)
-├── pyproject.toml               # httpx, webcompy-data-server
+├── pyproject.toml               # httpx, webcompy-server
 ├── d1-proxy-worker/
 │   ├── wrangler.toml            # D1 database binding
 │   └── src/index.js             # Parameterized prepared-statement D1 proxy
@@ -51,7 +51,7 @@ templates/cloudflare-d1-edge/
 ```text
 templates/closed-network-spcs/
 ├── connections.toml.example     # SPCS token file / keypair env config
-├── pyproject.toml               # snowflake-connector-python, pyarrow, webcompy-data-server[arrow]
+├── pyproject.toml               # snowflake-connector-python, pyarrow, webcompy-server[arrow]
 ├── Dockerfile                   # Multi-stage `webcompy prebuild` with standalone=True (zero CDN)
 ├── spcs_service_spec.yaml       # SPCS ingress, secrets, and readiness probe spec
 ├── server.py                    # DataServerPlugin + DBAPIConnection(scope="request") Arrow WCPB

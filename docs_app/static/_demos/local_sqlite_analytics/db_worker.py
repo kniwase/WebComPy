@@ -8,7 +8,7 @@ from typing import Any
 
 from webcompy.utils import IS_WORKER
 from webcompy.worker import run_worker
-from webcompy_data import SqliteWorkerConnection
+from webcompy.data import SqliteWorkerConnection
 
 try:
     from local_sqlite_analytics.contracts import (

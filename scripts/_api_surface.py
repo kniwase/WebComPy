@@ -17,8 +17,6 @@ PACKAGE_ROOTS = [
     ROOT / "packages/webcompy-server/src/webcompy_server",
     ROOT / "packages/webcompy-cli/src/webcompy_cli",
     ROOT / "packages/webcompy-testing/src/webcompy_testing",
-    ROOT / "packages/webcompy-data/src/webcompy_data",
-    ROOT / "packages/webcompy-data-server/src/webcompy_data_server",
 ]
 IMPORTANT_INTERNALS = [
     "webcompy.components._generator:ComponentStore",
@@ -816,7 +814,7 @@ def collect_public_surface(
             found[key].is_internal = False
         found[key].exports.add((export_mod, export_name))
 
-    public_submodules = {"webcompy_data.testing", "webcompy_data_server.testing"}
+    public_submodules = {"webcompy.data.testing", "webcompy_server.data.testing"}
     for path, module in registry.py_files():
         if path.name != "__init__.py" and module not in public_submodules:
             continue

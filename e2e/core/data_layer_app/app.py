@@ -28,7 +28,7 @@ from webcompy.elements import html, repeat
 from webcompy.files import download_bytes
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import WorkerPoolExecutor
-from webcompy_data import (
+from webcompy.data import (
     IndexedDBCachePersistence,
     ServerDataSource,
     SyncEngine,
@@ -41,7 +41,7 @@ from webcompy_data import (
     use_mutation,
     use_query,
 )
-from webcompy_data.testing import SqliteTestHarness
+from webcompy.data.testing import SqliteTestHarness
 
 REPLACE_SPEC = TableSyncSpec(
     dataset="notes",

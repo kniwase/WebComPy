@@ -19,8 +19,8 @@ from data_layer_app.contracts import (
     local_bump_note,
     local_list_notes,
 )
-from webcompy_data import SqliteWorkerConnection
-from webcompy_data.testing import build_seed_bytes
+from webcompy.data import SqliteWorkerConnection
+from webcompy.data.testing import build_seed_bytes
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS notes (

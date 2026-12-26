@@ -8,7 +8,7 @@ from warehouse_app.app import app as webcompy_app
 from warehouse_app.contracts import stream_warehouse_arrow
 
 from webcompy.rpc import RpcRequestContext
-from webcompy_data_server import DataServerPlugin, DBAPIConnection
+from webcompy_server.data import DataServerPlugin, DBAPIConnection
 from webcompy_server import create_prebuilt_asgi_app
 
 

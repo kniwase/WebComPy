@@ -10,10 +10,10 @@ from data_layer_app.contracts import (
     server_delta_sync,
 )
 
+from webcompy.data import ArrowTableBytes
 from webcompy_cli.config import WebComPyBuildConfig, WebComPyServerConfig
-from webcompy_data import ArrowTableBytes
-from webcompy_data_server import DataServerPlugin, inject_connection
-from webcompy_data_server.testing import InMemorySQLiteConnection
+from webcompy_server.data import DataServerPlugin, inject_connection
+from webcompy_server.data.testing import InMemorySQLiteConnection
 
 _SERVER_SCHEMA = """
 CREATE TABLE notes (id INTEGER PRIMARY KEY, label TEXT NOT NULL, score INTEGER NOT NULL);
@@ -60,7 +60,7 @@ def _build_server_plugins():
 
 config = WebComPyBuildConfig(
     app_module,
-    dependencies=["webcompy-data"],
+    dependencies=[],
     static_files_dir="../static",
     serve_all_deps=False,
     wheel_mode="split",

@@ -1,11 +1,11 @@
 ---
 title: Database Connections
-description: Wire CPython database drivers and async clients on the server with webcompy-data-server — optional 3-tier connections.toml, SecretValue, DataServerPlugin, fail-closed ServerCacheStore, ConnectorRegistry entry_points, PEP 249 DBAPIConnection, and AsyncClientConnection.
+description: Wire CPython database drivers and async clients on the server with webcompy-server — optional 3-tier connections.toml, SecretValue, DataServerPlugin, fail-closed ServerCacheStore, ConnectorRegistry entry_points, PEP 249 DBAPIConnection, and AsyncClientConnection.
 ---
 
 # Database Connections
 
-`webcompy-data-server` (`webcompy_data_server`) is the CPython-only Pure Glue package that connects your shared `webcompy_data` contracts to real databases, warehouses, and HTTP APIs without imposing an ORM or bundling third-party drivers. Install only the database driver you already use (`sqlite3` in stdlib, `duckdb`, `psycopg`, `sqlalchemy` + `asyncpg`, `httpx`, `snowflake-connector-python`, or any custom connector) and connect it through `DBAPIConnection` (PEP 249) or `AsyncClientConnection`.
+`webcompy_server.data` (built into `webcompy-server`) is the CPython-only Pure Glue submodule that connects your shared `webcompy.data` contracts to real databases, warehouses, and HTTP APIs without imposing an ORM or bundling third-party drivers. Install only the database driver you already use (`sqlite3` in stdlib, `duckdb`, `psycopg`, `sqlalchemy` + `asyncpg`, `httpx`, `snowflake-connector-python`, or any custom connector) and connect it through `DBAPIConnection` (PEP 249) or `AsyncClientConnection`.
 
 ## Architecture & Pure Glue core
 
@@ -20,8 +20,8 @@ QueryContract / MutationContract ──▶ DataServerPlugin (ServerPlugin)
                                        └── ConnectorRegistry (entry_points)
 ```
 
-- **Zero driver dependencies**: `import webcompy_data_server` imports only `webcompy`, `webcompy_server`, `webcompy_data`, and the Python standard library. Install `pip install "webcompy-data-server[arrow]"` only when extracting `ArrowTableBytes` via `pyarrow`.
-- **Browser bundle exclusion**: `webcompy-data-server` is strictly server-only; WebComPy's dependency resolver fails closed if a browser app or worker attempts to declare it in browser dependencies.
+- **Zero driver dependencies**: `import webcompy_server.data` imports only `webcompy`, `webcompy_server`, `webcompy.data`, and the Python standard library. Install `pip install "webcompy-server[arrow]"` only when extracting `ArrowTableBytes` via `pyarrow`.
+- **Browser bundle exclusion**: `webcompy-server` is strictly server-only; WebComPy's dependency resolver fails closed if a browser app or worker attempts to declare it in browser dependencies.
 
 ## Optional `connections.toml` & 3-tier precedence
 
@@ -69,7 +69,7 @@ timeout_seconds = 10.0
 `ServerCacheStore` deduplicates concurrent identical queries and partitions entries by `(conn_name, contract_name, principal_key, params_hash)`:
 
 - When `cache_scope="user"` (default, and mandatory whenever `scope="request"`), `principal_resolver(inject(RpcRequestContext))` must return a non-empty principal key; if it returns `None` or empty, caching is bypassed fail-closed (never written to a shared anonymous bucket).
-- Third-party connectors plug in via `register_connector(type_name, cls)` or standard Python packaging `entry_points(group="webcompy_data.connectors")`.
+- Third-party connectors plug in via `register_connector(type_name, cls)` or standard Python packaging `entry_points(group="webcompy_server.data.connectors")`.
 
 ## Driver recipes
 
@@ -80,8 +80,8 @@ timeout_seconds = 10.0
 ```python
 import duckdb
 from webcompy.rpc import ProcedureRegistry
-from webcompy_data import ArrowTableBytes, QueryContract
-from webcompy_data_server import DBAPIConnection, DataServerPlugin, SQLiteConnection
+from webcompy.data import ArrowTableBytes, QueryContract
+from webcompy_server.data import DBAPIConnection, DataServerPlugin, SQLiteConnection
 
 rpc_registry = ProcedureRegistry()
 
@@ -124,7 +124,7 @@ from contextlib import AsyncExitStack
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy import text
 from webcompy.rpc import RpcRequestContext
-from webcompy_data_server import AsyncClientConnection, DataServerPlugin
+from webcompy_server.data import AsyncClientConnection, DataServerPlugin
 
 
 def make_pg_connection() -> AsyncClientConnection[tuple]:
@@ -161,7 +161,7 @@ Wrap an `httpx.AsyncClient` inside `AsyncClientConnection` targeting either Clou
 ```python
 import os
 import httpx
-from webcompy_data_server import AsyncClientConnection, DataServerPlugin
+from webcompy_server.data import AsyncClientConnection, DataServerPlugin
 
 d1_conn = AsyncClientConnection(
     name="d1",
@@ -192,7 +192,7 @@ Inside Snowpark Container Services (SPCS), each request delivers an ingress `Sf-
 import os
 import snowflake.connector
 from webcompy.rpc import RpcRequestContext
-from webcompy_data_server import DBAPIConnection
+from webcompy_server.data import DBAPIConnection
 
 
 def _open_spcs_conn(ctx: RpcRequestContext):
@@ -222,7 +222,7 @@ snowflake_conn = DBAPIConnection(
 Use Layer 1 (`FakeConnection` / `InMemorySQLiteConnection`) and Layer 2 (`create_test_data_plugin()`, defaulting to `file_path=None, load_env=False` so developer workstation files never leak into tests) alongside `test_rpc_context()` from `webcompy_testing`:
 
 ```python
-from webcompy_data_server.testing import InMemorySQLiteConnection, create_test_data_plugin
+from webcompy_server.data.testing import InMemorySQLiteConnection, create_test_data_plugin
 from webcompy_server._plugin import ServerPluginRunner
 from webcompy_testing import test_rpc_context
 

@@ -23,6 +23,6 @@
 
 ## 4. Docs, Demos, Governance Sync & Full Suite Verification (<= 1.5h)
 
-- [ ] **4.1** Migrate all references in `docs_app/` (including removing `webcompy_data.zip` from `local_sqlite_analytics` demo per `REQ-DEMOISO-003`/`016`), `templates/`, CI workflows, and `scripts/` from `webcompy_data` / `webcompy_data_server` to `webcompy.data` / `webcompy_server.data`.
-- [ ] **4.2** Update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md`, `docs_app/_llms.py`, `scripts/check_llms_docs.py`, `scripts/check-docstrings.py`, and `scripts/generate_api_reference.py` to reflect the 4-package topology (`INV-DOCSTR-001`, `REQ-DOCSAPI-005`, `REQ-DOCSLLMS-005`, `REQ-DOCSLLMS-007`).
+- [x] **4.1** Migrate all references in `docs_app/` (including removing `webcompy_data.zip` from `local_sqlite_analytics` demo per `REQ-DEMOISO-003`/`016`), `templates/`, CI workflows, and `scripts/` from `webcompy_data` / `webcompy_data_server` to `webcompy.data` / `webcompy_server.data`.
+- [x] **4.2** Update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md`, `docs_app/_llms.py`, `scripts/check_llms_docs.py`, `scripts/check-docstrings.py`, and `scripts/generate_api_reference.py` to reflect the 4-package topology (`INV-DOCSTR-001`, `REQ-DOCSAPI-005`, `REQ-DOCSLLMS-005`, `REQ-DOCSLLMS-007`).
   - Verify: `uv run python scripts/check-docstrings.py && uv run python scripts/generate_api_reference.py --check && uv run python scripts/check_llms_docs.py && uv run python scripts/audit_specs.py --strict --check-legacy && uv run pytest && uv run ruff check && uv run pyright`

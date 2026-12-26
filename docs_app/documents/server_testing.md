@@ -206,7 +206,7 @@ When the main thread only has a declaration without handlers (for example `WebWo
 ## Next steps
 
 - Learn how `DIScope` child scoping and port injection work internally in [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).
-- Test `webcompy_data` and `webcompy_data_server` across all four layers (`FakeConnection`, `InMemorySQLiteConnection`, `FakeQueryClient`, and `<1ms` `SqliteTestHarness` resets) in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), and [Database Connections](/documents/server/database-connections).
+- Test `webcompy.data` and `webcompy_server.data` across all four layers (`FakeConnection`, `InMemorySQLiteConnection`, `FakeQueryClient`, and `<1ms` `SqliteTestHarness` resets) in [Data Contracts & SWR Cache](/documents/advanced/data-contracts-and-cache), [Local SQLite Worker & Table Sync](/documents/advanced/local-sqlite-and-sync), and [Database Connections](/documents/server/database-connections).
 - Declare and call background workers that `InProcessWorkerPort` runs in tests in [Web Workers](/documents/advanced/web-workers).
 - Test HTTP status codes and error states alongside typed responses in [HTTP & Async](/documents/basic/http-and-async).
 - Embed or mount full ASGI applications under test in [ASGI Integration](/documents/server/asgi-integration).

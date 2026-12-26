@@ -10,7 +10,7 @@ from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcStream
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import as_completed, use_worker_executor
-from webcompy_data import (
+from webcompy.data import (
     DataSource,
     MutationContract,
     QueryContract,

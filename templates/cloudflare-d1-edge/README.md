@@ -1,6 +1,6 @@
 # Cloudflare D1 + Edge Offline Sync Template
 
-Reference blueprint connecting `webcompy-data-server`'s `AsyncClientConnection` (`httpx.AsyncClient`) to a co-located Cloudflare D1 Proxy Worker while synchronizing SQLite-dialect delta batches into browser-resident `SqliteWorkerConnection`.
+Reference blueprint connecting `webcompy_server.data`'s `AsyncClientConnection` (`httpx.AsyncClient`) to a co-located Cloudflare D1 Proxy Worker while synchronizing SQLite-dialect delta batches into browser-resident `SqliteWorkerConnection`.
 
 ## Layout & Secret Isolation
 
