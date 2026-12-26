@@ -24,5 +24,6 @@
 ## 4. Migrate `docs_app`, Demos, Templates & Sync Governance (<= 2h)
 
 - [ ] **4.1** Migrate all `scoped_style`, `reactive_scoped_style`, `class_name`/`class_<part>`, and `RouterLink(..., attrs={"class": ...})` usages in `docs_app/`, demos, `templates/`, and remaining tests to `webcompy.css`, `cls`/`cls_<part>`, and reactive custom properties.
+  - Verify: `! rg -n "scoped_style|reactive_scoped_style|css_text_template|webcompy-cid-|class_name" docs_app/components/ docs_app/templates/ docs_app/static/_demos/ templates/ && uv run pytest && uv run pyright`
 - [ ] **4.2** Update `openspec/SPEC_INDEX.md`, `.agents/skills/webcompy-review/SKILL.md`, `docs_app/llms_preamble.md`, `docs_app/_llms.py`, `scripts/check_llms_docs.py`, and API reference / guide pages (`ui_headless_contract.md`, `ui_primitives.md`, `basic_routing.md`, retiring `reactive-scoped-style` and `class_name` references).
   - Verify: `uv run python scripts/check-docstrings.py && uv run python scripts/generate_api_reference.py --check && uv run python scripts/check_llms_docs.py && uv run python scripts/audit_specs.py --strict --check-legacy && uv run pytest && uv run ruff check && uv run pyright`
