@@ -3,7 +3,7 @@
 ## 1. Tooling Cutover & Anti-Tamper Gate Foundation
 
 - [x] 1.1 **(<= 1h)** Replace `pyright>=1.1.408` with `ty>=1.5.0` in `pyproject.toml`, replace `[tool.pyright]` with `[tool.ty]` (full-repo scope excluding `docs/**`, `**/node_modules/**`, `.venv/**`; targeted `allowed-unresolved-imports`; `invalid-type-form = "error"`), run `uv lock`, and update `.pre-commit-config.yaml` to `astral-sh/ty-pre-commit`. Verify with `uv run ty version && uv lock --check`.
-- [ ] 1.2 **(Commit 1 — Red, <= 0.5h)** Add unit tests in `tests/unit/test_check_protected_tests.py` verifying `scripts/check_protected_tests.py` rejects `# ty: ignore`, `# ty: ignore[rule]`, `# pyright: ignore`, and `# pyright: ignore[rule]` in protected Python tests. Verify expected failure via `uv run python -m pytest tests/unit/test_check_protected_tests.py --tb=short`.
+- [x] 1.2 **(Commit 1 — Red, <= 0.5h)** Add unit tests in `tests/unit/test_check_protected_tests.py` verifying `scripts/check_protected_tests.py` rejects `# ty: ignore`, `# ty: ignore[rule]`, `# pyright: ignore`, and `# pyright: ignore[rule]` in protected Python tests. Verify expected failure via `uv run python -m pytest tests/unit/test_check_protected_tests.py --tb=short`.
 - [ ] 1.3 **(Commit 2 — Green, <= 0.5h)** Update `scripts/check_protected_tests.py` to forbid `# ty: ignore` and `# pyright: ignore` alongside `# type: ignore` in `tests/acceptance/` and `tests/invariants/`. Verify with `uv run python -m pytest tests/unit/test_check_protected_tests.py --tb=short`.
 
 ## 2. Core Structural Typing Fixes (Workspace Packages)
