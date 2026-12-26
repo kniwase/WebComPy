@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
-from webcompy.html import div, p, slot, span, strong
+from webcompy.elements import div, p, slot, span, strong
 from webcompy.signal import Signal
 from webcompy_testing import TestRenderer
 
@@ -117,7 +117,7 @@ def test_component_invocation_overloads_preserve_static_typing(tmp_path: Path) -
                 "from dataclasses import dataclass",
                 "from typing import TypedDict",
                 "from webcompy.components import ComponentContext, define_component",
-                "from webcompy.elements import html",
+                "from webcompy.elements import raw",
                 "class CardProps(TypedDict):",
                 "    title: str",
                 "@dataclass",
@@ -125,10 +125,10 @@ def test_component_invocation_overloads_preserve_static_typing(tmp_path: Path) -
                 "    count: int",
                 "@define_component()",
                 "def Card(context: ComponentContext[CardProps]):",
-                "    return html.DIV({}, context.props['title'])",
+                "    return raw.DIV({}, context.props['title'])",
                 "@define_component()",
                 "def Box(context: ComponentContext[BoxProps]):",
-                "    return html.DIV({}, str(context.props.count))",
+                "    return raw.DIV({}, str(context.props.count))",
                 "ok_pos = Card({'title': 'A'})",
                 "ok_dc = Box(BoxProps(count=1))",
                 "ok_zero = Card()",

@@ -10,12 +10,10 @@ from typing import Any, get_args
 
 import pytest
 
-from webcompy import html as top_html
+from webcompy import elements
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html as elem_html
-from webcompy.elements.html import ElementFactory
+from webcompy.elements import ElementFactory, del_, div, input_, li, map_, object_, raw, ul
 from webcompy.elements.typealias import HtmlTags
-from webcompy.html import del_, div, input_, li, map_, object_, ul
 from webcompy_testing import TestRenderer
 
 
@@ -47,33 +45,36 @@ def _run_python(code: str) -> str:
 @pytest.mark.spec("TEST-HTMLDSL-001")
 def test_direct_import_and_namespace_access_produce_equal_html() -> None:
     direct_html = _render_inner(lambda: div(id="main")["Hello"])
-    namespace_html = _render_inner(lambda: top_html.div(id="main")["Hello"])
-    legacy_html = _render_inner(lambda: top_html.DIV({"id": "main"}, "Hello"))
+    namespace_html = _render_inner(lambda: elements.div(id="main")["Hello"])
+    raw_html_out = _render_inner(lambda: raw.DIV({"id": "main"}, "Hello"))
 
     assert direct_html == '<div id="main">Hello</div>'
     assert namespace_html == direct_html
-    assert legacy_html == direct_html
+    assert raw_html_out == direct_html
 
 
 @pytest.mark.spec("TEST-HTMLDSL-001")
-def test_lowercase_and_uppercase_catalog_parity() -> None:
+def test_lowercase_and_uppercase_catalog_parity_and_removed_modules() -> None:
     expected_tags = set(get_args(HtmlTags)) | {"br"}
-    lowercase_names = {name for name in top_html.__all__ if isinstance(getattr(top_html, name), ElementFactory)}
-    uppercase_names = {name for name in top_html.__all__ if name.isupper() and name != "TEXT"}
+    lowercase_names = {name for name in elements.__all__ if isinstance(getattr(elements, name), ElementFactory)}
+    uppercase_on_elements = {name for name in dir(elements) if name.isupper() and name != "TEXT"}
+    uppercase_names = {name for name in raw.__all__ if name.isupper() and name != "TEXT"}
 
-    lowercase_tags = {getattr(top_html, name).tag_name for name in lowercase_names}
+    lowercase_tags = {getattr(elements, name).tag_name for name in lowercase_names}
     uppercase_tags = {name.lower() for name in uppercase_names}
 
     assert len(lowercase_names) == len(expected_tags)
     assert lowercase_tags == expected_tags
     assert uppercase_tags == expected_tags
+    assert not uppercase_on_elements
 
     for out_of_catalog in ("base", "link", "meta", "title", "script", "style", "template", "search"):
-        assert not hasattr(top_html, out_of_catalog)
-        assert not hasattr(elem_html, out_of_catalog)
+        assert not hasattr(elements, out_of_catalog)
+        assert not hasattr(raw, out_of_catalog.upper())
 
-    for name in lowercase_names:
-        assert getattr(top_html, name) is getattr(elem_html, name)
+    for removed in ("webcompy.html", "webcompy.elements.html"):
+        with pytest.raises(ModuleNotFoundError):
+            __import__(removed)
 
 
 @pytest.mark.spec("TEST-HTMLDSL-001")
@@ -81,17 +82,17 @@ def test_module_identity_and_lazy_loading_across_import_orders() -> None:
     before_script = "\n".join(
         [
             "import json, sys, webcompy",
-            "loaded_before = 'webcompy.html' in sys.modules",
-            "from webcompy import html as a",
-            "import webcompy.html as b",
+            "loaded_before = 'webcompy.elements' in sys.modules",
+            "from webcompy import elements as a",
+            "import webcompy.elements as b",
             "print(json.dumps({'loaded_before': loaded_before, 'same': a is b, 'same_div': a.div is b.div}))",
         ]
     )
     after_script = "\n".join(
         [
             "import json, sys",
-            "import webcompy.html as a",
-            "from webcompy import html as b",
+            "import webcompy.elements as a",
+            "from webcompy import elements as b",
             "print(json.dumps({'same': a is b, 'same_div': a.div is b.div}))",
         ]
     )
@@ -105,22 +106,19 @@ def test_module_identity_and_lazy_loading_across_import_orders() -> None:
 @pytest.mark.spec("TEST-HTMLDSL-001")
 def test_collision_safe_aliases_and_all_membership() -> None:
     for required_alias in ("del_", "input_", "map_", "object_"):
-        assert required_alias in top_html.__all__
-        assert required_alias in elem_html.__all__
+        assert required_alias in elements.__all__
 
     for builtin_name in ("input", "map", "object"):
-        assert builtin_name not in top_html.__all__
-        assert builtin_name not in elem_html.__all__
-        assert hasattr(top_html, builtin_name)
-        assert hasattr(elem_html, builtin_name)
+        assert builtin_name not in elements.__all__
+        assert hasattr(elements, builtin_name)
 
-    assert top_html.input is input_
-    assert top_html.map is map_
-    assert top_html.object is object_
+    assert elements.input is input_
+    assert elements.map is map_
+    assert elements.object is object_
 
     assert _render_inner(lambda: del_["old"]) == "<del>old</del>"
     assert _render_inner(lambda: input_(type="text")) == '<input type="text">'
-    assert _render_inner(lambda: top_html.input(type="text")) == '<input type="text">'
+    assert _render_inner(lambda: elements.input(type="text")) == '<input type="text">'
     assert _render_inner(lambda: map_(name="nav")) == '<map name="nav"></map>'
     assert _render_inner(lambda: object_(data="x")) == '<object data="x"></object>'
 
