@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 from webcompy.components import define_component
 from webcompy.ui import Spinner as TopLevelSpinner
 from webcompy.ui._styles import get_styles_file
@@ -82,7 +84,7 @@ def test_headless_spinner_appends_user_class_last() -> None:
     with TestRenderer.render(SpinnerUserClassPage) as result:
         root = result.query_selector("div")
         assert root is not None
-        assert root.getAttribute("class").split() == ["webcompy-headless-spinner", "my-custom"]
+        assert (root.getAttribute("class") or "").split() == ["webcompy-headless-spinner", "my-custom"]
 
 
 def test_themed_spinner_appends_user_class_after_defaults() -> None:
@@ -96,7 +98,7 @@ def test_themed_spinner_appends_user_class_after_defaults() -> None:
     with TestRenderer.render(SpinnerThemedClassPage) as result:
         root = result.query_selector("div")
         assert root is not None
-        assert root.getAttribute("class").split() == [
+        assert (root.getAttribute("class") or "").split() == [
             "webcompy-headless-spinner",
             "webcompy-spinner",
             "my-custom",
@@ -116,7 +118,7 @@ def test_themed_spinner_composes_headless_behavior_with_size() -> None:
         assert root is not None
         assert root.getAttribute("role") == "status"
         assert root.getAttribute("data-state") == "loading"
-        classes = root.getAttribute("class").split()
+        classes = (root.getAttribute("class") or "").split()
         assert "webcompy-spinner" in classes
         assert "webcompy-spinner--lg" in classes
         assert result.find_by_text("Loading data") is not None
@@ -133,7 +135,7 @@ def test_themed_spinner_defaults_to_medium_size() -> None:
     with TestRenderer.render(SpinnerThemedDefaultPage) as result:
         root = result.query_selector("div")
         assert root is not None
-        classes = root.getAttribute("class").split()
+        classes = (root.getAttribute("class") or "").split()
         assert classes == ["webcompy-headless-spinner", "webcompy-spinner"]
 
 
@@ -142,12 +144,12 @@ def test_themed_spinner_falls_back_to_medium_on_unknown_size() -> None:
 
     @define_component()
     def SpinnerThemedUnknownSizePage(context):
-        return ThemedSpinner({"size": "xl"})
+        return ThemedSpinner(cast("Any", {"size": "xl"}))
 
     with TestRenderer.render(SpinnerThemedUnknownSizePage) as result:
         root = result.query_selector("div")
         assert root is not None
-        classes = root.getAttribute("class").split()
+        classes = (root.getAttribute("class") or "").split()
         assert classes == ["webcompy-headless-spinner", "webcompy-spinner"]
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -509,7 +509,7 @@ class TestCacheAndHooks:
             async def get(self, key: str) -> bytes | None:
                 raise RuntimeError("IndexedDB unavailable on get")
 
-            async def put(self, key: str, data: bytes) -> None:
+            async def put(self, key: str, data: bytes) -> None:  # ty: ignore[incompatible-method-override]
                 raise RuntimeError("IndexedDB unavailable on put")
 
         broken_idb = _BrokenIndexedDBPort()
@@ -1017,7 +1017,7 @@ class TestCacheAndHooks:
                 assert ssr_holder["q"].data.value == expected
                 assert len(ssr_ds.query_calls) == 1
                 with r._scope:
-                    payload = collect_transfer_data(r._instance)
+                    payload = collect_transfer_data(cast("Any", r._instance))
             restored = deserialize_payload(serialize_payload(payload))
             assert restored is not None
             assert any(

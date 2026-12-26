@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -162,7 +163,7 @@ def test_theme_manager_register_reactive_style_after_root() -> None:
             self.styles.append(content)
 
     app = FakeAppWithStyles()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     assert len(app.styles) == 0
     manager.register_style()
     assert len(app.styles) == 1
@@ -179,7 +180,7 @@ def test_theme_manager_light_emits_color_scheme_light() -> None:
             self.content = content
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     css = manager._build_theme_css()
     assert css.startswith(":root {")
     assert "color-scheme: light;" in css
@@ -190,7 +191,7 @@ def test_theme_manager_dark_emits_root_with_dark_tokens() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.DARK)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.DARK))
     css = manager._build_theme_css()
     assert css.startswith(":root {")
     assert "color-scheme: dark;" in css
@@ -202,7 +203,7 @@ def test_theme_manager_system_emits_prefers_color_scheme_dark() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     css = manager._build_theme_css()
     assert "@media (prefers-color-scheme: dark)" in css
     assert ":root" in css
@@ -221,7 +222,7 @@ def test_theme_manager_set_updates_reactive_computed() -> None:
             self.content = content
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     manager.set(Theme.DARK)
     css = manager._build_theme_css()
     assert "--color-bg: #0d1117" in css
@@ -231,7 +232,7 @@ def test_theme_manager_signal_reactive() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     captured: list[Theme] = []
     manager.signal.on_after_updating(lambda v: captured.append(v))
     manager.set(Theme.DARK)
@@ -242,7 +243,7 @@ def test_theme_manager_cycle() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     manager.cycle()
     assert manager.value is Theme.DARK
     manager.cycle()
@@ -255,7 +256,7 @@ def test_theme_manager_toggle_flips_light_dark() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     manager.toggle()
     assert manager.value is Theme.DARK
     manager.toggle()
@@ -266,7 +267,7 @@ def test_theme_manager_normalizes_string_initial() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, "DARK")
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", "DARK"))
     assert manager.value is Theme.DARK
 
 
@@ -277,7 +278,7 @@ def test_use_theme_returns_signal_and_controller() -> None:
     from webcompy.ui.theme._theme import THEME_KEY
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     scope = DIScope()
     scope.provide(THEME_KEY, manager)
     with scope:
@@ -294,7 +295,7 @@ def test_use_theme_does_not_emit_userwarning() -> None:
     from webcompy.ui.theme._theme import THEME_KEY
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     scope = DIScope()
     scope.provide(THEME_KEY, manager)
     with warnings.catch_warnings(record=True) as w:
@@ -322,7 +323,7 @@ def test_theme_controller_methods_delegate() -> None:
     from webcompy.ui.theme._manager import ThemeManager
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     controller = ThemeController(manager)
     controller.set(Theme.DARK)
     assert manager.value is Theme.DARK
@@ -345,9 +346,7 @@ class _FakeMediaQueryPort:
         return False
 
 
-def _mocked_media_query_scope(
-    prefers_dark: bool,
-) -> tuple[_FakeMediaQueryPort, object]:
+def _mocked_media_query_scope(prefers_dark: bool) -> tuple[Any, Any]:
     from webcompy.di import DIScope
     from webcompy.ports._keys import MEDIA_QUERY_PORT_KEY
 
@@ -391,7 +390,7 @@ def test_toggle_from_system_with_dark_pref_goes_to_light() -> None:
     from webcompy.ui.theme._theme import THEME_KEY
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     _port, scope = _mocked_media_query_scope(prefers_dark=True)
     scope.provide(THEME_KEY, manager)
     with scope:
@@ -404,7 +403,7 @@ def test_toggle_from_system_with_light_pref_goes_to_dark() -> None:
     from webcompy.ui.theme._theme import THEME_KEY
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     _port, scope = _mocked_media_query_scope(prefers_dark=False)
     scope.provide(THEME_KEY, manager)
     with scope:
@@ -417,7 +416,7 @@ def test_toggle_from_system_does_not_stay_on_system() -> None:
     from webcompy.ui.theme._theme import THEME_KEY
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     _port, scope = _mocked_media_query_scope(prefers_dark=False)
     scope.provide(THEME_KEY, manager)
     with scope:
@@ -449,7 +448,7 @@ def test_set_writes_cookie_when_persist_enabled_by_default(monkeypatch) -> None:
             calls.append((name, ""))
 
     app = _AppWithConfig(theme=None)
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     scope = DIScope()
     scope.provide(THEME_KEY, manager)
     scope.provide(COOKIE_PORT_KEY, _CookiePort())
@@ -474,7 +473,7 @@ def test_set_skips_cookie_when_persist_false(monkeypatch) -> None:
             calls.append((name, ""))
 
     app = _AppWithConfig(theme={"default": "light", "persist": False})
-    manager = ThemeManager(app, app, Theme.LIGHT)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
     scope = DIScope()
     scope.provide(THEME_KEY, manager)
     scope.provide(COOKIE_PORT_KEY, _CookiePort())
@@ -579,7 +578,7 @@ def test_apply_without_persist_updates_signal_without_touching_cookie() -> None:
             calls.append((name, ""))
 
     app = FakeApp()
-    manager = ThemeManager(app, app, Theme.SYSTEM)
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
     scope = DIScope()
     scope.provide(THEME_KEY, manager)
     scope.provide(COOKIE_PORT_KEY, _CookiePort())
@@ -669,7 +668,7 @@ async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_
 
         def _register_ports(self) -> None:
             super()._register_ports()
-            self._di_scope.provide(DOM_PORT_KEY, fake_dom)
+            cast("Any", self._di_scope).provide(DOM_PORT_KEY, fake_dom)
 
     @define_component()
     def HydrationThemeRoot(_):
@@ -755,7 +754,7 @@ def test_theme_manager_delegates_pre_paint_binding_without_touching_head_private
             attached.append((target_style, spec, ssr_variant))
 
     ctx = _ContextWithoutHeadAttr()
-    manager = ThemeManager(ctx, ctx, Theme.DARK)
+    manager = ThemeManager(cast("Any", ctx), cast("Any", ctx), cast("Any", Theme.DARK))
     manager.register_style()
 
     assert ctx.styles == [manager._css]

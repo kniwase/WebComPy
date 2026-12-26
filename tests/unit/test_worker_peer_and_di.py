@@ -8,7 +8,7 @@ import sys
 import types
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -352,10 +352,10 @@ def test_inject_worker_peer_validation_sync_self_target_conflict_and_outside_sco
             inject_worker_peer(bad_target)
     for bad_type in (123, None, object()):
         with pytest.raises(TypeError, match="target must be"):
-            inject_worker_peer(bad_type)  # type: ignore[arg-type]
+            inject_worker_peer(cast("Any", bad_type))
     for bad_shared in ("yes", 1, None):
         with pytest.raises(TypeError, match="shared must be"):
-            inject_worker_peer("local-db", shared=bad_shared)  # type: ignore[arg-type]
+            inject_worker_peer("local-db", shared=cast("Any", bad_shared))
 
     @define_component("ssr-peer-root")
     def _Root(ctx):
@@ -451,20 +451,20 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
         return p
 
     fake_js = types.ModuleType("js")
-    fake_js.Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))  # type: ignore[attr-defined]
-    fake_js.Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
+    cast("Any", fake_js).Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))
+    cast("Any", fake_js).Uint8Array = _FakeUint8Array
 
     fake_xworker = types.SimpleNamespace(onmessage=None)
     fake_polyscript = types.ModuleType("polyscript")
-    fake_polyscript.xworker = fake_xworker  # type: ignore[attr-defined]
+    cast("Any", fake_polyscript).xworker = fake_xworker
 
     fake_pyodide = types.ModuleType("pyodide")
     fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
-    fake_pyodide_ffi.create_proxy = _create_proxy  # type: ignore[attr-defined]
-    fake_pyodide_ffi.to_js = lambda val, dict_converter=None: (  # type: ignore[attr-defined]
+    cast("Any", fake_pyodide_ffi).create_proxy = _create_proxy
+    cast("Any", fake_pyodide_ffi).to_js = lambda val, dict_converter=None: (
         dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
     )
-    fake_pyodide.ffi = fake_pyodide_ffi  # type: ignore[attr-defined]
+    cast("Any", fake_pyodide).ffi = fake_pyodide_ffi
 
     fake_main = types.ModuleType("__main__")
     monkeypatch.setitem(sys.modules, "js", fake_js)

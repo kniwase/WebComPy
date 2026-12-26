@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from tests.unit.conftest import MockHistoryPort
@@ -22,7 +23,7 @@ class TestFlattenNested:
                 "children": [{"path": "/guide", "component": _mock_comp("Guide")}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert len(r.__routes__) == 1
         assert r.__routes__[0][0] == "docs/guide"
         assert len(r.__chains__[0].chain) == 2
@@ -36,7 +37,7 @@ class TestFlattenNested:
                 "children": [{"path": "", "component": _mock_comp("Index")}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert len(r.__routes__) == 1
         assert r.__routes__[0][0] == "docs"
         assert len(r.__chains__[0].chain) == 2
@@ -50,12 +51,12 @@ class TestFlattenNested:
                 "children": [{"path": "/guide", "component": _mock_comp("Guide")}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert all(route[0] != "docs" for route in r.__routes__)
 
     def test_flat_route_single_level_chain(self):
         pages = [{"path": "/users/{id}", "component": _mock_comp()}]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert len(r.__routes__) == 1
         assert len(r.__chains__[0].chain) == 1
         assert r.__chains__[0].per_level_param_names == (["id"],)
@@ -74,7 +75,7 @@ class TestFlattenNested:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert r.__routes__[0][0] == "a/b/c"
         assert len(r.__chains__[0].chain) == 3
 
@@ -86,7 +87,7 @@ class TestFlattenNested:
                 "children": [{"path": "/guide/", "component": _mock_comp()}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert r.__routes__[0][0] == "docs/guide"
 
     def test_routes_and_chains_parallel(self):
@@ -100,7 +101,7 @@ class TestFlattenNested:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert len(r.__routes__) == len(r.__chains__) == 2
         assert r.__routes__[0][0] == r.__chains__[0].full_path == "docs"
         assert r.__routes__[1][0] == r.__chains__[1].full_path == "docs/guide"
@@ -113,7 +114,7 @@ class TestFlattenNested:
                 "children": [{"path": "/docs/{doc_id}", "component": _mock_comp()}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         _path, _matcher, param_names, _comp, _page = r.__routes__[0]
         assert param_names == ["uid", "doc_id"]
 
@@ -126,7 +127,7 @@ class TestFlattenNested:
                 "children": [{"path": "/guide", "component": guide}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert r.__routes__[0][3] is guide
         assert r.__routes__[0][4]["path"] == "/guide"
 
@@ -139,7 +140,7 @@ class TestFlattenNested:
                 "children": [{"path": "/guide", "component": _mock_comp()}],
             },
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         assert [route[0] for route in r.__routes__] == ["home", "docs/guide"]
 
 
@@ -152,7 +153,7 @@ class TestCloneForRequest:
                 "children": [{"path": "/guide", "component": _mock_comp()}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         cloned = r._clone_for_request()
         assert len(cloned.__routes__) == 1
         assert cloned.__routes__[0][0] == "docs/guide"
@@ -163,7 +164,7 @@ class TestCloneForRequest:
         default_gen = _mock_comp("Default")
         pages = [{"path": "/", "component": _mock_comp()}]
         r = Router(
-            *pages,
+            *cast("Any", pages),
             default=default_gen,
             history=MockHistoryPort(mode="history"),
             base_url="/app/",
@@ -207,8 +208,8 @@ class TestChainMatching:
                 "children": [{"path": "/docs/{doc_id}", "component": _mock_comp()}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/users/42/docs/7", None)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+        cast("Any", r._history).navigate("/users/42/docs/7", None)
         match = r.current_match.value
         assert match is not None
         assert match.path_params == {"uid": "42", "doc_id": "7"}
@@ -216,7 +217,7 @@ class TestChainMatching:
 
     def test_no_match_returns_none(self):
         r = Router(history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/nonexistent", None)
+        cast("Any", r._history).navigate("/nonexistent", None)
         assert r.current_match.value is None
 
     def test_index_match_chain(self):
@@ -227,8 +228,8 @@ class TestChainMatching:
                 "children": [{"path": "", "component": _mock_comp("Index")}],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/docs", None)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+        cast("Any", r._history).navigate("/docs", None)
         match = r.current_match.value
         assert match is not None
         assert len(match.chain) == 2
@@ -245,14 +246,14 @@ class TestChainMatching:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/docs/new", None)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+        cast("Any", r._history).navigate("/docs/new", None)
         match = r.current_match.value
         assert match is not None
         assert match.chain[1].segment == "new"
         assert match.path_params == {}
 
-        r._history.navigate("/docs/other", None)
+        cast("Any", r._history).navigate("/docs/other", None)
         match = r.current_match.value
         assert match is not None
         assert match.chain[1].segment == "{name}"
@@ -269,14 +270,14 @@ class TestChainMatching:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/docs", None)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+        cast("Any", r._history).navigate("/docs", None)
         match = r.current_match.value
         assert match is not None
         assert match.chain[1].segment == ""
         assert match.path_params == {}
 
-        r._history.navigate("/docs/some-page", None)
+        cast("Any", r._history).navigate("/docs/some-page", None)
         match = r.current_match.value
         assert match is not None
         assert match.chain[1].segment == "{name}"
@@ -293,8 +294,8 @@ class TestChainMatching:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-        r._history.navigate("/docs", None)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+        cast("Any", r._history).navigate("/docs", None)
         match = r.current_match.value
         assert match is not None
         assert match.chain[1].component == pages[0]["children"][0]["component"]
@@ -305,7 +306,7 @@ class TestChainMatching:
             history=MockHistoryPort(mode="hash"),
             preload=False,
         )
-        r._history.navigate("/?tab=a&filter=active", None)
+        cast("Any", r._history).navigate("/?tab=a&filter=active", None)
         match = r.current_match.value
         assert match is not None
         assert match.query == {"tab": "a", "filter": "active"}
@@ -316,7 +317,7 @@ class TestChainMatching:
             history=MockHistoryPort(mode="hash"),
             preload=False,
         )
-        r._history.navigate("/", None)
+        cast("Any", r._history).navigate("/", None)
         match = r.current_match.value
         assert match is not None
         assert match.query == {}
@@ -330,12 +331,12 @@ class TestChainMatching:
             }
         ]
         r = Router(
-            *pages,
+            *cast("Any", pages),
             history=MockHistoryPort(mode="history"),
             base_url="app",
             preload=False,
         )
-        r._history.navigate("/app/docs/guide", None)
+        cast("Any", r._history).navigate("/app/docs/guide", None)
         match = r.current_match.value
         assert match is not None
         assert match.path == "/docs/guide"
@@ -347,7 +348,7 @@ class TestChainMatching:
             history=MockHistoryPort(mode="hash"),
             preload=False,
         )
-        r._history.navigate("/", {"k": "v"})
+        cast("Any", r._history).navigate("/", {"k": "v"})
         match = r.current_match.value
         assert match is not None
         assert match.state == {"k": "v"}
@@ -358,7 +359,7 @@ class TestChainMatching:
             history=MockHistoryPort(mode="hash"),
             preload=False,
         )
-        r._history.navigate("/users/42", None)
+        cast("Any", r._history).navigate("/users/42", None)
         match = r.current_match.value
         assert match is not None
         assert len(match.chain) == 1
@@ -378,7 +379,7 @@ class TestHooksOncePerNavigation:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
         before_calls: list[tuple[str, str]] = []
         after_calls: list[str] = []
 
@@ -402,7 +403,7 @@ class TestHooksOncePerNavigation:
 
 class TestRouteVariants:
     def _router(self, pages):
-        return Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+        return Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
 
     def test_flat_route_without_params_has_no_variants(self):
         r = self._router([{"path": "/docs", "component": _mock_comp()}])
@@ -504,7 +505,7 @@ class TestPreloadDedup:
 
             leaf_gen = SharedLeaf
             fake_module = types.ModuleType("shared_leaf_module")
-            fake_module.SharedLeaf = leaf_gen
+            cast("Any", fake_module).SharedLeaf = leaf_gen
             sys.modules["shared_leaf_module"] = fake_module
 
             shared_lazy = LazyComponentGenerator("shared_leaf_module:SharedLeaf", __file__)
@@ -518,7 +519,7 @@ class TestPreloadDedup:
                     ],
                 }
             ]
-            r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
 
             preload_calls: list[int] = []
             original_preload = shared_lazy._preload
@@ -554,7 +555,7 @@ class TestResolvedLazyReRegistration:
 
         leaf_gen = ReRegisteredLeaf
         fake_module = types.ModuleType("re_registered_module")
-        fake_module.ReRegisteredLeaf = leaf_gen
+        cast("Any", fake_module).ReRegisteredLeaf = leaf_gen
         sys.modules["re_registered_module"] = fake_module
 
         lazy_gen = LazyComponentGenerator("re_registered_module:ReRegisteredLeaf", __file__)
@@ -611,8 +612,8 @@ class TestPreloadTreeWalk:
 
             leaf_gen = TreeLeaf
             fake_module = types.ModuleType("tree_module")
-            fake_module.TreeLayout = layout_gen
-            fake_module.TreeLeaf = leaf_gen
+            cast("Any", fake_module).TreeLayout = layout_gen
+            cast("Any", fake_module).TreeLeaf = leaf_gen
             sys.modules["tree_module"] = fake_module
 
             lazy_layout = LazyComponentGenerator("tree_module:TreeLayout", __file__)
@@ -627,7 +628,7 @@ class TestPreloadTreeWalk:
                     ],
                 }
             ]
-            r = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
+            r = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
             assert lazy_layout._resolved is None
             assert lazy_leaf._resolved is None
 
@@ -664,8 +665,8 @@ class TestPreloadRoute:
                 return html.DIV({})
 
             fake_module = types.ModuleType("chain_preload_module")
-            fake_module.ChainLayout = ChainLayout
-            fake_module.ChainLeaf = ChainLeaf
+            cast("Any", fake_module).ChainLayout = ChainLayout
+            cast("Any", fake_module).ChainLeaf = ChainLeaf
             sys.modules["chain_preload_module"] = fake_module
 
             lazy_layout = LazyComponentGenerator("chain_preload_module:ChainLayout", __file__)
@@ -677,7 +678,7 @@ class TestPreloadRoute:
                     "children": [{"path": "/guide", "component": lazy_leaf}],
                 }
             ]
-            r = Router(*pages, history=MockHistoryPort(mode="history"), preload=False)
+            r = Router(*cast("Any", pages), history=MockHistoryPort(mode="history"), preload=False)
             r.preload_route("/docs/guide?q=1#heading")
 
             assert lazy_layout._resolved is ChainLayout
@@ -723,7 +724,7 @@ class TestPreloadRoute:
                 ],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="history"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="history"), preload=False)
         with scope:
             r.preload_route("/docs/guide#section")
             assert len(scheduler._coroutines) == 1
@@ -755,7 +756,7 @@ class TestPreloadRoute:
                 "resources": ["docs/guide.md"],
             }
         ]
-        r = Router(*pages, history=MockHistoryPort(mode="history"), preload=False)
+        r = Router(*cast("Any", pages), history=MockHistoryPort(mode="history"), preload=False)
         with scope:
             r.preload_route("/docs")
             assert scheduler._coroutines == []

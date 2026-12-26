@@ -6,6 +6,7 @@ import subprocess
 import sys
 import types
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -213,7 +214,7 @@ class TestPageAndLazyContract:
 
         with pytest.raises(WebComPyRouterException, match="Invalid display value"):
 
-            @router.page("/bad-display", display="invalid-mode")  # type: ignore[arg-type]
+            @router.page("/bad-display", display=cast("Any", "invalid-mode"))
             def bad_page(context: ComponentContext[RouterContext]):
                 return html.DIV({}, "bad")
 
@@ -265,7 +266,7 @@ class TestStaticTypeContract:
         valid_file = tmp_path / "valid_routes.py"
         valid_file.write_text(
             """
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView, SubRouter, create_typed_route
@@ -395,7 +396,7 @@ class TestCustomElementNameDerivationAndCollision:
         ],
     )
     def test_derivation_decision_table(self, path: str, suffix: str, expected: str):
-        derived = _derive_custom_element_name(path, suffix=suffix)  # type: ignore[arg-type]
+        derived = _derive_custom_element_name(path, suffix=cast("Any", suffix))
         assert derived == expected
         assert "-" in derived
         assert _CUSTOM_ELEMENT_RE.fullmatch(derived)
@@ -739,7 +740,7 @@ class TestSSRAndCLICompatibility:
         def CliLazyPage(context: ComponentContext[RouterContext]):
             return html.DIV({}, "cli-lazy")
 
-        fake_mod.CliLazyPage = CliLazyPage  # type: ignore[attr-defined]
+        cast("Any", fake_mod).CliLazyPage = CliLazyPage
         sys.modules["decorator_lazy_cli_mod"] = fake_mod
         try:
             docs = SubRouter(prefix="/docs", prerender=True, resources=["index.json"])

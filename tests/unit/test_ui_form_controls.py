@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -41,7 +41,7 @@ def _set_app_ctx() -> tuple[Any, Any]:
     from webcompy.components import _component as _component_mod
 
     var = _component_mod._active_app_context
-    return var, var.set(_DeterministicAppCtx())
+    return var, var.set(cast("Any", _DeterministicAppCtx()))
 
 
 def _required_field(initial: Any = "") -> Any:
@@ -374,8 +374,8 @@ class TestRadioGroupControl:
             options = [{"value": "a"}, {"value": "b"}]
             return html.DIV(
                 {},
-                RadioGroup({"field": field, "options": options}),
-                RadioGroup({"field": field, "options": options}),
+                RadioGroup(cast("Any", {"field": field, "options": options})),
+                RadioGroup(cast("Any", {"field": field, "options": options})),
             )
 
         var, token = _set_app_ctx()

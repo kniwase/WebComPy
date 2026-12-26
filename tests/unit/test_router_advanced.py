@@ -1,3 +1,4 @@
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from tests.unit.conftest import MockHistoryPort
@@ -42,7 +43,7 @@ class TestRouterGetCurrentPath:
         page = RouterPage(path="/", component=MagicMock(spec=ComponentGenerator))
         hist = MockHistoryPort(mode="hash")
         r = Router(page, history=hist)
-        r._history._value = "/home"
+        cast("Any", r._history)._value = "/home"
         pathname, search = r._get_current_path()
         assert pathname == "/home"
         assert search == ""
@@ -51,7 +52,7 @@ class TestRouterGetCurrentPath:
         page = RouterPage(path="/", component=MagicMock(spec=ComponentGenerator))
         hist = MockHistoryPort(mode="hash")
         r = Router(page, history=hist)
-        r._history._value = "/home?key=val&foo=bar"
+        cast("Any", r._history)._value = "/home?key=val&foo=bar"
         pathname, search = r._get_current_path()
         assert pathname == "/home"
         assert search == "key=val&foo=bar"
@@ -96,7 +97,7 @@ class TestRouterSetPath:
         hist = MockHistoryPort(mode="hash")
         r = Router(page, history=hist)
         r.__set_path__("/new/path", {"key": "val"})
-        assert r._history._value == "/new/path/"
+        assert cast("Any", r._history)._value == "/new/path/"
 
 
 class TestRouterDefault:
@@ -106,7 +107,7 @@ class TestRouterDefault:
         default_gen = MagicMock(spec=ComponentGenerator)
         hist = MockHistoryPort(mode="hash")
         r = Router(page, default=default_gen, history=hist)
-        r._history._value = "/not-a-route"
+        cast("Any", r._history)._value = "/not-a-route"
         r.__default__()
         default_gen.assert_called_once()
 
@@ -114,6 +115,6 @@ class TestRouterDefault:
         page = RouterPage(path="/only", component=MagicMock(spec=ComponentGenerator))
         hist = MockHistoryPort(mode="hash")
         r = Router(page, history=hist)
-        r._history._value = "/not-a-route"
+        cast("Any", r._history)._value = "/not-a-route"
         result = r.__default__()
         assert result == "Not Found"

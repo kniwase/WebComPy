@@ -7,6 +7,7 @@ import asyncio
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
@@ -166,7 +167,7 @@ async def test_render_context_isolation_and_dispose_materialized_only() -> None:
 
     # Context that never uses use_worker skips pool materialization on dispose.
     unused_ctx = app.create_render_context()
-    raw_provider = unused_ctx._di_scope._providers[_WORKER_CLIENT_POOL_KEY]  # type: ignore[union-attr]
+    raw_provider = cast("Any", unused_ctx._di_scope)._providers[_WORKER_CLIENT_POOL_KEY]
     assert callable(raw_provider)
     unused_ctx.dispose()
 
@@ -203,7 +204,7 @@ async def test_ssr_degrades_safely_without_spawning() -> None:
             client = use_worker(worker)
         assert client.closed is True
         assert any("SSR" in str(w.message) for w in caught)
-        assert callable(ctx._di_scope._providers[_WORKER_CLIENT_POOL_KEY])  # type: ignore[union-attr]
+        assert callable(cast("Any", ctx._di_scope)._providers[_WORKER_CLIENT_POOL_KEY])
 
         with pytest.raises(RpcError, match="SSR"):
             await _SQUARE(client, _SquareParams(3))

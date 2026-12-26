@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -46,8 +47,8 @@ def _make_app_pkg(tmp_path: Path) -> Path:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     return pkg
 
@@ -58,8 +59,8 @@ def _make_build_config(tmp_path: Path) -> WebComPyBuildConfig:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     return WebComPyBuildConfig(app_module=mod)
 
@@ -95,7 +96,7 @@ def _make_rpc_fetch_root():
     @define_component()
     def RpcFetchRoot(context):
         client = RpcHttpClient()
-        result = use_async_result(lambda: add(client, AddParams(a=1, b=2)))
+        result = use_async_result(cast("Any", lambda: add(client, AddParams(a=1, b=2))))
         return html.DIV(
             {"data-testid": "rpc-root"},
             str(result.data.value) if result.data.value is not None else "",
@@ -112,7 +113,7 @@ def _make_rpc_fetch_root_no_transfer():
     @define_component()
     def RpcFetchRootNoTransfer(context):
         client = RpcHttpClient()
-        result = use_async_result(lambda: add(client, AddParams(a=1, b=2)), transfer=False)
+        result = use_async_result(cast("Any", lambda: add(client, AddParams(a=1, b=2))), transfer=False)
         return html.DIV(
             {"data-testid": "rpc-root-no-transfer"},
             str(result.data.value) if result.data.value is not None else "",
@@ -268,6 +269,7 @@ class TestSsrBake:
             scheduler = inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
             await serving.html_generator(ctx)
+            assert ctx._root is not None
             payload = collect_transfer_data(ctx._root)
         finally:
             ctx.dispose()
@@ -282,7 +284,7 @@ class TestErrorPropagation:
         from webcompy.app._app import WebComPyApp
 
         build_config = _make_build_config(tmp_path)
-        app = WebComPyApp(root_component=lambda _: None)
+        app = WebComPyApp(root_component=cast("Any", lambda _: None))
         app.rpc.bind(boom, _boom_impl)
         _create_serving(app, build_config)
 
@@ -308,6 +310,7 @@ def test_integration_contract_call_via_fetch():
 
     class FakeFetch:
         async def fetch(self, url, method="POST", headers=None, body=None):
+            assert body is not None
             payload = json.loads(body)
 
             from webcompy_server.rpc._dispatcher import dispatch_payload

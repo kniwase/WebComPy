@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from webcompy.components import define_component
 from webcompy.elements import raw as html
@@ -42,7 +42,7 @@ def _click(node: Any) -> None:
 
 def _keydown(node: Any, key: str) -> None:
     event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-    event.key = key  # type: ignore[attr-defined]
+    cast("Any", event).key = key
     node.dispatchEvent(event)
 
 
@@ -231,7 +231,7 @@ class TestTabs:
             tabs = _make_tabs()
             return html.DIV({}, Tabs({"tabs": tabs, "aria_label": "One"}), Tabs({"tabs": tabs, "aria_label": "Two"}))
 
-        token = _active_app_context.set(app_ctx)
+        token = _active_app_context.set(cast("Any", app_ctx))
         try:
             with TestRenderer.render(Page) as result:
                 root = result.body_node
@@ -292,7 +292,8 @@ class TestCollapse:
             from webcompy.ui import Collapse
 
             return Collapse(
-                {"transition_name": None}, slots={"trigger": lambda: "T", "default": lambda: html.P({}, "BODY")}
+                cast("Any", {"transition_name": None}),
+                slots={"trigger": lambda: "T", "default": lambda: html.P({}, "BODY")},
             )
 
         with TestRenderer.render(Page) as result:
@@ -310,7 +311,7 @@ class TestCollapse:
             assert trigger.getAttribute("aria-expanded") == "true"
             assert trigger.getAttribute("data-state") == "open"
             _click(trigger)
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             assert _by_role(root, "region") == []
             assert trigger.getAttribute("data-state") == "closed"
 
@@ -321,7 +322,7 @@ class TestCollapse:
         def Page(ctx):
             from webcompy.ui import Collapse
 
-            return Collapse({"transition_name": None}, slots={"default": lambda: html.P({}, "BODY")})
+            return Collapse(cast("Any", {"transition_name": None}), slots={"default": lambda: html.P({}, "BODY")})
 
         with TestRenderer.render(Page) as result:
             root = result.body_node
@@ -329,7 +330,7 @@ class TestCollapse:
             _click(trigger)
             first_id = _by_role(root, "region")[0].getAttribute("id")
             _click(trigger)
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             assert _by_role(root, "region") == []
             _click(trigger)
             regions = _by_role(root, "region")
@@ -347,7 +348,9 @@ class TestCollapse:
 
             sig = use_state(lambda: False)
             captured["sig"] = sig
-            return Collapse({"open": sig, "transition_name": None}, slots={"default": lambda: html.P({}, "X")})
+            return Collapse(
+                cast("Any", {"open": sig, "transition_name": None}), slots={"default": lambda: html.P({}, "X")}
+            )
 
         with TestRenderer.render(Page) as result:
             root = result.body_node
@@ -363,7 +366,7 @@ class TestCollapse:
             from webcompy.ui import Collapse
 
             return Collapse(
-                {"open": False, "on_toggle": lambda v: changes.append(v), "transition_name": None},
+                cast("Any", {"open": False, "on_toggle": lambda v: changes.append(v), "transition_name": None}),
                 slots={"default": lambda: html.P({}, "X")},
             )
 
@@ -402,7 +405,7 @@ class TestAccordion:
             _click(triggers[0])
             assert len(_by_role(root, "region")) == 1
             _click(triggers[1])
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             regions = _by_role(root, "region")
             assert len(regions) == 1
             assert regions[0].getAttribute("aria-labelledby") == triggers[1].getAttribute("id")
@@ -685,7 +688,9 @@ class TestPairContracts:
     def test_primitives_stylesheet_ships_disclosure_rules(self) -> None:
         from webcompy.ui._styles import get_styles_file
 
-        css = get_styles_file("primitives.css").decode("utf-8")
+        raw = get_styles_file("primitives.css")
+        assert raw is not None
+        css = raw.decode("utf-8")
         for marker in (
             ".webcompy-tabs-tablist",
             ".webcompy-tabs-tab",

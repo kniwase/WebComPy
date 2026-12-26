@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from starlette.applications import Starlette
@@ -467,7 +467,7 @@ class TestSubscriptions:
             assert response["error"]["code"] == -32601
 
     def test_subscribe_notification_is_ignored(self, app: Starlette) -> None:
-        endpoint = app.router.routes[0].endpoint
+        endpoint = cast("Any", app.router.routes[0]).endpoint
         hub = _hub_of(endpoint)
         with TestClient(app) as client, client.websocket_connect(_RPC_PATH) as ws:
             # a notification-form subscribe (no id) must produce no response and
@@ -515,7 +515,7 @@ class TestSubscriptions:
                 assert response["result"]["resync_required"] is True
 
     def test_resync_on_fresh_stream_reaps_the_orphan(self, app: Starlette) -> None:
-        endpoint = app.router.routes[0].endpoint
+        endpoint = cast("Any", app.router.routes[0]).endpoint
         hub = _hub_of(endpoint)
         with TestClient(app) as client, client.websocket_connect(_RPC_PATH) as ws:
             # the stream does not exist yet (e.g. server restarted while the client
@@ -597,10 +597,10 @@ class TestSubscriptions:
         )
         stream_s1 = next(iter(hub._streams.values()))
         for _ in range(200):
-            if stream_s1.source_task.done():
+            if cast("Any", stream_s1.source_task).done():
                 break
             await asyncio.sleep(0.001)
-        assert stream_s1.source_task.done()
+        assert cast("Any", stream_s1.source_task).done()
         # a fresh subscribe replaces the finished stream while the old one is
         # still attached (reap early-returns because S1 has a subscriber)
         conn_b = _FakeConn()
@@ -820,7 +820,7 @@ def test_dispatch_payload_single_call_object_params():
     registry.bind(Procedure("add", _LocalAddParams, int), _local_add)
     payload = {"jsonrpc": "2.0", "method": "add", "params": {"a": 2, "b": 3}, "id": 1}
     result = asyncio.run(dispatch_payload(payload, registry))
-    assert result["result"] == 5
+    assert cast("Any", result)["result"] == 5
 
 
 def test_dispatch_payload_array_params_rejected():
@@ -828,4 +828,4 @@ def test_dispatch_payload_array_params_rejected():
     registry.bind(Procedure("add", _LocalAddParams, int), _local_add)
     payload = {"jsonrpc": "2.0", "method": "add", "params": [1, 2], "id": 1}
     result = asyncio.run(dispatch_payload(payload, registry))
-    assert result["error"]["code"] == -32602
+    assert cast("Any", result)["error"]["code"] == -32602

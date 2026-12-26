@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import pytest
@@ -40,8 +40,8 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
         dataTransfer=SimpleNamespace(files=[fake_js_2], types=["text/plain", "Files"]),
         target=SimpleNamespace(files=[fake_js_3]),
     )
-    assert port.has_file_payload(dt_ev) is True  # type: ignore[arg-type]
-    dt_files = port.extract_files(dt_ev)  # type: ignore[arg-type]
+    assert port.has_file_payload(cast("Any", dt_ev)) is True
+    dt_files = port.extract_files(cast("Any", dt_ev))
     assert len(dt_files) == 1
     assert isinstance(dt_files[0], _BrowserLocalFile)
     assert [f.name for f in dt_files] == ["drop.png"]
@@ -50,7 +50,7 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
         dataTransfer=SimpleNamespace(files=[], types=["text/plain"]),
         target=None,
     )
-    assert port.has_file_payload(text_drag_ev) is False  # type: ignore[arg-type]
+    assert port.has_file_payload(cast("Any", text_drag_ev)) is False
 
     # 2. Native target.files / currentTarget.files fallback (with JS null dataTransfer)
     input_ev = SimpleNamespace(
@@ -58,13 +58,13 @@ def test_browser_file_port_extraction_priority_and_has_file_payload(monkeypatch:
         target=SimpleNamespace(files=[fake_js_3]),
         currentTarget=js_null,
     )
-    assert port.has_file_payload(input_ev) is True  # type: ignore[arg-type]
-    assert [f.name for f in port.extract_files(input_ev)] == ["input.txt"]  # type: ignore[arg-type]
+    assert port.has_file_payload(cast("Any", input_ev)) is True
+    assert [f.name for f in port.extract_files(cast("Any", input_ev))] == ["input.txt"]
 
     ct_ev = SimpleNamespace(
         dataTransfer=None,
         target=SimpleNamespace(files=[]),
         currentTarget=SimpleNamespace(files=[fake_js_3]),
     )
-    assert port.has_file_payload(ct_ev) is True  # type: ignore[arg-type]
-    assert [f.name for f in port.extract_files(ct_ev)] == ["input.txt"]  # type: ignore[arg-type]
+    assert port.has_file_payload(cast("Any", ct_ev)) is True
+    assert [f.name for f in port.extract_files(cast("Any", ct_ev))] == ["input.txt"]

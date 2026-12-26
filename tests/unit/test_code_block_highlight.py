@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import Any, cast
 
 import pytest
 
@@ -115,9 +116,9 @@ def test_highlight_toml_known_language() -> None:
 def test_token_is_immutable() -> None:
     token = Token(TokenType.KEYWORD, "def")
     with pytest.raises((AttributeError, dataclasses.FrozenInstanceError)):
-        token.type = TokenType.STRING  # type: ignore[misc]
+        cast("Any", token).type = TokenType.STRING
     with pytest.raises((AttributeError, dataclasses.FrozenInstanceError)):
-        token.value = "else"  # type: ignore[misc]
+        cast("Any", token).value = "else"
 
 
 class _FakePygmentsLexer:

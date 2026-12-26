@@ -2,7 +2,7 @@
 
 import logging as std_logging
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -70,7 +70,7 @@ class FakeCtx:
 
 def make_state(component_name: str = "TestComp") -> ComponentRenderState:
     return ComponentRenderState(
-        context=FakeCtx(component_name),
+        context=cast("Any", FakeCtx(component_name)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )

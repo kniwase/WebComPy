@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -34,8 +35,8 @@ def _make_app_pkg(tmp_path: Path) -> Path:
     mod_path.write_text("app = None\n")
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     return pkg
 
@@ -45,8 +46,8 @@ def _make_build_config(tmp_path: Path) -> WebComPyBuildConfig:
     mod_path = pkg / "_app_mod.py"
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     return WebComPyBuildConfig(app_module=mod)
 
@@ -64,12 +65,12 @@ def _make_app(base_url: str = "/", router=None):
     from webcompy.app._app import WebComPyApp
 
     if base_url == "/" and router is None:
-        return WebComPyApp(root_component=lambda _: None)
+        return WebComPyApp(root_component=cast("Any", lambda _: None))
 
     from webcompy.app._config import WebComPyAppConfig
 
     return WebComPyApp(
-        root_component=lambda _: None,
+        root_component=cast("Any", lambda _: None),
         router=router,
         config=WebComPyAppConfig(base_url=base_url),
     )
@@ -83,7 +84,7 @@ def _make_router(pages: list[dict], mode: str = "history"):
         return html.DIV({})
 
     setup.__name__ = "Page"
-    return Router(*pages, mode=mode, preload=False)
+    return Router(*cast("Any", pages), mode=cast("Any", mode), preload=False)
 
 
 def _make_page_component():

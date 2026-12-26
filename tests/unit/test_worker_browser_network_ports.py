@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import sys
 from types import ModuleType, SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -199,15 +199,15 @@ def _install_fake_worker_runtime(monkeypatch: pytest.MonkeyPatch) -> tuple[Modul
         )
 
     js_mod = ModuleType("js")
-    js_mod.fetch = _fake_fetch  # type: ignore[attr-defined]
-    js_mod.Headers = _FakeHeaders  # type: ignore[attr-defined]
-    js_mod.AbortController = _FakeAbortController  # type: ignore[attr-defined]
-    js_mod.TextDecoder = _FakeTextDecoder  # type: ignore[attr-defined]
-    js_mod.WebSocket = _FakeWebSocket  # type: ignore[attr-defined]
-    js_mod.EventSource = _FakeEventSource  # type: ignore[attr-defined]
-    js_mod.Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
-    js_mod.Object = SimpleNamespace(fromEntries=lambda v: dict(v))  # type: ignore[attr-defined]
-    js_mod.undefined = undefined  # type: ignore[attr-defined]
+    cast("Any", js_mod).fetch = _fake_fetch  # type: ignore[attr-defined]
+    cast("Any", js_mod).Headers = _FakeHeaders  # type: ignore[attr-defined]
+    cast("Any", js_mod).AbortController = _FakeAbortController  # type: ignore[attr-defined]
+    cast("Any", js_mod).TextDecoder = _FakeTextDecoder  # type: ignore[attr-defined]
+    cast("Any", js_mod).WebSocket = _FakeWebSocket  # type: ignore[attr-defined]
+    cast("Any", js_mod).EventSource = _FakeEventSource  # type: ignore[attr-defined]
+    cast("Any", js_mod).Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
+    cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: dict(v))  # type: ignore[attr-defined]
+    cast("Any", js_mod).undefined = undefined  # type: ignore[attr-defined]
 
     def _to_js(value: Any, dict_converter: Any = None, **_kwargs: Any) -> Any:
         if dict_converter is not None and isinstance(value, dict):
@@ -227,9 +227,9 @@ def _install_fake_worker_runtime(monkeypatch: pytest.MonkeyPatch) -> tuple[Modul
 
     pyodide_mod = ModuleType("pyodide")
     pyodide_ffi_mod = ModuleType("pyodide.ffi")
-    pyodide_ffi_mod.create_proxy = _Proxy  # type: ignore[attr-defined]
-    pyodide_ffi_mod.to_js = _to_js  # type: ignore[attr-defined]
-    pyodide_ffi_mod.jsnull = jsnull  # type: ignore[attr-defined]
+    cast("Any", pyodide_ffi_mod).create_proxy = _Proxy  # type: ignore[attr-defined]
+    cast("Any", pyodide_ffi_mod).to_js = _to_js  # type: ignore[attr-defined]
+    cast("Any", pyodide_ffi_mod).jsnull = jsnull  # type: ignore[attr-defined]
 
     monkeypatch.setitem(sys.modules, "js", js_mod)
     monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
@@ -282,7 +282,7 @@ def test_resolve_web_globals_handles_main_worker_and_cpython(monkeypatch: pytest
     assert resolved.EventSource is _FakeEventSource
     assert resolved.pyodide.ffi.is_none(None)
     assert resolved.pyodide.ffi.is_none(sys.modules["pyodide.ffi"].jsnull)
-    assert resolved.pyodide.ffi.is_none(js_mod.undefined)
+    assert resolved.pyodide.ffi.is_none(cast("Any", js_mod).undefined)
     assert not resolved.pyodide.ffi.is_none("value")
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -263,7 +263,10 @@ async def test_http_rpc_middleware_preserves_wcpb_content_type_and_params_substi
             body: str | bytes | None = None,
         ):
             self.requests.append(
-                type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})()
+                cast(
+                    "Any",
+                    type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})(),
+                )
             )
             return await server_fetch.fetch(url, method=method, headers=headers, body=body)
 
@@ -277,7 +280,7 @@ async def test_http_rpc_middleware_preserves_wcpb_content_type_and_params_substi
             assert res.data == b"\xaa\xbb!"
             assert rec.requests[-1].headers["Authorization"] == "Bearer secret"
             assert rec.requests[-1].headers["Content-Type"] == WCPB_FRAME_MEDIA_TYPE
-            decoded_req = decode_wcpb(rec.requests[-1].body)  # type: ignore[arg-type]
+            decoded_req = decode_wcpb(cast("Any", rec.requests[-1].body))
             assert decoded_req["params"]["name"] == "replaced"
     finally:
         await server_fetch.close()
@@ -457,7 +460,10 @@ async def test_http_byte_fetch_stream_sse_fallback_and_split_utf8() -> None:
             body: str | bytes | None = None,
         ) -> ByteFetchStream:
             self.requests.append(
-                type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})()
+                cast(
+                    "Any",
+                    type("Req", (), {"url": url, "method": method, "headers": dict(headers or {}), "body": body})(),
+                )
             )
             return _SplitSseByteStream([sse_payload[:split_pos], sse_payload[split_pos:]])
 
@@ -844,7 +850,7 @@ async def test_server_fetch_port_caches_non_json_textual_accept_for_transfer() -
         await send({"type": "http.response.body", "body": body})
 
     port = ServerFetchPort()
-    port.configure(_asgi_app)
+    port.configure(cast("Any", _asgi_app))
     csv_res = await port.fetch("/data.csv", headers={"Accept": "text/csv"})
     assert csv_res.ok
     assert csv_res.text == "a,b\n1,2\n"

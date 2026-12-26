@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, cast
+
 import pytest
 
 from tests.unit.conftest import MockHistoryPort
@@ -8,7 +10,10 @@ from webcompy.di import DIScope
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView
-from webcompy_testing import TestRenderer, TestRendererResult
+from webcompy_testing import TestRenderer
+
+if TYPE_CHECKING:
+    from webcompy_testing import TestRendererResult
 
 _setup_counts: dict[str, list[int]] = {}
 
@@ -91,7 +96,7 @@ def LevelOneLeaf(context: ComponentContext[RouterContext]):
     )
 
 
-def _make_router(*, mode: str = "hash") -> tuple[Router, MockHistoryPort]:
+def _make_router(*, mode: Any = "hash") -> tuple[Router, MockHistoryPort]:
     _reset_counts()
     hist = MockHistoryPort(mode=mode)
     router = Router(
@@ -364,27 +369,27 @@ class TestRouterViewInFlightNavigation:
             {"path": "/fast", "component": FastPage},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/home", None)
         _reset_counts()
         with _render(router) as result:
             view = result._instance._children[0]._children[0]
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/slow", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/slow", None)
             match_slow = scratch.current_match.value
-            scratch._history.navigate("/fast", None)
+            cast("Any", scratch._history).navigate("/fast", None)
             match_fast = scratch.current_match.value
 
             fake_app = _FakeDeferApp()
-            token = _active_app_context.set(fake_app)
+            token = _active_app_context.set(cast("Any", fake_app))
             try:
                 from webcompy_testing._utils import run_sync
 
                 async def _race():
                     await asyncio.gather(
-                        view._on_match_changed(match_slow),
-                        view._on_match_changed(match_fast),
+                        cast("Any", view)._on_match_changed(match_slow),
+                        cast("Any", view)._on_match_changed(match_fast),
                     )
 
                 run_sync(_race())
@@ -392,7 +397,7 @@ class TestRouterViewInFlightNavigation:
                 _active_app_context.reset(token)
 
             assert fired == ["fast"], "stale render callbacks must not run after a newer navigation committed"
-            assert view._mounted_component is not None
+            assert cast("Any", view)._mounted_component is not None
             assert fake_app._defer_depth == 0, "defer depth must be balanced after a stale render"
 
     @pytest.mark.asyncio
@@ -415,22 +420,22 @@ class TestRouterViewInFlightNavigation:
             {"path": "/b", "component": AsyncRouteB},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
             view = result._instance._children[0]._children[0]
-            a_identity = view._mounted_identity
+            a_identity = cast("Any", view)._mounted_identity
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            swap_task = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
 
             assert result.find_by_attribute("data-testid", "route-a") is not None
             assert result.find_by_attribute("data-testid", "route-b") is None
-            assert view._mounted_identity == a_identity
+            assert cast("Any", view)._mounted_identity == a_identity
 
             gate.set()
             await swap_task
@@ -466,7 +471,7 @@ class TestRouterViewInFlightNavigation:
             {"path": "/b", "component": AsyncRouteB},
         ]
         hist = MockHistoryPort(mode="history")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
 
         scope = _active_di_scope.get(None)
@@ -495,11 +500,11 @@ class TestRouterViewInFlightNavigation:
         writes_before_nav = content_ssr.textContent_write_count
         attrs_before_nav = content_ssr.setAttribute_count
 
-        scratch = Router(*pages, history=MockHistoryPort(mode="history"), preload=False)
-        scratch._history.navigate("/b", None)
+        scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="history"), preload=False)
+        cast("Any", scratch._history).navigate("/b", None)
         match_b = scratch.current_match.value
 
-        swap_task = asyncio.create_task(view._on_match_changed(match_b))
+        swap_task = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
         await asyncio.sleep(0)
 
         assert page_ssr.parentNode is parent._node_cache
@@ -511,6 +516,7 @@ class TestRouterViewInFlightNavigation:
         await swap_task
 
         assert page_ssr.parentNode is None
+        assert parent._node_cache is not None
         assert parent._node_cache.childNodes.length == 1
         new_node = parent._node_cache.childNodes[0]
         assert new_node is not page_ssr
@@ -575,7 +581,7 @@ class TestRouterViewInFlightNavigation:
             },
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/other", None)
         scope = DIScope()
         scope.provide(_ROUTER_KEY, router)
@@ -610,7 +616,7 @@ class TestRouterViewInFlightNavigation:
             assert chrome_div.childNodes[2].getAttribute("data-testid") == "ftr"
             assert outer_view._node_idx == 1
             assert result._instance._children[0]._children[2]._node_idx == 2
-            layout_comp = outer_view._mounted_component._children[0]
+            layout_comp = cast("Any", outer_view)._mounted_component._children[0]
             inner_view = layout_comp._children[0]._children[1]
             assert inner_view._mounted_depth == 1
 
@@ -663,23 +669,23 @@ class TestRouterViewInFlightNavigation:
             {"path": "/c", "component": FastPageC},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
             view = result._instance._children[0]._children[0]
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
-            scratch._history.navigate("/c", None)
+            cast("Any", scratch._history).navigate("/c", None)
             match_c = scratch.current_match.value
 
             fake_app = _FakeDeferApp()
-            token = _active_app_context.set(fake_app)
+            token = _active_app_context.set(cast("Any", fake_app))
             try:
-                task_b = asyncio.create_task(view._on_match_changed(match_b))
+                task_b = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
                 await asyncio.sleep(0)
-                task_c = asyncio.create_task(view._on_match_changed(match_c))
+                task_c = asyncio.create_task(cast("Any", view)._on_match_changed(match_c))
                 await asyncio.gather(task_b, task_c)
             finally:
                 _active_app_context.reset(token)
@@ -724,7 +730,7 @@ class TestRouterViewInFlightNavigation:
         ]
         _reset_counts()
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
             view = result._instance._children[0]._children[0]
@@ -733,13 +739,13 @@ class TestRouterViewInFlightNavigation:
             assert _setup_counts["PreservedA"][0] == 1
 
             match_a = router.current_match.value
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            task_b = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
-            await view._on_match_changed(match_a)
+            await cast("Any", view)._on_match_changed(match_a)
             await task_b
 
             assert _setup_counts["PreservedA"][0] == 1
@@ -774,7 +780,7 @@ class TestRouterViewInFlightNavigation:
             {"path": "/b", "component": SlowHeadPageB},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
             head_props = result._scope.inject(_HEAD_PROPS_KEY)
@@ -783,13 +789,13 @@ class TestRouterViewInFlightNavigation:
 
             view = result._instance._children[0]._children[0]
             match_a = router.current_match.value
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            task_b = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
-            await view._on_match_changed(match_a)
+            await cast("Any", view)._on_match_changed(match_a)
             await task_b
 
             assert head_props.title.value == "Page A"
@@ -836,21 +842,21 @@ class TestRouterViewInFlightNavigation:
             {"path": "/c", "component": RouteC},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
             view = result._instance._children[0]._children[0]
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
-            scratch._history.navigate("/c", None)
+            cast("Any", scratch._history).navigate("/c", None)
             match_c = scratch.current_match.value
 
-            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            task_b = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
             assert _has_attr(result.body_node, "data-testid", "staged-modal")
 
-            await view._on_match_changed(match_c)
+            await cast("Any", view)._on_match_changed(match_c)
             await task_b
 
             assert not _has_attr(result.body_node, "data-testid", "staged-modal")
@@ -873,7 +879,7 @@ class TestRouterViewInFlightNavigation:
             {"path": "/a", "component": RouteA},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         with _render(router) as result:
 
@@ -896,11 +902,11 @@ class TestRouterViewInFlightNavigation:
                 {"path": "/b", "component": AsyncRouteB},
             ]
             view = result._instance._children[0]._children[0]
-            scratch = Router(*pages_with_b, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages_with_b), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            task_b = asyncio.create_task(view._on_match_changed(match_b))
+            task_b = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
             gate.set()
             await task_b

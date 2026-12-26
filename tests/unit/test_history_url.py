@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Literal
+from typing import Any, Literal, cast
 
 from tests.unit.conftest import FakeBrowserModule, MockHistoryPort
 from webcompy_server.ports._history import ServerHistoryPort
@@ -11,7 +11,7 @@ def _make_browser_port(mode: Literal["hash", "history"], base_url: str = ""):
     from webcompy.ports._browser._history import BrowserHistoryPort
 
     port = BrowserHistoryPort.__new__(BrowserHistoryPort)
-    port._browser = FakeBrowserModule()
+    port._browser = cast("Any", FakeBrowserModule())
     port._mode = mode
     port._base_url = base_url.strip().strip("/")
     return port
@@ -167,8 +167,8 @@ class TestInitialPathNormalization:
 
         pyodide_mod = ModuleType("pyodide")
         ffi_mod = ModuleType("pyodide.ffi")
-        ffi_mod.create_proxy = lambda fn: fn  # type: ignore[attr-defined]
-        ffi_mod.to_js = lambda val, **_kw: val  # type: ignore[attr-defined]
+        cast("Any", ffi_mod).create_proxy = lambda fn: fn
+        cast("Any", ffi_mod).to_js = lambda val, **_kw: val
         monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
         monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
 
@@ -205,10 +205,10 @@ class TestBrowserPushReplace:
         from types import ModuleType, SimpleNamespace
 
         js_mod = ModuleType("js")
-        js_mod.Object = SimpleNamespace(fromEntries=lambda v: v)  # type: ignore[attr-defined]
+        cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: v)  # type: ignore[attr-defined]
         pyodide_mod = ModuleType("pyodide")
         ffi_mod = ModuleType("pyodide.ffi")
-        ffi_mod.to_js = lambda val, **_kw: val  # type: ignore[attr-defined]
+        cast("Any", ffi_mod).to_js = lambda val, **_kw: val
         monkeypatch.setitem(sys.modules, "js", js_mod)
         monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
         monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
