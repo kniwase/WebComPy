@@ -12,7 +12,7 @@
 
 ## 3. Unit, Acceptance, Invariant Tests and E2E Fixtures
 
-- [ ] 3.1 **(Commit 1 — Red, <= 0.5h)** Update `tests/invariants/test_reactive_view_invariants.py` and `TEST-RVIEW-010` tests to assert `webcompy.elements` does not expose `reactive_view` (replacing `webcompy.html`), and update `tests/unit/test_api_reference_html_dsl.py` for `webcompy.elements`, `webcompy.elements.raw`, and `webcompy.reactive_view` `__all__` completeness. Verify expected failures on unmigrated generator via `uv run python -m pytest tests/unit/test_api_reference_html_dsl.py --tb=short`.
+- [x] 3.1 **(Commit 1 — Red, <= 0.5h)** Update `tests/invariants/test_reactive_view_invariants.py` and `TEST-RVIEW-010` tests to assert `webcompy.elements` does not expose `reactive_view` (replacing `webcompy.html`), and update `tests/unit/test_api_reference_html_dsl.py` for `webcompy.elements`, `webcompy.elements.raw`, and `webcompy.reactive_view` `__all__` completeness. Verify expected failures on unmigrated generator via `uv run python -m pytest tests/unit/test_api_reference_html_dsl.py --tb=short`.
 - [ ] 3.2 **(Commit 2 — Green, <= 2h)** Migrate remaining unit, acceptance, and invariant tests under `tests/` and E2E fixture apps under `e2e/` from `webcompy.html`, `webcompy.elements.html`, and top-level `create_element`/`event`/`noderef`/`break_line` imports to `webcompy.elements` or `webcompy.elements.raw` (keeping `tests/acceptance/` assertions aligned with updated specs without weakening checks). Verify zero lingering `webcompy.html` / `webcompy.elements.html` imports in `tests/` and `e2e/` and run `uv run pyright && uv run ruff check . && uv run python -m pytest tests/ --tb=short -k "not test_api_reference_html_dsl"`.
 
 ## 4. Docs App, Live Demos, READMEs, and Agent Skills

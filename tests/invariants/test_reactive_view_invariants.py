@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy_testing import TestRenderer
 
 
@@ -93,7 +93,7 @@ def test_repeated_decoration_caches_code_and_preserves_traceback_location(
 ) -> None:
     source = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "def make_raising(tag, message):\n"
@@ -139,7 +139,7 @@ def test_repeated_decoration_caches_code_and_preserves_traceback_location(
 def test_module_namespace_untouched_and_no_wc_helpers_leaked(tmp_path: Path) -> None:
     source = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "GLOBAL_LABEL = 'initial'\n"
@@ -179,7 +179,7 @@ def test_nested_component_and_helper_preserve_closures_defaults_annotations_and_
 ) -> None:
     source = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div, p\n"
+        "from webcompy.elements import div, p\n"
         "from webcompy.reactive_view import reactive_view\n"
         "from webcompy.signal import Signal\n"
         "\n"

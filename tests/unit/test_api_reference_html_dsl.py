@@ -4,7 +4,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import webcompy.html as webcompy_html
+import webcompy.elements as webcompy_elements
+import webcompy.elements.raw as webcompy_raw
 import webcompy.reactive_view as webcompy_reactive_view
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -32,7 +33,7 @@ def _load_generator():
     return _import_script("generate_api_reference", "generate_api_reference.py")
 
 
-def test_api_reference_covers_all_html_and_reactive_view_exports() -> None:
+def test_api_reference_covers_all_elements_raw_and_reactive_view_exports() -> None:
     surf = _load_api_surface()
     gen = _load_generator()
 
@@ -45,12 +46,22 @@ def test_api_reference_covers_all_html_and_reactive_view_exports() -> None:
     }
     elements_assigned = {sym.key for syms in assigned["api_core_elements_routing.md"].values() for sym in syms}
 
-    assert len(webcompy_html.__all__) == 208
-    for name in webcompy_html.__all__:
-        sym = exports_by_mod_name.get(("webcompy.html", name))
-        assert sym is not None, f"webcompy.html.{name} not resolved in public API surface"
-        assert sym.key in elements_assigned, f"webcompy.html.{name} ({sym.key}) not assigned to elements page"
-        assert f"`{sym.key}`" in page_text, f"webcompy.html.{name} ({sym.key}) missing from API reference markdown"
+    submodule_exports = {"typealias", "types"}
+    for name in webcompy_elements.__all__:
+        if name in submodule_exports:
+            continue
+        sym = exports_by_mod_name.get(("webcompy.elements", name))
+        assert sym is not None, f"webcompy.elements.{name} not resolved in public API surface"
+        assert sym.key in elements_assigned, f"webcompy.elements.{name} ({sym.key}) not assigned to elements page"
+        assert f"`{sym.key}`" in page_text, f"webcompy.elements.{name} ({sym.key}) missing from API reference markdown"
+
+    for name in webcompy_raw.__all__:
+        sym = exports_by_mod_name.get(("webcompy.elements.raw", name))
+        assert sym is not None, f"webcompy.elements.raw.{name} not resolved in public API surface"
+        assert sym.key in elements_assigned, f"webcompy.elements.raw.{name} ({sym.key}) not assigned to elements page"
+        assert f"`{sym.key}`" in page_text, (
+            f"webcompy.elements.raw.{name} ({sym.key}) missing from API reference markdown"
+        )
 
     for name in webcompy_reactive_view.__all__:
         sym = exports_by_mod_name.get(("webcompy.reactive_view", name))
@@ -60,25 +71,34 @@ def test_api_reference_covers_all_html_and_reactive_view_exports() -> None:
             f"webcompy.reactive_view.{name} ({sym.key}) missing from API reference markdown"
         )
 
-    for alias in ("html.input", "html.map", "html.object"):
+    for alias in ("elements.input", "elements.map", "elements.object"):
         assert alias in page_text
 
 
 def test_check_reference_fails_when_required_all_export_is_unresolved(tmp_path: Path) -> None:
     gen = _load_generator()
     pkg = tmp_path / "webcompy"
-    html_pkg = pkg / "html"
+    elements_pkg = pkg / "elements"
+    raw_pkg = elements_pkg / "raw"
     rview_pkg = pkg / "reactive_view"
-    html_pkg.mkdir(parents=True)
+    raw_pkg.mkdir(parents=True)
     rview_pkg.mkdir(parents=True)
 
     (pkg / "__init__.py").write_text('"""Sample root."""\n', encoding="utf-8")
-    (html_pkg / "__init__.py").write_text(
-        '"""Sample html."""\n\n'
+    (elements_pkg / "__init__.py").write_text(
+        '"""Sample elements."""\n\n'
         "def div() -> str:\n"
         '    """Build a div."""\n'
         '    return "div"\n\n'
         '__all__ = ["div", "missing_tag"]\n',
+        encoding="utf-8",
+    )
+    (raw_pkg / "__init__.py").write_text(
+        '"""Sample raw elements."""\n\n'
+        "def DIV() -> str:\n"
+        '    """Build a raw div."""\n'
+        '    return "DIV"\n\n'
+        '__all__ = ["DIV"]\n',
         encoding="utf-8",
     )
     (rview_pkg / "__init__.py").write_text(
@@ -97,7 +117,8 @@ def test_check_reference_fails_when_required_all_export_is_unresolved(tmp_path: 
             title="Elements API",
             description="Fixture elements page.",
             clusters=(
-                gen.ApiClusterRule("HTML", ("webcompy.html",)),
+                gen.ApiClusterRule("Elements", ("webcompy.elements",), exclude_prefixes=("webcompy.elements.raw",)),
+                gen.ApiClusterRule("Raw", ("webcompy.elements.raw",)),
                 gen.ApiClusterRule("Reactive View", ("webcompy.reactive_view",)),
             ),
             default_intro="Intro.",
@@ -110,20 +131,29 @@ def test_check_reference_fails_when_required_all_export_is_unresolved(tmp_path: 
     drifts = gen.check_reference(output_dir=out_dir, roots=[pkg], important_internals=[], pages=pages)
     assert len(drifts) == 1
     assert drifts[0][0] == out_dir / "api_core_elements_routing.md"
-    assert "webcompy.html.missing_tag (unresolved)" in drifts[0][1]
+    assert "webcompy.elements.missing_tag (unresolved)" in drifts[0][1]
 
 
 def test_check_reference_fails_when_required_all_export_missing_from_page(tmp_path: Path) -> None:
     gen = _load_generator()
     pkg = tmp_path / "webcompy"
-    html_pkg = pkg / "html"
+    elements_pkg = pkg / "elements"
+    raw_pkg = elements_pkg / "raw"
     rview_pkg = pkg / "reactive_view"
-    html_pkg.mkdir(parents=True)
+    raw_pkg.mkdir(parents=True)
     rview_pkg.mkdir(parents=True)
 
     (pkg / "__init__.py").write_text('"""Sample root."""\n', encoding="utf-8")
-    (html_pkg / "__init__.py").write_text(
-        '"""Sample html."""\n\ndef div() -> str:\n    """Build a div."""\n    return "div"\n\n__all__ = ["div"]\n',
+    (elements_pkg / "__init__.py").write_text(
+        '"""Sample elements."""\n\ndef div() -> str:\n    """Build a div."""\n    return "div"\n\n__all__ = ["div"]\n',
+        encoding="utf-8",
+    )
+    (raw_pkg / "__init__.py").write_text(
+        '"""Sample raw elements."""\n\n'
+        "def DIV() -> str:\n"
+        '    """Build a raw div."""\n'
+        '    return "DIV"\n\n'
+        '__all__ = ["DIV"]\n',
         encoding="utf-8",
     )
     (rview_pkg / "__init__.py").write_text(
@@ -142,7 +172,8 @@ def test_check_reference_fails_when_required_all_export_missing_from_page(tmp_pa
             title="Elements API",
             description="Fixture elements page.",
             clusters=(
-                gen.ApiClusterRule("HTML", ("webcompy.html",)),
+                gen.ApiClusterRule("Elements", ("webcompy.elements",), exclude_prefixes=("webcompy.elements.raw",)),
+                gen.ApiClusterRule("Raw", ("webcompy.elements.raw",)),
                 gen.ApiClusterRule("Reactive View", ("webcompy.reactive_view",)),
             ),
             default_intro="Intro.",
@@ -154,8 +185,8 @@ def test_check_reference_fails_when_required_all_export_missing_from_page(tmp_pa
     assert gen.check_reference(output_dir=out_dir, roots=[pkg], important_internals=[], pages=pages) == []
 
     target = out_dir / "api_core_elements_routing.md"
-    target.write_text(target.read_text(encoding="utf-8").replace("`webcompy.html:div`", "`removed`"), encoding="utf-8")
+    target.write_text(target.read_text(encoding="utf-8").replace("`webcompy.elements:div`", "`removed`"), encoding="utf-8")
 
     drifts = gen.check_reference(output_dir=out_dir, roots=[pkg], important_internals=[], pages=pages)
     assert len(drifts) == 1
-    assert "webcompy.html.div (missing from page)" in drifts[0][1]
+    assert "webcompy.elements.div (missing from page)" in drifts[0][1]
