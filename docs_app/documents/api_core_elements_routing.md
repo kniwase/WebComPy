@@ -6,7 +6,7 @@ description: API reference for webcompy.elements, webcompy.html, webcompy.reacti
 # Elements, Routing & DI API
 
 <!-- author:start:intro -->
-API reference for `webcompy.html` (`ElementFactory`, `slot`, `SlotEntry`, lowercase tag factories, and non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.elements`, `webcompy.router`, and `webcompy.di`.
+API reference for `webcompy.elements` (`ElementFactory`, `slot`, `SlotEntry`, lowercase tag factories, non-`__all__` namespace aliases `elements.input`, `elements.map`, `elements.object`, control flow, and boundaries), `webcompy.elements.raw` (lazy dict-based helpers and uppercase tag factories), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.router`, and `webcompy.di`.
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -22,18 +22,6 @@ AttrValue: TypeAlias = SignalBase[Any] | str | int | bool
 Key: `webcompy.elements.typealias._element_property:AttrValue` · Exports: `from webcompy.elements.typealias import AttrValue`
 
 An attribute value: a plain value or a reactive signal providing one.
-
-### break_line
-
-```python
-def break_line()
-```
-
-Key: `webcompy.elements.generators:break_line` · Exports: `from webcompy.elements import break_line`
-
-Create a line break element.
-
-**Returns:** A `NewLine` element rendering as a `<br>` node.
 
 ### client_only
 
@@ -68,7 +56,7 @@ class ClientOnlyElement(DynamicElement):
     ) -> None
 ```
 
-Key: `webcompy.elements.types._client_only:ClientOnlyElement` · Exports: `from webcompy.elements import ClientOnlyElement`, `from webcompy.elements.types import ClientOnlyElement`
+Key: `webcompy.elements.types._client_only:ClientOnlyElement` · Exports: `from webcompy.elements import ClientOnly`, `from webcompy.elements import ClientOnlyElement`, `from webcompy.elements.types import ClientOnlyElement`
 
 Element whose children render only in a live-client context.
 
@@ -78,31 +66,6 @@ During server rendering and static generation the fallback generator (or an empt
 
 - `children`: Zero-argument callable producing the live-client children.
 - `fallback`: Zero-argument callable producing server-side placeholder children.
-
-### create_element
-
-```python
-def create_element(
-    tag_name: HtmlTags,
-    /,
-    attributes: dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef],
-    *children: ElementChildren,
-) -> Element
-```
-
-Key: `webcompy.elements.generators:create_element` · Exports: `from webcompy.elements import create_element`
-
-Create a reactive element of the given tag.
-
-Attribute values accept reactive signals that keep the DOM attribute in sync, event keys from `event()` attach handlers, and `noderef` captures the node in a `DomNodeRef`.
-
-**Args:**
-
-- `tag_name`: HTML tag name.
-- `attributes`: Mapping of attribute names (plus `event()`/`noderef` keys) to static or reactive values.
-- `*children`: Child elements, strings, or reactive values.
-
-**Returns:** The configured `Element` node.
 
 ### DomNodeRef
 
@@ -233,7 +196,7 @@ class ElementFactory:
     def __init__(self, tag_name: str) -> None
 ```
 
-Key: `webcompy.elements.html._dsl:ElementFactory` · Exports: `from webcompy.elements import ElementFactory`, `from webcompy.elements.html import ElementFactory`, `from webcompy.html import ElementFactory`
+Key: `webcompy.elements._dsl:ElementFactory` · Exports: `from webcompy.elements import ElementFactory`
 
 Callable and subscriptable factory for one lowercase HTML tag.
 
@@ -278,7 +241,7 @@ class ErrorBoundaryElement(DynamicElement):
     ) -> None
 ```
 
-Key: `webcompy.elements.types._error_boundary:ErrorBoundaryElement` · Exports: `from webcompy.elements import ErrorBoundaryElement`, `from webcompy.elements.types import ErrorBoundaryElement`
+Key: `webcompy.elements.types._error_boundary:ErrorBoundaryElement` · Exports: `from webcompy.elements import ErrorBoundary`, `from webcompy.elements import ErrorBoundaryElement`, `from webcompy.elements.types import ErrorBoundaryElement`
 
 Element catching render errors from its children and rendering a fallback.
 
@@ -300,24 +263,6 @@ def reset(self) -> None
 ```
 
 Retry rendering the original children after a fallback was shown.
-
-### event
-
-```python
-def event(event_name: str)
-```
-
-Key: `webcompy.elements.generators:event` · Exports: `from webcompy.elements import event`
-
-Return an attribute key binding an event handler for `event_name`.
-
-Use the returned key in an `create_element` attribute mapping with a callable value to attach a listener for the named DOM event.
-
-**Args:**
-
-- `event_name`: DOM event name such as `click` or `input`.
-
-**Returns:** Attribute key that routes the corresponding value as an event handler.
 
 ### EventHandler
 
@@ -576,16 +521,6 @@ Key: `webcompy.elements.types._text:NewLine` · Exports: `from webcompy.elements
 
 Element rendering as a `<br>` DOM node.
 
-### noderef
-
-```python
-noderef = DomNodeRefKey(':ref')
-```
-
-Key: `webcompy.elements.generators:noderef` · Exports: `from webcompy.elements import noderef`
-
-Attribute key marking a `DomNodeRef` value that captures the element's DOM node.
-
 ### raw_html
 
 ```python
@@ -665,7 +600,7 @@ def slot(
 ) -> SlotEntry
 ```
 
-Key: `webcompy.elements.html._dsl:slot` · Exports: `from webcompy.elements import slot`, `from webcompy.html import slot`
+Key: `webcompy.elements._dsl:slot` · Exports: `from webcompy.elements import slot`
 
 Create a named or lazy slot projection entry for a component subscript.
 
@@ -689,7 +624,7 @@ class SlotEntry:
     def __init__(self, name: str, generator: NodeGenerator | None = None) -> None
 ```
 
-Key: `webcompy.elements.html._dsl:SlotEntry` · Exports: `from webcompy.elements import SlotEntry`, `from webcompy.html import SlotEntry`
+Key: `webcompy.elements._dsl:SlotEntry` · Exports: `from webcompy.elements import SlotEntry`
 
 Declarative slot projection entry accepted only inside component subscripts.
 
@@ -762,7 +697,7 @@ class SuspenseElement(DynamicElement):
     ) -> None
 ```
 
-Key: `webcompy.elements.types._suspense:SuspenseElement` · Exports: `from webcompy.elements import SuspenseElement`, `from webcompy.elements.types import SuspenseElement`
+Key: `webcompy.elements.types._suspense:SuspenseElement` · Exports: `from webcompy.elements import Suspense`, `from webcompy.elements import SuspenseElement`, `from webcompy.elements.types import SuspenseElement`
 
 Element awaiting async child setup, showing fallback content meanwhile.
 
@@ -827,7 +762,7 @@ class TeleportElement(DynamicElement):
     def __init__(self, props: TeleportProps, *children: ElementChildren) -> None
 ```
 
-Key: `webcompy.elements.types._teleport:TeleportElement` · Exports: `from webcompy.elements import TeleportElement`, `from webcompy.elements.types import TeleportElement`
+Key: `webcompy.elements.types._teleport:TeleportElement` · Exports: `from webcompy.elements import Teleport`, `from webcompy.elements import TeleportElement`, `from webcompy.elements.types import TeleportElement`
 
 Element rendering its children inside a remote DOM target.
 
@@ -848,7 +783,7 @@ The children are mounted into the first element matching the `to` CSS selector, 
 def text(text: str | SignalBase[Any], enable_multiline: bool = True)
 ```
 
-Key: `webcompy.elements.generators:text` · Exports: `from webcompy.elements import text`, `from webcompy.elements.html import TEXT`, `from webcompy.html import TEXT`
+Key: `webcompy.elements.generators:text` · Exports: `from webcompy.elements import text`, `from webcompy.elements.raw import TEXT`
 
 Create a text node element, replacing line breaks with newline elements.
 
@@ -885,7 +820,7 @@ class TransitionElement(DynamicElement):
     ) -> None
 ```
 
-Key: `webcompy.elements.types._transition:TransitionElement` · Exports: `from webcompy.elements import TransitionElement`, `from webcompy.elements.types import TransitionElement`
+Key: `webcompy.elements.types._transition:TransitionElement` · Exports: `from webcompy.elements import Transition`, `from webcompy.elements import TransitionElement`, `from webcompy.elements.types import TransitionElement`
 
 Element animating enter/leave transitions for a single conditional child.
 
@@ -1779,210 +1714,282 @@ Key for the flag set while a `Suspense` boundary is resolving its async children
 
 | Symbol | Key | Signature | Summary |
 | --- | --- | --- | --- |
-| `A` | `webcompy.elements.html.html_tags:A` | `A = partial(create_element, 'a')` | HTML `<a>` element factory. |
-| `a` | `webcompy.elements.html.html_tags:a` | `a = ElementFactory('a')` | Lowercase HTML `<a>` element factory. |
-| `ABBR` | `webcompy.elements.html.html_tags:ABBR` | `ABBR = partial(create_element, 'abbr')` | HTML `<abbr>` element factory. |
-| `abbr` | `webcompy.elements.html.html_tags:abbr` | `abbr = ElementFactory('abbr')` | Lowercase HTML `<abbr>` element factory. |
-| `ADDRESS` | `webcompy.elements.html.html_tags:ADDRESS` | `ADDRESS = partial(create_element, 'address')` | HTML `<address>` element factory. |
-| `address` | `webcompy.elements.html.html_tags:address` | `address = ElementFactory('address')` | Lowercase HTML `<address>` element factory. |
-| `AREA` | `webcompy.elements.html.html_tags:AREA` | `AREA = partial(create_element, 'area')` | HTML `<area>` element factory. |
-| `area` | `webcompy.elements.html.html_tags:area` | `area = ElementFactory('area')` | Lowercase HTML `<area>` element factory. |
-| `ARTICLE` | `webcompy.elements.html.html_tags:ARTICLE` | `ARTICLE = partial(create_element, 'article')` | HTML `<article>` element factory. |
-| `article` | `webcompy.elements.html.html_tags:article` | `article = ElementFactory('article')` | Lowercase HTML `<article>` element factory. |
-| `ASIDE` | `webcompy.elements.html.html_tags:ASIDE` | `ASIDE = partial(create_element, 'aside')` | HTML `<aside>` element factory. |
-| `aside` | `webcompy.elements.html.html_tags:aside` | `aside = ElementFactory('aside')` | Lowercase HTML `<aside>` element factory. |
-| `AUDIO` | `webcompy.elements.html.html_tags:AUDIO` | `AUDIO = partial(create_element, 'audio')` | HTML `<audio>` element factory. |
-| `audio` | `webcompy.elements.html.html_tags:audio` | `audio = ElementFactory('audio')` | Lowercase HTML `<audio>` element factory. |
-| `B` | `webcompy.elements.html.html_tags:B` | `B = partial(create_element, 'b')` | HTML `<b>` element factory. |
-| `b` | `webcompy.elements.html.html_tags:b` | `b = ElementFactory('b')` | Lowercase HTML `<b>` element factory. |
-| `BDI` | `webcompy.elements.html.html_tags:BDI` | `BDI = partial(create_element, 'bdi')` | HTML `<bdi>` element factory. |
-| `bdi` | `webcompy.elements.html.html_tags:bdi` | `bdi = ElementFactory('bdi')` | Lowercase HTML `<bdi>` element factory. |
-| `BDO` | `webcompy.elements.html.html_tags:BDO` | `BDO = partial(create_element, 'bdo')` | HTML `<bdo>` element factory. |
-| `bdo` | `webcompy.elements.html.html_tags:bdo` | `bdo = ElementFactory('bdo')` | Lowercase HTML `<bdo>` element factory. |
-| `BLOCKQUOTE` | `webcompy.elements.html.html_tags:BLOCKQUOTE` | `BLOCKQUOTE = partial(create_element, 'blockquote')` | HTML `<blockquote>` element factory. |
-| `blockquote` | `webcompy.elements.html.html_tags:blockquote` | `blockquote = ElementFactory('blockquote')` | Lowercase HTML `<blockquote>` element factory. |
-| `BR` | `webcompy.elements.html.html_tags:BR` | `BR = lambda: break_line()` | HTML `<br>` element factory. |
-| `br` | `webcompy.elements.html.html_tags:br` | `br = ElementFactory('br')` | Lowercase HTML `<br>` element factory. |
-| `BUTTON` | `webcompy.elements.html.html_tags:BUTTON` | `BUTTON = partial(create_element, 'button')` | HTML `<button>` element factory. |
-| `button` | `webcompy.elements.html.html_tags:button` | `button = ElementFactory('button')` | Lowercase HTML `<button>` element factory. |
-| `CANVAS` | `webcompy.elements.html.html_tags:CANVAS` | `CANVAS = partial(create_element, 'canvas')` | HTML `<canvas>` element factory. |
-| `canvas` | `webcompy.elements.html.html_tags:canvas` | `canvas = ElementFactory('canvas')` | Lowercase HTML `<canvas>` element factory. |
-| `CAPTION` | `webcompy.elements.html.html_tags:CAPTION` | `CAPTION = partial(create_element, 'caption')` | HTML `<caption>` element factory. |
-| `caption` | `webcompy.elements.html.html_tags:caption` | `caption = ElementFactory('caption')` | Lowercase HTML `<caption>` element factory. |
-| `CITE` | `webcompy.elements.html.html_tags:CITE` | `CITE = partial(create_element, 'cite')` | HTML `<cite>` element factory. |
-| `cite` | `webcompy.elements.html.html_tags:cite` | `cite = ElementFactory('cite')` | Lowercase HTML `<cite>` element factory. |
-| `CODE` | `webcompy.elements.html.html_tags:CODE` | `CODE = partial(create_element, 'code')` | HTML `<code>` element factory. |
-| `code` | `webcompy.elements.html.html_tags:code` | `code = ElementFactory('code')` | Lowercase HTML `<code>` element factory. |
-| `COL` | `webcompy.elements.html.html_tags:COL` | `COL = partial(create_element, 'col')` | HTML `<col>` element factory. |
-| `col` | `webcompy.elements.html.html_tags:col` | `col = ElementFactory('col')` | Lowercase HTML `<col>` element factory. |
-| `COLGROUP` | `webcompy.elements.html.html_tags:COLGROUP` | `COLGROUP = partial(create_element, 'colgroup')` | HTML `<colgroup>` element factory. |
-| `colgroup` | `webcompy.elements.html.html_tags:colgroup` | `colgroup = ElementFactory('colgroup')` | Lowercase HTML `<colgroup>` element factory. |
-| `DATA` | `webcompy.elements.html.html_tags:DATA` | `DATA = partial(create_element, 'data')` | HTML `<data>` element factory. |
-| `data` | `webcompy.elements.html.html_tags:data` | `data = ElementFactory('data')` | Lowercase HTML `<data>` element factory. |
-| `DATALIST` | `webcompy.elements.html.html_tags:DATALIST` | `DATALIST = partial(create_element, 'datalist')` | HTML `<datalist>` element factory. |
-| `datalist` | `webcompy.elements.html.html_tags:datalist` | `datalist = ElementFactory('datalist')` | Lowercase HTML `<datalist>` element factory. |
-| `DD` | `webcompy.elements.html.html_tags:DD` | `DD = partial(create_element, 'dd')` | HTML `<dd>` element factory. |
-| `dd` | `webcompy.elements.html.html_tags:dd` | `dd = ElementFactory('dd')` | Lowercase HTML `<dd>` element factory. |
-| `DEL` | `webcompy.elements.html.html_tags:DEL` | `DEL = partial(create_element, 'del')` | HTML `<del>` element factory. |
-| `del_` | `webcompy.elements.html.html_tags:del_` | `del_ = ElementFactory('del')` | Lowercase HTML `<del>` element factory. |
-| `DETAILS` | `webcompy.elements.html.html_tags:DETAILS` | `DETAILS = partial(create_element, 'details')` | HTML `<details>` element factory. |
-| `details` | `webcompy.elements.html.html_tags:details` | `details = ElementFactory('details')` | Lowercase HTML `<details>` element factory. |
-| `DFN` | `webcompy.elements.html.html_tags:DFN` | `DFN = partial(create_element, 'dfn')` | HTML `<dfn>` element factory. |
-| `dfn` | `webcompy.elements.html.html_tags:dfn` | `dfn = ElementFactory('dfn')` | Lowercase HTML `<dfn>` element factory. |
-| `DIALOG` | `webcompy.elements.html.html_tags:DIALOG` | `DIALOG = partial(create_element, 'dialog')` | HTML `<dialog>` element factory. |
-| `dialog` | `webcompy.elements.html.html_tags:dialog` | `dialog = ElementFactory('dialog')` | Lowercase HTML `<dialog>` element factory. |
-| `DIV` | `webcompy.elements.html.html_tags:DIV` | `DIV = partial(create_element, 'div')` | HTML `<div>` element factory. |
-| `div` | `webcompy.elements.html.html_tags:div` | `div = ElementFactory('div')` | Lowercase HTML `<div>` element factory. |
-| `DL` | `webcompy.elements.html.html_tags:DL` | `DL = partial(create_element, 'dl')` | HTML `<dl>` element factory. |
-| `dl` | `webcompy.elements.html.html_tags:dl` | `dl = ElementFactory('dl')` | Lowercase HTML `<dl>` element factory. |
-| `DT` | `webcompy.elements.html.html_tags:DT` | `DT = partial(create_element, 'dt')` | HTML `<dt>` element factory. |
-| `dt` | `webcompy.elements.html.html_tags:dt` | `dt = ElementFactory('dt')` | Lowercase HTML `<dt>` element factory. |
-| `EM` | `webcompy.elements.html.html_tags:EM` | `EM = partial(create_element, 'em')` | HTML `<em>` element factory. |
-| `em` | `webcompy.elements.html.html_tags:em` | `em = ElementFactory('em')` | Lowercase HTML `<em>` element factory. |
-| `EMBED` | `webcompy.elements.html.html_tags:EMBED` | `EMBED = partial(create_element, 'embed')` | HTML `<embed>` element factory. |
-| `embed` | `webcompy.elements.html.html_tags:embed` | `embed = ElementFactory('embed')` | Lowercase HTML `<embed>` element factory. |
-| `FIELDSET` | `webcompy.elements.html.html_tags:FIELDSET` | `FIELDSET = partial(create_element, 'fieldset')` | HTML `<fieldset>` element factory. |
-| `fieldset` | `webcompy.elements.html.html_tags:fieldset` | `fieldset = ElementFactory('fieldset')` | Lowercase HTML `<fieldset>` element factory. |
-| `FIGCAPTION` | `webcompy.elements.html.html_tags:FIGCAPTION` | `FIGCAPTION = partial(create_element, 'figcaption')` | HTML `<figcaption>` element factory. |
-| `figcaption` | `webcompy.elements.html.html_tags:figcaption` | `figcaption = ElementFactory('figcaption')` | Lowercase HTML `<figcaption>` element factory. |
-| `FIGURE` | `webcompy.elements.html.html_tags:FIGURE` | `FIGURE = partial(create_element, 'figure')` | HTML `<figure>` element factory. |
-| `figure` | `webcompy.elements.html.html_tags:figure` | `figure = ElementFactory('figure')` | Lowercase HTML `<figure>` element factory. |
-| `FOOTER` | `webcompy.elements.html.html_tags:FOOTER` | `FOOTER = partial(create_element, 'footer')` | HTML `<footer>` element factory. |
-| `footer` | `webcompy.elements.html.html_tags:footer` | `footer = ElementFactory('footer')` | Lowercase HTML `<footer>` element factory. |
-| `FORM` | `webcompy.elements.html.html_tags:FORM` | `FORM = partial(create_element, 'form')` | HTML `<form>` element factory. |
-| `form` | `webcompy.elements.html.html_tags:form` | `form = ElementFactory('form')` | Lowercase HTML `<form>` element factory. |
-| `H1` | `webcompy.elements.html.html_tags:H1` | `H1 = partial(create_element, 'h1')` | HTML `<h1>` element factory. |
-| `h1` | `webcompy.elements.html.html_tags:h1` | `h1 = ElementFactory('h1')` | Lowercase HTML `<h1>` element factory. |
-| `H2` | `webcompy.elements.html.html_tags:H2` | `H2 = partial(create_element, 'h2')` | HTML `<h2>` element factory. |
-| `h2` | `webcompy.elements.html.html_tags:h2` | `h2 = ElementFactory('h2')` | Lowercase HTML `<h2>` element factory. |
-| `H3` | `webcompy.elements.html.html_tags:H3` | `H3 = partial(create_element, 'h3')` | HTML `<h3>` element factory. |
-| `h3` | `webcompy.elements.html.html_tags:h3` | `h3 = ElementFactory('h3')` | Lowercase HTML `<h3>` element factory. |
-| `H4` | `webcompy.elements.html.html_tags:H4` | `H4 = partial(create_element, 'h4')` | HTML `<h4>` element factory. |
-| `h4` | `webcompy.elements.html.html_tags:h4` | `h4 = ElementFactory('h4')` | Lowercase HTML `<h4>` element factory. |
-| `H5` | `webcompy.elements.html.html_tags:H5` | `H5 = partial(create_element, 'h5')` | HTML `<h5>` element factory. |
-| `h5` | `webcompy.elements.html.html_tags:h5` | `h5 = ElementFactory('h5')` | Lowercase HTML `<h5>` element factory. |
-| `H6` | `webcompy.elements.html.html_tags:H6` | `H6 = partial(create_element, 'h6')` | HTML `<h6>` element factory. |
-| `h6` | `webcompy.elements.html.html_tags:h6` | `h6 = ElementFactory('h6')` | Lowercase HTML `<h6>` element factory. |
-| `HEADER` | `webcompy.elements.html.html_tags:HEADER` | `HEADER = partial(create_element, 'header')` | HTML `<header>` element factory. |
-| `header` | `webcompy.elements.html.html_tags:header` | `header = ElementFactory('header')` | Lowercase HTML `<header>` element factory. |
-| `HR` | `webcompy.elements.html.html_tags:HR` | `HR = partial(create_element, 'hr')` | HTML `<hr>` element factory. |
-| `hr` | `webcompy.elements.html.html_tags:hr` | `hr = ElementFactory('hr')` | Lowercase HTML `<hr>` element factory. |
-| `I` | `webcompy.elements.html.html_tags:I` | `I = partial(create_element, 'i')` | HTML `<i>` element factory. |
-| `i` | `webcompy.elements.html.html_tags:i` | `i = ElementFactory('i')` | Lowercase HTML `<i>` element factory. |
-| `IFRAME` | `webcompy.elements.html.html_tags:IFRAME` | `IFRAME = partial(create_element, 'iframe')` | HTML `<iframe>` element factory. |
-| `iframe` | `webcompy.elements.html.html_tags:iframe` | `iframe = ElementFactory('iframe')` | Lowercase HTML `<iframe>` element factory. |
-| `IMG` | `webcompy.elements.html.html_tags:IMG` | `IMG = partial(create_element, 'img')` | HTML `<img>` element factory. |
-| `img` | `webcompy.elements.html.html_tags:img` | `img = ElementFactory('img')` | Lowercase HTML `<img>` element factory. |
-| `INPUT` | `webcompy.elements.html.html_tags:INPUT` | `INPUT = partial(create_element, 'input')` | HTML `<input>` element factory. |
-| `input_` | `webcompy.elements.html.html_tags:input_` | `input_ = ElementFactory('input')` | Lowercase HTML `<input>` element factory. |
-| `INS` | `webcompy.elements.html.html_tags:INS` | `INS = partial(create_element, 'ins')` | HTML `<ins>` element factory. |
-| `ins` | `webcompy.elements.html.html_tags:ins` | `ins = ElementFactory('ins')` | Lowercase HTML `<ins>` element factory. |
-| `KBD` | `webcompy.elements.html.html_tags:KBD` | `KBD = partial(create_element, 'kbd')` | HTML `<kbd>` element factory. |
-| `kbd` | `webcompy.elements.html.html_tags:kbd` | `kbd = ElementFactory('kbd')` | Lowercase HTML `<kbd>` element factory. |
-| `LABEL` | `webcompy.elements.html.html_tags:LABEL` | `LABEL = partial(create_element, 'label')` | HTML `<label>` element factory. |
-| `label` | `webcompy.elements.html.html_tags:label` | `label = ElementFactory('label')` | Lowercase HTML `<label>` element factory. |
-| `LEGEND` | `webcompy.elements.html.html_tags:LEGEND` | `LEGEND = partial(create_element, 'legend')` | HTML `<legend>` element factory. |
-| `legend` | `webcompy.elements.html.html_tags:legend` | `legend = ElementFactory('legend')` | Lowercase HTML `<legend>` element factory. |
-| `LI` | `webcompy.elements.html.html_tags:LI` | `LI = partial(create_element, 'li')` | HTML `<li>` element factory. |
-| `li` | `webcompy.elements.html.html_tags:li` | `li = ElementFactory('li')` | Lowercase HTML `<li>` element factory. |
-| `MAIN` | `webcompy.elements.html.html_tags:MAIN` | `MAIN = partial(create_element, 'main')` | HTML `<main>` element factory. |
-| `main` | `webcompy.elements.html.html_tags:main` | `main = ElementFactory('main')` | Lowercase HTML `<main>` element factory. |
-| `MAP` | `webcompy.elements.html.html_tags:MAP` | `MAP = partial(create_element, 'map')` | HTML `<map>` element factory. |
-| `map_` | `webcompy.elements.html.html_tags:map_` | `map_ = ElementFactory('map')` | Lowercase HTML `<map>` element factory. |
-| `MARK` | `webcompy.elements.html.html_tags:MARK` | `MARK = partial(create_element, 'mark')` | HTML `<mark>` element factory. |
-| `mark` | `webcompy.elements.html.html_tags:mark` | `mark = ElementFactory('mark')` | Lowercase HTML `<mark>` element factory. |
-| `MATH` | `webcompy.elements.html.html_tags:MATH` | `MATH = partial(create_element, 'math')` | HTML `<math>` element factory. |
-| `math` | `webcompy.elements.html.html_tags:math` | `math = ElementFactory('math')` | Lowercase HTML `<math>` element factory. |
-| `MENU` | `webcompy.elements.html.html_tags:MENU` | `MENU = partial(create_element, 'menu')` | HTML `<menu>` element factory. |
-| `menu` | `webcompy.elements.html.html_tags:menu` | `menu = ElementFactory('menu')` | Lowercase HTML `<menu>` element factory. |
-| `METER` | `webcompy.elements.html.html_tags:METER` | `METER = partial(create_element, 'meter')` | HTML `<meter>` element factory. |
-| `meter` | `webcompy.elements.html.html_tags:meter` | `meter = ElementFactory('meter')` | Lowercase HTML `<meter>` element factory. |
-| `NAV` | `webcompy.elements.html.html_tags:NAV` | `NAV = partial(create_element, 'nav')` | HTML `<nav>` element factory. |
-| `nav` | `webcompy.elements.html.html_tags:nav` | `nav = ElementFactory('nav')` | Lowercase HTML `<nav>` element factory. |
-| `OBJECT` | `webcompy.elements.html.html_tags:OBJECT` | `OBJECT = partial(create_element, 'object')` | HTML `<object>` element factory. |
-| `object_` | `webcompy.elements.html.html_tags:object_` | `object_ = ElementFactory('object')` | Lowercase HTML `<object>` element factory. |
-| `OL` | `webcompy.elements.html.html_tags:OL` | `OL = partial(create_element, 'ol')` | HTML `<ol>` element factory. |
-| `ol` | `webcompy.elements.html.html_tags:ol` | `ol = ElementFactory('ol')` | Lowercase HTML `<ol>` element factory. |
-| `OPTGROUP` | `webcompy.elements.html.html_tags:OPTGROUP` | `OPTGROUP = partial(create_element, 'optgroup')` | HTML `<optgroup>` element factory. |
-| `optgroup` | `webcompy.elements.html.html_tags:optgroup` | `optgroup = ElementFactory('optgroup')` | Lowercase HTML `<optgroup>` element factory. |
-| `OPTION` | `webcompy.elements.html.html_tags:OPTION` | `OPTION = partial(create_element, 'option')` | HTML `<option>` element factory. |
-| `option` | `webcompy.elements.html.html_tags:option` | `option = ElementFactory('option')` | Lowercase HTML `<option>` element factory. |
-| `OUTPUT` | `webcompy.elements.html.html_tags:OUTPUT` | `OUTPUT = partial(create_element, 'output')` | HTML `<output>` element factory. |
-| `output` | `webcompy.elements.html.html_tags:output` | `output = ElementFactory('output')` | Lowercase HTML `<output>` element factory. |
-| `P` | `webcompy.elements.html.html_tags:P` | `P = partial(create_element, 'p')` | HTML `<p>` element factory. |
-| `p` | `webcompy.elements.html.html_tags:p` | `p = ElementFactory('p')` | Lowercase HTML `<p>` element factory. |
-| `PARAM` | `webcompy.elements.html.html_tags:PARAM` | `PARAM = partial(create_element, 'param')` | HTML `<param>` element factory. |
-| `param` | `webcompy.elements.html.html_tags:param` | `param = ElementFactory('param')` | Lowercase HTML `<param>` element factory. |
-| `PICTURE` | `webcompy.elements.html.html_tags:PICTURE` | `PICTURE = partial(create_element, 'picture')` | HTML `<picture>` element factory. |
-| `picture` | `webcompy.elements.html.html_tags:picture` | `picture = ElementFactory('picture')` | Lowercase HTML `<picture>` element factory. |
-| `PORTAL` | `webcompy.elements.html.html_tags:PORTAL` | `PORTAL = partial(create_element, 'portal')` | HTML `<portal>` element factory. |
-| `portal` | `webcompy.elements.html.html_tags:portal` | `portal = ElementFactory('portal')` | Lowercase HTML `<portal>` element factory. |
-| `PRE` | `webcompy.elements.html.html_tags:PRE` | `PRE = partial(create_element, 'pre')` | HTML `<pre>` element factory. |
-| `pre` | `webcompy.elements.html.html_tags:pre` | `pre = ElementFactory('pre')` | Lowercase HTML `<pre>` element factory. |
-| `PROGRESS` | `webcompy.elements.html.html_tags:PROGRESS` | `PROGRESS = partial(create_element, 'progress')` | HTML `<progress>` element factory. |
-| `progress` | `webcompy.elements.html.html_tags:progress` | `progress = ElementFactory('progress')` | Lowercase HTML `<progress>` element factory. |
-| `Q` | `webcompy.elements.html.html_tags:Q` | `Q = partial(create_element, 'q')` | HTML `<q>` element factory. |
-| `q` | `webcompy.elements.html.html_tags:q` | `q = ElementFactory('q')` | Lowercase HTML `<q>` element factory. |
-| `RP` | `webcompy.elements.html.html_tags:RP` | `RP = partial(create_element, 'rp')` | HTML `<rp>` element factory. |
-| `rp` | `webcompy.elements.html.html_tags:rp` | `rp = ElementFactory('rp')` | Lowercase HTML `<rp>` element factory. |
-| `RT` | `webcompy.elements.html.html_tags:RT` | `RT = partial(create_element, 'rt')` | HTML `<rt>` element factory. |
-| `rt` | `webcompy.elements.html.html_tags:rt` | `rt = ElementFactory('rt')` | Lowercase HTML `<rt>` element factory. |
-| `RUBY` | `webcompy.elements.html.html_tags:RUBY` | `RUBY = partial(create_element, 'ruby')` | HTML `<ruby>` element factory. |
-| `ruby` | `webcompy.elements.html.html_tags:ruby` | `ruby = ElementFactory('ruby')` | Lowercase HTML `<ruby>` element factory. |
-| `S` | `webcompy.elements.html.html_tags:S` | `S = partial(create_element, 's')` | HTML `<s>` element factory. |
-| `s` | `webcompy.elements.html.html_tags:s` | `s = ElementFactory('s')` | Lowercase HTML `<s>` element factory. |
-| `SAMP` | `webcompy.elements.html.html_tags:SAMP` | `SAMP = partial(create_element, 'samp')` | HTML `<samp>` element factory. |
-| `samp` | `webcompy.elements.html.html_tags:samp` | `samp = ElementFactory('samp')` | Lowercase HTML `<samp>` element factory. |
-| `SECTION` | `webcompy.elements.html.html_tags:SECTION` | `SECTION = partial(create_element, 'section')` | HTML `<section>` element factory. |
-| `section` | `webcompy.elements.html.html_tags:section` | `section = ElementFactory('section')` | Lowercase HTML `<section>` element factory. |
-| `SELECT` | `webcompy.elements.html.html_tags:SELECT` | `SELECT = partial(create_element, 'select')` | HTML `<select>` element factory. |
-| `select` | `webcompy.elements.html.html_tags:select` | `select = ElementFactory('select')` | Lowercase HTML `<select>` element factory. |
-| `SMALL` | `webcompy.elements.html.html_tags:SMALL` | `SMALL = partial(create_element, 'small')` | HTML `<small>` element factory. |
-| `small` | `webcompy.elements.html.html_tags:small` | `small = ElementFactory('small')` | Lowercase HTML `<small>` element factory. |
-| `SOURCE` | `webcompy.elements.html.html_tags:SOURCE` | `SOURCE = partial(create_element, 'source')` | HTML `<source>` element factory. |
-| `source` | `webcompy.elements.html.html_tags:source` | `source = ElementFactory('source')` | Lowercase HTML `<source>` element factory. |
-| `SPAN` | `webcompy.elements.html.html_tags:SPAN` | `SPAN = partial(create_element, 'span')` | HTML `<span>` element factory. |
-| `span` | `webcompy.elements.html.html_tags:span` | `span = ElementFactory('span')` | Lowercase HTML `<span>` element factory. |
-| `STRONG` | `webcompy.elements.html.html_tags:STRONG` | `STRONG = partial(create_element, 'strong')` | HTML `<strong>` element factory. |
-| `strong` | `webcompy.elements.html.html_tags:strong` | `strong = ElementFactory('strong')` | Lowercase HTML `<strong>` element factory. |
-| `SUB` | `webcompy.elements.html.html_tags:SUB` | `SUB = partial(create_element, 'sub')` | HTML `<sub>` element factory. |
-| `sub` | `webcompy.elements.html.html_tags:sub` | `sub = ElementFactory('sub')` | Lowercase HTML `<sub>` element factory. |
-| `SUMMARY` | `webcompy.elements.html.html_tags:SUMMARY` | `SUMMARY = partial(create_element, 'summary')` | HTML `<summary>` element factory. |
-| `summary` | `webcompy.elements.html.html_tags:summary` | `summary = ElementFactory('summary')` | Lowercase HTML `<summary>` element factory. |
-| `SUP` | `webcompy.elements.html.html_tags:SUP` | `SUP = partial(create_element, 'sup')` | HTML `<sup>` element factory. |
-| `sup` | `webcompy.elements.html.html_tags:sup` | `sup = ElementFactory('sup')` | Lowercase HTML `<sup>` element factory. |
-| `SVG` | `webcompy.elements.html.html_tags:SVG` | `SVG = partial(create_element, 'svg')` | HTML `<svg>` element factory. |
-| `svg` | `webcompy.elements.html.html_tags:svg` | `svg = ElementFactory('svg')` | Lowercase HTML `<svg>` element factory. |
-| `TABLE` | `webcompy.elements.html.html_tags:TABLE` | `TABLE = partial(create_element, 'table')` | HTML `<table>` element factory. |
-| `table` | `webcompy.elements.html.html_tags:table` | `table = ElementFactory('table')` | Lowercase HTML `<table>` element factory. |
-| `TBODY` | `webcompy.elements.html.html_tags:TBODY` | `TBODY = partial(create_element, 'tbody')` | HTML `<tbody>` element factory. |
-| `tbody` | `webcompy.elements.html.html_tags:tbody` | `tbody = ElementFactory('tbody')` | Lowercase HTML `<tbody>` element factory. |
-| `TD` | `webcompy.elements.html.html_tags:TD` | `TD = partial(create_element, 'td')` | HTML `<td>` element factory. |
-| `td` | `webcompy.elements.html.html_tags:td` | `td = ElementFactory('td')` | Lowercase HTML `<td>` element factory. |
-| `TEXTAREA` | `webcompy.elements.html.html_tags:TEXTAREA` | `TEXTAREA = partial(create_element, 'textarea')` | HTML `<textarea>` element factory. |
-| `textarea` | `webcompy.elements.html.html_tags:textarea` | `textarea = ElementFactory('textarea')` | Lowercase HTML `<textarea>` element factory. |
-| `TFOOT` | `webcompy.elements.html.html_tags:TFOOT` | `TFOOT = partial(create_element, 'tfoot')` | HTML `<tfoot>` element factory. |
-| `tfoot` | `webcompy.elements.html.html_tags:tfoot` | `tfoot = ElementFactory('tfoot')` | Lowercase HTML `<tfoot>` element factory. |
-| `TH` | `webcompy.elements.html.html_tags:TH` | `TH = partial(create_element, 'th')` | HTML `<th>` element factory. |
-| `th` | `webcompy.elements.html.html_tags:th` | `th = ElementFactory('th')` | Lowercase HTML `<th>` element factory. |
-| `THEAD` | `webcompy.elements.html.html_tags:THEAD` | `THEAD = partial(create_element, 'thead')` | HTML `<thead>` element factory. |
-| `thead` | `webcompy.elements.html.html_tags:thead` | `thead = ElementFactory('thead')` | Lowercase HTML `<thead>` element factory. |
-| `TIME` | `webcompy.elements.html.html_tags:TIME` | `TIME = partial(create_element, 'time')` | HTML `<time>` element factory. |
-| `time` | `webcompy.elements.html.html_tags:time` | `time = ElementFactory('time')` | Lowercase HTML `<time>` element factory. |
-| `TR` | `webcompy.elements.html.html_tags:TR` | `TR = partial(create_element, 'tr')` | HTML `<tr>` element factory. |
-| `tr` | `webcompy.elements.html.html_tags:tr` | `tr = ElementFactory('tr')` | Lowercase HTML `<tr>` element factory. |
-| `TRACK` | `webcompy.elements.html.html_tags:TRACK` | `TRACK = partial(create_element, 'track')` | HTML `<track>` element factory. |
-| `track` | `webcompy.elements.html.html_tags:track` | `track = ElementFactory('track')` | Lowercase HTML `<track>` element factory. |
-| `U` | `webcompy.elements.html.html_tags:U` | `U = partial(create_element, 'u')` | HTML `<u>` element factory. |
-| `u` | `webcompy.elements.html.html_tags:u` | `u = ElementFactory('u')` | Lowercase HTML `<u>` element factory. |
-| `UL` | `webcompy.elements.html.html_tags:UL` | `UL = partial(create_element, 'ul')` | HTML `<ul>` element factory. |
-| `ul` | `webcompy.elements.html.html_tags:ul` | `ul = ElementFactory('ul')` | Lowercase HTML `<ul>` element factory. |
-| `VAR` | `webcompy.elements.html.html_tags:VAR` | `VAR = partial(create_element, 'var')` | HTML `<var>` element factory. |
-| `var` | `webcompy.elements.html.html_tags:var` | `var = ElementFactory('var')` | Lowercase HTML `<var>` element factory. |
-| `VIDEO` | `webcompy.elements.html.html_tags:VIDEO` | `VIDEO = partial(create_element, 'video')` | HTML `<video>` element factory. |
-| `video` | `webcompy.elements.html.html_tags:video` | `video = ElementFactory('video')` | Lowercase HTML `<video>` element factory. |
-| `WBR` | `webcompy.elements.html.html_tags:WBR` | `WBR = partial(create_element, 'wbr')` | HTML `<wbr>` element factory. |
-| `wbr` | `webcompy.elements.html.html_tags:wbr` | `wbr = ElementFactory('wbr')` | Lowercase HTML `<wbr>` element factory. |
+| `a` | `webcompy.elements._tags:a` | `a = ElementFactory('a')` | Lowercase HTML `<a>` element factory. |
+| `abbr` | `webcompy.elements._tags:abbr` | `abbr = ElementFactory('abbr')` | Lowercase HTML `<abbr>` element factory. |
+| `address` | `webcompy.elements._tags:address` | `address = ElementFactory('address')` | Lowercase HTML `<address>` element factory. |
+| `area` | `webcompy.elements._tags:area` | `area = ElementFactory('area')` | Lowercase HTML `<area>` element factory. |
+| `article` | `webcompy.elements._tags:article` | `article = ElementFactory('article')` | Lowercase HTML `<article>` element factory. |
+| `aside` | `webcompy.elements._tags:aside` | `aside = ElementFactory('aside')` | Lowercase HTML `<aside>` element factory. |
+| `audio` | `webcompy.elements._tags:audio` | `audio = ElementFactory('audio')` | Lowercase HTML `<audio>` element factory. |
+| `b` | `webcompy.elements._tags:b` | `b = ElementFactory('b')` | Lowercase HTML `<b>` element factory. |
+| `bdi` | `webcompy.elements._tags:bdi` | `bdi = ElementFactory('bdi')` | Lowercase HTML `<bdi>` element factory. |
+| `bdo` | `webcompy.elements._tags:bdo` | `bdo = ElementFactory('bdo')` | Lowercase HTML `<bdo>` element factory. |
+| `blockquote` | `webcompy.elements._tags:blockquote` | `blockquote = ElementFactory('blockquote')` | Lowercase HTML `<blockquote>` element factory. |
+| `br` | `webcompy.elements._tags:br` | `br = ElementFactory('br')` | Lowercase HTML `<br>` element factory. |
+| `button` | `webcompy.elements._tags:button` | `button = ElementFactory('button')` | Lowercase HTML `<button>` element factory. |
+| `canvas` | `webcompy.elements._tags:canvas` | `canvas = ElementFactory('canvas')` | Lowercase HTML `<canvas>` element factory. |
+| `caption` | `webcompy.elements._tags:caption` | `caption = ElementFactory('caption')` | Lowercase HTML `<caption>` element factory. |
+| `cite` | `webcompy.elements._tags:cite` | `cite = ElementFactory('cite')` | Lowercase HTML `<cite>` element factory. |
+| `code` | `webcompy.elements._tags:code` | `code = ElementFactory('code')` | Lowercase HTML `<code>` element factory. |
+| `col` | `webcompy.elements._tags:col` | `col = ElementFactory('col')` | Lowercase HTML `<col>` element factory. |
+| `colgroup` | `webcompy.elements._tags:colgroup` | `colgroup = ElementFactory('colgroup')` | Lowercase HTML `<colgroup>` element factory. |
+| `data` | `webcompy.elements._tags:data` | `data = ElementFactory('data')` | Lowercase HTML `<data>` element factory. |
+| `datalist` | `webcompy.elements._tags:datalist` | `datalist = ElementFactory('datalist')` | Lowercase HTML `<datalist>` element factory. |
+| `dd` | `webcompy.elements._tags:dd` | `dd = ElementFactory('dd')` | Lowercase HTML `<dd>` element factory. |
+| `del_` | `webcompy.elements._tags:del_` | `del_ = ElementFactory('del')` | Lowercase HTML `<del>` element factory. |
+| `details` | `webcompy.elements._tags:details` | `details = ElementFactory('details')` | Lowercase HTML `<details>` element factory. |
+| `dfn` | `webcompy.elements._tags:dfn` | `dfn = ElementFactory('dfn')` | Lowercase HTML `<dfn>` element factory. |
+| `dialog` | `webcompy.elements._tags:dialog` | `dialog = ElementFactory('dialog')` | Lowercase HTML `<dialog>` element factory. |
+| `div` | `webcompy.elements._tags:div` | `div = ElementFactory('div')` | Lowercase HTML `<div>` element factory. |
+| `dl` | `webcompy.elements._tags:dl` | `dl = ElementFactory('dl')` | Lowercase HTML `<dl>` element factory. |
+| `dt` | `webcompy.elements._tags:dt` | `dt = ElementFactory('dt')` | Lowercase HTML `<dt>` element factory. |
+| `em` | `webcompy.elements._tags:em` | `em = ElementFactory('em')` | Lowercase HTML `<em>` element factory. |
+| `embed` | `webcompy.elements._tags:embed` | `embed = ElementFactory('embed')` | Lowercase HTML `<embed>` element factory. |
+| `fieldset` | `webcompy.elements._tags:fieldset` | `fieldset = ElementFactory('fieldset')` | Lowercase HTML `<fieldset>` element factory. |
+| `figcaption` | `webcompy.elements._tags:figcaption` | `figcaption = ElementFactory('figcaption')` | Lowercase HTML `<figcaption>` element factory. |
+| `figure` | `webcompy.elements._tags:figure` | `figure = ElementFactory('figure')` | Lowercase HTML `<figure>` element factory. |
+| `footer` | `webcompy.elements._tags:footer` | `footer = ElementFactory('footer')` | Lowercase HTML `<footer>` element factory. |
+| `form` | `webcompy.elements._tags:form` | `form = ElementFactory('form')` | Lowercase HTML `<form>` element factory. |
+| `h1` | `webcompy.elements._tags:h1` | `h1 = ElementFactory('h1')` | Lowercase HTML `<h1>` element factory. |
+| `h2` | `webcompy.elements._tags:h2` | `h2 = ElementFactory('h2')` | Lowercase HTML `<h2>` element factory. |
+| `h3` | `webcompy.elements._tags:h3` | `h3 = ElementFactory('h3')` | Lowercase HTML `<h3>` element factory. |
+| `h4` | `webcompy.elements._tags:h4` | `h4 = ElementFactory('h4')` | Lowercase HTML `<h4>` element factory. |
+| `h5` | `webcompy.elements._tags:h5` | `h5 = ElementFactory('h5')` | Lowercase HTML `<h5>` element factory. |
+| `h6` | `webcompy.elements._tags:h6` | `h6 = ElementFactory('h6')` | Lowercase HTML `<h6>` element factory. |
+| `header` | `webcompy.elements._tags:header` | `header = ElementFactory('header')` | Lowercase HTML `<header>` element factory. |
+| `hr` | `webcompy.elements._tags:hr` | `hr = ElementFactory('hr')` | Lowercase HTML `<hr>` element factory. |
+| `i` | `webcompy.elements._tags:i` | `i = ElementFactory('i')` | Lowercase HTML `<i>` element factory. |
+| `iframe` | `webcompy.elements._tags:iframe` | `iframe = ElementFactory('iframe')` | Lowercase HTML `<iframe>` element factory. |
+| `img` | `webcompy.elements._tags:img` | `img = ElementFactory('img')` | Lowercase HTML `<img>` element factory. |
+| `input_` | `webcompy.elements._tags:input_` | `input_ = ElementFactory('input')` | Lowercase HTML `<input>` element factory. |
+| `ins` | `webcompy.elements._tags:ins` | `ins = ElementFactory('ins')` | Lowercase HTML `<ins>` element factory. |
+| `kbd` | `webcompy.elements._tags:kbd` | `kbd = ElementFactory('kbd')` | Lowercase HTML `<kbd>` element factory. |
+| `label` | `webcompy.elements._tags:label` | `label = ElementFactory('label')` | Lowercase HTML `<label>` element factory. |
+| `legend` | `webcompy.elements._tags:legend` | `legend = ElementFactory('legend')` | Lowercase HTML `<legend>` element factory. |
+| `li` | `webcompy.elements._tags:li` | `li = ElementFactory('li')` | Lowercase HTML `<li>` element factory. |
+| `main` | `webcompy.elements._tags:main` | `main = ElementFactory('main')` | Lowercase HTML `<main>` element factory. |
+| `map_` | `webcompy.elements._tags:map_` | `map_ = ElementFactory('map')` | Lowercase HTML `<map>` element factory. |
+| `mark` | `webcompy.elements._tags:mark` | `mark = ElementFactory('mark')` | Lowercase HTML `<mark>` element factory. |
+| `math` | `webcompy.elements._tags:math` | `math = ElementFactory('math')` | Lowercase HTML `<math>` element factory. |
+| `menu` | `webcompy.elements._tags:menu` | `menu = ElementFactory('menu')` | Lowercase HTML `<menu>` element factory. |
+| `meter` | `webcompy.elements._tags:meter` | `meter = ElementFactory('meter')` | Lowercase HTML `<meter>` element factory. |
+| `nav` | `webcompy.elements._tags:nav` | `nav = ElementFactory('nav')` | Lowercase HTML `<nav>` element factory. |
+| `object_` | `webcompy.elements._tags:object_` | `object_ = ElementFactory('object')` | Lowercase HTML `<object>` element factory. |
+| `ol` | `webcompy.elements._tags:ol` | `ol = ElementFactory('ol')` | Lowercase HTML `<ol>` element factory. |
+| `optgroup` | `webcompy.elements._tags:optgroup` | `optgroup = ElementFactory('optgroup')` | Lowercase HTML `<optgroup>` element factory. |
+| `option` | `webcompy.elements._tags:option` | `option = ElementFactory('option')` | Lowercase HTML `<option>` element factory. |
+| `output` | `webcompy.elements._tags:output` | `output = ElementFactory('output')` | Lowercase HTML `<output>` element factory. |
+| `p` | `webcompy.elements._tags:p` | `p = ElementFactory('p')` | Lowercase HTML `<p>` element factory. |
+| `param` | `webcompy.elements._tags:param` | `param = ElementFactory('param')` | Lowercase HTML `<param>` element factory. |
+| `picture` | `webcompy.elements._tags:picture` | `picture = ElementFactory('picture')` | Lowercase HTML `<picture>` element factory. |
+| `portal` | `webcompy.elements._tags:portal` | `portal = ElementFactory('portal')` | Lowercase HTML `<portal>` element factory. |
+| `pre` | `webcompy.elements._tags:pre` | `pre = ElementFactory('pre')` | Lowercase HTML `<pre>` element factory. |
+| `progress` | `webcompy.elements._tags:progress` | `progress = ElementFactory('progress')` | Lowercase HTML `<progress>` element factory. |
+| `q` | `webcompy.elements._tags:q` | `q = ElementFactory('q')` | Lowercase HTML `<q>` element factory. |
+| `rp` | `webcompy.elements._tags:rp` | `rp = ElementFactory('rp')` | Lowercase HTML `<rp>` element factory. |
+| `rt` | `webcompy.elements._tags:rt` | `rt = ElementFactory('rt')` | Lowercase HTML `<rt>` element factory. |
+| `ruby` | `webcompy.elements._tags:ruby` | `ruby = ElementFactory('ruby')` | Lowercase HTML `<ruby>` element factory. |
+| `s` | `webcompy.elements._tags:s` | `s = ElementFactory('s')` | Lowercase HTML `<s>` element factory. |
+| `samp` | `webcompy.elements._tags:samp` | `samp = ElementFactory('samp')` | Lowercase HTML `<samp>` element factory. |
+| `section` | `webcompy.elements._tags:section` | `section = ElementFactory('section')` | Lowercase HTML `<section>` element factory. |
+| `select` | `webcompy.elements._tags:select` | `select = ElementFactory('select')` | Lowercase HTML `<select>` element factory. |
+| `small` | `webcompy.elements._tags:small` | `small = ElementFactory('small')` | Lowercase HTML `<small>` element factory. |
+| `source` | `webcompy.elements._tags:source` | `source = ElementFactory('source')` | Lowercase HTML `<source>` element factory. |
+| `span` | `webcompy.elements._tags:span` | `span = ElementFactory('span')` | Lowercase HTML `<span>` element factory. |
+| `strong` | `webcompy.elements._tags:strong` | `strong = ElementFactory('strong')` | Lowercase HTML `<strong>` element factory. |
+| `sub` | `webcompy.elements._tags:sub` | `sub = ElementFactory('sub')` | Lowercase HTML `<sub>` element factory. |
+| `summary` | `webcompy.elements._tags:summary` | `summary = ElementFactory('summary')` | Lowercase HTML `<summary>` element factory. |
+| `sup` | `webcompy.elements._tags:sup` | `sup = ElementFactory('sup')` | Lowercase HTML `<sup>` element factory. |
+| `svg` | `webcompy.elements._tags:svg` | `svg = ElementFactory('svg')` | Lowercase HTML `<svg>` element factory. |
+| `table` | `webcompy.elements._tags:table` | `table = ElementFactory('table')` | Lowercase HTML `<table>` element factory. |
+| `tbody` | `webcompy.elements._tags:tbody` | `tbody = ElementFactory('tbody')` | Lowercase HTML `<tbody>` element factory. |
+| `td` | `webcompy.elements._tags:td` | `td = ElementFactory('td')` | Lowercase HTML `<td>` element factory. |
+| `textarea` | `webcompy.elements._tags:textarea` | `textarea = ElementFactory('textarea')` | Lowercase HTML `<textarea>` element factory. |
+| `tfoot` | `webcompy.elements._tags:tfoot` | `tfoot = ElementFactory('tfoot')` | Lowercase HTML `<tfoot>` element factory. |
+| `th` | `webcompy.elements._tags:th` | `th = ElementFactory('th')` | Lowercase HTML `<th>` element factory. |
+| `thead` | `webcompy.elements._tags:thead` | `thead = ElementFactory('thead')` | Lowercase HTML `<thead>` element factory. |
+| `time` | `webcompy.elements._tags:time` | `time = ElementFactory('time')` | Lowercase HTML `<time>` element factory. |
+| `tr` | `webcompy.elements._tags:tr` | `tr = ElementFactory('tr')` | Lowercase HTML `<tr>` element factory. |
+| `track` | `webcompy.elements._tags:track` | `track = ElementFactory('track')` | Lowercase HTML `<track>` element factory. |
+| `u` | `webcompy.elements._tags:u` | `u = ElementFactory('u')` | Lowercase HTML `<u>` element factory. |
+| `ul` | `webcompy.elements._tags:ul` | `ul = ElementFactory('ul')` | Lowercase HTML `<ul>` element factory. |
+| `var` | `webcompy.elements._tags:var` | `var = ElementFactory('var')` | Lowercase HTML `<var>` element factory. |
+| `video` | `webcompy.elements._tags:video` | `video = ElementFactory('video')` | Lowercase HTML `<video>` element factory. |
+| `wbr` | `webcompy.elements._tags:wbr` | `wbr = ElementFactory('wbr')` | Lowercase HTML `<wbr>` element factory. |
+
+## Raw Element Helpers
+
+### break_line
+
+```python
+def break_line() -> NewLine
+```
+
+Key: `webcompy.elements.raw._factory:break_line` · Exports: `from webcompy.elements.raw import break_line`
+
+Create a line break element.
+
+**Returns:** A `NewLine` element rendering as a `<br>` node.
+
+### create_element
+
+```python
+def create_element(
+    tag_name: HtmlTags,
+    /,
+    attributes: dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef],
+    *children: ElementChildren,
+) -> Element
+```
+
+Key: `webcompy.elements.raw._factory:create_element` · Exports: `from webcompy.elements.raw import create_element`
+
+Create a reactive element of the given tag from an attribute mapping.
+
+Attribute values accept reactive signals that keep the DOM attribute in sync, event keys from `event()` attach handlers, and `noderef` captures the node in a `DomNodeRef`.
+
+**Args:**
+
+- `tag_name`: HTML tag name.
+- `attributes`: Mapping of attribute names (plus `event()`/`noderef` keys) to static or reactive values.
+- `*children`: Child elements, strings, or reactive values.
+
+**Returns:** The configured `Element` node.
+
+### event
+
+```python
+def event(event_name: str) -> EventKey
+```
+
+Key: `webcompy.elements.raw._factory:event` · Exports: `from webcompy.elements.raw import event`
+
+Return an attribute key binding an event handler for `event_name`.
+
+Use the returned key in a `create_element` or uppercase tag factory attribute mapping with a callable value to attach a listener for the named DOM event, including custom hyphenated or namespaced events.
+
+**Args:**
+
+- `event_name`: DOM event name such as `click`, `input`, or `sl-change`.
+
+**Returns:** Attribute key that routes the corresponding value as an event handler.
+
+### noderef
+
+```python
+noderef = DomNodeRefKey(':ref')
+```
+
+Key: `webcompy.elements.raw._factory:noderef` · Exports: `from webcompy.elements.raw import noderef`
+
+Attribute key marking a `DomNodeRef` value that captures the element's DOM node.
+
+## Raw HTML Tag Factories
+
+| Symbol | Key | Signature | Summary |
+| --- | --- | --- | --- |
+| `A` | `webcompy.elements.raw._tags:A` | `A = partial(create_element, 'a')` | HTML `<a>` element factory. |
+| `ABBR` | `webcompy.elements.raw._tags:ABBR` | `ABBR = partial(create_element, 'abbr')` | HTML `<abbr>` element factory. |
+| `ADDRESS` | `webcompy.elements.raw._tags:ADDRESS` | `ADDRESS = partial(create_element, 'address')` | HTML `<address>` element factory. |
+| `AREA` | `webcompy.elements.raw._tags:AREA` | `AREA = partial(create_element, 'area')` | HTML `<area>` element factory. |
+| `ARTICLE` | `webcompy.elements.raw._tags:ARTICLE` | `ARTICLE = partial(create_element, 'article')` | HTML `<article>` element factory. |
+| `ASIDE` | `webcompy.elements.raw._tags:ASIDE` | `ASIDE = partial(create_element, 'aside')` | HTML `<aside>` element factory. |
+| `AUDIO` | `webcompy.elements.raw._tags:AUDIO` | `AUDIO = partial(create_element, 'audio')` | HTML `<audio>` element factory. |
+| `B` | `webcompy.elements.raw._tags:B` | `B = partial(create_element, 'b')` | HTML `<b>` element factory. |
+| `BDI` | `webcompy.elements.raw._tags:BDI` | `BDI = partial(create_element, 'bdi')` | HTML `<bdi>` element factory. |
+| `BDO` | `webcompy.elements.raw._tags:BDO` | `BDO = partial(create_element, 'bdo')` | HTML `<bdo>` element factory. |
+| `BLOCKQUOTE` | `webcompy.elements.raw._tags:BLOCKQUOTE` | `BLOCKQUOTE = partial(create_element, 'blockquote')` | HTML `<blockquote>` element factory. |
+| `BR` | `webcompy.elements.raw._tags:BR` | `BR = lambda: break_line()` | HTML `<br>` element factory. |
+| `BUTTON` | `webcompy.elements.raw._tags:BUTTON` | `BUTTON = partial(create_element, 'button')` | HTML `<button>` element factory. |
+| `CANVAS` | `webcompy.elements.raw._tags:CANVAS` | `CANVAS = partial(create_element, 'canvas')` | HTML `<canvas>` element factory. |
+| `CAPTION` | `webcompy.elements.raw._tags:CAPTION` | `CAPTION = partial(create_element, 'caption')` | HTML `<caption>` element factory. |
+| `CITE` | `webcompy.elements.raw._tags:CITE` | `CITE = partial(create_element, 'cite')` | HTML `<cite>` element factory. |
+| `CODE` | `webcompy.elements.raw._tags:CODE` | `CODE = partial(create_element, 'code')` | HTML `<code>` element factory. |
+| `COL` | `webcompy.elements.raw._tags:COL` | `COL = partial(create_element, 'col')` | HTML `<col>` element factory. |
+| `COLGROUP` | `webcompy.elements.raw._tags:COLGROUP` | `COLGROUP = partial(create_element, 'colgroup')` | HTML `<colgroup>` element factory. |
+| `DATA` | `webcompy.elements.raw._tags:DATA` | `DATA = partial(create_element, 'data')` | HTML `<data>` element factory. |
+| `DATALIST` | `webcompy.elements.raw._tags:DATALIST` | `DATALIST = partial(create_element, 'datalist')` | HTML `<datalist>` element factory. |
+| `DD` | `webcompy.elements.raw._tags:DD` | `DD = partial(create_element, 'dd')` | HTML `<dd>` element factory. |
+| `DEL` | `webcompy.elements.raw._tags:DEL` | `DEL = partial(create_element, 'del')` | HTML `<del>` element factory. |
+| `DETAILS` | `webcompy.elements.raw._tags:DETAILS` | `DETAILS = partial(create_element, 'details')` | HTML `<details>` element factory. |
+| `DFN` | `webcompy.elements.raw._tags:DFN` | `DFN = partial(create_element, 'dfn')` | HTML `<dfn>` element factory. |
+| `DIALOG` | `webcompy.elements.raw._tags:DIALOG` | `DIALOG = partial(create_element, 'dialog')` | HTML `<dialog>` element factory. |
+| `DIV` | `webcompy.elements.raw._tags:DIV` | `DIV = partial(create_element, 'div')` | HTML `<div>` element factory. |
+| `DL` | `webcompy.elements.raw._tags:DL` | `DL = partial(create_element, 'dl')` | HTML `<dl>` element factory. |
+| `DT` | `webcompy.elements.raw._tags:DT` | `DT = partial(create_element, 'dt')` | HTML `<dt>` element factory. |
+| `EM` | `webcompy.elements.raw._tags:EM` | `EM = partial(create_element, 'em')` | HTML `<em>` element factory. |
+| `EMBED` | `webcompy.elements.raw._tags:EMBED` | `EMBED = partial(create_element, 'embed')` | HTML `<embed>` element factory. |
+| `FIELDSET` | `webcompy.elements.raw._tags:FIELDSET` | `FIELDSET = partial(create_element, 'fieldset')` | HTML `<fieldset>` element factory. |
+| `FIGCAPTION` | `webcompy.elements.raw._tags:FIGCAPTION` | `FIGCAPTION = partial(create_element, 'figcaption')` | HTML `<figcaption>` element factory. |
+| `FIGURE` | `webcompy.elements.raw._tags:FIGURE` | `FIGURE = partial(create_element, 'figure')` | HTML `<figure>` element factory. |
+| `FOOTER` | `webcompy.elements.raw._tags:FOOTER` | `FOOTER = partial(create_element, 'footer')` | HTML `<footer>` element factory. |
+| `FORM` | `webcompy.elements.raw._tags:FORM` | `FORM = partial(create_element, 'form')` | HTML `<form>` element factory. |
+| `H1` | `webcompy.elements.raw._tags:H1` | `H1 = partial(create_element, 'h1')` | HTML `<h1>` element factory. |
+| `H2` | `webcompy.elements.raw._tags:H2` | `H2 = partial(create_element, 'h2')` | HTML `<h2>` element factory. |
+| `H3` | `webcompy.elements.raw._tags:H3` | `H3 = partial(create_element, 'h3')` | HTML `<h3>` element factory. |
+| `H4` | `webcompy.elements.raw._tags:H4` | `H4 = partial(create_element, 'h4')` | HTML `<h4>` element factory. |
+| `H5` | `webcompy.elements.raw._tags:H5` | `H5 = partial(create_element, 'h5')` | HTML `<h5>` element factory. |
+| `H6` | `webcompy.elements.raw._tags:H6` | `H6 = partial(create_element, 'h6')` | HTML `<h6>` element factory. |
+| `HEADER` | `webcompy.elements.raw._tags:HEADER` | `HEADER = partial(create_element, 'header')` | HTML `<header>` element factory. |
+| `HR` | `webcompy.elements.raw._tags:HR` | `HR = partial(create_element, 'hr')` | HTML `<hr>` element factory. |
+| `I` | `webcompy.elements.raw._tags:I` | `I = partial(create_element, 'i')` | HTML `<i>` element factory. |
+| `IFRAME` | `webcompy.elements.raw._tags:IFRAME` | `IFRAME = partial(create_element, 'iframe')` | HTML `<iframe>` element factory. |
+| `IMG` | `webcompy.elements.raw._tags:IMG` | `IMG = partial(create_element, 'img')` | HTML `<img>` element factory. |
+| `INPUT` | `webcompy.elements.raw._tags:INPUT` | `INPUT = partial(create_element, 'input')` | HTML `<input>` element factory. |
+| `INS` | `webcompy.elements.raw._tags:INS` | `INS = partial(create_element, 'ins')` | HTML `<ins>` element factory. |
+| `KBD` | `webcompy.elements.raw._tags:KBD` | `KBD = partial(create_element, 'kbd')` | HTML `<kbd>` element factory. |
+| `LABEL` | `webcompy.elements.raw._tags:LABEL` | `LABEL = partial(create_element, 'label')` | HTML `<label>` element factory. |
+| `LEGEND` | `webcompy.elements.raw._tags:LEGEND` | `LEGEND = partial(create_element, 'legend')` | HTML `<legend>` element factory. |
+| `LI` | `webcompy.elements.raw._tags:LI` | `LI = partial(create_element, 'li')` | HTML `<li>` element factory. |
+| `MAIN` | `webcompy.elements.raw._tags:MAIN` | `MAIN = partial(create_element, 'main')` | HTML `<main>` element factory. |
+| `MAP` | `webcompy.elements.raw._tags:MAP` | `MAP = partial(create_element, 'map')` | HTML `<map>` element factory. |
+| `MARK` | `webcompy.elements.raw._tags:MARK` | `MARK = partial(create_element, 'mark')` | HTML `<mark>` element factory. |
+| `MATH` | `webcompy.elements.raw._tags:MATH` | `MATH = partial(create_element, 'math')` | HTML `<math>` element factory. |
+| `MENU` | `webcompy.elements.raw._tags:MENU` | `MENU = partial(create_element, 'menu')` | HTML `<menu>` element factory. |
+| `METER` | `webcompy.elements.raw._tags:METER` | `METER = partial(create_element, 'meter')` | HTML `<meter>` element factory. |
+| `NAV` | `webcompy.elements.raw._tags:NAV` | `NAV = partial(create_element, 'nav')` | HTML `<nav>` element factory. |
+| `OBJECT` | `webcompy.elements.raw._tags:OBJECT` | `OBJECT = partial(create_element, 'object')` | HTML `<object>` element factory. |
+| `OL` | `webcompy.elements.raw._tags:OL` | `OL = partial(create_element, 'ol')` | HTML `<ol>` element factory. |
+| `OPTGROUP` | `webcompy.elements.raw._tags:OPTGROUP` | `OPTGROUP = partial(create_element, 'optgroup')` | HTML `<optgroup>` element factory. |
+| `OPTION` | `webcompy.elements.raw._tags:OPTION` | `OPTION = partial(create_element, 'option')` | HTML `<option>` element factory. |
+| `OUTPUT` | `webcompy.elements.raw._tags:OUTPUT` | `OUTPUT = partial(create_element, 'output')` | HTML `<output>` element factory. |
+| `P` | `webcompy.elements.raw._tags:P` | `P = partial(create_element, 'p')` | HTML `<p>` element factory. |
+| `PARAM` | `webcompy.elements.raw._tags:PARAM` | `PARAM = partial(create_element, 'param')` | HTML `<param>` element factory. |
+| `PICTURE` | `webcompy.elements.raw._tags:PICTURE` | `PICTURE = partial(create_element, 'picture')` | HTML `<picture>` element factory. |
+| `PORTAL` | `webcompy.elements.raw._tags:PORTAL` | `PORTAL = partial(create_element, 'portal')` | HTML `<portal>` element factory. |
+| `PRE` | `webcompy.elements.raw._tags:PRE` | `PRE = partial(create_element, 'pre')` | HTML `<pre>` element factory. |
+| `PROGRESS` | `webcompy.elements.raw._tags:PROGRESS` | `PROGRESS = partial(create_element, 'progress')` | HTML `<progress>` element factory. |
+| `Q` | `webcompy.elements.raw._tags:Q` | `Q = partial(create_element, 'q')` | HTML `<q>` element factory. |
+| `RP` | `webcompy.elements.raw._tags:RP` | `RP = partial(create_element, 'rp')` | HTML `<rp>` element factory. |
+| `RT` | `webcompy.elements.raw._tags:RT` | `RT = partial(create_element, 'rt')` | HTML `<rt>` element factory. |
+| `RUBY` | `webcompy.elements.raw._tags:RUBY` | `RUBY = partial(create_element, 'ruby')` | HTML `<ruby>` element factory. |
+| `S` | `webcompy.elements.raw._tags:S` | `S = partial(create_element, 's')` | HTML `<s>` element factory. |
+| `SAMP` | `webcompy.elements.raw._tags:SAMP` | `SAMP = partial(create_element, 'samp')` | HTML `<samp>` element factory. |
+| `SECTION` | `webcompy.elements.raw._tags:SECTION` | `SECTION = partial(create_element, 'section')` | HTML `<section>` element factory. |
+| `SELECT` | `webcompy.elements.raw._tags:SELECT` | `SELECT = partial(create_element, 'select')` | HTML `<select>` element factory. |
+| `SMALL` | `webcompy.elements.raw._tags:SMALL` | `SMALL = partial(create_element, 'small')` | HTML `<small>` element factory. |
+| `SOURCE` | `webcompy.elements.raw._tags:SOURCE` | `SOURCE = partial(create_element, 'source')` | HTML `<source>` element factory. |
+| `SPAN` | `webcompy.elements.raw._tags:SPAN` | `SPAN = partial(create_element, 'span')` | HTML `<span>` element factory. |
+| `STRONG` | `webcompy.elements.raw._tags:STRONG` | `STRONG = partial(create_element, 'strong')` | HTML `<strong>` element factory. |
+| `SUB` | `webcompy.elements.raw._tags:SUB` | `SUB = partial(create_element, 'sub')` | HTML `<sub>` element factory. |
+| `SUMMARY` | `webcompy.elements.raw._tags:SUMMARY` | `SUMMARY = partial(create_element, 'summary')` | HTML `<summary>` element factory. |
+| `SUP` | `webcompy.elements.raw._tags:SUP` | `SUP = partial(create_element, 'sup')` | HTML `<sup>` element factory. |
+| `SVG` | `webcompy.elements.raw._tags:SVG` | `SVG = partial(create_element, 'svg')` | HTML `<svg>` element factory. |
+| `TABLE` | `webcompy.elements.raw._tags:TABLE` | `TABLE = partial(create_element, 'table')` | HTML `<table>` element factory. |
+| `TBODY` | `webcompy.elements.raw._tags:TBODY` | `TBODY = partial(create_element, 'tbody')` | HTML `<tbody>` element factory. |
+| `TD` | `webcompy.elements.raw._tags:TD` | `TD = partial(create_element, 'td')` | HTML `<td>` element factory. |
+| `TEXTAREA` | `webcompy.elements.raw._tags:TEXTAREA` | `TEXTAREA = partial(create_element, 'textarea')` | HTML `<textarea>` element factory. |
+| `TFOOT` | `webcompy.elements.raw._tags:TFOOT` | `TFOOT = partial(create_element, 'tfoot')` | HTML `<tfoot>` element factory. |
+| `TH` | `webcompy.elements.raw._tags:TH` | `TH = partial(create_element, 'th')` | HTML `<th>` element factory. |
+| `THEAD` | `webcompy.elements.raw._tags:THEAD` | `THEAD = partial(create_element, 'thead')` | HTML `<thead>` element factory. |
+| `TIME` | `webcompy.elements.raw._tags:TIME` | `TIME = partial(create_element, 'time')` | HTML `<time>` element factory. |
+| `TR` | `webcompy.elements.raw._tags:TR` | `TR = partial(create_element, 'tr')` | HTML `<tr>` element factory. |
+| `TRACK` | `webcompy.elements.raw._tags:TRACK` | `TRACK = partial(create_element, 'track')` | HTML `<track>` element factory. |
+| `U` | `webcompy.elements.raw._tags:U` | `U = partial(create_element, 'u')` | HTML `<u>` element factory. |
+| `UL` | `webcompy.elements.raw._tags:UL` | `UL = partial(create_element, 'ul')` | HTML `<ul>` element factory. |
+| `VAR` | `webcompy.elements.raw._tags:VAR` | `VAR = partial(create_element, 'var')` | HTML `<var>` element factory. |
+| `VIDEO` | `webcompy.elements.raw._tags:VIDEO` | `VIDEO = partial(create_element, 'video')` | HTML `<video>` element factory. |
+| `WBR` | `webcompy.elements.raw._tags:WBR` | `WBR = partial(create_element, 'wbr')` | HTML `<wbr>` element factory. |
 
 <!-- generated:end -->
 

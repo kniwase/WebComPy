@@ -45,6 +45,12 @@ def test_api_reference_covers_all_elements_raw_and_reactive_view_exports() -> No
         (mod_name, export_name): sym for sym in surface.values() for mod_name, export_name in sym.exports
     }
     elements_assigned = {sym.key for syms in assigned["api_core_elements_routing.md"].values() for sym in syms}
+    key_to_page = {
+        sym.key: page_name for page_name, clusters in assigned.items() for syms in clusters.values() for sym in syms
+    }
+    page_texts = {
+        page_name: (ROOT / "docs_app" / "documents" / page_name).read_text(encoding="utf-8") for page_name in assigned
+    }
 
     submodule_exports = {"typealias", "types"}
     for name in webcompy_elements.__all__:
@@ -52,8 +58,11 @@ def test_api_reference_covers_all_elements_raw_and_reactive_view_exports() -> No
             continue
         sym = exports_by_mod_name.get(("webcompy.elements", name))
         assert sym is not None, f"webcompy.elements.{name} not resolved in public API surface"
-        assert sym.key in elements_assigned, f"webcompy.elements.{name} ({sym.key}) not assigned to elements page"
-        assert f"`{sym.key}`" in page_text, f"webcompy.elements.{name} ({sym.key}) missing from API reference markdown"
+        owner_page = key_to_page.get(sym.key)
+        assert owner_page is not None, f"webcompy.elements.{name} ({sym.key}) not assigned to any API page"
+        assert f"`{sym.key}`" in page_texts[owner_page], (
+            f"webcompy.elements.{name} ({sym.key}) missing from {owner_page}"
+        )
 
     for name in webcompy_raw.__all__:
         sym = exports_by_mod_name.get(("webcompy.elements.raw", name))

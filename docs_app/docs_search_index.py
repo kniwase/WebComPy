@@ -32,7 +32,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/getting-started/quickstart": {
         "description": "Create a WebComPy project, start the dev server, and "
-        "render your first component using webcompy.html.",
+        "render your first component using webcompy.elements.",
         "headings": ("Create a project", "Start the dev server", "Your first component"),
     },
     "/documents/getting-started/project-structure": {
@@ -50,8 +50,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/guides/todo-app-shell": {
         "description": "Model tasks in a ReactiveList, track a filter signal with "
         "use_state, derive counts and filtered views with "
-        "use_computed, and render keyed lists with webcompy.html and "
-        "reactive_view.",
+        "use_computed, and render keyed lists with webcompy.elements "
+        "and reactive_view.",
         "headings": (
             "Defining task state with use_reactive_list() and Signal",
             "Deriving counts and filtered views with use_computed()",
@@ -61,7 +61,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/guides/todo-components": {
         "description": "Extract TodoItem and TodoToolbar into reusable "
         "@define_component() components using props, subscript "
-        "slots, webcompy.html, and reactive_view.",
+        "slots, webcompy.elements, and reactive_view.",
         "headings": (
             "Defining multi-word components with @define_component()",
             "Passing props and default slots into TodoToolbar",
@@ -142,11 +142,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/elements-and-events": {
-        "description": "Build reactive DOM trees in Python with webcompy.html "
-        "call-and-subscript factories, rich cls/style bindings, "
-        "events, two-way bind, and DomNodeRef.",
+        "description": "Build reactive DOM trees in Python with "
+        "webcompy.elements call-and-subscript factories, rich "
+        "cls/style bindings, events, two-way bind, and "
+        "DomNodeRef.",
         "headings": (
-            "The webcompy.html expression DSL",
+            "The webcompy.elements expression DSL",
             "Attributes, rich cls, and inline style",
             "Events, two-way bind, refs, and keys",
             "Specialized element helpers",
@@ -726,19 +727,19 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/advanced/programmatic-elements": {
-        "description": "Build dynamic element trees, explicit reactive "
-        "control flow, custom DOM event bindings, and "
-        "programmatic slot forwarding for plugins, "
-        "libraries, and non-.py environments.",
+        "description": "Build dynamic element trees with "
+        "webcompy.elements.raw, explicit reactive control "
+        "flow, custom DOM event bindings, and programmatic "
+        "slot forwarding for plugins, libraries, and non-.py "
+        "environments.",
         "headings": (
-            "When to use low-level primitives",
-            "Dynamic tags and direct Element construction",
+            "When to use webcompy.elements.raw and low-level primitives",
+            "Dictionary-based construction with webcompy.elements.raw",
             "Explicit reactive control flow",
             "Conditional branching with switch()",
             "Reactive collections with repeat()",
             "Programmatic slot forwarding",
             "Custom hyphenated and namespaced DOM events",
-            "Backward-compatibility syntax reference",
         ),
     },
     "/documents/advanced/i18n": {
@@ -761,7 +762,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Pitfalls",
             "Late client-side locale mutation breaks parity",
             "Providing a pre-built instance instead of a factory",
-            "Evaluating t() directly in webcompy.html children without reactive tracking",
+            "Evaluating t() directly in webcompy.elements children without reactive tracking",
             'Missing "other" key or duplicate rule registration',
         ),
     },
@@ -926,7 +927,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/examples/hello-world": {
         "description": "Minimal WebComPy application demonstrating @define_component, "
-        "ComponentContext, webcompy.html tag factories, and "
+        "ComponentContext, webcompy.elements tag factories, and "
         "WebComPyApp bootstrapping.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
@@ -1198,10 +1199,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": (
             "Elements, Control Flow & Head",
             "AttrValue",
-            "break_line",
             "client_only",
             "ClientOnlyElement",
-            "create_element",
             "DomNodeRef",
             "Element",
             "ElementAbstract",
@@ -1209,14 +1208,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "ElementChildren",
             "ElementFactory",
             "ErrorBoundaryElement",
-            "event",
             "EventHandler",
             "FragmentElement",
             "HeadElement",
             "HtmlTags",
             "MultiLineTextElement",
             "NewLine",
-            "noderef",
             "raw_html",
             "repeat",
             "RepeatElement",
@@ -1258,6 +1255,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "RPC_MIDDLEWARE_KEY",
             "SUSPENSE_RESOLVING_KEY",
             "HTML Tag Factories",
+            "Raw Element Helpers",
+            "break_line",
+            "create_element",
+            "event",
+            "noderef",
+            "Raw HTML Tag Factories",
         ),
     },
     "/documents/api/data": {
