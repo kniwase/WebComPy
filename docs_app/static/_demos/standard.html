@@ -283,6 +283,23 @@
       }
     };
 
+    const hasParentMainScript = () => {
+      if (!parentDoc) {
+        return false;
+      }
+      try {
+        return Boolean(
+          parentDoc.querySelector('script[type="module"][src*="/_webcompy-runtime/main."]'),
+        );
+      } catch (_err) {
+        parentDoc = null;
+        return false;
+      }
+    };
+
+    const hasParentRuntimeConfig = () =>
+      hasParentManifest() && hasParentMainScript();
+
     const isParentLoading = () => {
       if (!parentDoc) {
         return false;
@@ -434,7 +451,7 @@
       document.body.appendChild(mainScript);
     };
 
-    if (parentDoc && !hasParentManifest() && isParentLoading()) {
+    if (parentDoc && !hasParentRuntimeConfig() && isParentLoading()) {
       let configObserver = null;
       const cleanupWait = () => {
         if (parentDoc) {
@@ -450,7 +467,7 @@
         }
       };
       const tryBoot = () => {
-        if (!hasParentManifest() && isParentLoading()) {
+        if (!hasParentRuntimeConfig() && isParentLoading()) {
           return false;
         }
         cleanupWait();

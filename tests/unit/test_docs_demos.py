@@ -754,6 +754,8 @@ def test_demo_shell_waits_for_loading_parent_py_config():
     shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
     assert 'readyState === "loading"' in shell_html
     assert "DOMContentLoaded" in shell_html
+    assert "hasParentMainScript" in shell_html
+    assert "hasParentRuntimeConfig" in shell_html
     assert "bootDemo" in shell_html
 
 
