@@ -1002,10 +1002,10 @@ Builds SHALL generate deterministic content-hashed bootstrap scripts under `/_we
 
 - **Boundary**: `api`
 
-`python -m webcompy init` SHALL generate starter application components authored exclusively with `webcompy.html` lowercase tag factories, zero-argument or keyword-argument component calls, `RouterLink[...]` subscript children, and `with reactive_view:` blocks for reactive conditionals and list rendering, containing zero uppercase `html.DIV`-style element calls.
+`python -m webcompy init` SHALL generate starter application components authored exclusively with `webcompy.elements` lowercase tag factories, zero-argument or keyword-argument component calls, `RouterLink[...]` subscript children, and `with reactive_view:` blocks for reactive conditionals and list rendering, containing zero `webcompy.elements.raw` uppercase element calls.
 
 #### Scenario: [API] Scaffolding a project produces standard DSL components that build and render
 
 - **WHEN** a developer runs `python -m webcompy init` in an empty directory and renders the scaffolded application
-- **THEN** every generated component module SHALL construct views via `webcompy.html` (and `with reactive_view:` on dynamic views) with zero uppercase `html.` tag factory calls
+- **THEN** every generated component module SHALL construct views via `webcompy.elements` (and `with reactive_view:` on dynamic views) with zero `webcompy.elements.raw` uppercase tag factory calls
 - **AND** rendering the scaffolded home, input, and FizzBuzz routes SHALL succeed without errors

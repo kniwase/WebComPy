@@ -648,10 +648,10 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 
 - **Traces**: `REQ-CLI-052`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: AST of `init_project()` starter components (`webcompy.html` imports, zero uppercase `html.<TAG>` calls), SSR/TestRenderer execution of home, input, FizzBuzz, and 404 routes
-- **Pass-Criteria**: AST inspection of all generated starter Python files SHALL find zero uppercase `html` tag factory calls, and rendering every scaffolded route SHALL produce valid HTML and reactive state transitions.
+- **Boundary-Classes**: `init_project()` starter AST (`webcompy.elements` imports, zero `elements.raw` uppercase calls), SSR rendering of home, input, FizzBuzz, and 404 routes
+- **Pass-Criteria**: Generated Python files SHALL import `webcompy.elements` with zero `elements.raw` uppercase calls, and all routes SHALL render valid HTML.
 
 #### Scenario: Traced requirement 052 holds
 
 - **WHEN** `init_project()` scaffolds a fresh project and its source AST and route rendering are verified
-- **THEN** zero uppercase `html` tag factory calls SHALL exist and all scaffolded routes SHALL render expected DOM output
+- **THEN** zero `webcompy.elements.raw` uppercase tag factory calls SHALL exist and all scaffolded routes SHALL render expected DOM output

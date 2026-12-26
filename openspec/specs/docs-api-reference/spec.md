@@ -33,17 +33,6 @@ API Reference pages SHALL confine hand-written content to lookup aids such as li
 - **WHEN** a reference page needs to explain a concept
 - **THEN** it SHALL link to the conceptual page instead of restating the explanation
 
-### Requirement: API reference generator shall cover webcompy.html and webcompy.reactive_view exports [REQ-DOCSAPI-004]
-
-- **Boundary**: `api`
-
-The API reference generation pipeline SHALL include `webcompy.html` (`ElementFactory`, `slot`, and the exported HTML tag factory catalog) and `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), failing `--check` mode whenever any public symbol in either module's `__all__` is undocumented or out of sync.
-
-#### Scenario: [API] Running API reference sync check on webcompy.html and webcompy.reactive_view
-
-- **WHEN** the API reference check script validates generated markdown against `webcompy.html` and `webcompy.reactive_view`
-- **THEN** validation SHALL exit `0` when all exported symbols and grouped tag tables match source docstrings and exit non-zero on drift
-
 ### Requirement: The API Reference category shall cover all four workspace packages [REQ-DOCSAPI-005]
 
 - **Boundary**: `contract`
@@ -59,3 +48,14 @@ The docs app SHALL register an API Reference category covering all four workspac
 
 - **WHEN** coverage tests run after the sub-router export
 - **THEN** the sub-router type and every public router method SHALL appear on the elements-and-routing reference page
+
+### Requirement: API reference generator shall cover webcompy.elements, webcompy.elements.raw, and webcompy.reactive_view exports [REQ-DOCSAPI-004]
+
+- **Boundary**: `api`
+
+The API reference generation pipeline SHALL include `webcompy.elements` (lowercase tag factories, `ElementFactory`, `slot`, and element primitives), `webcompy.elements.raw` (uppercase tag factories, `TEXT`, `BR`, and dict-based helpers) in a separate section, and `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), failing `--check` mode whenever any public symbol in those modules' `__all__` is undocumented or out of sync.
+
+#### Scenario: [API] Running API reference sync check on elements, elements.raw, and reactive_view
+
+- **WHEN** the API reference check script validates generated markdown against `webcompy.elements`, `webcompy.elements.raw`, and `webcompy.reactive_view`
+- **THEN** validation SHALL exit `0` when all exported symbols and separate standard versus raw tag tables match source docstrings and exit non-zero on drift

@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-`webcompy.elements.raw` SHALL expose every catalog uppercase dict-based tag factory (`HtmlTags` uppercased plus `BR`), `TEXT`, `create_element`, `event`, `noderef`, and `break_line`. `webcompy.elements` SHALL NOT eagerly import `raw`, SHALL omit `"raw"` from `__all__`, and SHALL NOT re-export those symbols at top level. Lazy lookup via `from webcompy.elements import raw`, `elements.raw`, and `from webcompy.elements.raw import ...` SHALL return one module object.
+`webcompy.elements.raw` SHALL expose every uppercase tag factory (`HtmlTags` uppercased plus `BR`), `TEXT`, `create_element`, `event`, `noderef`, `break_line`, `EventKey`, `DomNodeRefKey`, `PreserveChildrenKey`, and `preserve_children_key`. `webcompy.elements` SHALL lazily load `raw`, omit `"raw"` from `__all__`, and exclude those symbols. `from webcompy.elements import raw`, `elements.raw`, and `from webcompy.elements.raw import ...` SHALL resolve to one module.
 
 #### Scenario: [API] Direct and lazy access resolve to the same raw module
 
@@ -15,8 +15,8 @@
 #### Scenario: [API] Raw module exposes uppercase catalog and dict-based helpers excluded from elements
 
 - **WHEN** a caller inspects `webcompy.elements.raw.__all__` and `webcompy.elements.__all__`
-- **THEN** `webcompy.elements.raw` SHALL expose every catalog uppercase factory (`A`..`WBR`, `BR`), `TEXT`, `create_element`, `event`, `noderef`, and `break_line`
-- **AND** `webcompy.elements` SHALL omit `"raw"`, uppercase tag factories, `create_element`, `event`, `noderef`, and `break_line` from its top-level attributes and `__all__`
+- **THEN** `webcompy.elements.raw` SHALL expose every catalog uppercase factory (`A`..`WBR`, `BR`), `TEXT`, `create_element`, `event`, `noderef`, `break_line`, `EventKey`, `DomNodeRefKey`, `PreserveChildrenKey`, and `preserve_children_key`
+- **AND** `webcompy.elements` SHALL omit `"raw"`, uppercase tag factories, and those helpers from its top-level attributes and `__all__`
 
 #### Scenario: [API] Raw dict-based helpers bind custom hyphenated DOM events
 

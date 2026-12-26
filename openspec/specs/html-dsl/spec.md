@@ -6,46 +6,29 @@ Expression-based Python HTML DSL (`webcompy.html` and lowercase factories on `we
 
 ## Requirements
 
-### Requirement: Dual-surface lowercase HTML tag factories over the existing tag catalog [REQ-HTMLDSL-001]
+### Requirement: Unified lowercase HTML tag factories on webcompy.elements [REQ-HTMLDSL-001]
 
 - **Boundary**: `api`
 
-`webcompy.html` SHALL be a lazily loaded `webcompy` submodule (returned by `from webcompy import html`) exposing one lowercase `ElementFactory` per catalog tag (`HtmlTags` plus `br`) and re-exporting uppercase factories. `webcompy.elements.html` SHALL expose the same factory objects. `__all__` SHALL list `del_`, `input_`, `map_`, `object_` and omit `input`, `map`, `object`, which remain module attributes.
+`webcompy.elements` SHALL be a lazily loaded `webcompy` submodule exposing one lowercase `ElementFactory` per catalog tag (`HtmlTags` plus `br`) alongside element primitives, with uppercase factories excluded from `webcompy.elements`. `__all__` SHALL list `del_`, `input_`, `map_`, and `object_` and omit `input`, `map`, and `object`, which remain module attributes. `webcompy.html` and `webcompy.elements.html` SHALL NOT exist.
 
 #### Scenario: [API] Direct import and namespace access construct equivalent elements
 
-- **WHEN** a caller constructs `div(id="main")["Hello"]` via `from webcompy.html import div` and `html.div(id="main")["Hello"]` via `from webcompy import html`
+- **WHEN** a caller constructs `div(id="main")["Hello"]` via `from webcompy.elements import div` and `elements.div(id="main")["Hello"]` via `from webcompy import elements`
 - **THEN** both expressions SHALL return `Element` instances with tag `"div"`, attribute `id="main"`, and text child `"Hello"`
-- **AND** `html.DIV({"id": "main"}, "Hello")` on the same module SHALL remain callable and produce the same rendered HTML
+- **AND** importing `webcompy.html` or `webcompy.elements.html` SHALL raise `ModuleNotFoundError`
 
 #### Scenario: [API] Lowercase and uppercase catalogs stay in one-to-one parity
 
-- **WHEN** the lowercase factories of `webcompy.html` are enumerated and compared against the uppercase factories and the `HtmlTags` names plus `br`
-- **THEN** every catalog tag SHALL have exactly one lowercase factory and one uppercase factory producing the same tag name
-- **AND** no lowercase factory SHALL exist for a tag outside the catalog (for example `base`, `meta`, or `script`)
+- **WHEN** the lowercase factories of `webcompy.elements` are enumerated and compared against `HtmlTags` names plus `br` and uppercase factories on `webcompy.elements.raw`
+- **THEN** every catalog tag SHALL have exactly one lowercase `ElementFactory` on `webcompy.elements` and one uppercase factory on `webcompy.elements.raw`
+- **AND** no uppercase tag factory and no factory outside the catalog (for example `base`, `meta`, or `script`) SHALL be exposed on `webcompy.elements`
 
 #### Scenario: [API] Collision-safe tag aliases resolve to standard HTML tag names
 
-- **WHEN** a caller invokes `del_["old"]`, `input_(type="text")`, `map_(name="nav")`, `object_(data="x")`, or `html.input(type="text")` and inspects `webcompy.html.__all__`
+- **WHEN** a caller invokes `del_["old"]`, `input_(type="text")`, `map_(name="nav")`, `object_(data="x")`, or `elements.input(type="text")` and inspects `webcompy.elements.__all__`
 - **THEN** the resulting elements SHALL carry lowercase HTML tag names `"del"`, `"input"`, `"map"`, `"object"`, and `"input"` respectively
-- **AND** `webcompy.html.__all__` SHALL include `del_`, `input_`, `map_`, and `object_` and SHALL exclude `input`, `map`, and `object`
-
-### Requirement: Immutable two-stage call-and-subscript element construction [REQ-HTMLDSL-002]
-
-- **Boundary**: `api`
-
-Each non-void `ElementFactory` SHALL support `tag(**attrs)`, `tag[children]`, and `tag(**attrs)[children]`, returning an `Element`. Indexing a factory-built `Element` via `element[children]` SHALL return a new `Element` with the supplied children without mutating the original. Indexing an element that already has children, or an element not built by an `ElementFactory`, SHALL raise `WebComPyException`.
-
-#### Scenario: [API] Reusing a configured base element across multiple subscripts
-
-- **WHEN** a caller creates `pill = span(cls="pill")` and derives `a = pill["Alpha"]` and `b = pill["Beta"]`
-- **THEN** `a` SHALL render `<span class="pill">Alpha</span>` and `b` SHALL render `<span class="pill">Beta</span>`
-- **AND** `pill` SHALL retain zero children
-
-#### Scenario: [API] Double-subscripting or subscripting a legacy element is rejected
-
-- **WHEN** a caller evaluates `div["First"]["Second"]` or `html.DIV({})["Child"]`
-- **THEN** a `WebComPyException` SHALL be raised
+- **AND** `webcompy.elements.__all__` SHALL include `del_`, `input_`, `map_`, and `object_` and SHALL exclude `input`, `map`, and `object`
 
 ### Requirement: Void HTML element factories and bare child placement [REQ-HTMLDSL-003]
 
@@ -142,23 +125,23 @@ Subscript child brackets `[...]` SHALL accept a single child or a tuple of child
 
 #### Scenario: [API] Slot entries outside component subscripts are rejected on every child path
 
-- **WHEN** `slot("header")[h2["Title"]]` is placed inside `div[...]`, passed as a child to `html.DIV({}, ...)`, or returned as a component template root
+- **WHEN** `slot("header")[h2["Title"]]` is placed inside `div[...]`, passed as a child to `raw.DIV({}, ...)`, or returned as a component template root
 - **THEN** a `WebComPyComponentException` SHALL be raised
 
 ### Requirement: Static type annotations for global and tag-specific HTML attributes [REQ-HTMLDSL-010]
 
 - **Boundary**: `api`
 
-Public type stubs for `webcompy.html` and `webcompy.elements.html` SHALL declare typed keyword signatures for global attributes, `EventHandler` on `on_*`, `DomNodeRef` on `ref`, tag-specific attributes (`input_`, `button`, `a`, `form`, `img`, `label`, `select`, `option`, `textarea`), and `attrs: Mapping[str, AttrValue]`. Re-exported uppercase helpers including `TEXT` SHALL be publicly declared with zero unknown-import-symbol warnings.
+Public type stubs SHALL declare typed keyword signatures on `webcompy.elements` for global attributes, `EventHandler` on `on_*`, `DomNodeRef` on `ref`, tag-specific attributes (`input_`, `button`, `a`, `form`, `img`, `label`, `select`, `option`, `textarea`), and `attrs: Mapping[str, AttrValue]`. Public type stubs for `webcompy.elements.raw` SHALL declare uppercase tag factories, `TEXT`, `BR`, and low-level dict-based helpers with zero unknown-import-symbol warnings.
 
 #### Scenario: [API] Static type checker validates typed tag attributes and event handlers
 
-- **WHEN** `pyright` type-checks valid calls (`input_(type="email", bind=sig, on_input=fn)`, `a(href="/docs")["Docs"]`) and invalid calls (`input_(ref="not-a-ref")`, `button(on_click=123)`)
+- **WHEN** `pyright` type-checks valid calls (`input_(type="email", bind=sig, on_input=fn)`, `a(href="/docs")["Docs"]`) and invalid calls (`input_(ref="not-a-ref")`, `button(on_click=123)`) from `webcompy.elements`
 - **THEN** `pyright` SHALL report zero errors on the valid calls and report type errors on the invalid calls
 
 #### Scenario: [API] Static type checker resolves TEXT re-export with zero warnings
 
-- **WHEN** `pyright` checks `from webcompy.html import TEXT` and `from webcompy.elements.html import TEXT` and invokes `TEXT("hello")`
+- **WHEN** `pyright` checks `from webcompy.elements.raw import TEXT, DIV, create_element, event, noderef, break_line` and invokes `TEXT("hello")`
 - **THEN** `pyright` SHALL report zero errors and zero unknown-import-symbol warnings
 
 ### Requirement: Derived elements re-expand bindings with fresh framework-owned state [REQ-HTMLDSL-011]
@@ -193,4 +176,21 @@ Factory-built elements SHALL retain normalized pre-expansion configuration; each
 
 - **WHEN** a `Modal` renders `context.slots("header")` inside a conditional branch, receives `slot("header")[h2["Title"], p["Sub"]]`, and is opened, closed, and reopened
 - **THEN** each opening SHALL mount a new `FragmentElement` containing new `<h2>` and `<p>` nodes with identical markup
-- **AND** an eager slot containing `html.DIV({}, "legacy")` SHALL raise `WebComPyComponentException` on the second opening
+- **AND** an eager slot containing `raw.DIV({}, "raw")` SHALL raise `WebComPyComponentException` on the second opening
+
+### Requirement: Immutable two-stage call-and-subscript DSL construction [REQ-HTMLDSL-002]
+
+- **Boundary**: `api`
+
+Each non-void `ElementFactory` SHALL support `tag(**attrs)`, `tag[children]`, and `tag(**attrs)[children]`, returning an `Element`. Indexing a factory-built `Element` via `element[children]` SHALL return a new `Element` with the supplied children without mutating the original. Indexing an element that already has children, or an element not built by an `ElementFactory`, SHALL raise `WebComPyException`.
+
+#### Scenario: [API] Reusing a configured base element across multiple subscripts
+
+- **WHEN** a caller creates `pill = span(cls="pill")` and derives `a = pill["Alpha"]` and `b = pill["Beta"]`
+- **THEN** `a` SHALL render `<span class="pill">Alpha</span>` and `b` SHALL render `<span class="pill">Beta</span>`
+- **AND** `pill` SHALL retain zero children
+
+#### Scenario: [API] Double-subscripting or subscripting a raw dict-built element is rejected
+
+- **WHEN** a caller evaluates `div["First"]["Second"]` or `raw.DIV({})["Child"]`
+- **THEN** a `WebComPyException` SHALL be raised

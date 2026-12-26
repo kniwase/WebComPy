@@ -122,9 +122,9 @@ The preamble and checker SHALL include `webcompy.data` and `webcompy_server.data
 
 - **Boundary**: `api`
 
-`llms.txt`, `llms-small.txt`, and `llms-full.txt` SHALL include canonical examples of `webcompy.html` (`tag(**attrs)[children]`), `slot()`, zero-argument/keyword component calls, and `with reactive_view:` blocks imported from `webcompy.reactive_view` (including decoration-time grammar rules) while remaining within their enforced character budgets.
+`llms.txt`, `llms-small.txt`, and `llms-full.txt` SHALL include canonical examples of `webcompy.elements` (`tag(**attrs)[children]`), `slot()`, zero-argument/keyword component calls, and `with reactive_view:` blocks imported from `webcompy.reactive_view` (including decoration-time grammar rules) while remaining within their enforced character budgets.
 
 #### Scenario: [API] Validating LLM documentation after HTML DSL and reactive_view additions
 
 - **WHEN** the LLM documentation validation check runs against the generated `llms*.txt` outputs
-- **THEN** all three bundles SHALL contain `webcompy.html` and `reactive_view` usage rules and pass every budget and link validation check
+- **THEN** all three bundles SHALL contain `webcompy.elements` and `reactive_view` usage rules and pass every budget and link validation check

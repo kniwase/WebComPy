@@ -134,7 +134,7 @@ Inside `with reactive_view:`, constant literals and the values passed to `on_<ev
 
 - **Boundary**: `api`
 
-`reactive_view` SHALL be exported only by the lazily loaded `webcompy.reactive_view` submodule, which `webcompy.reactive_view` SHALL resolve to in every import order; neither `webcompy` nor `webcompy.html` SHALL re-export the object. It SHALL be a stateless singleton supporting `with reactive_view:`, `reactive_view()` returning a `ReactiveViewSlot`, and `@reactive_view`; entering either untransformed SHALL raise `WebComPyComponentException`.
+`reactive_view` SHALL be exported only by the lazily loaded `webcompy.reactive_view` submodule, which `webcompy.reactive_view` SHALL resolve to in every import order; neither `webcompy` nor `webcompy.elements` SHALL re-export the object. It SHALL be a stateless singleton supporting `with reactive_view:`, `reactive_view()` returning a `ReactiveViewSlot`, and `@reactive_view`; entering either untransformed SHALL raise `WebComPyComponentException`.
 
 #### Scenario: [API] Import order does not change what the names resolve to
 
