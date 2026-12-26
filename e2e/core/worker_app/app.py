@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
@@ -33,7 +34,7 @@ from worker_app.workers import worker
 
 
 @define_component()
-def WorkerHomePage(context: ComponentContext[None]):
+def WorkerHomePage(context: ComponentContext[Any]):
     context.set_title("Web Worker CLI E2E")
     client = use_worker(worker)
     executor = use_worker_executor(max_workers=2, min_workers=0, idle_timeout=2.0, serializer="codec")

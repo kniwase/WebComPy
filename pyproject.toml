@@ -101,6 +101,7 @@ root = [
     "packages/webcompy-testing/src",
     "e2e/core",
     "docs_app",
+    "docs_app/static/_demos",
 ]
 
 [tool.ty.src]

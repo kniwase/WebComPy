@@ -6,7 +6,7 @@ import contextlib
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Literal
 
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
@@ -27,6 +27,8 @@ class ToastRecord:
 
 class ToastState:
     """Queue state and dismissal handle for a Toast host."""
+
+    _remove: Callable[[str], None]
 
     def __init__(self, toasts: Signal[list[ToastRecord]], dismiss: Callable[[str], None]) -> None:
         self.toasts = toasts
@@ -111,6 +113,6 @@ def use_toast() -> tuple[ToastPush, ToastState]:
 
     state = ToastState(toasts=toasts, dismiss=_dismiss)
     # Attach _remove for host's on_leave_end
-    cast("Any", state)._remove = _remove
+    state._remove = _remove
 
     return _push, state

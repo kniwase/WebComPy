@@ -1,4 +1,5 @@
 import random
+from typing import Any
 
 from my_app.rpc_schema import AddParams, TickerParams, add, ticker
 from webcompy.aio import to_reactive_list
@@ -10,7 +11,7 @@ from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def RpcWsPage(context: ComponentContext[None]):
+def RpcWsPage(context: ComponentContext[Any]):
     context.set_title("RPC WebSocket - E2E")
 
     client = RpcWsClient(reconnect_base_delay=0.2)

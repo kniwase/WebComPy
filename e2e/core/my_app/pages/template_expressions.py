@@ -8,7 +8,7 @@ from webcompy.template import render_template
 
 
 @define_component()
-def TemplateExpressionsPage(context: ComponentContext[None]):
+def TemplateExpressionsPage(context: ComponentContext[Any]):
     context.set_title("Template Expressions - E2E")
 
     count = use_state(lambda: 5)

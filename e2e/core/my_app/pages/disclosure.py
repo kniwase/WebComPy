@@ -1,5 +1,7 @@
 """Disclosure components E2E page."""
 
+from typing import Any, cast
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.signal import use_state
@@ -7,7 +9,7 @@ from webcompy.ui import Accordion, Alert, Badge, Card, Collapse, Progress, Tabs
 
 
 @define_component()
-def DisclosurePage(context: ComponentContext[None]):
+def DisclosurePage(context: ComponentContext[Any]):
     """E2E page for disclosure and feedback components."""
 
     context.set_title("Disclosure - E2E")
@@ -22,7 +24,7 @@ def DisclosurePage(context: ComponentContext[None]):
         collapse_open.value = is_open
 
     def _bump(_event) -> None:
-        progress_value.value = min(100.0, float(progress_value.value) + 20)
+        progress_value.value = min(100, progress_value.value + 20)
 
     tabs = [
         {
@@ -53,24 +55,24 @@ def DisclosurePage(context: ComponentContext[None]):
     return html.DIV(
         {"data-testid": "disclosure-page"},
         html.H2({}, "Tabs"),
-        Tabs({"tabs": tabs, "active": active_tab, "on_select": _on_select, "aria_label": "Demo tabs"}),
+        Tabs(cast("Any", {"tabs": tabs, "active": active_tab, "on_select": _on_select, "aria_label": "Demo tabs"})),
         html.H2({}, "Collapse"),
         Collapse(
-            {"open": collapse_open, "on_toggle": _on_collapse_toggle},
+            cast("Any", {"open": collapse_open, "on_toggle": _on_collapse_toggle}),
             slots={
                 "trigger": lambda: html.SPAN({"data-testid": "collapse-trigger-label"}, "Toggle details"),
                 "default": lambda: html.P({"data-testid": "collapse-body"}, "Collapsed body text"),
             },
         ),
         html.H2({}, "Accordion"),
-        Accordion({"items": items, "single_open": True}),
+        Accordion(cast("Any", {"items": items, "single_open": True})),
         html.H2({}, "Alert"),
         Alert(
             {"variant": "error", "dismissable": True},
             slots={"default": lambda: html.SPAN({"data-testid": "alert-message"}, "Something failed")},
         ),
         html.H2({}, "Progress"),
-        Progress({"value": progress_value, "min": 0, "max": 100, "aria_label": "Upload progress"}),
+        Progress(cast("Any", {"value": progress_value, "min": 0, "max": 100, "aria_label": "Upload progress"})),
         html.BUTTON({"data-testid": "bump-progress", "@click": _bump}, "Bump"),
         Progress({"indeterminate": True, "aria_label": "Loading"}),
         html.H2({}, "Feedback bits"),

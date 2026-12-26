@@ -578,7 +578,7 @@ async def batch[R1, R2, R3, R4, R5, R6](
 async def batch(*calls: RpcCall[Any, Any], return_exceptions: Literal[True]) -> tuple[Any | RpcError, ...]: ...
 
 
-async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> tuple[Any, ...]:  # pyright: ignore[reportInconsistentOverload]
+async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> tuple[Any, ...]:
     """Await several RPC calls issued through the same transport and return their results.
 
     ``return_exceptions=False`` (default) propagates the first failure; with

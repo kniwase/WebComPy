@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.app import use_pre_paint_style
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
@@ -7,7 +9,7 @@ from ..keys import E2E_ACCENT_STYLE
 
 
 @define_component()
-def StoragePage(context: ComponentContext[None]):
+def StoragePage(context: ComponentContext[Any]):
     context.set_title("Storage - E2E")
 
     theme = use_local_storage("e2e-theme", lambda: "light")

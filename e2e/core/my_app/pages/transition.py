@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import Teleport, Transition
 from webcompy.elements import raw as html
@@ -41,7 +43,7 @@ BlockBox.scoped_style = {
 
 
 @define_component()
-def TransitionPage(context: ComponentContext[None]):
+def TransitionPage(context: ComponentContext[Any]):
     context.set_title("Transition - E2E")
     fade_visible = use_state(lambda: False)
     slide_visible = use_state(lambda: False)

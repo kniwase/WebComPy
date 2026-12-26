@@ -39,7 +39,7 @@ def make_i18n_manager() -> I18nManager:
 
 @define_component()
 def I18nPlaygroundApp(_: ComponentContext[None]):
-    _, t, controller = use_i18n()
+    _locale, t, controller = use_i18n()
     count = use_state(lambda: 3)
 
     def _adjust(delta: int):

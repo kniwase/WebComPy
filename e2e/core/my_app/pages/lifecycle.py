@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import (
     ComponentContext,
     define_component,
@@ -10,7 +12,7 @@ from webcompy.signal import Signal, use_state
 
 
 @define_component()
-def LifecyclePage(context: ComponentContext[None]):
+def LifecyclePage(context: ComponentContext[Any]):
     context.set_title("Lifecycle - E2E")
 
     count = use_state(lambda: 0)

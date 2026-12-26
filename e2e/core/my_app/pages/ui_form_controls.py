@@ -10,7 +10,7 @@ from webcompy.ui import Checkbox, FormField, Input, RadioGroup, Select, Switch, 
 
 
 @define_component()
-def UiFormControlsPage(context: ComponentContext[None]) -> Any:
+def UiFormControlsPage(context: ComponentContext[Any]) -> Any:
     """E2E page for ui form controls."""
 
     context.set_title("UI Form Controls - E2E")

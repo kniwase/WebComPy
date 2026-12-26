@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async
 from webcompy.elements import raw as html
@@ -5,7 +7,7 @@ from webcompy.signal import use_state
 
 
 @define_component()
-def AsyncNavPage(context: ComponentContext[None]):
+def AsyncNavPage(context: ComponentContext[Any]):
     context.set_title("Async Nav - E2E")
 
     message = use_state(lambda: "Loading...")

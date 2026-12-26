@@ -1,10 +1,12 @@
+from typing import Any
+
 from webcompy import use_document_event, use_window_event
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 
 
 @define_component()
-def WindowEventsPage(context: ComponentContext[None]):
+def WindowEventsPage(context: ComponentContext[Any]):
     context.set_title("Window Events - E2E")
 
     width, _ = use_window_event("resize", 0, transform=lambda e: e.target.innerWidth)

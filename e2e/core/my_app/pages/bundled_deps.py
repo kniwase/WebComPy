@@ -1,10 +1,12 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.signal import use_state
 
 
 @define_component()
-def BundledDepsPage(context: ComponentContext[None]):
+def BundledDepsPage(context: ComponentContext[Any]):
     context.set_title("Bundled Deps - E2E")
 
     aiofiles_status = use_state(lambda: "pending")

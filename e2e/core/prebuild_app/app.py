@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from webcompy import load_text
 from webcompy.ajax import HttpClient
@@ -25,7 +26,7 @@ def _greet_impl(params: GreetParams) -> str:
 
 
 @define_component()
-def PrebuildHomePage(context: ComponentContext[None]):
+def PrebuildHomePage(context: ComponentContext[Any]):
     context.set_title("Prebuild Home")
     count = use_state(lambda: 0)
     rpc_result = use_state(lambda: "pending")
@@ -55,7 +56,7 @@ def PrebuildHomePage(context: ComponentContext[None]):
 
 
 @define_component()
-async def PrebuildDynamicPage(context: ComponentContext[None]):
+async def PrebuildDynamicPage(context: ComponentContext[Any]):
     context.set_title("Prebuild Dynamic")
     msg = await load_text("assets/msg.txt")
     dyn_count = use_state(lambda: 10)
@@ -73,7 +74,7 @@ async def PrebuildDynamicPage(context: ComponentContext[None]):
 
 
 @define_component()
-def PrebuildNotFoundPage(_context: ComponentContext[None]):
+def PrebuildNotFoundPage(_context: ComponentContext[Any]):
     return html.DIV({"data-testid": "not-found-page"}, "404 Not Found")
 
 

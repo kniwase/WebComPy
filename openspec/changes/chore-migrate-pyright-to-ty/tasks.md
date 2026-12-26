@@ -19,7 +19,7 @@
 
 ## 4. Docs App, E2E Suites, Scripts, Templates, and Starter Template
 
-- [ ] 4.1 **(<= 1.5h)** Resolve all `ty` diagnostics in `docs_app/`, `e2e/` (including `e2e/core/my_app/router.py` and UI pages), `scripts/`, `templates/`, and `packages/webcompy-cli/src/webcompy_cli/template_data/` (handling any `app` module-name collision cleanly). Verify with `uv run ty check docs_app e2e scripts templates packages/webcompy-cli/src/webcompy_cli/template_data && uv run python -m webcompy generate --config docs_app.webcompy_config`.
+- [x] 4.1 **(<= 1.5h)** Resolve all `ty` diagnostics in `docs_app/`, `e2e/` (including `e2e/core/my_app/router.py` and UI pages), `scripts/`, `templates/`, and `packages/webcompy-cli/src/webcompy_cli/template_data/` (handling any `app` module-name collision cleanly). Verify with `uv run ty check docs_app e2e scripts templates packages/webcompy-cli/src/webcompy_cli/template_data && uv run python -m webcompy generate --config docs_app.webcompy_config`.
 
 ## 5. Full Unit Test Layer (`tests/unit/`, 281 files)
 

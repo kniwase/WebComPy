@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import (
     ComponentContext,
     define_component,
@@ -32,7 +34,7 @@ def E2eCard(context: ComponentContext[dict]):
 
 
 @define_component()
-def CustomElementPage(context: ComponentContext[None]):
+def CustomElementPage(context: ComponentContext[Any]):
     context.set_title("Custom Elements - E2E")
 
     mounted_total = use_state(lambda: 0)

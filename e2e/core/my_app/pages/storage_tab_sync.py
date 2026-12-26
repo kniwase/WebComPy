@@ -1,10 +1,12 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.storage import use_local_storage
 
 
 @define_component()
-def StorageTabSyncPage(context: ComponentContext[None]):
+def StorageTabSyncPage(context: ComponentContext[Any]):
     context.set_title("Storage Tab Sync - E2E")
 
     synced = use_local_storage("e2e-synced", lambda: "initial", sync_tabs=True)

@@ -14,7 +14,7 @@ from webcompy.ui.theme import use_theme
 
 
 @define_component()
-def UiFileControlsPage(context: ComponentContext[None]) -> Any:
+def UiFileControlsPage(context: ComponentContext[Any]) -> Any:
     """E2E page for FileInput and FileDropzone."""
 
     context.set_title("UI File Controls - E2E")

@@ -594,8 +594,8 @@ A `ReactiveList` or `ReactiveDict` signal drives the children. Dict sequences an
 
 ```python
 def slot(
-    name_or_generator: str | NodeGenerator,
-    generator: NodeGenerator | None = None,
+    name_or_generator: str | Callable[[], ElementChildren | Sequence[ElementChildren]],
+    generator: Callable[[], ElementChildren | Sequence[ElementChildren]] | None = None,
     /,
 ) -> SlotEntry
 ```

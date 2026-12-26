@@ -8,7 +8,7 @@ from webcompy.template import render_template
 
 
 @define_component()
-def TemplateControlFlowPage(context: ComponentContext[None]):
+def TemplateControlFlowPage(context: ComponentContext[Any]):
     context.set_title("Template Control Flow - E2E")
 
     show = use_state(lambda: True)

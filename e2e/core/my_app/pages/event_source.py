@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
@@ -7,7 +9,7 @@ from webcompy.signal import use_computed
 
 
 @define_component()
-def EventSourcePage(context: ComponentContext[None]):
+def EventSourcePage(context: ComponentContext[Any]):
     context.set_title("EventSource - E2E")
 
     es_a = use_event_source("/sse/events", events=("message", "session"))

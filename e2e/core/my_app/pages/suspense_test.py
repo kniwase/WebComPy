@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
@@ -14,7 +15,7 @@ async def AsyncGreeting(context: ComponentContext[None]):
 
 
 @define_component()
-def SuspensePage(context: ComponentContext[None]):
+def SuspensePage(context: ComponentContext[Any]):
     context.set_title("Suspense - E2E")
 
     return html.DIV(
