@@ -326,8 +326,13 @@ class TestConsolidatedDataServerContracts:
             async def close(self) -> None:
                 return None
 
-        register_connector("custom_local_test", CustomConnector, registry=registry)
+        registry.register("custom_local_test", CustomConnector)
         assert registry.resolve("custom_local_test") is CustomConnector
+
+        register_connector("custom_default_test", CustomConnector)
+        from webcompy_server.data.registry import get_default_registry
+
+        assert get_default_registry().resolve("custom_default_test") is CustomConnector
 
         class FakeEntryPoint:
             name = "clickhouse"
@@ -344,10 +349,13 @@ class TestConsolidatedDataServerContracts:
 
     @pytest.mark.asyncio
     @pytest.mark.spec("TEST-DATASRV-010")
-    async def test_server_testing_doubles_isolate_ambient_config_and_query_memory(self) -> None:
+    async def test_server_testing_doubles_isolate_ambient_config_and_query_memory(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         from dataclasses import dataclass
 
-        from webcompy.data import QueryContract
+        from webcompy.di import DIScope
         from webcompy_server.data.testing import (
             FakeConnection,
             InMemorySQLiteConnection,
@@ -356,34 +364,40 @@ class TestConsolidatedDataServerContracts:
         )
 
         @dataclass(frozen=True)
-        class EmptyParams:
-            pass
-
-        @dataclass(frozen=True)
         class ItemRow:
             id: int
             label: str
 
-        fake_conn = FakeConnection(name="fake", responses={"demo.ping": {"ok": True}})
-        plugin = create_test_data_plugin(connections={"fake": fake_conn})
-        assert plugin.config.connections == {}
+        monkeypatch.setenv("WEBCOMPY_CONN_AMBIENT__TYPE", "sqlite")
+        monkeypatch.setenv("WEBCOMPY_CONN_AMBIENT__PATH", ":memory:")
 
-        ping = QueryContract("demo.ping", EmptyParams, dict)
-        result = await fake_conn.execute_query(ping, EmptyParams(), "SELECT 1")
+        fake_conn = FakeConnection(name="fake", query_results={"SELECT 1": {"ok": True}})
+        plugin = create_test_data_plugin(connections={"fake": fake_conn})
+        scope = DIScope()
+        await plugin.on_startup(scope)
+        try:
+            assert plugin.config is not None
+            assert plugin.config.connections == {}
+            assert set(plugin.connections) == {"fake"}
+        finally:
+            await plugin.on_shutdown(scope)
+
+        result = await fake_conn.execute_query_sql("SELECT 1", {}, dict)
         assert result == {"ok": True}
         assert len(fake_conn.calls) == 1
         assert isinstance(fake_conn.calls[0], RecordedCall)
-        assert fake_conn.calls[0].contract_name == "demo.ping"
+        assert fake_conn.calls[0].sql == "SELECT 1"
 
         mem_conn = InMemorySQLiteConnection(
             name="mem",
-            schema_sql="CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT);",
-            seed_sql="INSERT INTO items (id, label) VALUES (1, 'alpha');",
+            schema_sql=(
+                "CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT);"
+                "INSERT INTO items (id, label) VALUES (1, 'alpha');"
+            ),
         )
         await mem_conn.open()
         try:
-            list_items = QueryContract("items.list", EmptyParams, list[ItemRow])
-            rows = await mem_conn.execute_query(list_items, EmptyParams(), "SELECT id, label FROM items ORDER BY id")
+            rows = await mem_conn.execute_query_sql("SELECT id, label FROM items ORDER BY id", {}, list[ItemRow])
             assert rows == [ItemRow(id=1, label="alpha")]
         finally:
             await mem_conn.close()
@@ -425,8 +439,7 @@ class TestConsolidatedDataServerContracts:
                 "-c",
                 (
                     "import asyncio, sqlite3, sys\n"
-                    "from dataclasses import dataclass\n"
-                    "from webcompy.data import ArrowTableBytes, QueryContract\n"
+                    "from webcompy.data import ArrowTableBytes\n"
                     "from webcompy_server.data import DBAPIConnection\n"
                     "class BlockPyArrow:\n"
                     "    def find_spec(self, fullname, path, target=None):\n"
@@ -434,13 +447,11 @@ class TestConsolidatedDataServerContracts:
                     "            raise ImportError('blocked pyarrow')\n"
                     "        return None\n"
                     "sys.meta_path.insert(0, BlockPyArrow())\n"
-                    "@dataclass(frozen=True)\n"
-                    "class P: pass\n"
                     "async def main():\n"
                     "    conn = DBAPIConnection(name='b', factory=lambda: sqlite3.connect(':memory:', check_same_thread=False))\n"
                     "    await conn.open()\n"
                     "    try:\n"
-                    "        await conn.execute_query(QueryContract('q.arrow', P, ArrowTableBytes), P(), 'SELECT 1 AS n')\n"
+                    "        await conn.execute_query_sql('SELECT 1 AS n', {}, ArrowTableBytes)\n"
                     "    finally:\n"
                     "        await conn.close()\n"
                     "try:\n"

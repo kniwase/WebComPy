@@ -1,4 +1,4 @@
-"""Host-isolated Layer 1 and Layer 2 testing doubles for ``webcompy-data-server``."""
+"""Host-isolated Layer 1 and Layer 2 testing doubles for ``webcompy_server.data``."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from typing import Any
 from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy_data_server.cache import PrincipalResolver, ServerCacheBackend
-from webcompy_data_server.config import CacheScope, ConnectionScope
-from webcompy_data_server.connection import BaseConnection
-from webcompy_data_server.dbapi import SQLiteConnection
-from webcompy_data_server.plugin import DataServerPlugin
-from webcompy_data_server.registry import ConnectorRegistry
+from webcompy_server.data.cache import PrincipalResolver, ServerCacheBackend
+from webcompy_server.data.config import CacheScope, ConnectionScope
+from webcompy_server.data.connection import BaseConnection
+from webcompy_server.data.dbapi import SQLiteConnection
+from webcompy_server.data.plugin import DataServerPlugin
+from webcompy_server.data.registry import ConnectorRegistry
 
 
 @dataclass(frozen=True)

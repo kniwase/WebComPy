@@ -15,10 +15,10 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 
 from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
-from webcompy_data.types import ArrowTableBytes
-from webcompy_data_server.config import CacheScope, ConnectionScope
-from webcompy_data_server.connection import BaseConnection, coerce_rows_to_result_type
-from webcompy_data_server.secrets import ConnectionConfigError
+from webcompy.data.types import ArrowTableBytes
+from webcompy_server.data.config import CacheScope, ConnectionScope
+from webcompy_server.data.connection import BaseConnection, coerce_rows_to_result_type
+from webcompy_server.data.secrets import ConnectionConfigError
 
 _PRAGMA_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -109,7 +109,7 @@ def _import_pyarrow() -> tuple[Any, Any]:
         import pyarrow.ipc as pa_ipc
     except ImportError as err:
         raise ImportError(
-            'pyarrow is required for Arrow IPC extraction; install via pip install "webcompy-data-server[arrow]"'
+            'pyarrow is required for Arrow IPC extraction; install via pip install "webcompy-server[arrow]"'
         ) from err
     return pa, pa_ipc
 
@@ -225,7 +225,7 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
     ADBC) inside a dedicated bounded :class:`concurrent.futures.ThreadPoolExecutor`
     so blocking calls never stall the ASGI event loop. SQL strings and
     parameters pass through verbatim without rewriting driver-native
-    ``paramstyle``. When a contract declares :class:`~webcompy_data.ArrowTableBytes`
+    ``paramstyle``. When a contract declares :class:`~webcompy.data.ArrowTableBytes`
     and the cursor exposes Arrow methods (``fetch_arrow_table``,
     ``fetch_arrow_all``, ``fetch_record_batch``, ``fetch_arrow_batches``),
     extracts Arrow IPC bytes directly via a lazy ``pyarrow`` import.
@@ -520,7 +520,7 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
 
         Returns:
             Query result matching ``result_type`` (including duck-typed
-            :class:`~webcompy_data.ArrowTableBytes` when supported by the cursor).
+            :class:`~webcompy.data.ArrowTableBytes` when supported by the cursor).
 
         """
         leased = await self._maybe_acquire_request_conn()
@@ -628,7 +628,7 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
             **kwargs: Unused additional options.
 
         Yields:
-            Any: Streamed :class:`~webcompy_data.ArrowTableBytes` batches or
+            Any: Streamed :class:`~webcompy.data.ArrowTableBytes` batches or
             chunks coerced to ``chunk_type``.
 
         """

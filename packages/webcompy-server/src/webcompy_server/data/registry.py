@@ -7,18 +7,18 @@ import importlib.metadata
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
 
-from webcompy_data_server.secrets import ConnectionConfigError
+from webcompy_server.data.secrets import ConnectionConfigError
 
 if TYPE_CHECKING:
-    from webcompy_data_server.connection import BaseConnection
+    from webcompy_server.data.connection import BaseConnection
 
-CONNECTOR_ENTRY_POINT_GROUP: Final[str] = "webcompy_data.connectors"
+CONNECTOR_ENTRY_POINT_GROUP: Final[str] = "webcompy_server.data.connectors"
 """Python packaging entry-point group name for third-party database connectors."""
 
 _BUILTIN_CONNECTOR_PATHS: Final[dict[str, str]] = {
-    "sqlite": "webcompy_data_server.dbapi:SQLiteConnection",
-    "dbapi": "webcompy_data_server.dbapi:DBAPIConnection",
-    "async_client": "webcompy_data_server.async_client:AsyncClientConnection",
+    "sqlite": "webcompy_server.data.dbapi:SQLiteConnection",
+    "dbapi": "webcompy_server.data.dbapi:DBAPIConnection",
+    "async_client": "webcompy_server.data.async_client:AsyncClientConnection",
 }
 
 
@@ -37,10 +37,10 @@ class ConnectorRegistry:
     """Registry mapping connector type names to :class:`BaseConnection` subclasses.
 
     Built-in connectors (``"sqlite"``, ``"dbapi"``, ``"async_client"``) are
-    registered by lazy dotted import path so importing ``webcompy_data_server``
+    registered by lazy dotted import path so importing ``webcompy_server.data``
     does not load optional third-party libraries. Third-party connectors
     are discovered lazily via ``importlib.metadata.entry_points`` under the
-    ``webcompy_data.connectors`` group or registered programmatically.
+    ``webcompy_server.data.connectors`` group or registered programmatically.
 
     Args:
         connectors: Optional initial mapping of connector type name to class or
@@ -48,7 +48,7 @@ class ConnectorRegistry:
         include_builtins: Whether to pre-populate lazy built-in connector paths.
             Defaults to ``True``.
         discover_entry_points: Whether to inspect
-            ``importlib.metadata.entry_points(group="webcompy_data.connectors")``
+            ``importlib.metadata.entry_points(group="webcompy_server.data.connectors")``
             when a connector type is not registered locally. Defaults to ``True``.
 
     """

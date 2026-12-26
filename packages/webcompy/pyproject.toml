@@ -30,14 +30,11 @@ Documentation = "https://webcompy.net/documents/"
 server = ["webcompy-server==0.0.21"]
 cli = ["webcompy-cli==0.0.21"]
 testing = ["webcompy-testing==0.0.21"]
-data = ["webcompy-data==0.0.21"]
-data-server = ["webcompy-data-server==0.0.21"]
-full = [
-    "webcompy-server==0.0.21",
+arrow = ["webcompy-server[arrow]==0.0.21"]
+all = [
+    "webcompy-server[arrow]==0.0.21",
     "webcompy-cli==0.0.21",
     "webcompy-testing==0.0.21",
-    "webcompy-data==0.0.21",
-    "webcompy-data-server==0.0.21",
 ]
 
 [tool.hatch.build.targets.wheel]

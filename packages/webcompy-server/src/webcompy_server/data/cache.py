@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar
 from webcompy.di import InjectionError, inject
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.rpc._context import RpcRequestContext
-from webcompy_data.cache import canonical_params_key
-from webcompy_data_server.config import CacheScope
-from webcompy_data_server.secrets import ConnectionConfigError
+from webcompy.data.cache import canonical_params_key
+from webcompy_server.data.config import CacheScope
+from webcompy_server.data.secrets import ConnectionConfigError
 
 if TYPE_CHECKING:
-    from webcompy_data.contracts import QueryContract
-    from webcompy_data_server.connection import BaseConnection
+    from webcompy.data.contracts import QueryContract
+    from webcompy_server.data.connection import BaseConnection
 
 R = TypeVar("R")
 
@@ -37,7 +37,7 @@ class ServerCacheKey:
 
     Args:
         conn_name: Logical database connection name.
-        contract_name: :class:`~webcompy_data.QueryContract` name.
+        contract_name: :class:`~webcompy.data.QueryContract` name.
         principal_key: Authenticated principal identifier or ``"__global__"``.
         params_hash: SHA-256 hex digest of canonicalized query parameters.
 
@@ -327,7 +327,7 @@ class ServerCacheStore:
 
         Args:
             conn: Active :class:`BaseConnection` executing the query.
-            contract: :class:`~webcompy_data.QueryContract` being executed.
+            contract: :class:`~webcompy.data.QueryContract` being executed.
             params: Decoded query parameter object.
             fetcher: Zero-argument async callable executing the underlying query.
             ttl: Optional per-query TTL override in seconds.

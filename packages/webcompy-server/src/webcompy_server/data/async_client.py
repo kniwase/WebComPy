@@ -10,9 +10,9 @@ from typing import Any, ClassVar, Generic, TypeVar
 
 from webcompy.di import InjectionError, inject
 from webcompy.rpc._context import RpcRequestContext
-from webcompy_data_server.config import CacheScope, ConnectionScope
-from webcompy_data_server.connection import BaseConnection
-from webcompy_data_server.secrets import ConnectionConfigError
+from webcompy_server.data.config import CacheScope, ConnectionScope
+from webcompy_server.data.connection import BaseConnection
+from webcompy_server.data.secrets import ConnectionConfigError
 
 TClient = TypeVar("TClient")
 
@@ -35,7 +35,7 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
     Integrates libraries such as ``SQLAlchemy AsyncEngine``, ``asyncpg``,
     ``psycopg.AsyncConnection``, or ``httpx.AsyncClient`` (for Cloudflare D1 or
     internal REST services) into :class:`DataServerPlugin` without adding
-    third-party dependencies to ``webcompy-data-server``. Bound handlers receive
+    third-party dependencies to ``webcompy-server``. Bound handlers receive
     ``(client, params)`` directly and automatically inherit
     :class:`ServerCacheStore`, timeout enforcement, ``AsyncExitStack``
     teardown, and credential-safe error sanitization.

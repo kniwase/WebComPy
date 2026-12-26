@@ -375,7 +375,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
 
         monkeypatch.setattr(builtins, "__import__", _fake_import)
         try:
-            with pytest.raises(ImportError, match="webcompy-data-server\\[arrow\\]"):
+            with pytest.raises(ImportError, match="webcompy-server\\[arrow\\]"):
                 await db.execute_query_sql("SELECT 1", {}, ArrowTableBytes)
         finally:
             await db.close()

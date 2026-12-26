@@ -12,10 +12,10 @@ from typing import Any, TypeVar
 from webcompy.di._scope import DIScope
 from webcompy.rpc._errors import INTERNAL_ERROR, RpcError
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract
-from webcompy_data_server.cache import PrincipalResolver, ServerCacheBackend, ServerCacheStore
-from webcompy_data_server.config import CacheScope, ConnectionsConfig, load_connections_config
-from webcompy_data_server.connection import (
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
+from webcompy_server.data.cache import PrincipalResolver, ServerCacheBackend, ServerCacheStore
+from webcompy_server.data.config import CacheScope, ConnectionsConfig, load_connections_config
+from webcompy_server.data.connection import (
     DATA_CONNECTIONS_KEY,
     SERVER_CACHE_STORE_KEY,
     BaseConnection,
@@ -26,8 +26,8 @@ from webcompy_data_server.connection import (
     get_registry_bindings,
     inject_connection,
 )
-from webcompy_data_server.registry import ConnectorRegistry, get_default_registry
-from webcompy_data_server.secrets import ConnectionConfigError, SecretValue, sanitize_error_message
+from webcompy_server.data.registry import ConnectorRegistry, get_default_registry
+from webcompy_server.data.secrets import ConnectionConfigError, SecretValue, sanitize_error_message
 from webcompy_server._plugin import NextServerRpcCall, ServerPlugin, ServerRpcCall, ServerRpcMiddleware
 
 _logger = logging.getLogger(__name__)
@@ -191,7 +191,7 @@ class DataServerPlugin(ServerPlugin):
         row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Declaratively bind a :class:`~webcompy_data.QueryContract` validated by this plugin at startup.
+        """Declaratively bind a :class:`~webcompy.data.QueryContract` validated by this plugin at startup.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -233,7 +233,7 @@ class DataServerPlugin(ServerPlugin):
         row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Declaratively bind a :class:`~webcompy_data.MutationContract` validated by this plugin at startup.
+        """Declaratively bind a :class:`~webcompy.data.MutationContract` validated by this plugin at startup.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -272,7 +272,7 @@ class DataServerPlugin(ServerPlugin):
         chunk_size: int | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Declaratively bind a :class:`~webcompy_data.StreamingQueryContract` validated by this plugin at startup.
+        """Declaratively bind a :class:`~webcompy.data.StreamingQueryContract` validated by this plugin at startup.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.

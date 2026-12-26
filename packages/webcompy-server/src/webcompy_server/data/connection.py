@@ -17,20 +17,20 @@ from typing import Any, ClassVar, Generic, Literal, TypeVar
 
 from webcompy.di import InjectionError, InjectKey, inject
 from webcompy.rpc._registry import ProcedureRegistry
-from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract
-from webcompy_data_server.cache import ServerCacheStore
-from webcompy_data_server.config import CacheScope, ConnectionScope
-from webcompy_data_server.secrets import ConnectionConfigError, SecretValue
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
+from webcompy_server.data.cache import ServerCacheStore
+from webcompy_server.data.config import CacheScope, ConnectionScope
+from webcompy_server.data.secrets import ConnectionConfigError, SecretValue
 
 TClient = TypeVar("TClient")
 P = TypeVar("P")
 R = TypeVar("R")
 Chunk = TypeVar("Chunk")
 
-DATA_CONNECTIONS_KEY: InjectKey[dict[str, BaseConnection[Any]]] = InjectKey("webcompy_data_server.connections")
+DATA_CONNECTIONS_KEY: InjectKey[dict[str, BaseConnection[Any]]] = InjectKey("webcompy_server.data.connections")
 """DI key providing the server-scoped mapping of named :class:`BaseConnection` instances."""
 
-SERVER_CACHE_STORE_KEY: InjectKey[ServerCacheStore] = InjectKey("webcompy_data_server.cache_store")
+SERVER_CACHE_STORE_KEY: InjectKey[ServerCacheStore] = InjectKey("webcompy_server.data.cache_store")
 """DI key providing the server-scoped :class:`ServerCacheStore` instance."""
 
 _VALID_CACHE_SCOPES = frozenset({"global", "user", "none"})
@@ -654,7 +654,7 @@ class BaseConnection(ABC, Generic[TClient]):
         row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Bind a :class:`~webcompy_data.QueryContract` onto ``registry`` backed by this connection.
+        """Bind a :class:`~webcompy.data.QueryContract` onto ``registry`` backed by this connection.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -671,7 +671,7 @@ class BaseConnection(ABC, Generic[TClient]):
             is omitted.
 
         Raises:
-            TypeError: If ``contract`` is not a :class:`~webcompy_data.QueryContract`.
+            TypeError: If ``contract`` is not a :class:`~webcompy.data.QueryContract`.
             ConnectionConfigError: If ``cache_scope`` is invalid or forbidden on
                 this connection.
 
@@ -723,7 +723,7 @@ class BaseConnection(ABC, Generic[TClient]):
         row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Bind a :class:`~webcompy_data.MutationContract` onto ``registry`` backed by this connection.
+        """Bind a :class:`~webcompy.data.MutationContract` onto ``registry`` backed by this connection.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -739,7 +739,7 @@ class BaseConnection(ABC, Generic[TClient]):
             is omitted.
 
         Raises:
-            TypeError: If ``contract`` is not a :class:`~webcompy_data.MutationContract`.
+            TypeError: If ``contract`` is not a :class:`~webcompy.data.MutationContract`.
 
         """
         if not isinstance(contract, MutationContract):
@@ -777,7 +777,7 @@ class BaseConnection(ABC, Generic[TClient]):
         chunk_size: int | None = None,
         **sql_kwargs: Any,
     ) -> Any:
-        """Bind a :class:`~webcompy_data.StreamingQueryContract` onto ``registry`` backed by this connection.
+        """Bind a :class:`~webcompy.data.StreamingQueryContract` onto ``registry`` backed by this connection.
 
         Args:
             registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -794,7 +794,7 @@ class BaseConnection(ABC, Generic[TClient]):
 
         Raises:
             TypeError: If ``contract`` is not a
-                :class:`~webcompy_data.StreamingQueryContract`.
+                :class:`~webcompy.data.StreamingQueryContract`.
 
         """
         if not isinstance(contract, StreamingQueryContract):
@@ -835,7 +835,7 @@ def bind_query(
     row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
     **sql_kwargs: Any,
 ) -> Any:
-    """Declaratively bind a :class:`~webcompy_data.QueryContract` at import time.
+    """Declaratively bind a :class:`~webcompy.data.QueryContract` at import time.
 
     Resolves ``inject_connection(connection)`` on each RPC invocation and
     records a :class:`DeclarativeBinding` on ``registry`` so
@@ -859,7 +859,7 @@ def bind_query(
         omitted.
 
     Raises:
-        TypeError: If ``contract`` is not a :class:`~webcompy_data.QueryContract`.
+        TypeError: If ``contract`` is not a :class:`~webcompy.data.QueryContract`.
         ConnectionConfigError: If ``cache_scope`` is invalid.
 
     """
@@ -913,7 +913,7 @@ def bind_mutation(
     row_factory: Callable[[Sequence[str], Sequence[Sequence[Any]]], R] | None = None,
     **sql_kwargs: Any,
 ) -> Any:
-    """Declaratively bind a :class:`~webcompy_data.MutationContract` at import time.
+    """Declaratively bind a :class:`~webcompy.data.MutationContract` at import time.
 
     Args:
         registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -931,7 +931,7 @@ def bind_mutation(
         omitted.
 
     Raises:
-        TypeError: If ``contract`` is not a :class:`~webcompy_data.MutationContract`.
+        TypeError: If ``contract`` is not a :class:`~webcompy.data.MutationContract`.
 
     """
     if not isinstance(contract, MutationContract):
@@ -979,7 +979,7 @@ def bind_streaming_query(
     chunk_size: int | None = None,
     **sql_kwargs: Any,
 ) -> Any:
-    """Declaratively bind a :class:`~webcompy_data.StreamingQueryContract` at import time.
+    """Declaratively bind a :class:`~webcompy.data.StreamingQueryContract` at import time.
 
     Args:
         registry: Target :class:`~webcompy.rpc.ProcedureRegistry`.
@@ -997,7 +997,7 @@ def bind_streaming_query(
 
     Raises:
         TypeError: If ``contract`` is not a
-            :class:`~webcompy_data.StreamingQueryContract`.
+            :class:`~webcompy.data.StreamingQueryContract`.
 
     """
     if not isinstance(contract, StreamingQueryContract):

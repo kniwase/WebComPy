@@ -6,14 +6,14 @@ LLM-friendly documentation is published at https://webcompy.net/llms.txt
 
 from __future__ import annotations
 
-from webcompy_data_server.async_client import (
+from webcompy_server.data.async_client import (
     AsyncClientConnection,
     AsyncCloseFn,
     AsyncHealthcheckFn,
     AsyncOpenFn,
     AsyncRequestScopeFn,
 )
-from webcompy_data_server.cache import (
+from webcompy_server.data.cache import (
     GLOBAL_PRINCIPAL_KEY,
     CacheEntry,
     InMemoryServerCacheBackend,
@@ -22,7 +22,7 @@ from webcompy_data_server.cache import (
     ServerCacheKey,
     ServerCacheStore,
 )
-from webcompy_data_server.config import (
+from webcompy_server.data.config import (
     CONN_ENV_PREFIX,
     CONNECTIONS_FILE_ENV,
     CacheScope,
@@ -32,7 +32,7 @@ from webcompy_data_server.config import (
     ConnectionsDefaults,
     load_connections_config,
 )
-from webcompy_data_server.connection import (
+from webcompy_server.data.connection import (
     DATA_CONNECTIONS_KEY,
     SERVER_CACHE_STORE_KEY,
     BaseConnection,
@@ -44,7 +44,7 @@ from webcompy_data_server.connection import (
     get_server_cache_store,
     inject_connection,
 )
-from webcompy_data_server.dbapi import (
+from webcompy_server.data.dbapi import (
     DBAPIBorrow,
     DBAPIConnection,
     DBAPIConnectionProto,
@@ -52,14 +52,14 @@ from webcompy_data_server.dbapi import (
     DBAPIFactory,
     SQLiteConnection,
 )
-from webcompy_data_server.plugin import DataServerPlugin
-from webcompy_data_server.registry import (
+from webcompy_server.data.plugin import DataServerPlugin
+from webcompy_server.data.registry import (
     CONNECTOR_ENTRY_POINT_GROUP,
     ConnectorRegistry,
     get_default_registry,
     register_connector,
 )
-from webcompy_data_server.secrets import (
+from webcompy_server.data.secrets import (
     ConnectionConfigError,
     SecretValue,
     SecurityWarning,
@@ -68,7 +68,7 @@ from webcompy_data_server.secrets import (
     redact_dsn,
     sanitize_error_message,
 )
-from webcompy_data_server.tickets import PresignedUrlProvider, build_dataset_ticket
+from webcompy_server.data.tickets import PresignedUrlProvider, build_dataset_ticket
 
 __all__ = [
     "CONNECTIONS_FILE_ENV",

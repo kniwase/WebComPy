@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from webcompy_data.tickets import DatasetFormat, DatasetTicket
+from webcompy.data.tickets import DatasetFormat, DatasetTicket
 
 
 class PresignedUrlProvider(Protocol):
@@ -42,7 +42,7 @@ def build_dataset_ticket(
     headers: Sequence[tuple[str, str]] = (),
     now: datetime | None = None,
 ) -> DatasetTicket:
-    """Construct a :class:`~webcompy_data.DatasetTicket` with an ISO-8601 expiration timestamp.
+    """Construct a :class:`~webcompy.data.DatasetTicket` with an ISO-8601 expiration timestamp.
 
     Args:
         url: Presigned or direct download URL.
@@ -56,7 +56,7 @@ def build_dataset_ticket(
         now: Optional UTC reference timestamp for deterministic testing.
 
     Returns:
-        A validated :class:`~webcompy_data.DatasetTicket`.
+        A validated :class:`~webcompy.data.DatasetTicket`.
 
     Raises:
         ValueError: If ``ttl_seconds`` is not a finite positive number.

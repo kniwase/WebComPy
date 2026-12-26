@@ -16,8 +16,6 @@ resolution-markers = [
 members = [
     "webcompy",
     "webcompy-cli",
-    "webcompy-data",
-    "webcompy-data-server",
     "webcompy-server",
     "webcompy-testing",
 ]
@@ -1840,21 +1838,16 @@ version = "0.0.21"
 source = { editable = "packages/webcompy" }
 
 [package.optional-dependencies]
+all = [
+    { name = "webcompy-cli" },
+    { name = "webcompy-server", extra = ["arrow"] },
+    { name = "webcompy-testing" },
+]
+arrow = [
+    { name = "webcompy-server", extra = ["arrow"] },
+]
 cli = [
     { name = "webcompy-cli" },
-]
-data = [
-    { name = "webcompy-data" },
-]
-data-server = [
-    { name = "webcompy-data-server" },
-]
-full = [
-    { name = "webcompy-cli" },
-    { name = "webcompy-data" },
-    { name = "webcompy-data-server" },
-    { name = "webcompy-server" },
-    { name = "webcompy-testing" },
 ]
 server = [
     { name = "webcompy-server" },
@@ -1865,18 +1858,15 @@ testing = [
 
 [package.metadata]
 requires-dist = [
+    { name = "webcompy-cli", marker = "extra == 'all'", editable = "packages/webcompy-cli" },
     { name = "webcompy-cli", marker = "extra == 'cli'", editable = "packages/webcompy-cli" },
-    { name = "webcompy-cli", marker = "extra == 'full'", editable = "packages/webcompy-cli" },
-    { name = "webcompy-data", marker = "extra == 'data'", editable = "packages/webcompy-data" },
-    { name = "webcompy-data", marker = "extra == 'full'", editable = "packages/webcompy-data" },
-    { name = "webcompy-data-server", marker = "extra == 'data-server'", editable = "packages/webcompy-data-server" },
-    { name = "webcompy-data-server", marker = "extra == 'full'", editable = "packages/webcompy-data-server" },
-    { name = "webcompy-server", marker = "extra == 'full'", editable = "packages/webcompy-server" },
     { name = "webcompy-server", marker = "extra == 'server'", editable = "packages/webcompy-server" },
-    { name = "webcompy-testing", marker = "extra == 'full'", editable = "packages/webcompy-testing" },
+    { name = "webcompy-server", extras = ["arrow"], marker = "extra == 'all'", editable = "packages/webcompy-server" },
+    { name = "webcompy-server", extras = ["arrow"], marker = "extra == 'arrow'", editable = "packages/webcompy-server" },
+    { name = "webcompy-testing", marker = "extra == 'all'", editable = "packages/webcompy-testing" },
     { name = "webcompy-testing", marker = "extra == 'testing'", editable = "packages/webcompy-testing" },
 ]
-provides-extras = ["server", "cli", "testing", "data", "data-server", "full"]
+provides-extras = ["server", "cli", "testing", "arrow", "all"]
 
 [[package]]
 name = "webcompy-cli"
@@ -1913,41 +1903,6 @@ requires-dist = [
 provides-extras = ["inspect", "lock"]
 
 [[package]]
-name = "webcompy-data"
-version = "0.0.21"
-source = { editable = "packages/webcompy-data" }
-dependencies = [
-    { name = "webcompy" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "webcompy", editable = "packages/webcompy" }]
-
-[[package]]
-name = "webcompy-data-server"
-version = "0.0.21"
-source = { editable = "packages/webcompy-data-server" }
-dependencies = [
-    { name = "webcompy" },
-    { name = "webcompy-data" },
-    { name = "webcompy-server" },
-]
-
-[package.optional-dependencies]
-arrow = [
-    { name = "pyarrow" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=17.0" },
-    { name = "webcompy", editable = "packages/webcompy" },
-    { name = "webcompy-data", editable = "packages/webcompy-data" },
-    { name = "webcompy-server", editable = "packages/webcompy-server" },
-]
-provides-extras = ["arrow"]
-
-[[package]]
 name = "webcompy-server"
 version = "0.0.21"
 source = { editable = "packages/webcompy-server" }
@@ -1958,13 +1913,20 @@ dependencies = [
     { name = "webcompy" },
 ]
 
+[package.optional-dependencies]
+arrow = [
+    { name = "pyarrow" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "httpx" },
     { name = "nest-asyncio2", specifier = ">=1.7.4" },
+    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=17.0" },
     { name = "starlette" },
     { name = "webcompy", editable = "packages/webcompy" },
 ]
+provides-extras = ["arrow"]
 
 [[package]]
 name = "webcompy-testing"

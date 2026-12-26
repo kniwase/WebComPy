@@ -13,7 +13,7 @@ from pathlib import Path
 from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
-from webcompy_data_server.secrets import (
+from webcompy_server.data.secrets import (
     ConnectionConfigError,
     SecretValue,
     is_secret_field,
@@ -23,7 +23,7 @@ from webcompy_data_server.secrets import (
 )
 
 if TYPE_CHECKING:
-    from webcompy_data_server.registry import ConnectorRegistry
+    from webcompy_server.data.registry import ConnectorRegistry
 
 CONNECTIONS_FILE_ENV: Final[str] = "WEBCOMPY_CONNECTIONS_FILE"
 """Environment variable overriding the ``connections.toml`` discovery path."""
@@ -401,7 +401,7 @@ def _resolve_schema_for_type(
             return dict(cls_schema)
     if conn_type in _BUILTIN_FALLBACK_SCHEMAS:
         return dict(_BUILTIN_FALLBACK_SCHEMAS[conn_type])
-    from webcompy_data_server.registry import get_default_registry
+    from webcompy_server.data.registry import get_default_registry
 
     default_registry = get_default_registry()
     cls = default_registry.resolve(conn_type)

@@ -35,8 +35,6 @@ PACKAGE_DISTRIBUTIONS = (
     "webcompy-server",
     "webcompy-cli",
     "webcompy-testing",
-    "webcompy-data",
-    "webcompy-data-server",
 )
 DISTRIBUTION_SET = frozenset(PACKAGE_DISTRIBUTIONS)
 PYPROJECT_FILES = [ROOT / "packages" / name / "pyproject.toml" for name in PACKAGE_DISTRIBUTIONS]
@@ -49,7 +47,10 @@ _TABLE_HEADER_RE = re.compile(r"(?m)^\[([^\[\]]+)\]\s*(?:#.*)?$")
 _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version = "([^"]*)"$')
 _MODULE_VERSION_RE = re.compile(r'(?m)^__version__ = "([^"]*)"$')
 _DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
-_INTERNAL_PIN_RE = re.compile(r'"(webcompy(?:-(?:server|cli|testing|data-server|data))?)==([^";]*)(;[^"]*)?"')
+_DEP_SPEC_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?")
+_INTERNAL_PIN_RE = re.compile(
+    r'"(webcompy(?:-(?:server|cli|testing))?(?:\[[A-Za-z0-9._,-]+\])?)==([^";]*)(;[^"]*)?"'
+)
 _CONVENTIONAL_RE = re.compile(r"^([a-z]+)(?:\([^)]+\))?(!)?:\s*(.+)$", re.IGNORECASE)
 
 _CHANGELOG_GROUPS = (
@@ -272,11 +273,12 @@ def pin_problems(expected_version: str) -> list[str]:
             continue
         for section, req in _iter_internal_requirements(data):
             head = _strip_marker(req)
-            match = _DEP_NAME_RE.match(head)
+            match = _DEP_SPEC_RE.match(head)
             if match is None:
                 continue
             dep_name = _normalize_name(match.group(1))
-            expected_req = f"{dep_name}=={expected_version}"
+            extras = match.group(2) or ""
+            expected_req = f"{dep_name}{extras}=={expected_version}"
             if head != expected_req:
                 problems.append(f"{_location(path)} [{section}]: expected {expected_req!r}, got {req!r}")
     return problems
@@ -365,10 +367,11 @@ def _rewrite_pyproject(path: Path, version: str) -> None:
         fail(f"{_location(path)}: rewritten version verification failed")
     for section, req in _iter_internal_requirements(parsed):
         head = _strip_marker(req)
-        match = _DEP_NAME_RE.match(head)
+        match = _DEP_SPEC_RE.match(head)
         assert match is not None
         dep_name = _normalize_name(match.group(1))
-        if head != f"{dep_name}=={version}":
+        extras = match.group(2) or ""
+        if head != f"{dep_name}{extras}=={version}":
             fail(f"{_location(path)} [{section}]: failed to update internal dependency {req!r} to {version}")
     path.write_text(new_text, encoding="utf-8")
 
