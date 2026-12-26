@@ -9,7 +9,7 @@ from warehouse_app.contracts import (
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, h1, main, p
+from webcompy.elements import button, h1, main, p
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import use_worker
 from webcompy_data import ServerDataSource, provide_data_source, use_streaming_query

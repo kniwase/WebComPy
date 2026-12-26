@@ -1,7 +1,7 @@
 """Template navigation component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import li, nav, ul
+from webcompy.elements import li, nav, ul
 from webcompy.router import RouterLink
 
 

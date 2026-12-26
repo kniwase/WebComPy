@@ -1,7 +1,7 @@
 """Template root component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.router import RouterView
 
 from .navigation import SiteNavigation
