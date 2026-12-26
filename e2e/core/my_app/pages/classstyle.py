@@ -1,9 +1,11 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 
 
 @define_component()
-def ClassStylePage(context: ComponentContext[None]):
+def ClassStylePage(context: ComponentContext[Any]):
     context.set_title("Class Style - E2E")
 
     return html.DIV(

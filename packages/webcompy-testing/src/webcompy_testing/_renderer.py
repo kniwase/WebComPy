@@ -50,6 +50,7 @@ from webcompy_testing._utils import run_sync
 from webcompy_testing._worker import InProcessWorkerPort
 
 if TYPE_CHECKING:
+    from webcompy.components._component import Component
     from webcompy.components._generator import ComponentGenerator
 
 
@@ -113,7 +114,7 @@ class TestRendererResult:
     def __init__(
         self,
         component: ComponentGenerator,
-        instance: object,
+        instance: Component,
         parent_node: VirtualDOMNode,
         scope: DIScope,
         di_token: contextvars.Token | None = None,
@@ -330,7 +331,7 @@ class TestRenderer:
 
         """
 
-        async def _render_async() -> tuple[object, VirtualDOMNode, DIScope]:
+        async def _render_async() -> tuple[Component, VirtualDOMNode, DIScope]:
             from webcompy.components._component import HeadPropsStore
             from webcompy.components._generator import (
                 ComponentStore,

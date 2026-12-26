@@ -126,7 +126,9 @@ def test_static_subtree_hydration_preserves_dom_identity_without_expanding_child
         materialize_children=lambda: [html.SPAN({}, "kept")],
     )
     el = Element._with_static_children("div", {"class": "after"}, {}, None, spec)
-    el._parent = parent  # type: ignore[assignment]
+    from typing import Any, cast
+
+    cast("Any", el)._parent = parent
     el._node_idx = 0
     el._hydrate_node()
 

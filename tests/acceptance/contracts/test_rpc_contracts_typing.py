@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Coroutine
 from dataclasses import dataclass
+from types import CoroutineType
 from typing import Any, assert_type
 
 import pytest
@@ -53,13 +53,19 @@ def test_batch_heterogeneous_tuple_inference() -> None:
     c1 = add(client, AddParams(a=1))
     c2 = get_user(client, GetUserParams(id=1))
     reveal = batch(c1, c2)
-    assert_type(reveal, Coroutine[Any, Any, tuple[int, User]])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
+    try:
+        assert_type(reveal, CoroutineType[Any, Any, tuple[int, User]])
+    finally:
+        reveal.close()
 
 
 @pytest.mark.spec("TEST-RPCCON-008")
 def test_batch_empty_inference() -> None:
     empty = batch()
-    assert_type(empty, Coroutine[Any, Any, tuple[()]])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
+    try:
+        assert_type(empty, CoroutineType[Any, Any, tuple[()]])
+    finally:
+        empty.close()
 
 
 @pytest.mark.spec("TEST-RPCCON-008")
@@ -68,7 +74,10 @@ def test_batch_return_exceptions_inference() -> None:
     c1 = add(client, AddParams(a=1))
     c2 = get_user(client, GetUserParams(id=1))
     reveal = batch(c1, c2, return_exceptions=True)
-    assert_type(reveal, Coroutine[Any, Any, tuple[int | RpcError, User | RpcError]])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
+    try:
+        assert_type(reveal, CoroutineType[Any, Any, tuple[int | RpcError, User | RpcError]])
+    finally:
+        reveal.close()
 
 
 @pytest.mark.spec("TEST-RPCCON-008")
@@ -76,7 +85,10 @@ def test_batch_variadic_fallback_inference() -> None:
     client = RpcHttpClient()
     calls = [add(client, AddParams(a=n)) for n in range(3)]
     variadic = batch(*calls)
-    assert_type(variadic, Coroutine[Any, Any, tuple[Any, ...]])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
+    try:
+        assert_type(variadic, CoroutineType[Any, Any, tuple[Any, ...]])
+    finally:
+        variadic.close()
 
 
 @pytest.mark.spec("TEST-RPCCON-002")
@@ -84,9 +96,13 @@ def test_notify_returns_none() -> None:
     client = RpcHttpClient()
     c = add(client, AddParams(a=1))
     reveal = notify(c)
-    assert_type(reveal, Coroutine[Any, Any, None])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
     empty = notify()
-    assert_type(empty, Coroutine[Any, Any, None])  # pyright: ignore[reportAssertTypeFailure, reportUnusedCoroutine]
+    try:
+        assert_type(reveal, CoroutineType[Any, Any, None])
+        assert_type(empty, CoroutineType[Any, Any, None])
+    finally:
+        reveal.close()
+        empty.close()
 
 
 @pytest.mark.spec("TEST-RPCCON-002")

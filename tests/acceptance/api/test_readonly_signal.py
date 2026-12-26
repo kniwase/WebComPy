@@ -59,10 +59,13 @@ class TestUseReadonlySignal:
     def test_readonly_signal_exposes_no_write_access(self):
         view, _ = use_readonly_signal(0)
         assert isinstance(view, ReadonlySignal)
+        from typing import Any, cast
+
+        view_any = cast("Any", view)
         with pytest.raises(AttributeError):
-            view.value = 1
+            view_any.value = 1
         with pytest.raises(AttributeError):
-            view.set_value(1)
+            view_any.set_value(1)
 
     @pytest.mark.spec("TEST-ROSIG-001")
     def test_standalone_usage_emits_no_user_warning(self):
@@ -81,7 +84,9 @@ class TestUseReadonlySignal:
 
         view, update = use_readonly_signal(factory)
         assert view.value is factory
-        update("value")  # pyright: ignore[reportArgumentType]
+        from typing import Any, cast
+
+        cast("Any", update)("value")
         assert view.value == "value"
 
     @pytest.mark.spec("TEST-ROSIG-006")

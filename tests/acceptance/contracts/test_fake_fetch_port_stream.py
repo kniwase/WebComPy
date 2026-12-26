@@ -82,7 +82,9 @@ class TestCloseSemantics:
         assert port.aborted_streams == []
         stream.close()
         assert port.aborted_streams == [("GET", "/s")]
-        assert stream.aborted is True
+        from typing import Any, cast
+
+        assert cast("Any", stream).aborted is True
 
     @pytest.mark.asyncio
     @pytest.mark.spec("TEST-PORT-021")

@@ -2174,7 +2174,7 @@ class TestRendererResult:
     def __init__(
         self,
         component: ComponentGenerator,
-        instance: object,
+        instance: Component,
         parent_node: VirtualDOMNode,
         scope: DIScope,
         di_token: contextvars.Token | None = None,

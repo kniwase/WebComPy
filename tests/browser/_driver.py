@@ -114,7 +114,9 @@ class BrowserHarnessDriver:
         return result
 
     def close(self) -> None:
-        self._mailbox.put((_STOP, queue.Queue()))
+        from typing import cast
+
+        self._mailbox.put((cast("Any", _STOP), queue.Queue()))
         self._thread.join(timeout=30)
 
     def _fail_fast_if_dead(self) -> None:

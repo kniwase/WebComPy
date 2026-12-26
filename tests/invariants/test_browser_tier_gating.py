@@ -41,7 +41,9 @@ class TestInvocationTargeting:
 
 
 def _ignore(path: Path, args: list[str]) -> bool | None:
-    return pytest_ignore_collect(path, SimpleNamespace(args=args))  # pyright: ignore[reportArgumentType]
+    from typing import Any, cast
+
+    return pytest_ignore_collect(path, cast("Any", SimpleNamespace(args=args)))
 
 
 class TestIgnoreCollectDecision:

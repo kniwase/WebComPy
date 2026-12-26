@@ -13,7 +13,7 @@ import functools
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
@@ -135,7 +135,7 @@ async def test_browser_worker_executor_parallel_slots_and_fifo_queue(app) -> Non
                 pool.submit(functools.partial(async_multiply, 5), 6),
             ]
         ):
-            completed_values.append(await fut)
+            completed_values.append(cast("Any", await fut))
         assert sorted(completed_values) == [12, 30]
 
 
