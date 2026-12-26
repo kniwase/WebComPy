@@ -7,7 +7,7 @@
 
 ## 2. CLI Starter Templates and Deployment Blueprints
 
-- [ ] 2.1 **(Commit 1 — Red, <= 0.5h)** Update CLI scaffolding tests (`REQ-CLI-052` / `TEST-CLI-052`) so AST assertions require `webcompy.elements` imports and reject `webcompy.elements.raw` uppercase tag calls across all generated starter modules. Verify the expected test failure via `uv run python -m pytest tests/ -k "init" --tb=short`.
+- [x] 2.1 **(Commit 1 — Red, <= 0.5h)** Update CLI scaffolding tests (`REQ-CLI-052` / `TEST-CLI-052`) so AST assertions require `webcompy.elements` imports and reject `webcompy.elements.raw` uppercase tag calls across all generated starter modules. Verify the expected test failure via `uv run python -m pytest tests/ -k "init" --tb=short`.
 - [ ] 2.2 **(Commit 2 — Green, <= 1h)** Update all 6 starter components under `packages/webcompy-cli/src/webcompy_cli/template_data/` and all 3 reference deployment blueprints under `templates/` (`fastapi-aurora-pg`, `cloudflare-d1-edge`, `closed-network-spcs`) to import lowercase tag factories from `webcompy.elements`. Verify with `uv run pyright && uv run ruff check . && uv run python -m pytest tests/ -k "init or blueprint or template_data" --tb=short`.
 
 ## 3. Unit, Acceptance, Invariant Tests and E2E Fixtures
