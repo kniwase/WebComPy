@@ -51,8 +51,10 @@ from webcompy_cli._wheel_builder import (
     make_webcompy_app_package,
     make_webcompy_app_zip,
     make_worker_deps_zip,
+    make_worker_webcompy_zip,
 )
 from webcompy_cli._workers import (
+    EXECUTOR_WORKER_NAME,
     _worker_slug,
     resolve_worker_scripts,
 )
@@ -228,6 +230,7 @@ class BuildArtifacts:
     worker_script_map: dict[str, str] | None = None
     worker_packages: dict[str, list[str]] | None = None
     worker_dep_archives: dict[str, str] | None = None
+    worker_fw_archives: dict[str, str] | None = None
     worker_lockfile_url: str | None = None
     dist_dir: pathlib.Path | None = None
     dev_mode: bool = False
@@ -629,6 +632,101 @@ def resolve_build_artifacts(
                             worker_dep_archives[worker_name] = w_zip_path.name
 
                 app_package_files = dict(sorted(app_package_files.items()))
+
+            worker_fw_archives: dict[str, str] = {}
+            worker_registry_fw = getattr(app, "_worker_registry", None)
+            if (
+                wheel_mode == "split"
+                and use_files_zip
+                and worker_registry_fw is not None
+                and len(worker_registry_fw) > 0
+            ):
+                from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+                from webcompy_cli._workers import _parse_entrypoint
+
+                static_dir_for_workers = (build_config.app_package_path / build_config.static_files_dir).resolve()
+                pruned_fw_name: str | None = None
+                for worker in sorted(worker_registry_fw, key=lambda w: w.name):
+                    if worker.name == EXECUTOR_WORKER_NAME:
+                        continue
+                    source_path: pathlib.Path | None = None
+                    search_roots: tuple[pathlib.Path, ...] = ()
+                    raw_script = (worker.script or "").strip()
+                    raw_entrypoint = (worker.entrypoint or "").strip()
+                    if raw_script:
+                        if not raw_script.startswith(("http://", "https://", "data:")):
+                            rel_script = raw_script.lstrip("/")
+                            for base_dir in (static_dir_for_workers, build_config.app_package_path.resolve()):
+                                cand = (base_dir / rel_script).resolve()
+                                try:
+                                    cand.relative_to(base_dir)
+                                except ValueError:
+                                    continue
+                                if cand.is_file():
+                                    source_path = cand
+                                    search_roots = (base_dir,)
+                                    break
+                    elif raw_entrypoint:
+                        try:
+                            mod_name, _attr = _parse_entrypoint(raw_entrypoint)
+                        except Exception:
+                            mod_name = ""
+                        if mod_name:
+                            parts = mod_name.split(".")
+                            w_layout = worker_layouts.get(worker.name)
+                            if w_layout is not None and parts[0] == w_layout.pkg_name:
+                                rel_base = w_layout.pkg_dir.joinpath(*parts[1:]) if len(parts) > 1 else w_layout.pkg_dir
+                                if len(parts) == 1:
+                                    cand = w_layout.pkg_dir / "__init__.py"
+                                    source_path = cand if cand.is_file() else None
+                                elif rel_base.with_suffix(".py").is_file():
+                                    source_path = rel_base.with_suffix(".py")
+                                elif (rel_base / "__init__.py").is_file():
+                                    source_path = rel_base / "__init__.py"
+                                search_roots = (w_layout.pkg_dir.parent,)
+                            elif parts[0] == build_config.app_package_path.name:
+                                rel_base = (
+                                    build_config.app_package_path.joinpath(*parts[1:])
+                                    if len(parts) > 1
+                                    else build_config.app_package_path
+                                )
+                                if len(parts) == 1:
+                                    cand = build_config.app_package_path / "__init__.py"
+                                    source_path = cand if cand.is_file() else None
+                                elif rel_base.with_suffix(".py").is_file():
+                                    source_path = rel_base.with_suffix(".py")
+                                elif (rel_base / "__init__.py").is_file():
+                                    source_path = rel_base / "__init__.py"
+                                search_roots = (build_config.app_package_path.parent,)
+
+                    if source_path is None or worker_imports_webcompy_ui(source_path, search_roots=search_roots):
+                        continue
+
+                    if pruned_fw_name is None:
+                        worker_zips_dir = temp_path / "_worker_zips"
+                        worker_zips_dir.mkdir(exist_ok=True)
+                        pruned_fw_path = make_worker_webcompy_zip(
+                            get_webcompy_packge_dir(),
+                            worker_zips_dir,
+                            include_ui=False,
+                        )
+                        pruned_fw_bytes = pruned_fw_path.read_bytes()
+                        if (
+                            pruned_fw_path.name in app_package_files
+                            and app_package_files[pruned_fw_path.name][0] != pruned_fw_bytes
+                        ):
+                            raise WebComPyCliException(
+                                f"Worker framework archive filename collision {pruned_fw_path.name!r}."
+                            )
+                        app_package_files[pruned_fw_path.name] = (
+                            pruned_fw_bytes,
+                            mimetypes.guess_type(str(pruned_fw_path))[0] or "application/zip",
+                        )
+                        pruned_fw_name = pruned_fw_path.name
+                    worker_fw_archives[worker.name] = pruned_fw_name
+
+                if worker_fw_archives:
+                    app_package_files = dict(sorted(app_package_files.items()))
     finally:
         if cdn_temp_dir_obj is not None:
             cdn_temp_dir_obj.cleanup()
@@ -686,6 +784,7 @@ def resolve_build_artifacts(
         worker_script_map=worker_script_map,
         worker_packages=worker_packages or None,
         worker_dep_archives=worker_dep_archives or None,
+        worker_fw_archives=worker_fw_archives or None,
         worker_lockfile_url=worker_lockfile_url,
         dist_dir=dist_dir,
         dev_mode=dev_mode,

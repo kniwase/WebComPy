@@ -16,9 +16,9 @@
 
 ## 3. Worker `.zip` UI Pruning & Dependency Resolver Update (<= 2h)
 
-- [ ] **3.1 (Red)** Add failing tests for 4-package server-only rejection (`TEST-DEPRES-012`) and worker `.zip` `webcompy/ui/` pruning across direct and transitive import forms (`TEST-DEPRES-013`).
+- [x] **3.1 (Red)** Add failing tests for 4-package server-only rejection (`TEST-DEPRES-012`) and worker `.zip` `webcompy/ui/` pruning across direct and transitive import forms (`TEST-DEPRES-013`).
   - Verify: `uv run pytest tests/unit/test_dependency_resolver.py tests/unit/test_wheel_builder.py tests/unit/test_worker_cli_build.py tests/acceptance/contracts/test_dependency_resolver_consolidation.py` (expected Red).
-- [ ] **3.2 (Green)** Update server-only package list in dependency resolver and implement AST-based `webcompy/ui/` exclusion in worker archive packaging when `webcompy.ui` is unreferenced.
+- [x] **3.2 (Green)** Update server-only package list in dependency resolver and implement AST-based `webcompy/ui/` exclusion in worker archive packaging when `webcompy.ui` is unreferenced.
   - Verify: `uv run pytest tests/unit/test_dependency_resolver.py tests/unit/test_wheel_builder.py tests/unit/test_worker_cli_build.py tests/unit/test_prebuild_manifest.py tests/unit/test_prebuild_app.py tests/unit/test_pwa_sw_generation.py tests/acceptance/contracts/test_dependency_resolver_consolidation.py tests/acceptance/contracts/test_html_generation.py tests/acceptance/contracts/test_single_file_html.py && uv run pyright`
 
 ## 4. Docs, Demos, Governance Sync & Full Suite Verification (<= 1.5h)

@@ -417,6 +417,7 @@ def create_asgi_app(
         worker_scripts=artifacts.worker_script_map,
         worker_packages=artifacts.worker_packages,
         worker_dep_archives=artifacts.worker_dep_archives,
+        worker_fw_archives=artifacts.worker_fw_archives,
         worker_lockfile_url=artifacts.worker_lockfile_url,
         single_file=single_file,
         app_package_files=artifacts.app_package_files if single_file else None,

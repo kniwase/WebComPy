@@ -98,6 +98,8 @@ def test_server_only_packages_rejected_in_four_package_topology(
         tmp_path / "worker",
         pkg_name="dep_worker_app",
         dependencies=[],
+        workers=[WebWorker("db", entrypoint="dep_worker_app.db_worker:worker")],
+        sources={"db_worker.py": "worker = object()\n"},
         worker_configs={"db": WorkerBuildConfig(dependencies=["webcompy_server"])},
     )
     with pytest.raises(SystemExit) as exc_worker:
