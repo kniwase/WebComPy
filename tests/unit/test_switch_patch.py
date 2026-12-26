@@ -561,7 +561,7 @@ class TestComponentPatchingDecision:
         from webcompy.di import _pending_di_parent
         from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def CmpA(context):
@@ -593,7 +593,7 @@ class TestComponentPatchingDecision:
         from webcompy.di import _pending_di_parent
         from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def CmpDiv(context):

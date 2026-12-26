@@ -25,7 +25,8 @@ from webcompy.di._keys import (
     RPC_MIDDLEWARE_KEY,
     RPC_REGISTRY_KEY,
 )
-from webcompy.elements import ClientOnly, ErrorBoundary, Suspense, Teleport, html
+from webcompy.elements import ClientOnly, ErrorBoundary, Suspense, Teleport
+from webcompy.elements import raw as html
 from webcompy.hydration._payload import TransferPayload, deserialize_payload, serialize_payload
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
 from webcompy.ports._keys import (

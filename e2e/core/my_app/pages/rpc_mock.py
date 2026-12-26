@@ -1,7 +1,7 @@
 from my_app.rpc_schema import MockAddParams, mock_add
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.rpc import RpcHttpClient
 from webcompy.signal import use_state
 

@@ -21,7 +21,7 @@ def _wrap_dom_parent(dom_root: Any) -> Any:
 
 async def test_reactive_view_modes_conditionals_expressions_and_lists_in_browser(app, dom_root) -> None:
     from webcompy.components import ComponentContext, define_component
-    from webcompy.html import button, div, h1, input_, li, p, section, span, ul
+    from webcompy.elements import button, div, h1, input_, li, p, section, span, ul
     from webcompy.reactive_view import reactive_view
     from webcompy.signal import ReactiveDict, ReactiveList, Signal
 
@@ -130,7 +130,7 @@ async def test_reactive_view_ssr_hydration_adoption_in_browser(app, dom_root) ->
     import js
 
     from webcompy.components import ComponentContext, define_component
-    from webcompy.html import div, li, p, span, ul
+    from webcompy.elements import div, li, p, span, ul
     from webcompy.reactive_view import reactive_view
     from webcompy.signal import ReactiveList, Signal
 

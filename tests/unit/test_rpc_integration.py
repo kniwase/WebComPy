@@ -90,7 +90,7 @@ def _create_serving(app, build_config, *, mode="prod"):
 def _make_rpc_fetch_root():
     from webcompy.components import define_component
     from webcompy.components._hooks import use_async_result
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def RpcFetchRoot(context):
@@ -107,7 +107,7 @@ def _make_rpc_fetch_root():
 def _make_rpc_fetch_root_no_transfer():
     from webcompy.components import define_component
     from webcompy.components._hooks import use_async_result
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def RpcFetchRootNoTransfer(context):
@@ -124,7 +124,7 @@ def _make_rpc_fetch_root_no_transfer():
 def _make_rpc_notify_root():
     from webcompy.components import define_component
     from webcompy.components._hooks import use_async_result
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def RpcNotifyRoot(context):
@@ -142,7 +142,7 @@ def _make_rpc_notify_root():
 def _make_rpc_batch_root():
     from webcompy.components import define_component
     from webcompy.components._hooks import use_async_result
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def RpcBatchRoot(context):

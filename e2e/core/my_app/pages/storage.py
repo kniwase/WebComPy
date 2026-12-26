@@ -1,6 +1,6 @@
 from webcompy.app import use_pre_paint_style
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.storage import use_local_storage, use_session_storage
 
 from ..keys import E2E_ACCENT_STYLE

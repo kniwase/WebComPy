@@ -10,7 +10,7 @@ import pytest
 
 from webcompy.components import define_component
 from webcompy.di import HYDRATION_SIGNAL_DATA_KEY, DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.hydration import decode
 from webcompy.signal import use_computed, use_reactive_dict, use_reactive_list, use_state
 from webcompy_testing import TestRenderer, create_test_app, render_app_html

@@ -16,7 +16,7 @@ from starlette.routing import Route
 
 from webcompy.app import WebComPyApp
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.router import Router, RouterView
 from webcompy_cli._build import _build_output_exclude_prefixes, _detect_resources, get_webcompy_packge_dir

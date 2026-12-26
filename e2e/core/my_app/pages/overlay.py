@@ -1,7 +1,7 @@
 """Overlay components E2E page."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import use_state
 from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
 from webcompy.ui.composables import use_toast

@@ -11,8 +11,7 @@ import pytest
 
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
 from webcompy.di import InjectKey, inject, provide
-from webcompy.elements import suspense
-from webcompy.html import div, p, span
+from webcompy.elements import div, p, span, suspense
 from webcompy.signal import use_state
 from webcompy_testing import TestRenderer, create_test_app, render_app_html
 

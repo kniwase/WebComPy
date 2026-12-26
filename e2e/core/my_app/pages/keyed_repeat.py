@@ -1,5 +1,6 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.elements import raw as html
+from webcompy.elements import repeat
 from webcompy.signal import use_reactive_list, use_state
 
 

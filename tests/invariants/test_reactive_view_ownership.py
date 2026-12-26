@@ -7,8 +7,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import switch
-from webcompy.html import button, div, li, span, ul
+from webcompy.elements import button, div, li, span, switch, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveList, Signal
 from webcompy_testing import TestRenderer

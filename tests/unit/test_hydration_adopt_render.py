@@ -10,7 +10,7 @@ from tests.unit.test_hydration_preservation_helpers import (
     make_prerendered_parent,
     prerendered_div,
 )
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._repeat import RepeatElement
 from webcompy.elements.types._suspense import SuspenseElement

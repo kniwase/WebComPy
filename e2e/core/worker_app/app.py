@@ -4,7 +4,7 @@ import asyncio
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterView
 from webcompy.rpc import batch, notify
 from webcompy.signal import use_state

@@ -40,7 +40,7 @@ def _make_artifacts(tmp_path: Path) -> BuildArtifacts:
 
 def _make_router_root():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.router import RouterView
 
     @define_component()
@@ -55,7 +55,7 @@ def _make_cookie_setting_page():
 
     from webcompy.components import define_component
     from webcompy.di import inject
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.ports._keys import COOKIE_PORT_KEY
 
     @define_component()
@@ -133,7 +133,7 @@ class TestSsrSetCookieHeaders:
     @pytest.mark.asyncio
     async def test_ssr_response_without_cookie_writes_has_no_set_cookie(self, tmp_path: Path) -> None:
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def TestPage(ctx):
@@ -219,7 +219,7 @@ class TestSsgCookieWrites:
 def _make_cookie_setting_root():
     from webcompy.components import define_component
     from webcompy.di import inject
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.ports._keys import COOKIE_PORT_KEY
 
     @define_component()

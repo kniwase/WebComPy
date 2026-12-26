@@ -591,7 +591,7 @@ def test_apply_without_persist_updates_signal_without_touching_cookie() -> None:
 
 def test_theme_manager_attaches_pre_paint_binding_when_persist_enabled() -> None:
     from webcompy.components._generator import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy_testing import create_test_app
 
     @define_component()
@@ -623,7 +623,7 @@ def test_theme_manager_attaches_pre_paint_binding_when_persist_enabled() -> None
 
 def test_theme_manager_suppresses_pre_paint_binding_when_persist_disabled() -> None:
     from webcompy.components._generator import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy_testing import create_test_app
 
     @define_component()
@@ -647,7 +647,7 @@ async def test_hydration_reads_ssr_variant_marker_over_pre_painted_text_without_
     from webcompy.app._app import WebComPyApp
     from webcompy.app._config import WebComPyAppConfig
     from webcompy.components._generator import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.ports._keys import DOM_PORT_KEY
     from webcompy.ui.theme._manager import _render_theme_css
     from webcompy.ui.theme._theme import THEME_KEY

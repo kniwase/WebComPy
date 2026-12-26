@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.worker import WebWorker
 from webcompy_cli import generate_static_site
@@ -259,7 +259,7 @@ class TestWorkerBootstrapCodegen:
             "from pathlib import Path\n"
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from webcompy_cli._build import resolve_build_artifacts\n"
             "from webcompy_cli.config import WebComPyBuildConfig\n"
             "assert 'webcompy.worker' not in sys.modules\n"

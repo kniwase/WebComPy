@@ -25,7 +25,7 @@ _WEBCOMPY_DATA_RE = re.compile(r'<script type="application/json" id="__webcompy_
 
 @define_component()
 def RpcWsSsrRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     RpcWsClient()
     return html.DIV({"data-testid": "ssr"}, "ssr")

@@ -8,7 +8,7 @@ import types
 import pytest
 
 from webcompy.components import WebComPyComponentException
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.reactive_view import reactive_view
 from webcompy.reactive_view._transform import (
     _COMPILED_VIEW_CACHE,

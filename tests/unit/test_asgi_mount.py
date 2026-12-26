@@ -64,7 +64,7 @@ def _make_app(router=None, base_url: str = "/"):
 
 
 def _make_router(pages: list[dict], mode: str = "history"):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.router._router import Router
 
     def setup(ctx):
@@ -87,7 +87,7 @@ def _make_api_app() -> Starlette:
 
 def _make_mount_fetch_root():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def MountFetchRoot(context):
@@ -105,7 +105,7 @@ def _make_mount_fetch_root():
 
 def _make_mount_fetch_root_with_query():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def MountFetchRootWithQuery(context):
@@ -305,7 +305,7 @@ class TestMountSsrIntegration:
 
 def _make_page_component():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def TestPage(ctx):

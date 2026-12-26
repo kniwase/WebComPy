@@ -3,7 +3,8 @@ from datetime import datetime
 
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.elements import raw as html
+from webcompy.elements import repeat
 from webcompy.realtime import use_websocket
 from webcompy.signal import use_computed
 

@@ -76,7 +76,7 @@ def _write_test_project(project_dir: pathlib.Path) -> tuple[pathlib.Path, str]:
         "from webcompy import use_local_storage\n"
         "from webcompy.app import WebComPyApp, WebComPyAppConfig\n"
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import raw as html\n"
         "from webcompy.router import Router, RouterLink, RouterView\n"
         "from webcompy.signal import use_state\n"
         "from webcompy.worker import use_worker\n"

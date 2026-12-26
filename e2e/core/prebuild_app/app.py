@@ -6,7 +6,7 @@ from webcompy import load_text
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterLink, RouterView
 from webcompy.rpc import Procedure, RpcHttpClient
 from webcompy.signal import use_state

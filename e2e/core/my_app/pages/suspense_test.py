@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.generators import suspense
 
 

@@ -12,7 +12,7 @@ from webcompy_server import configure_server_context
 
 @define_component()
 def DummyRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "hello")
 
@@ -180,7 +180,7 @@ class TestPerAppComponentStore:
 
 class TestDeferredComponentRegistration:
     def test_import_time_component_registers_into_first_app_only(self):
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def DeferredPage(context):
@@ -199,7 +199,7 @@ class TestDeferredComponentRegistration:
         ctx2.dispose()
 
     def test_same_app_later_contexts_receive_import_time_components(self):
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def DeferredPage(context):
@@ -216,7 +216,7 @@ class TestDeferredComponentRegistration:
         ctx2.dispose()
 
     def test_registered_flag_set_after_registration(self):
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def DeferredPage(context):
@@ -233,7 +233,7 @@ class TestDeferredComponentRegistration:
         from webcompy.components._generator import ComponentStore
         from webcompy.di._keys import _COMPONENT_STORE_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def DeferredPage(context):

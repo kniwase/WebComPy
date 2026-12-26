@@ -2,7 +2,8 @@ from collections.abc import AsyncIterator
 
 from my_app.rpc_schema import CountUpParams, count_up, count_up_sync, fail_midway
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.elements import raw as html
+from webcompy.elements import repeat
 from webcompy.rpc import RpcHttpClient, RpcWsClient
 from webcompy.signal import use_state
 

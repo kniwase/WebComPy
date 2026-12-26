@@ -9,7 +9,7 @@ import pytest
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy_cli._argparser import get_params
 from webcompy_cli._inspect import get_inspect_parser
 from webcompy_cli.config import WebComPyBuildConfig

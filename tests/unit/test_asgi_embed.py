@@ -56,7 +56,7 @@ def _make_app(base_url: str = "/admin/", router=None, root_component=None):
 
 
 def _make_router(pages: list[dict], mode: str = "history"):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.router._router import Router
 
     def setup(ctx):
@@ -68,7 +68,7 @@ def _make_router(pages: list[dict], mode: str = "history"):
 
 def _make_page_component():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def TestPage(ctx):
@@ -79,7 +79,7 @@ def _make_page_component():
 
 def _make_fetch_root():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def FetchRoot(context):

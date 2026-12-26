@@ -507,7 +507,7 @@ class TestWrapTables:
 class TestConsolidatedSinglePassEquivalence:
     def _render_tree_html(self, node: Any) -> str:
         from webcompy.components import define_component
-        from webcompy.elements import create_element
+        from webcompy.elements.raw import create_element
         from webcompy_testing import TestRenderer
 
         @define_component()

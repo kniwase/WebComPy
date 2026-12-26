@@ -14,7 +14,7 @@ from webcompy.app import PluginScript, WebComPyApp, WebComPyAppConfig
 from webcompy.app.styles import PrePaintStyle, pre_paint_vars, use_pre_paint_style
 from webcompy.components import define_component
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.ports import STORAGE_PORT_KEY
 from webcompy.router import Router

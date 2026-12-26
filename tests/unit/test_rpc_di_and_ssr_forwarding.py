@@ -16,7 +16,7 @@ from starlette.testclient import TestClient
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.di import DIScope, InjectKey, inject, provide
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.rpc import (
     Procedure,
     ProcedureRegistry,

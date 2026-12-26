@@ -1,5 +1,6 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.elements import raw as html
 from webcompy.elements.generators import repeat
 from webcompy.router import RouterContext
 from webcompy.signal import use_reactive_list

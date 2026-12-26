@@ -6,7 +6,7 @@ from tests.unit.conftest import MockHistoryPort
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView
 from webcompy_testing import TestRenderer
 

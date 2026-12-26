@@ -373,7 +373,7 @@ class TestDataSourceDIAndPinning:
 
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_data import IndexedDBCachePersistence, provide_cache_persistence
         from webcompy_data.cache_persistence import get_cache_persistence
         from webcompy_server._context import ServerRenderContext
@@ -417,7 +417,7 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_child_uses_root_provided_data_source(self) -> None:
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_data import use_query
         from webcompy_data.testing import FakeQueryClient
@@ -447,7 +447,7 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_shadowing_does_not_leak_to_async_sibling(self) -> None:
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_data import use_query
         from webcompy_data.testing import FakeQueryClient

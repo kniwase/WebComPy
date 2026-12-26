@@ -14,7 +14,7 @@ import pytest
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import PluginScript, WebComPyAppConfig
 from webcompy.components._generator import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy_cli._build import BuildArtifacts, _compute_asset_hashes, resolve_build_artifacts
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 from webcompy_server import configure_server_context

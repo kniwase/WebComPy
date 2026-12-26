@@ -9,9 +9,8 @@ import pytest
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import ErrorBoundary, switch
+from webcompy.elements import ErrorBoundary, div, span, switch
 from webcompy.exception import WebComPyException
-from webcompy.html import div, span
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.router import Router, RouterLink, use_router
 from webcompy.signal import Signal

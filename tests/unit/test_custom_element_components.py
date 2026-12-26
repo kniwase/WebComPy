@@ -14,7 +14,7 @@ from webcompy.components import (
 )
 from webcompy.components._generator import ComponentGenerator
 from webcompy.components._libs import WebComPyComponentException
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy_testing import TestRenderer
 

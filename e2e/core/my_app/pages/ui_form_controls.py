@@ -3,7 +3,7 @@
 from typing import Any
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.forms import min_length, required, use_field, use_form
 from webcompy.signal import use_computed, use_state
 from webcompy.ui import Checkbox, FormField, Input, RadioGroup, Select, Switch, Textarea

@@ -15,7 +15,7 @@ import webcompy.utils._environment as env_mod
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.types._dynamic import _run_refresh_sync
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import Signal

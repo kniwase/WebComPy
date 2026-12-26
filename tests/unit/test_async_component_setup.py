@@ -10,7 +10,7 @@ from webcompy.elements.types._element import Element
 
 
 async def _dummy_async_template():
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "resolved")
 
@@ -63,7 +63,7 @@ class TestSubtreeHasAsyncSetup:
 
     def test_component_without_pending_returns_false(self, fake_browser_full):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def SyncCmp(context):
@@ -75,7 +75,7 @@ class TestSubtreeHasAsyncSetup:
 
     def test_component_with_pending_returns_true(self, fake_browser_full):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def SyncCmp(context):
@@ -88,7 +88,7 @@ class TestSubtreeHasAsyncSetup:
 
     def test_children_containing_async_component_returns_true(self, fake_browser_full):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def SyncCmp(context):
@@ -103,7 +103,7 @@ class TestSubtreeHasAsyncSetup:
 
     def test_deep_nested_async_component_returns_true(self, fake_browser_full):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def SyncCmp(context):
@@ -120,7 +120,7 @@ class TestSubtreeHasAsyncSetup:
 
     def test_sync_component_wrapping_async_child_returns_true(self, fake_browser_full):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def AsyncCmp(context):
@@ -151,7 +151,7 @@ class TestRepeatElementAsyncRefreshRegistration:
     @pytest.mark.asyncio
     async def test_repeat_registers_async_refresh_when_async_subtree(self, fake_browser_full, monkeypatch):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.elements.types._repeat import RepeatElement
         from webcompy.signal import ReactiveList
 
@@ -196,7 +196,7 @@ class TestRepeatElementAsyncRefreshRegistration:
     @pytest.mark.asyncio
     async def test_repeat_registers_sync_refresh_when_sync_subtree(self, fake_browser_full, monkeypatch):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.elements.types._repeat import RepeatElement
         from webcompy.signal import ReactiveList
 
@@ -237,7 +237,7 @@ class TestSwitchElementAsyncRefreshRegistration:
     @pytest.mark.asyncio
     async def test_switch_registers_async_refresh_when_async_subtree(self, fake_browser_full, monkeypatch):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.elements.types._switch import SwitchElement
         from webcompy.signal import Signal
 
@@ -284,7 +284,7 @@ class TestFoundationValidationSpike:
     @pytest.mark.asyncio
     async def test_async_component_in_repeat_signal_update_does_not_block(self, fake_browser_full, monkeypatch):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.elements.types._repeat import RepeatElement
         from webcompy.signal import ReactiveList
 
@@ -332,7 +332,7 @@ class TestFoundationValidationSpike:
         from webcompy.di import _pending_di_parent
         from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         async def FailingComponent(context):
@@ -374,7 +374,7 @@ class TestFoundationValidationSpike:
         from webcompy.di import _pending_di_parent
         from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         async def FailingComponent(context):

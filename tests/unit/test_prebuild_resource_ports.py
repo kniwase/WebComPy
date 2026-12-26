@@ -13,7 +13,7 @@ import pytest
 from webcompy import load_text
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import RESOURCE_PORT_KEY
 from webcompy.ports._resource import ResourceNotFoundError, ResourcePort
 from webcompy_server import InMemoryServerResourcePort, configure_server_context

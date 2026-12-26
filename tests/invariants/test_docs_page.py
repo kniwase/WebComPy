@@ -26,7 +26,7 @@ class TestTocHref:
 
 class TestExamplesPageTemplate:
     def _sample_doc(self):
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
 
         content = FragmentElement(
@@ -98,7 +98,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
     def test_docs_page_template_normalizes_heading_anchor_hrefs(self) -> None:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
         from webcompy_testing import TestRenderer
 
@@ -132,7 +132,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
     def test_normalize_heading_anchors_skips_codeblock_pre_and_paragraphs(self) -> None:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
         from webcompy_testing import TestRenderer
 
@@ -185,7 +185,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
     def test_docs_page_template_before_heading_id_places_extra_before_notes_and_next_steps(self) -> None:
         from docs_app.components.docs_page import docs_page_template
         from webcompy.components import ComponentContext, define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.template import FragmentElement, HeadingInfo, MarkdownDocument
         from webcompy_testing import TestRenderer
 

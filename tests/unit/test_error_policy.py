@@ -4,7 +4,8 @@ import pytest
 
 from webcompy.components import define_component
 from webcompy.di._keys import ERROR_POLICY_KEY
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.elements import raw as html
 from webcompy_testing import create_test_app, render_app_html
 
 

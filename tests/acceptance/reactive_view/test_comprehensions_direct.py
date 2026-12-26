@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, li, span, ul
+from webcompy.elements import div, li, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveDict, ReactiveList, Signal
 from webcompy_testing import TestRenderer, VirtualDOMEvent

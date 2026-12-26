@@ -9,21 +9,21 @@ from webcompy_testing import create_test_app, render_app_html
 
 @define_component()
 def AttrTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({"class": "container", "id": "main", "data-value": "42"}, "hello")
 
 
 @define_component()
 def EventTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.BUTTON({"@click": lambda e: None}, "click me")
 
 
 @define_component()
 def ConditionalTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     show = Signal(True)
     return html.DIV(
@@ -34,7 +34,7 @@ def ConditionalTestRoot(context):
 
 @define_component()
 def ListTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     items = ReactiveList(["a", "b", "c"])
     return html.UL(
@@ -45,7 +45,7 @@ def ListTestRoot(context):
 
 @define_component()
 def NestedTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.SECTION(
         {},

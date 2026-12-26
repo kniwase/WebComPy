@@ -13,7 +13,7 @@ from webcompy.components._hooks import (
     on_before_rendering,
     use_async_result,
 )
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.generators import suspense
 from webcompy.signal import Signal, effect
 from webcompy.signal._effect import _active_scope

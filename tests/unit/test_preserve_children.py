@@ -182,7 +182,7 @@ class TestPreserveChildrenRender:
 
 class TestPreserveChildrenHydrate:
     def test_hydrate_respects_preserve_children(self, fake_browser_full):
-        from webcompy.elements.generators import create_element
+        from webcompy.elements.raw import create_element
 
         el = create_element("code", {}, None)
 
@@ -215,7 +215,7 @@ class TestPreserveChildrenHydrate:
         assert prerendered.childNodes.length == 1
 
     def test_hydrate_without_preserve_children_cleans_up(self, fake_browser_full):
-        from webcompy.elements.generators import create_element
+        from webcompy.elements.raw import create_element
 
         el = create_element("code", {}, None)
 

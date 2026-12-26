@@ -6,7 +6,7 @@ from webcompy_testing import create_test_app, render_app_html
 
 @define_component()
 def TestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "test")
 
@@ -96,7 +96,7 @@ def test_color_scheme_meta_tag_present() -> None:
 
 def test_scoped_styles_appear_after_index_css_link() -> None:
     from webcompy.components import reactive_scoped_style
-    from webcompy.elements import html as html_module
+    from webcompy.elements import raw as html_module
 
     @define_component()
     def StyledRoot(context):
@@ -133,7 +133,7 @@ def test_scoped_styles_appear_after_index_css_link() -> None:
 
 
 def test_scoped_styles_follow_index_css_link_with_escapable_base_url() -> None:
-    from webcompy.elements import html as html_module
+    from webcompy.elements import raw as html_module
 
     @define_component()
     def StyledRoot(context):

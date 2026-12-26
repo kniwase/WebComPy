@@ -9,5 +9,5 @@ def test_basic_routing_page(docs_page_on, assert_no_console_errors):
     expect(page.locator("article.prose h1")).to_have_text("Routing")
     expect(page.locator(".docs-toc a").first).to_be_visible()
     expect(page.locator("article.prose")).to_contain_text("RouterLink(to=")
-    expect(page.locator("article.prose")).to_contain_text("from webcompy.html import")
+    expect(page.locator("article.prose")).to_contain_text("from webcompy.elements import")
     expect(page.get_by_role("heading", name="Next steps")).to_be_visible()

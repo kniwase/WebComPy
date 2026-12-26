@@ -1,5 +1,6 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ClientOnly, html
+from webcompy.elements import ClientOnly
+from webcompy.elements import raw as html
 
 
 @define_component()

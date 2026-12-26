@@ -8,7 +8,7 @@ import pytest
 from webcompy.components._generator import ComponentGenerator, define_component
 from webcompy.components._reactive_scoped_style import reactive_scoped_style
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._browser._resource import BrowserResourcePort
 from webcompy.ports._fetch import Response
 from webcompy.ports._keys import FETCH_PORT_KEY, RESOURCE_PORT_KEY

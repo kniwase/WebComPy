@@ -9,7 +9,7 @@ import pytest
 from webcompy.components import define_component
 from webcompy.di import DIScope
 from webcompy.di._scope import _active_di_scope
-from webcompy.elements import create_element
+from webcompy.elements.raw import create_element
 from webcompy.elements.types._repeat import RepeatElement
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY, HOST_PORT_KEY

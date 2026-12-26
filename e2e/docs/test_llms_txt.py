@@ -41,7 +41,7 @@ def test_llms_bundles_served_without_redirect_and_utf8(docs_server_url: str, ser
     assert "https://webcompy.net/documents/getting-started/what-is-webcompy.md" in llms_txt
     assert "https://webcompy.net/documents/basic/reactive-view.md" in llms_txt
     assert "https://webcompy.net/documents/advanced/programmatic-elements.md" in llms_txt
-    assert "webcompy.html" in llms_txt
+    assert "webcompy.elements" in llms_txt
     assert "from webcompy.reactive_view import reactive_view" in llms_txt
 
     llms_small = texts["/llms-small.txt"]
@@ -49,14 +49,14 @@ def test_llms_bundles_served_without_redirect_and_utf8(docs_server_url: str, ser
     assert "What is WebComPy" in llms_small
     assert "https://webcompy.net/documents/examples/" in llms_small
     assert "https://webcompy.net/documents/advanced/programmatic-elements.md" in llms_small
-    assert "webcompy.html" in llms_small
+    assert "webcompy.elements" in llms_small
     assert "from webcompy.reactive_view import reactive_view" in llms_small
 
     llms_full = texts["/llms-full.txt"]
     assert "# WebComPy" in llms_full
     assert "```python" in llms_full
     assert "From Jinja2 & FastAPI" in llms_full or "Migration" in llms_full
-    assert "webcompy.html" in llms_full
+    assert "webcompy.elements" in llms_full
     assert "from webcompy.reactive_view import reactive_view" in llms_full
     assert "Programmatic & Low-Level Elements" in llms_full
     assert len(llms_full) > len(llms_small) > len(llms_txt)

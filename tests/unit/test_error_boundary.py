@@ -10,7 +10,8 @@ from webcompy.components import define_component
 from webcompy.components._component import Component, _active_app_context, _set_app_instance
 from webcompy.di import DIScope
 from webcompy.di._keys import ERROR_POLICY_KEY
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.elements import raw as html
 from webcompy.elements.types._error_boundary import (
     ErrorBoundaryElement,
     report_unhandled_error,

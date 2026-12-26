@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 from tests.unit.conftest import MockHistoryPort
 from webcompy.components import ComponentGenerator, define_component
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router._router import Router
 
 

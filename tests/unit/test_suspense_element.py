@@ -9,7 +9,7 @@ import pytest
 from webcompy.components._generator import define_component
 from webcompy.components._libs import generate_id
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.generators import suspense
 from webcompy.elements.types._suspense import SuspenseElement
 from webcompy.ports._keys import DOM_PORT_KEY, FFI_PORT_KEY, HOST_PORT_KEY

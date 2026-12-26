@@ -15,7 +15,8 @@ import webcompy.worker
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope, inject, provide
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.elements import html, switch
+from webcompy.elements import raw as html
+from webcompy.elements import switch
 from webcompy.ports._keys import WORKER_PORT_KEY
 from webcompy.rpc import Procedure, RpcError
 from webcompy.signal import use_state

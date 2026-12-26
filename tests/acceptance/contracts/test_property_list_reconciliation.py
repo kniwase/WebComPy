@@ -9,7 +9,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from webcompy.components import define_component
-from webcompy.elements import html, repeat
+from webcompy.elements import raw as html
+from webcompy.elements import repeat
 from webcompy.signal import ReactiveList
 from webcompy_testing import TestRenderer
 

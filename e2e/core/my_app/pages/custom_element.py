@@ -5,7 +5,8 @@ from webcompy.components import (
     on_unmounted,
     reactive_scoped_style,
 )
-from webcompy.elements import html, repeat, switch
+from webcompy.elements import raw as html
+from webcompy.elements import repeat, switch
 from webcompy.signal import use_computed, use_reactive_list, use_state
 
 

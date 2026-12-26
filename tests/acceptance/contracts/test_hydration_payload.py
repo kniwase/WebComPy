@@ -8,7 +8,7 @@ import zlib
 import pytest
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import use_state
 from webcompy_testing import create_test_app, render_app_html
 

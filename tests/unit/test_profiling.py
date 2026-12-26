@@ -8,7 +8,7 @@ from tests.unit.conftest import MockHistoryPort
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components._generator import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterView
 from webcompy.router._lazy import lazy
 from webcompy_server import configure_server_context

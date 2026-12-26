@@ -89,7 +89,7 @@ def test_server_storage_port_is_marked_noop_and_skips_io() -> None:
 
 def test_server_render_context_provisions_server_storage_port() -> None:
     from webcompy.components._generator import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def StorageRoot(_):

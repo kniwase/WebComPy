@@ -6,13 +6,15 @@ import pytest
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.elements._dom_objs import DOMEvent, DOMNode
 from webcompy.elements.generators import (
+    repeat,
+    switch,
+    text,
+)
+from webcompy.elements.raw import (
     break_line,
     create_element,
     event,
     noderef,
-    repeat,
-    switch,
-    text,
 )
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.elements.types._text import TextElement

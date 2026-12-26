@@ -1,6 +1,6 @@
 from webcompy import use_document_event, use_window_event
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 
 
 @define_component()

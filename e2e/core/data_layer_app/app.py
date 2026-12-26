@@ -24,7 +24,8 @@ from data_layer_app.contracts import (
 )
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html, repeat
+from webcompy.elements import raw as html
+from webcompy.elements import repeat
 from webcompy.files import download_bytes
 from webcompy.signal import use_computed, use_state
 from webcompy.worker import WorkerPoolExecutor

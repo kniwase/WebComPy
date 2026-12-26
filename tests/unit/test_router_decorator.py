@@ -15,7 +15,7 @@ from webcompy.app._config import WebComPyAppConfig
 from webcompy.components import ComponentContext, ComponentGenerator, define_component
 from webcompy.di import DIScope
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView, SubRouter
 from webcompy.router._lazy import LazyComponentGenerator
 from webcompy.router._pages import RouterPage, WebComPyRouterException
@@ -264,7 +264,7 @@ class TestStaticTypeContract:
             """
 from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView, SubRouter, create_typed_route
 from webcompy.router._context import TypedRouterContext
 
@@ -359,7 +359,7 @@ def on_error(exc: Exception) -> bool | None:
         bad_file = tmp_path / fixture_name
         bad_file.write_text(
             "from webcompy.components import ComponentContext\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from webcompy.router import Router\n\n"
             "router = Router()\n\n"
             "@router.page('/bad')\n" + func_code,

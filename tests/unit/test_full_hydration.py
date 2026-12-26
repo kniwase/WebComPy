@@ -290,7 +290,7 @@ class TestWebComPyAppHydrate:
     def test_app_hydrate_forced_false_in_non_browser_main_with_default_config(self):
         from webcompy.app._app import WebComPyApp
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def HydrateRoot1(context):
@@ -302,7 +302,7 @@ class TestWebComPyAppHydrate:
     def test_app_hydrate_forced_false_in_non_browser_main_with_explicit_true(self):
         from webcompy.app._app import WebComPyApp
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def HydrateRoot2(context):
@@ -315,7 +315,7 @@ class TestWebComPyAppHydrate:
     def test_app_hydrate_from_config(self):
         from webcompy.app._app import WebComPyApp
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def HydrateRoot3(context):
@@ -330,7 +330,7 @@ class TestWebComPyAppHydrate:
 
         from webcompy.app._app import WebComPyApp
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import DOM_PORT_KEY
         from webcompy_server._context import ServerRenderContext
         from webcompy_testing import FakeBrowserDOMPort

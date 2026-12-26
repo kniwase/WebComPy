@@ -185,7 +185,9 @@ def test_check_reference_fails_when_required_all_export_missing_from_page(tmp_pa
     assert gen.check_reference(output_dir=out_dir, roots=[pkg], important_internals=[], pages=pages) == []
 
     target = out_dir / "api_core_elements_routing.md"
-    target.write_text(target.read_text(encoding="utf-8").replace("`webcompy.elements:div`", "`removed`"), encoding="utf-8")
+    target.write_text(
+        target.read_text(encoding="utf-8").replace("`webcompy.elements:div`", "`removed`"), encoding="utf-8"
+    )
 
     drifts = gen.check_reference(output_dir=out_dir, roots=[pkg], important_internals=[], pages=pages)
     assert len(drifts) == 1

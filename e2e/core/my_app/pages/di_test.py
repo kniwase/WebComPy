@@ -1,6 +1,6 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, inject, provide
-from webcompy.elements import html
+from webcompy.elements import raw as html
 
 from ..keys import AppThemeKey
 

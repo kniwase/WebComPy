@@ -9,7 +9,7 @@ from unittest.mock import patch
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router._lazy import lazy
 from webcompy.router._router import Router
 from webcompy_cli._build import BuildArtifacts
@@ -205,7 +205,7 @@ class TestGenerateLazyRoutePreload:
         layout_mod = types.ModuleType("nested_layout_mod")
         exec(
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from nested_sidebar_mod import NestedSidebar\n"
             "@define_component()\n"
             "def NestedLayout(context):\n"
@@ -267,7 +267,7 @@ class TestGenerateLazyRoutePreload:
         layout_mod = types.ModuleType("pd_layout_mod")
         exec(
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from pd_sidebar_mod import PdSidebar\n"
             "@define_component()\n"
             "def PdLayout(context):\n"

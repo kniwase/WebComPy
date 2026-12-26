@@ -104,9 +104,7 @@ def test_init_starter_components_ast_uses_standard_dsl_only(tmp_path: Path) -> N
         assert not _has_import_from(tree, "webcompy.elements", "html"), (
             f"{filename} imports removed html from webcompy.elements"
         )
-        assert not _has_import_from(tree, "webcompy.elements", "raw"), (
-            f"{filename} imports raw from webcompy.elements"
-        )
+        assert not _has_import_from(tree, "webcompy.elements", "raw"), f"{filename} imports raw from webcompy.elements"
         assert _has_lowercase_element_import(tree), (
             f"{filename} must import lowercase tag factories from webcompy.elements"
         )

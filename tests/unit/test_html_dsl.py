@@ -7,8 +7,8 @@ import pytest
 from webcompy.components._component import Component, HeadPropsStore
 from webcompy.di import DIScope
 from webcompy.di._keys import _HEAD_PROPS_KEY
-from webcompy.elements.html._dsl import _flatten_children
-from webcompy.html import ElementFactory, div, span
+from webcompy.elements import ElementFactory, div, span
+from webcompy.elements._dsl import _flatten_children
 from webcompy.signal import Signal
 
 

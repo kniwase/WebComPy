@@ -12,7 +12,7 @@ import pytest
 import webcompy
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.hydration._codec import encode as codec_encode
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY, AsyncSchedulerPort, StorageQuotaError

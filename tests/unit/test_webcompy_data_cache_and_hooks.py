@@ -9,7 +9,7 @@ import pytest
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope, provide
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
 from webcompy.rpc import RpcStream, RpcStreamState
 from webcompy.signal import use_state

@@ -55,7 +55,7 @@ def _make_app(router=None, base_url: str = "/"):
 
 
 def _make_router(paths: list[str], mode: str = "history"):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.router._router import Router
 
     def setup(ctx):

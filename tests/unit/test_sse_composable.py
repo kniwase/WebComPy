@@ -291,7 +291,7 @@ class TestSsr:
 
     def test_ssr_render_payload_contains_no_realtime_transfer_entry(self) -> None:
         from webcompy.components import ComponentContext, define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_testing import create_test_app, render_app_html
 
         @define_component()
@@ -315,7 +315,7 @@ class TestSsr:
 class TestTestingRenderPath:
     def test_test_renderer_uses_provisioned_fake_port(self) -> None:
         from webcompy.components import ComponentContext, define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.signal import use_computed
         from webcompy_testing import TestRenderer
 
