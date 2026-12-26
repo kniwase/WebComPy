@@ -70,7 +70,7 @@ packages/webcompy/src/webcompy/
 - **Rationale**: WebComPy is pre-1.0 (`0.0.x`). Keeping parallel shims, migration guides, or artificial `RETIRED_PATTERNS` entries adds noise without user value.
 
 ### 7. API Reference generator separation
-- **Choice**: Update `scripts/generate_api_reference.py` so `api_core_elements_routing.md` puts `webcompy.elements._tags` lowercase factories in `HTML Tag Factories` and places `webcompy.elements.raw` exports (uppercase factories, `TEXT`, `BR`, `create_element`, `event`, `noderef`, `break_line`) in a separate `Raw / Low-Level Element Factories` section, validating `__all__` completeness for `webcompy.elements`, `webcompy.elements.raw`, and `webcompy.reactive_view`.
+- **Choice**: Update `scripts/generate_api_reference.py` so `api_core_elements_routing.md` puts `webcompy.elements._tags` lowercase factories in `HTML Tag Factories` and places `webcompy.elements.raw` exports in separate `Raw Element Helpers` and `Raw HTML Tag Factories` sections, validating `__all__` completeness for `webcompy.elements`, `webcompy.elements.raw`, and `webcompy.reactive_view`.
 - **Rationale**: Eliminates the interleaved `A`/`a` table while preserving full reference coverage of both standard and raw surfaces.
 
 ## Risks / Trade-offs

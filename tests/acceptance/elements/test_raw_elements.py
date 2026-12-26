@@ -55,7 +55,17 @@ def test_raw_exposes_uppercase_catalog_and_dict_helpers_excluded_from_elements()
     elements_all = set(elements.__all__)
 
     assert expected_upper.issubset(raw_all)
-    for helper in ("TEXT", "create_element", "event", "noderef", "break_line"):
+    for helper in (
+        "TEXT",
+        "create_element",
+        "event",
+        "noderef",
+        "break_line",
+        "EventKey",
+        "DomNodeRefKey",
+        "PreserveChildrenKey",
+        "preserve_children_key",
+    ):
         assert helper in raw_all
         assert hasattr(raw, helper)
         assert helper not in elements_all

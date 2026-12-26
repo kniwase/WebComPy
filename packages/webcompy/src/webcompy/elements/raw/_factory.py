@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import NewType
 
 from webcompy.elements.typealias._element_property import (
@@ -15,11 +16,15 @@ from webcompy.elements.types._refference import DomNodeRef
 from webcompy.elements.types._text import NewLine
 
 EventKey = NewType("EventKey", str)
+"""Attribute dictionary key type identifying an event handler binding."""
 DomNodeRefKey = NewType("DomNodeRefKey", str)
+"""Attribute dictionary key type identifying a ``DomNodeRef`` binding."""
 PreserveChildrenKey = NewType("PreserveChildrenKey", str)
+"""Attribute dictionary key type controlling child DOM preservation during hydration."""
 noderef = DomNodeRefKey(":ref")
 """Attribute key marking a ``DomNodeRef`` value that captures the element's DOM node."""
 preserve_children_key = PreserveChildrenKey(":preserve_children")
+"""Attribute key toggling child DOM preservation during hydration when set to a ``bool``."""
 
 
 def event(event_name: str) -> EventKey:
@@ -42,19 +47,22 @@ def event(event_name: str) -> EventKey:
 def create_element(
     tag_name: HtmlTags,
     /,
-    attributes: dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef],
+    attributes: Mapping[
+        str | EventKey | DomNodeRefKey | PreserveChildrenKey, AttrValue | EventHandler | DomNodeRef | None
+    ],
     *children: ElementChildren,
 ) -> Element:
     """Create a reactive element of the given tag from an attribute mapping.
 
     Attribute values accept reactive signals that keep the DOM attribute in
-    sync, event keys from ``event()`` attach handlers, and ``noderef``
-    captures the node in a ``DomNodeRef``.
+    sync, event keys from ``event()`` attach handlers, ``noderef`` captures
+    the node in a ``DomNodeRef``, and ``preserve_children_key`` preserves
+    externally managed child DOM nodes during hydration.
 
     Args:
         tag_name: HTML tag name.
-        attributes: Mapping of attribute names (plus ``event()``/``noderef``
-            keys) to static or reactive values.
+        attributes: Mapping of attribute names (plus ``event()``, ``noderef``,
+            and ``preserve_children_key`` keys) to static, reactive, or ``None`` values.
         *children: Child elements, strings, or reactive values.
 
     Returns:

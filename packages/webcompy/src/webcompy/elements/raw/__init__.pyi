@@ -1,7 +1,7 @@
 """Static type stubs for ``webcompy.elements.raw``."""
 
-from collections.abc import Callable
-from typing import Any, TypeAlias
+from collections.abc import Mapping
+from typing import Any, Protocol, TypeAlias
 
 from webcompy.elements.raw._factory import (
     DomNodeRefKey as DomNodeRefKey,
@@ -27,15 +27,20 @@ from webcompy.elements.raw._factory import (
 from webcompy.elements.raw._factory import (
     preserve_children_key as preserve_children_key,
 )
-from webcompy.elements.typealias._element_property import AttrValue, EventHandler
+from webcompy.elements.typealias._element_property import AttrValue, ElementChildren, EventHandler
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.elements.types._repeat import MultiLineTextElement
 from webcompy.elements.types._text import NewLine, TextElement
 from webcompy.signal import SignalBase
 
-_RawAttrs: TypeAlias = dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef | None]
-_RawFactory: TypeAlias = Callable[..., Element]
+_RawAttrs: TypeAlias = Mapping[
+    str | EventKey | DomNodeRefKey | PreserveChildrenKey,
+    AttrValue | EventHandler | DomNodeRef | None,
+]
+
+class _RawFactory(Protocol):
+    def __call__(self, attributes: _RawAttrs, *children: ElementChildren) -> Element: ...
 
 def BR() -> NewLine: ...
 def TEXT(text: str | SignalBase[Any], enable_multiline: bool = True) -> MultiLineTextElement | TextElement: ...
@@ -143,4 +148,3 @@ VIDEO: _RawFactory
 WBR: _RawFactory
 
 __all__: list[str]
-_ = (_RawAttrs,)

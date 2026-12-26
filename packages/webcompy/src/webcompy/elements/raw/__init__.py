@@ -5,7 +5,16 @@ dynamic attribute dictionaries in headless UI primitives or plugins,
 and direct ``Element`` creation without DSL normalization.
 """
 
-from webcompy.elements.raw._factory import break_line, create_element, event, noderef
+from webcompy.elements.raw._factory import (
+    DomNodeRefKey,
+    EventKey,
+    PreserveChildrenKey,
+    break_line,
+    create_element,
+    event,
+    noderef,
+    preserve_children_key,
+)
 from webcompy.elements.raw._tags import (
     ABBR,
     ADDRESS,
@@ -211,8 +220,11 @@ __all__ = [
     "WBR",
     "A",
     "B",
+    "DomNodeRefKey",
+    "EventKey",
     "I",
     "P",
+    "PreserveChildrenKey",
     "Q",
     "S",
     "U",
@@ -220,4 +232,5 @@ __all__ = [
     "create_element",
     "event",
     "noderef",
+    "preserve_children_key",
 ]

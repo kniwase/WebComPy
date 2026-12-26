@@ -1837,7 +1837,7 @@ Create a line break element.
 def create_element(
     tag_name: HtmlTags,
     /,
-    attributes: dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef],
+    attributes: Mapping[str | EventKey | DomNodeRefKey | PreserveChildrenKey, AttrValue | EventHandler | DomNodeRef | None],
     *children: ElementChildren,
 ) -> Element
 ```
@@ -1846,15 +1846,25 @@ Key: `webcompy.elements.raw._factory:create_element` · Exports: `from webcompy.
 
 Create a reactive element of the given tag from an attribute mapping.
 
-Attribute values accept reactive signals that keep the DOM attribute in sync, event keys from `event()` attach handlers, and `noderef` captures the node in a `DomNodeRef`.
+Attribute values accept reactive signals that keep the DOM attribute in sync, event keys from `event()` attach handlers, `noderef` captures the node in a `DomNodeRef`, and `preserve_children_key` preserves externally managed child DOM nodes during hydration.
 
 **Args:**
 
 - `tag_name`: HTML tag name.
-- `attributes`: Mapping of attribute names (plus `event()`/`noderef` keys) to static or reactive values.
+- `attributes`: Mapping of attribute names (plus `event()`, `noderef`, and `preserve_children_key` keys) to static, reactive, or `None` values.
 - `*children`: Child elements, strings, or reactive values.
 
 **Returns:** The configured `Element` node.
+
+### DomNodeRefKey
+
+```python
+DomNodeRefKey = NewType('DomNodeRefKey', str)
+```
+
+Key: `webcompy.elements.raw._factory:DomNodeRefKey` · Exports: `from webcompy.elements.raw import DomNodeRefKey`
+
+Attribute dictionary key type identifying a `DomNodeRef` binding.
 
 ### event
 
@@ -1874,6 +1884,16 @@ Use the returned key in a `create_element` or uppercase tag factory attribute ma
 
 **Returns:** Attribute key that routes the corresponding value as an event handler.
 
+### EventKey
+
+```python
+EventKey = NewType('EventKey', str)
+```
+
+Key: `webcompy.elements.raw._factory:EventKey` · Exports: `from webcompy.elements.raw import EventKey`
+
+Attribute dictionary key type identifying an event handler binding.
+
 ### noderef
 
 ```python
@@ -1883,6 +1903,26 @@ noderef = DomNodeRefKey(':ref')
 Key: `webcompy.elements.raw._factory:noderef` · Exports: `from webcompy.elements.raw import noderef`
 
 Attribute key marking a `DomNodeRef` value that captures the element's DOM node.
+
+### preserve_children_key
+
+```python
+preserve_children_key = PreserveChildrenKey(':preserve_children')
+```
+
+Key: `webcompy.elements.raw._factory:preserve_children_key` · Exports: `from webcompy.elements.raw import preserve_children_key`
+
+Attribute key toggling child DOM preservation during hydration when set to a `bool`.
+
+### PreserveChildrenKey
+
+```python
+PreserveChildrenKey = NewType('PreserveChildrenKey', str)
+```
+
+Key: `webcompy.elements.raw._factory:PreserveChildrenKey` · Exports: `from webcompy.elements.raw import PreserveChildrenKey`
+
+Attribute dictionary key type controlling child DOM preservation during hydration.
 
 ## Raw HTML Tag Factories
 

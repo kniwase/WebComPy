@@ -84,13 +84,26 @@ def test_pyi_stubs_resolve_raw_exports_and_text_without_warnings(tmp_path: Path)
     fixture.write_text(
         "\n".join(
             [
-                "from webcompy.elements.raw import BR, DIV, TEXT, break_line, create_element, event, noderef",
+                "from webcompy.elements.raw import (",
+                "    BR,",
+                "    DIV,",
+                "    TEXT,",
+                "    DomNodeRefKey,",
+                "    EventKey,",
+                "    PreserveChildrenKey,",
+                "    break_line,",
+                "    create_element,",
+                "    event,",
+                "    noderef,",
+                "    preserve_children_key,",
+                ")",
                 "ok_text = TEXT('hello')",
                 "ok_text_plain = TEXT('hello', False)",
                 "ok_br = BR()",
                 "ok_br_fn = break_line()",
-                "ok_div = DIV({event('sl-change'): lambda ev: None, noderef: None}, 'ok')",
-                "ok_el = create_element('div', {'id': 'x'}, 'ok')",
+                "ok_div = DIV({event('sl-change'): lambda ev: None, noderef: None, preserve_children_key: True}, 'ok')",
+                "ok_el = create_element('div', {'id': 'x', noderef: None, preserve_children_key: True}, 'ok')",
+                "ok_keys = (EventKey, DomNodeRefKey, PreserveChildrenKey)",
             ]
         )
         + "\n",
