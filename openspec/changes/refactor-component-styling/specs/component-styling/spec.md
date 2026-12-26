@@ -66,18 +66,18 @@ Subclassing `webcompy.css.GlobalStyleSheet` SHALL declare global selector mappin
 
 - **Boundary**: `api`
 
-`@define_component(cls=...)` SHALL accept static `ClassValue` (`str`, `CssClass`, nested sequences, or `dict[str, bool]`), reject any reactive `SignalBase` with `TypeError`, apply resolved classes onto the custom-element host wrapper after any `display` rule (uniformly for element, `FragmentElement`, text, or `Teleport` roots), register `CssClass` rules in `RenderContext`, and emit zero `webcompy-cid-*` attributes.
+`@define_component(cls=...)` SHALL accept static `ClassValue`, reject reactive `SignalBase` with `TypeError`, apply resolved classes onto the custom-element host wrapper alongside any zero-specificity `:where(.wc-<hash8>)` `display` rule (across element, `FragmentElement`, text, or `Teleport` roots), register `CssClass` rules in `RenderContext`, and emit zero `webcompy-cid-*` attributes.
 
 #### Scenario: [API] Component host wrapper receives static ClassValue cls without cid attribute and rejects SignalBase
 
 - **WHEN** `@define_component(display="block", cls=CardStyles.root)` renders a `div` or `FragmentElement` root and `@define_component(cls=Signal("bad"))` is evaluated
-- **THEN** the `<tag-name webcompy-component>` host wrapper SHALL carry the `display` rule class followed by `CardStyles.root` (zero `webcompy-cid-*`), `CardStyles.root` SHALL register in `RenderContext`, and `Signal("bad")` SHALL raise `TypeError`
+- **THEN** the `<tag-name webcompy-component>` host wrapper SHALL carry the zero-specificity `:where(...)` `display` rule and `CardStyles.root` (so author `cls` wins regardless of stylesheet order, zero `webcompy-cid-*`), `CardStyles.root` SHALL register in `RenderContext`, and `Signal("bad")` SHALL raise `TypeError`
 
 ### Requirement: Critical CSS SHALL be collected per RenderContext in SSR and injected idempotently in CSR [REQ-CSSSTYLE-007]
 
 - **Boundary**: `contract`
 
-CSS rules referenced during rendering SHALL collect into the active `RenderContext` in deterministic first-seen order without global mutable singletons. SSR and single-file builds SHALL emit `<style data-webcompy-css>` escaping `</style>` without `eval` or inline handlers, and SHALL omit the element when zero rules are collected. Browser hydration SHALL adopt pre-rendered rule IDs without duplicates, and CSR SHALL inject each rule ID at most once.
+CSS rules referenced during rendering SHALL collect into the active `RenderContext` in deterministic first-seen order (with zero-specificity `:where(...)` on `display` kwarg rules so author `cls` overrides are order-independent). SSR and single-file builds SHALL emit `<style data-webcompy-css>` escaping `</style>` without `eval`, omitting it when empty. Hydration SHALL adopt rule IDs; CSR SHALL inject each ID once.
 
 #### Scenario: [Contract] Independent RenderContexts collect isolated rule sets
 

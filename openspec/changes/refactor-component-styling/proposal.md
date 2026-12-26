@@ -15,7 +15,7 @@ Replacing `scoped_style` with `webcompy.css` (`css()`, `css.raw()`, `CssClass`, 
   - `css(declarations)` / `css(**props)` returns a deterministic SHA-256-hashed `CssClass` (`wc-<hash8>`, `str`-compatible) and registers its CSS rule in `@layer app` when rendered.
   - `css.raw(css_string)` registers raw selector rules inside `@layer app`.
   - `StyleSheet` declarative subclass maps attribute names to deterministic `CssClass` attributes with pseudo-selector (`&:hover`, `:focus-visible`) and `@media` / `@container` / `@supports` nesting.
-  - `GlobalStyleSheet` declarative subclass (accepted as subclass or instance in `app.append_style(...)` and `WebComPyApp(..., styles=[...])`) registers global selectors (`:root`, `body`, tag/class selectors, and `@font-face`/`@property`/`@page`/`@counter-style`) into `@layer app`.
+  - `GlobalStyleSheet` declarative subclass (accepted as subclass or instance in `app.append_style(...)`) registers global selectors (`:root`, `body`, tag/class selectors, and `@font-face`/`@property`/`@page`/`@counter-style`) into `@layer app`.
   - `keyframes(frames)` registers deterministic `@keyframes` (`wc-kf-<hash8>`) rules and returns the animation name, collecting into `RenderContext` when referenced by a rendered rule.
   - Export `ClassValue` from `webcompy.elements` (`__all__`), supporting recursive sequences (`[framework_cls, themed_cls, user_cls]`) and collecting referenced `CssClass` rules into the active `RenderContext`.
 - **Unify `cls` & `cls_<part>` across components, routing, and `webcompy.ui`**:

@@ -2,10 +2,10 @@
 
 ## 1. Shared Overlay Anchor Helper, `Tooltip`, and `Popover` (<= 2h)
 
-- [ ] **1.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `Tooltip` and `Popover` passing `uv run pyright`, plus failing tier-1 tests in `tests/unit/test_ui_overlay.py` covering `TEST-UIOVERLAY-012`, `TEST-UIOVERLAY-013`, and `TEST-UIOVERLAY-014`, and tier-2 capture-phase browser tests for `TEST-UIOVERLAY-FLOW-001`.
-  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_overlay.py` (expected Red).
+- [ ] **1.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `Tooltip` and `Popover` passing `uv run pyright`, plus failing tier-1 tests in `tests/unit/test_ui_overlay.py` covering `TEST-UIOVERLAY-012`, `TEST-UIOVERLAY-013`, and `TEST-UIOVERLAY-014`, and tier-2 capture-phase browser tests in `tests/browser/test_ui_overlay_capture.py` (new) for `TEST-UIOVERLAY-FLOW-001`.
+  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_overlay.py && scripts/run-browser-tests.sh` (expected Red).
 - [ ] **1.2 (Green)** Extract shared overlay anchor helper (`placement`/`align`, `to="body"`) from `Dropdown` and implement three-namespace `Tooltip` and `Popover` across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui` without weakening protected tests.
-  - Verify: `uv run python -m pytest tests/unit/test_ui_overlay.py && uv run pyright`
+  - Verify: `uv run python -m pytest tests/unit/test_ui_overlay.py && scripts/run-browser-tests.sh && uv run pyright`
 
 ## 2. `SplitPane`, `KeyValue`, `EmptyState`, `Chip`, and `Stat` (<= 2h)
 

@@ -27,9 +27,9 @@ The framework SHALL define six base token categories: 16 color tokens, `--space-
 
 - **Boundary**: `api`
 
-`tokens.css` SHALL define semantic surface, status (`info`/`success`/`warning`/`danger`, `>= 4.5:1` fg/subtle), focus-ring, control-height, z-index, and chart (`1..8`) tokens in `@layer tokens`. Lazy `webcompy.ui.tokens` SHALL expose `Tokens` accessors returning `"var(--<token>)"` matching `tokens.css`.
+`tokens.css` SHALL define semantic surface, status (`info`/`success`/`warning`/`danger`, `>= 4.5:1` fg/subtle), focus-ring, control-height, z-index, and chart (`1..8`) tokens in `@layer tokens`, with semantic `--color-*` keys mirrored in `LIGHT_TOKENS`/`DARK_TOKENS`. Lazy `webcompy.ui.tokens` SHALL expose `Tokens` accessors returning `"var(--<token>)"` matching `tokens.css`.
 
 #### Scenario: [API] Typed Python token accessor resolves to exact CSS custom property
 
-- **WHEN** `Tokens.{color,space,radius,shadow,font,z,control,chart}` (`--color-bg-{subtle,hover,active}`, `--color-{info,success,warning,danger}-{fg,subtle,border}`, `--color-focus-ring`, `--control-height-{sm,md,lg}`, `--z-*`, `--color-chart-1..8`) are imported and referenced in a `StyleSheet`
-- **THEN** each constant SHALL return `"var(--<name>)"` matching `tokens.css`, and importing `webcompy.ui` alone SHALL NOT eagerly load `webcompy.ui.tokens`
+- **WHEN** `Tokens.{color,space,radius,shadow,font,z,control,chart}` (`--color-bg-{subtle,hover,active}`, `--color-{info,success,warning,danger}-{fg,subtle,border}`, `--color-focus-ring`, `--control-height-{sm,md,lg}`, `--z-{base,dropdown,sticky,overlay,modal,popover,toast,tooltip}`, `--color-chart-1..8`) are imported and referenced in a `StyleSheet`
+- **THEN** each constant SHALL return `"var(--<name>)"` matching `tokens.css`, semantic `--color-*` keys SHALL match `LIGHT_TOKENS`/`DARK_TOKENS`, and importing `webcompy.ui` alone SHALL NOT eagerly load `webcompy.ui.tokens`

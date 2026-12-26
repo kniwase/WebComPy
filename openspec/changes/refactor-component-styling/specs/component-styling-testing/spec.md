@@ -70,13 +70,13 @@ Verification specification for `component-styling`: every `REQ-CSSSTYLE-*` requi
 
 - **Traces**: `REQ-CSSSTYLE-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; host wrapper target, static `cls` after `display`, all root kinds, collection, `SignalBase` `TypeError`, zero `webcompy-cid-*`
-- **Pass-Criteria**: SHALL hold: host wrapper orders `display` before `cls` across element/`FragmentElement`/text/`Teleport` roots, collects `CssClass`, raises `TypeError` on `SignalBase`, zero `webcompy-cid-*`.
+- **Boundary-Classes**: `api`; host wrapper, `:where(...)` `display` overridden by `cls` regardless of first-seen order, all root kinds, `SignalBase` `TypeError`, zero `webcompy-cid-*`
+- **Pass-Criteria**: SHALL apply `cls` on host wrapper across all roots, let author `cls` override `display` in any stylesheet order, collect `CssClass`, raise `TypeError` on `SignalBase`, zero `webcompy-cid-*`.
 
 #### Scenario: Traced requirement 006 holds
 
-- **WHEN** components decorated with `display` and static `ClassValue` `cls` render element, `FragmentElement`, text, and `Teleport` roots, and `SignalBase` `cls` is evaluated
-- **THEN** host wrapper class ordering, `CssClass` collection, `SignalBase` `TypeError`, and absence of `webcompy-cid-*` SHALL hold
+- **WHEN** components decorated with `display` and static `ClassValue` `cls` (including a `cls` rule emitted before `display`) render element, `FragmentElement`, text, and `Teleport` roots, and `SignalBase` `cls` is evaluated
+- **THEN** host wrapper styling, `:where(...)` order-independent `cls` override, `CssClass` collection, `SignalBase` `TypeError`, and absence of `webcompy-cid-*` SHALL hold
 
 ### Requirement: Per-RenderContext Critical CSS isolation and idempotency verification [TEST-CSSSTYLE-007]
 

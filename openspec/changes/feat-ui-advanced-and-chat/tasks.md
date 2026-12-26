@@ -2,10 +2,10 @@
 
 ## 1. `Combobox` and `RangeSlider` (<= 2h)
 
-- [ ] **1.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `Combobox` and `RangeSlider` passing `uv run pyright`, plus failing tier-1 tests in `tests/unit/test_ui_combobox_rangeslider.py` (new) covering `TEST-UIADV-001` and `TEST-UIADV-002` (incl. overlapping thumbs, crossing clamps), and tier-2 capture-phase browser tests for `TEST-UIADV-FLOW-001`.
-  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_combobox_rangeslider.py` (expected Red).
+- [ ] **1.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `Combobox` and `RangeSlider` passing `uv run pyright`, plus failing tier-1 tests in `tests/unit/test_ui_combobox_rangeslider.py` (new) covering `TEST-UIADV-001` and `TEST-UIADV-002` (incl. overlapping thumbs, crossing clamps), and tier-2 capture-phase browser tests in `tests/browser/test_ui_combobox_capture.py` (new) for `TEST-UIADV-FLOW-001`.
+  - Verify: `uv run pyright && uv run python -m pytest tests/unit/test_ui_combobox_rangeslider.py && scripts/run-browser-tests.sh` (expected Red).
 - [ ] **1.2 (Green)** Implement three-namespace `Combobox` (reusing `Chip` and shared overlay anchor with `placement`/`align`, `to="body"`) and `RangeSlider` without weakening protected tests.
-  - Verify: `uv run python -m pytest tests/unit/test_ui_combobox_rangeslider.py && uv run pyright`
+  - Verify: `uv run python -m pytest tests/unit/test_ui_combobox_rangeslider.py && scripts/run-browser-tests.sh && uv run pyright`
 
 ## 2. `TreeView`, `Breadcrumb`, `Stepper`, and `CodeInput` (<= 2h)
 

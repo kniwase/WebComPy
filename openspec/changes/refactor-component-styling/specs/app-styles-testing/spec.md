@@ -9,5 +9,5 @@
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** `app.append_style` is called with all four accepted types (including duplicate `PrePaintStyle` and `GlobalStyleSheet`), three distinct dynamic entries, and an unsupported type
-- **THEN** layer placement, 0-based ids, deduplication, emitted CSS text, and `TypeError` SHALL satisfy the pass criteria
+- **WHEN** `app.append_style` is called with duplicate `GlobalStyleSheet` before three distinct dynamic entries (plus duplicate `PrePaintStyle`), and an unsupported type
+- **THEN** layer placement, 0-based ids (`0..2` unaffected by `GlobalStyleSheet`), deduplication, emitted CSS text, and `TypeError` SHALL satisfy the pass criteria

@@ -4,12 +4,12 @@
 
 - **Boundary**: `api`
 
-`define_component` SHALL accept keyword-only `display` typed as `ComponentDisplay` (`contents`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `flow-root`). An invalid value SHALL raise `WebComPyComponentException` listing valid values. A set value SHALL apply a deterministic `webcompy.css` `@layer app` display rule without `webcompy-cid-*` attributes.
+`define_component` SHALL accept keyword-only `display` typed as `ComponentDisplay` (`contents`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `flow-root`), raising `WebComPyComponentException` for invalid values. A set value SHALL emit a zero-specificity `@layer app` `:where(.wc-<hash8>)` rule (without `webcompy-cid-*`) so author `cls` rules always win regardless of first-seen order.
 
 #### Scenario: [API] Applying a display value
 
 - **WHEN** a developer writes `@define_component("user-card", display="block")`
-- **THEN** the wrapper SHALL receive a deterministic `@layer app` class rule setting `display: block;` identically in SSR and runtime output without `webcompy-cid-*`
+- **THEN** the wrapper SHALL receive a deterministic `@layer app` `:where(.wc-<hash8>)` rule setting `display: block;` identically in SSR and runtime output without `webcompy-cid-*`
 
 #### Scenario: [API] Rejecting an invalid display value
 
@@ -18,8 +18,8 @@
 
 #### Scenario: [API] Author cls style overrides the kwarg
 
-- **WHEN** a component sets `display="block"` and also applies a `cls` stylesheet rule with `display: flex`
-- **THEN** the author `cls` rule SHALL override the `display` kwarg rule and compute to `display: flex`
+- **WHEN** a component sets `display="block"` and applies a `cls` rule with `display: flex` (even if the `cls` rule was emitted earlier on the page)
+- **THEN** the author `cls` rule SHALL override the zero-specificity `display` kwarg rule and compute to `display: flex`
 
 ## MODIFIED Requirements
 

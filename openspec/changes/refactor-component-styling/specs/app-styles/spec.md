@@ -32,5 +32,5 @@
 
 #### Scenario: [API] Registering a GlobalStyleSheet
 
-- **WHEN** a developer calls `app.append_style(AppGlobalStyles)` twice with a `GlobalStyleSheet` subclass or instance and calls `app.append_style(123)`
-- **THEN** the global rules SHALL emit once inside `@layer app` in the active `RenderContext` without a `data-webcompy-dynamic` element, and `123` SHALL raise `TypeError`
+- **WHEN** a developer calls `app.append_style(AppGlobalStyles)` twice with a `GlobalStyleSheet` subclass or instance, then calls `app.append_style("body { margin: 0; }")`, and calls `app.append_style(123)`
+- **THEN** the global rules SHALL emit once inside `@layer app` in the active `RenderContext` without consuming a `data-webcompy-dynamic` index slot (the string style receives `data-webcompy-dynamic="0"`), and `123` SHALL raise `TypeError`
