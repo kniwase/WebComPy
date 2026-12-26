@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent release-process invariants: merged code becomes released distributions through one permanent main branch, lockstep PEP 440 versioning across six packages, checked release scripts, least-privilege automated publishing, manual GitHub Releases, dual-variant documentation builds, and verified committed runtime artifacts.
+Permanent release-process invariants: merged code becomes released distributions through one permanent main branch, lockstep PEP 440 versioning across four packages, checked release scripts, least-privilege automated publishing, manual GitHub Releases, dual-variant documentation builds, and verified committed runtime artifacts.
 
 ## Requirements
 
@@ -34,11 +34,11 @@ The repository SHALL maintain `main` as its single permanent integration branch.
 - **Boundary**: `contract`
 - **Scope**: `packages/*/pyproject.toml`, `packages/webcompy/src/webcompy/_version.py`, `uv.lock`
 
-All six published distributions SHALL share one PEP 440 version across project tables, the version module, and every inter-package equality pin, including final and pre-release forms. Release pull requests SHALL increase the version, keep the lockfile synchronized, and target an unused version tag.
+All four published distributions (`webcompy`, `webcompy-server`, `webcompy-cli`, `webcompy-testing`) SHALL share one PEP 440 version across project tables, the version module, and every inter-package equality pin, including final and pre-release forms. Release pull requests SHALL increase the version, keep the lockfile synchronized, and target an unused version tag.
 
 #### Scenario: [Contract] Consistent lockstep bump passes
 
-- **WHEN** a release pull request updates every version location, pin, and the lockfile to a strictly newer unused version
+- **WHEN** a release pull request updates every version location, pin, and the lockfile across all four packages to a strictly newer unused version
 - **THEN** version, lockfile, and tag-uniqueness checks SHALL pass
 
 #### Scenario: [Contract] Pre-release to final promotion passes ordering
@@ -56,7 +56,7 @@ All six published distributions SHALL share one PEP 440 version across project t
 - **Boundary**: `contract`
 - **Scope**: `scripts/bump_version.py`, `scripts/changelog_section.py`, `scripts/verify_built_distributions.py`
 
-The version script SHALL rewrite and verify all project versions, the version module, and equality pins while ignoring tool-table versions. The changelog script SHALL validate dated version sections strictly. The distribution verifier SHALL verify wheel and sdist metadata, typed-package markers, assets, and clean-environment imports for all six distributions.
+The version script SHALL update and verify project versions and pins while ignoring tool tables. The changelog script SHALL validate dated sections strictly. The distribution verifier SHALL verify wheels, sdists, assets, and clean imports for all four distributions.
 
 #### Scenario: [Contract] Scoped rewriting ignores tool tables
 
@@ -70,7 +70,7 @@ The version script SHALL rewrite and verify all project versions, the version mo
 
 #### Scenario: [Contract] Distribution verifier checks every distribution
 
-- **WHEN** the verifier runs against built artifacts for all six distributions
+- **WHEN** the verifier runs against built artifacts for all four distributions
 - **THEN** it SHALL verify metadata, assets, and clean-environment imports and CLI invocation
 
 ### Requirement: CI detects script and test changes and gates releases [INV-RELEASE-004]
@@ -88,7 +88,7 @@ CI SHALL run on pull requests targeting `main` and support branches and SHALL fa
 #### Scenario: [Contract] Release pull request runs guards before merge
 
 - **WHEN** a release pull request targets `main`
-- **THEN** guards SHALL verify branch prefix, version increase, pin parity, lockfile, tag uniqueness, changelog, and six-package build verification
+- **THEN** guards SHALL verify branch prefix, version increase, pin parity, lockfile, tag uniqueness, changelog, and four-package build verification
 
 #### Scenario: [Contract] Defective release pull request blocks review
 
@@ -105,7 +105,7 @@ The release workflow SHALL run with empty default permissions and serialized con
 #### Scenario: [Contract] Stable merge publishes and tags without a GitHub Release
 
 - **WHEN** a valid release pull request merges into `main`
-- **THEN** the workflow SHALL publish all six distributions in dependency order, push the tag, and advance the pointer
+- **THEN** the workflow SHALL publish all four distributions in dependency order, push the tag, and advance the pointer
 - **AND** it SHALL NOT create a GitHub Release
 
 #### Scenario: [Contract] Partial failure recovers at file granularity

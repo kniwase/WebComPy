@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Maintains the generated-plus-authored API Reference documentation layer under `/documents/api/`: a single-source-of-truth AST skeleton generator shared with the docstring coverage checker, CI drift detection (`--check`), complete public API surface coverage across all six workspace packages, and strict separation between lookup reference pages and conceptual Basic/Advanced guides.
+Maintains the generated-plus-authored API Reference documentation layer under `/documents/api/`: a single-source-of-truth AST skeleton generator shared with the docstring coverage checker, CI drift detection (`--check`), complete public API surface coverage across all four workspace packages, and strict separation between lookup reference pages and conceptual Basic/Advanced guides.
 
 ## Requirements
 
@@ -21,22 +21,6 @@ A generator SHALL resolve the public API surface through the shared resolver and
 
 - **WHEN** the generator runs against a page with author regions
 - **THEN** only generated regions SHALL be rewritten and author regions SHALL be preserved verbatim
-
-### Requirement: The API Reference category shall cover all six packages [REQ-DOCSAPI-002]
-
-- **Boundary**: `contract`
-
-The docs app SHALL register an API Reference category covering all six workspace packages: core runtime and UI, server and CLI, testing, and the two data packages, with symbols listed alphabetically within topic clusters and cross-links to conceptual pages. Routing reference SHALL document the router registration and hook methods, and data reference SHALL cover the data client and server packages.
-
-#### Scenario: [Contract] Complete coverage check passes with zero drift
-
-- **WHEN** the generator check and its coverage tests run
-- **THEN** every resolved public symbol across all six packages SHALL appear on exactly one reference page with zero unmapped or drifted symbols
-
-#### Scenario: [Contract] Router exports are documented
-
-- **WHEN** coverage tests run after the sub-router export
-- **THEN** the sub-router type and every public router method SHALL appear on the elements-and-routing reference page
 
 ### Requirement: The reference layer shall not duplicate conceptual prose [REQ-DOCSAPI-003]
 
@@ -59,3 +43,19 @@ The API reference generation pipeline SHALL include `webcompy.html` (`ElementFac
 
 - **WHEN** the API reference check script validates generated markdown against `webcompy.html` and `webcompy.reactive_view`
 - **THEN** validation SHALL exit `0` when all exported symbols and grouped tag tables match source docstrings and exit non-zero on drift
+
+### Requirement: The API Reference category shall cover all four workspace packages [REQ-DOCSAPI-005]
+
+- **Boundary**: `contract`
+
+The docs app SHALL register an API Reference category covering all four workspace packages (`webcompy` including `webcompy.ui` and `webcompy.data`, `webcompy-server` including `webcompy_server.data`, `webcompy-cli`, and `webcompy-testing`), with alphabetical symbols and conceptual cross-links.
+
+#### Scenario: [Contract] Complete coverage check passes with zero drift
+
+- **WHEN** the generator check and its coverage tests run
+- **THEN** every resolved public symbol across all four packages SHALL appear on exactly one reference page with zero unmapped or drifted symbols
+
+#### Scenario: [Contract] Router exports are documented
+
+- **WHEN** coverage tests run after the sub-router export
+- **THEN** the sub-router type and every public router method SHALL appear on the elements-and-routing reference page

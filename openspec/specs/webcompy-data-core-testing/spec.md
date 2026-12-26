@@ -102,14 +102,14 @@ Verification specification for `webcompy-data-core`: each requirement traces exa
 - **WHEN** L2 persistence saves, reloads in a fresh context, and hits `StorageQuotaError`
 - **THEN** hydrated types, `from_cache`, revalidation, and non-raising quota fallback SHALL hold with exact equality
 
-### Requirement: webcompy_data.testing doubles verification [TEST-DATA-009]
+### Requirement: webcompy.data.testing doubles verification [TEST-DATA-010]
 
-- **Traces**: `REQ-DATA-009`
+- **Traces**: `REQ-DATA-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `FakeQueryClient`, `FakeDataSource`, `RecordedCall` imports from `webcompy_data.testing`, call recording under `TestRenderer`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `FakeQueryClient`, `FakeDataSource`, and `RecordedCall` execute in-memory with zero workers/ASGI and record every invoked contract and params in order.
+- **Boundary-Classes**: `api`; `FakeQueryClient`, `FakeDataSource`, `RecordedCall` imports from `webcompy.data.testing`, call recording under `TestRenderer`
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `FakeQueryClient` and `FakeDataSource` resolve seeded handlers in memory without launching workers and `RecordedCall` captures every invoked call under `TestRenderer`.
 
-#### Scenario: Traced requirement 009 holds
+#### Scenario: Traced requirement 010 holds
 
-- **WHEN** components run against `FakeQueryClient` and `FakeDataSource` under `TestRenderer`
-- **THEN** decoded results and `RecordedCall` entries SHALL hold with exact equality
+- **WHEN** unit tests exercise `FakeQueryClient`, `FakeDataSource`, and `RecordedCall` imported from `webcompy.data.testing` under `TestRenderer`
+- **THEN** every stated pass criterion SHALL hold without launching any worker

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: declarative typed query, mutation, and streaming contracts, zero-dependency columnar binary wrappers and dataset tickets, transport-agnostic `DataSource` dependency injection with root `shared=True` worker pinning, per-context singleflight SWR caching with IndexedDB L2 persistence, reactive data hooks, and deterministic zero-worker testing harnesses.
+Defines the pure-Python `webcompy.data` client data layer (built into `webcompy` and loaded lazily via PEP 562): declarative typed query, mutation, and streaming contracts, zero-dependency columnar binary wrappers and dataset tickets, transport-agnostic `DataSource` dependency injection with root `shared=True` worker pinning, per-context singleflight SWR caching with IndexedDB L2 persistence, reactive data hooks, and deterministic zero-worker testing harnesses.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: dec
 
 - **Boundary**: `api`
 
-`webcompy_data` SHALL export `QueryContract` (`stale_time`, `gc_time`, `tags`, `persist`), `MutationContract` (`invalidates_tags`, `invalidates_contracts`), `StreamingQueryContract` (`tags`), and `INTERNAL_CONTROL_PREFIX`, wrapping `Procedure`/`StreamingProcedure` with zero raw-SQL endpoints. Names starting with `INTERNAL_CONTROL_PREFIX` or `_webcompy` SHALL raise `ValueError`.
+`webcompy.data` SHALL export `QueryContract` (`stale_time`, `gc_time`, `tags`, `persist`), `MutationContract` (`invalidates_tags`, `invalidates_contracts`), `StreamingQueryContract` (`tags`), and `INTERNAL_CONTROL_PREFIX`, wrapping `Procedure`/`StreamingProcedure` with zero raw-SQL endpoints. Names starting with `INTERNAL_CONTROL_PREFIX` or `_webcompy` SHALL raise `ValueError`.
 
 #### Scenario: [API] Valid contracts declare schemas and reserved prefixes are rejected
 
@@ -21,7 +21,7 @@ Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: dec
 
 - **Boundary**: `contract`
 
-`webcompy_data` SHALL export `DataSource`, `ServerDataSource` (`"http"`, `"ws"`, or custom `RpcTransport`), `WorkerDataSource`, `provide_data_source()`, and `inject_data_source()`, allowing components to switch transports transparently via named or default DI bindings.
+`webcompy.data` SHALL export `DataSource`, `ServerDataSource` (`"http"`, `"ws"`, or custom `RpcTransport`), `WorkerDataSource`, `provide_data_source()`, and `inject_data_source()`, allowing components to switch transports transparently via named or default DI bindings.
 
 #### Scenario: [Contract] Switching between ServerDataSource and WorkerDataSource via DI
 
@@ -54,18 +54,18 @@ Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: dec
 
 - **Boundary**: `api`
 
-`webcompy_data` SHALL export `ArrowTableBytes` and `ParquetBytes` with zero `sqlite3` or `pyarrow` imports on package import or construction, round-tripping exact `bytes` payloads without Base64 expansion through WCPB v1 and Web Worker Transferable codecs.
+`webcompy.data` SHALL export `ArrowTableBytes` and `ParquetBytes` with zero `sqlite3` or `pyarrow` imports on package import or construction, round-tripping exact `bytes` payloads without Base64 expansion through WCPB v1 and Web Worker Transferable codecs.
 
 #### Scenario: [API] Importing and round-tripping columnar wrappers without heavy deps
 
-- **WHEN** `webcompy_data` imports and constructs `ArrowTableBytes` and `ParquetBytes` and transfers them across WCPB v1 and worker codecs
+- **WHEN** `webcompy.data` imports and constructs `ArrowTableBytes` and `ParquetBytes` and transfers them across WCPB v1 and worker codecs
 - **THEN** `sqlite3` and `pyarrow` SHALL remain absent from `sys.modules` and exact `bytes` payloads SHALL round-trip
 
 ### Requirement: DatasetTicket and DatasetFormat describe out-of-band columnar datasets [REQ-DATA-006]
 
 - **Boundary**: `api`
 
-`webcompy_data` SHALL export `DatasetTicket` and `DatasetFormat`, representing out-of-band dataset fetch descriptors (`url`, `format`, metadata) constructible with zero heavy database or Arrow dependencies.
+`webcompy.data` SHALL export `DatasetTicket` and `DatasetFormat`, representing out-of-band dataset fetch descriptors (`url`, `format`, metadata) constructible with zero heavy database or Arrow dependencies.
 
 #### Scenario: [API] DatasetTicket construction stays dependency-free
 
@@ -94,11 +94,11 @@ Defines the pure-Python `webcompy-data` (`webcompy_data`) client data layer: dec
 - **WHEN** a `persist=True` query resolves, reloads in a fresh context, and encounters `StorageQuotaError`
 - **THEN** reload SHALL yield `from_cache == True` and `StorageQuotaError` SHALL still return the L1 result without raising
 
-### Requirement: webcompy_data.testing provides zero-worker Layer 3 test doubles [REQ-DATA-009]
+### Requirement: webcompy.data.testing provides zero-worker Layer 3 test doubles [REQ-DATA-010]
 
 - **Boundary**: `api`
 
-`webcompy_data.testing` SHALL export `FakeQueryClient`, `FakeDataSource`, and `RecordedCall` implementing `DataSource` in memory without workers or ASGI servers, recording invoked calls for component tests under `TestRenderer`.
+`webcompy.data.testing` SHALL export `FakeQueryClient`, `FakeDataSource`, and `RecordedCall` implementing `DataSource` in memory without workers or ASGI servers, recording invoked calls for component tests under `TestRenderer`.
 
 #### Scenario: [API] FakeQueryClient and FakeDataSource record calls without workers
 

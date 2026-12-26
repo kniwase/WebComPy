@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent package-topology invariants for the six-package uv workspace: the browser-facing core carries zero third-party runtime dependencies, each satellite package declares only its verified dependency set, and core extras install stack subsets in lockstep without a separate meta-package.
+Permanent package-topology invariants for the four-package uv workspace: the browser-facing core (including lazy `webcompy.data`) carries zero third-party runtime dependencies, each satellite package (including `webcompy-server` with `webcompy_server.data` and optional `arrow` extra) declares only its verified dependency set, and core extras install stack subsets in lockstep without a separate meta-package.
 
 ## Requirements
 
@@ -11,48 +11,53 @@ Permanent package-topology invariants for the six-package uv workspace: the brow
 - **Boundary**: `contract`
 - **Scope**: `pyproject.toml`, `packages/*/pyproject.toml` (`requires-python = ">=3.12"`)
 
-The uv workspace SHALL contain the browser-facing core, server rendering, CLI and build tools, testing utilities, the pure-Python data client, and the CPython server data glue, each requiring Python `>=3.12`. Every workspace package SHALL use workspace sources for inter-package dependencies.
+The uv workspace SHALL contain exactly four published packages: `webcompy` (including `webcompy.data`), `webcompy-server` (including `webcompy_server.data`), `webcompy-cli`, and `webcompy-testing`, each requiring Python `>=3.12` and using workspace sources for inter-package dependencies.
 
 #### Scenario: [Contract] Workspace structure is discoverable
 
 - **WHEN** a developer navigates the repository root
-- **THEN** each of the six package directories SHALL contain its own project file with `requires-python = ">=3.12"` and a source directory
+- **THEN** each of the four package directories SHALL contain its own project file with `requires-python = ">=3.12"` and a source directory
 
 #### Scenario: [Contract] Workspace resolution installs all members
 
 - **WHEN** workspace synchronization is run from the repository root
-- **THEN** all workspace packages SHALL resolve through workspace sources
+- **THEN** all four workspace packages SHALL resolve through workspace sources
 
 ### Requirement: Core package has zero external dependencies [INV-PKGTOP-002]
 
 - **Boundary**: `contract`
-- **Scope**: `packages/webcompy/pyproject.toml` (`[project].dependencies` absent)
+- **Scope**: `packages/webcompy/pyproject.toml` (`[project].dependencies` absent), `packages/webcompy/src/webcompy/data`
 
-The core package SHALL have no runtime dependencies beyond the Python standard library. It SHALL NOT depend on web-server, HTTP-client, streaming, async-file, or HTML-parsing third-party packages.
+The core package, including its `webcompy.data` subpackage, SHALL have no runtime dependencies beyond the Python standard library. It SHALL NOT depend on web-server, HTTP-client, streaming, async-file, or HTML-parsing third-party packages.
 
 #### Scenario: [Contract] Installing core alone needs only the standard library
 
 - **WHEN** a user installs the core package alone
 - **THEN** only standard-library packages SHALL be installed
-- **AND** importing the core package SHALL succeed
+- **AND** importing `webcompy` and `webcompy.data` SHALL succeed
 
 #### Scenario: [Contract] Core imports resolve in the browser
 
 - **WHEN** the Direct Pyodide host loads the core package through the host manifest
-- **THEN** core submodule imports SHALL resolve without server-only dependencies
+- **THEN** core and `webcompy.data` submodule imports SHALL resolve without server-only dependencies
 
 ### Requirement: Server package depends on core, HTTP client, ASGI, and async bridge [INV-PKGTOP-003]
 
 - **Boundary**: `contract`
-- **Scope**: `packages/webcompy-server/pyproject.toml` (`dependencies`)
+- **Scope**: `packages/webcompy-server/pyproject.toml` (`dependencies`, `optional-dependencies.arrow`), `packages/webcompy-server/src/webcompy_server/data`
 
-The server package SHALL depend on the core package, an HTTP client, the ASGI framework, and the async bridge used for server rendering. It SHALL NOT depend on the development web server, SSE streaming helpers, async file utilities, or browser automation.
+The server package SHALL contain `webcompy_server.data`, SHALL depend on the core package, an HTTP client, the ASGI framework, and the async bridge, and SHALL expose an optional `arrow` extra specifying `pyarrow>=17.0` without placing `pyarrow` in core dependencies.
 
 #### Scenario: [Contract] Installing the server package pulls its verified set
 
-- **WHEN** a user installs the server package
+- **WHEN** a user installs the server package without extras
 - **THEN** the core, HTTP client, ASGI framework, and async bridge SHALL be installed
-- **AND** the development web server and browser automation SHALL NOT be installed
+- **AND** the development web server, browser automation, and `pyarrow` SHALL NOT be installed
+
+#### Scenario: [Contract] Server package exposes optional arrow extra
+
+- **WHEN** `packages/webcompy-server/pyproject.toml` is parsed
+- **THEN** `project.optional-dependencies.arrow` SHALL include `pyarrow>=17.0`
 
 ### Requirement: CLI package depends on core, server, and web-server stack [INV-PKGTOP-004]
 
@@ -89,72 +94,26 @@ The testing package SHALL depend on the core package, the server package, the AS
 - **Boundary**: `contract`
 - **Scope**: `packages/*/src/*/__init__.py`
 
-Each of the six workspace packages SHALL confine public exports to its layer: `webcompy` (runtime, shared abstractions); `webcompy-server` (server ports, HTML); `webcompy-cli` (ASGI, SSG, config, inspect, lockfile); `webcompy-testing` (renderer, fakes, helpers); `webcompy-data` (contracts, cache, sync, fakes); `webcompy-data-server` (connections, secrets, connectors, cache, fakes).
+Each of the four workspace packages SHALL confine public exports to its layer: `webcompy` (runtime, `webcompy.ui`, `webcompy.data`), `webcompy-server` (server ports, HTML, `webcompy_server.data`), `webcompy-cli` (ASGI, SSG, config, inspect, lockfile), and `webcompy-testing` (renderer, fakes, helpers).
 
 #### Scenario: [Contract] Core does not expose server-only symbols
 
 - **WHEN** a developer imports top-level core names in a browser environment
-- **THEN** build configuration, ASGI factories, the test renderer, data-server connectors, and the server DOM port SHALL NOT be importable from the core
+- **THEN** build configuration, ASGI factories, the test renderer, `webcompy_server.data` connectors, and the server DOM port SHALL NOT be importable from the core
 
 #### Scenario: [Contract] Server ports expose virtual DOM nodes
 
 - **WHEN** a developer imports virtual DOM node and event classes from server ports
 - **THEN** both classes SHALL be importable
 
-### Requirement: Core provides extras for installing other packages [INV-PKGTOP-007]
+### Requirement: Core provides extras for installing satellite packages and arrow support [INV-PKGTOP-010]
 
 - **Boundary**: `contract`
 - **Scope**: `packages/webcompy/pyproject.toml` (`[project.optional-dependencies]`)
 
-The core package SHALL define extras for the server, CLI, testing, data, and data-server packages, plus a full extra installing all five satellite packages in lockstep. Installing the core without extras SHALL install only the core.
+The core package SHALL define optional extras `server`, `cli`, `testing`, `arrow`, and `all` pinned to the lockstep workspace version. Installing `webcompy` without extras SHALL install only the core package.
 
-#### Scenario: [Contract] Full extra installs the whole stack
+#### Scenario: [Contract] Core optional extras cover server, cli, testing, arrow, and all
 
-- **WHEN** a user installs the core with the full extra
-- **THEN** all five satellite packages SHALL be installed in lockstep with the core
-- **AND** dev server startup, the test renderer, server virtual DOM, data contracts, and the data server plugin SHALL all work
-
-#### Scenario: [Contract] Server extra installs only the server package
-
-- **WHEN** a user installs the core with the server extra
-- **THEN** only the server package and core SHALL be installed
-
-#### Scenario: [Contract] CLI and testing extras install transitively
-
-- **WHEN** a user installs the core with the CLI extra or the testing extra
-- **THEN** the CLI or testing package SHALL be installed with the server package transitively
-
-#### Scenario: [Contract] Data extras install only their packages
-
-- **WHEN** a user installs the core with the data extra
-- **THEN** only the data client and core SHALL be installed without server, CLI, testing, or database drivers
-
-#### Scenario: [Contract] Data-server extra installs lockstep satellites
-
-- **WHEN** a user installs the core with the data-server extra
-- **THEN** the data-server package with core, server, and data SHALL be installed without CLI or testing
-
-### Requirement: Data client depends only on core and the standard library [INV-PKGTOP-008]
-
-- **Boundary**: `contract`
-- **Scope**: `packages/webcompy-data/pyproject.toml` (`dependencies`), lazy `sqlite3` import in `SqliteWorkerConnection`
-
-The data client SHALL declare only the lockstep core package in its base dependencies with zero third-party runtime dependencies. SQLite SHALL be imported lazily only when a SQLite worker connection opens, so browser bundles carry no installer overhead for the data client.
-
-#### Scenario: [Contract] Data client import pulls no third-party packages
-
-- **WHEN** a user installs the data client and imports it
-- **THEN** no third-party packages beyond the core and standard library SHALL be required
-- **AND** SQLite SHALL remain unimported until a worker connection opens
-
-### Requirement: Data-server depends only on lockstep packages with an arrow extra [INV-PKGTOP-009]
-
-- **Boundary**: `contract`
-- **Scope**: `packages/webcompy-data-server/pyproject.toml` (`arrow` extra)
-
-The data-server package SHALL declare only lockstep core, server, and data packages in base dependencies with zero third-party database drivers. The arrow library SHALL be confined to an optional extra.
-
-#### Scenario: [Contract] Base data-server install pulls no database drivers
-
-- **WHEN** a user installs the data-server package without extras
-- **THEN** core, server, and data SHALL be installed while ORM, warehouse, and arrow libraries SHALL NOT be installed
+- **WHEN** `packages/webcompy/pyproject.toml` optional dependencies are inspected
+- **THEN** `server`, `cli`, `testing`, `arrow`, and `all` extras SHALL be declared with lockstep pins

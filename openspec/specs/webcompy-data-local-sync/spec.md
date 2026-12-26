@@ -32,7 +32,7 @@ Defines the browser-local SQLite Single-Writer worker (`SqliteWorkerConnection`)
 
 - **Boundary**: `api`
 
-`webcompy_data` SHALL export `TableSyncSpec`, `SyncEngine`, `SyncMode`, `SyncRunResult`, `TableSyncResult`, `SYNC_META_TABLE_SQL`, and `use_table_sync`, while `SqliteWorkerConnection.bind_table_sync()` registers sync targets. `replace` swaps rows in one transaction; `upsert` applies rows, tombstones, and cursor per batch, calling `flush()` before tag invalidation.
+`webcompy.data` SHALL export `TableSyncSpec`, `SyncEngine`, `SyncMode`, `SyncRunResult`, `TableSyncResult`, `SYNC_META_TABLE_SQL`, and `use_table_sync`, while `SqliteWorkerConnection.bind_table_sync()` registers sync targets. `replace` swaps rows in one transaction; `upsert` applies rows, tombstones, and cursor per batch, calling `flush()` before tag invalidation.
 
 #### Scenario: [API] Watermark upsert synchronization applies delta rows and tombstones atomically
 
@@ -47,7 +47,7 @@ Defines the browser-local SQLite Single-Writer worker (`SqliteWorkerConnection`)
 
 - **Boundary**: `api`
 
-`webcompy_data.testing` SHALL export `SqliteTestHarness` and `build_seed_bytes()`, building seed bytes from schema and seed callbacks, resetting live state without re-running schema inserts, validating seed bytes before replacement, and dumping current bytes to a path.
+`webcompy.data.testing` SHALL export `SqliteTestHarness` and `build_seed_bytes()`, building seed bytes from schema and seed callbacks, resetting live state without re-running schema inserts, validating seed bytes before replacement, and dumping current bytes to a path.
 
 #### Scenario: [API] Resetting stateful E2E SQLite state between tests and dumping on failure
 

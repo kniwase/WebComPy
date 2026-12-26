@@ -11,7 +11,7 @@ Permanent docstring invariants for all published packages: every public interfac
 - **Boundary**: `contract`
 - **Scope**: `scripts/check-docstrings.py`
 
-Every public interface of the six published packages SHALL carry an English docstring. Scope SHALL cover re-exported names, public class members, module summaries, and re-exported or allowlisted constants. Non-re-exported private-module constants SHALL NOT require docstrings.
+Every public interface of the four published packages SHALL carry an English docstring. Scope SHALL cover re-exported names, public class members, module summaries, and re-exported or allowlisted constants. Non-re-exported private-module constants SHALL NOT require docstrings.
 
 #### Scenario: [Contract] Re-exported definition without a docstring fails
 
