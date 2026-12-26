@@ -11,5 +11,4 @@ dependencies = [
     "webcompy>=0.0.18",
     "webcompy-cli>=0.0.18",
     "webcompy-server>=0.0.21",
-    "webcompy-server>=0.0.18",
 ]
