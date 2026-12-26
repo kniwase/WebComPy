@@ -617,7 +617,7 @@ INTERNAL_CONTROL_PREFIX = '__wcp_data__.'
 
 Key: `webcompy.data.contracts:INTERNAL_CONTROL_PREFIX` · Exports: `from webcompy.data import INTERNAL_CONTROL_PREFIX`
 
-Reserved RPC method prefix for internal webcompy-data control procedures.
+Reserved RPC method prefix for internal `webcompy.data` control procedures.
 
 ### MutationContract
 

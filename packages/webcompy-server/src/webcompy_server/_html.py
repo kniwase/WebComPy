@@ -911,15 +911,9 @@ async def _generate_html_impl(
             else:
                 worker_files_cfg[f"{base_url}_webcompy-app-package/{archive_name}"] = "./_wc_worker_deps"
         fw_archive_name = worker_fw_archives.get(name) if worker_fw_archives else None
-        if fw_archive_name and main_fw_files_key is not None:
+        if fw_archive_name and main_fw_files_key is not None and not single_file:
             worker_files_cfg[main_fw_files_key] = None
-            if single_file:
-                pruned_key = _to_inline_uri(
-                    fw_archive_name,
-                    _extract_archive_bytes(fw_archive_name, app_package_files),
-                )
-            else:
-                pruned_key = f"{base_url}_webcompy-app-package/{fw_archive_name}"
+            pruned_key = f"{base_url}_webcompy-app-package/{fw_archive_name}"
             worker_files_cfg[pruned_key] = "./_wc_fw"
         if worker_files_cfg:
             worker_cfg["files"] = worker_files_cfg

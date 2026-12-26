@@ -281,7 +281,7 @@ def worker_imports_webcompy_ui(
                 if node.level == 0:
                     if mod == "webcompy.ui" or mod.startswith("webcompy.ui."):
                         return True
-                    if mod == "webcompy" and any(alias.name == "ui" for alias in node.names):
+                    if mod == "webcompy" and any(alias.name in {"ui", "*"} for alias in node.names):
                         return True
                     if roots and mod:
                         parts = mod.split(".")

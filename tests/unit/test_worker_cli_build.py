@@ -1212,3 +1212,75 @@ class TestSplitZipWorkerFwPruning:
         assert dict(manifest.worker_fw_archives) == {}
         prebuild_json = json.loads((prebuilt_dir / "prebuild.json").read_text(encoding="utf-8"))
         assert "worker_fw_archives" not in prebuild_json
+
+    def test_single_file_mode_skips_worker_fw_archives(self, tmp_path: Path) -> None:
+        import asyncio
+
+        from webcompy_server._context import ServerRenderContext
+        from webcompy_server._html import generate_html
+
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode="split",
+            workers=[WebWorker("data_only", entrypoint="worker_pkg.data_worker:worker")],
+        )
+        (pkg_dir / "data_worker.py").write_text(
+            "from webcompy.data import SqliteWorkerConnection\nworker = object()\n",
+            encoding="utf-8",
+        )
+        config.single_file = True
+        config.runtime_serving = "cdn"
+        config.wasm_serving = "cdn"
+
+        artifacts = resolve_build_artifacts(app, config)
+        assert not artifacts.worker_fw_archives
+        assert artifacts.app_package_files is not None
+        assert not any(name.startswith("webcompy_worker-") for name in artifacts.app_package_files)
+
+        html_out = asyncio.run(
+            generate_html(
+                ServerRenderContext(app),
+                "worker_pkg",
+                False,
+                False,
+                artifacts.wheel_filename,
+                extra_wheel_filenames=artifacts.extra_wheel_filenames,
+                pyodide_package_names=artifacts.pyodide_package_names,
+                worker_scripts=artifacts.worker_script_map,
+                worker_fw_archives={"data_only": "webcompy_worker-0+sha.deadbeef.zip"},
+                single_file=True,
+                app_package_files=artifacts.app_package_files,
+                worker_script_files=artifacts.worker_script_files,
+            )
+        )
+        marker = '<script type="application/json" id="wc-manifest">'
+        raw_json = html_out.split(marker, 1)[1].split("</script>", 1)[0]
+        manifest_json = json.loads(raw_json)
+        assert "config" not in manifest_json["workers"]["entries"]["data_only"]
+
+    def test_external_worker_importing_app_ui_preserves_full_fw(self, tmp_path: Path) -> None:
+        ext_root = tmp_path / "ext_ui_proj"
+        (ext_root / "src" / "ext_ui").mkdir(parents=True)
+        (ext_root / "src" / "ext_ui" / "__init__.py").write_text("", encoding="utf-8")
+        (ext_root / "src" / "ext_ui" / "entry.py").write_text(
+            "from worker_pkg.shared_ui import helper\nworker = helper\n",
+            encoding="utf-8",
+        )
+        (ext_root / "pyproject.toml").write_text(
+            '[project]\nname = "ext-ui"\nversion = "0.1.0"\ndependencies = ["webcompy"]\n',
+            encoding="utf-8",
+        )
+
+        pkg_dir, app, config = _make_worker_project(
+            tmp_path,
+            wheel_mode="split",
+            workers=[WebWorker("ext_ui_w", entrypoint="ext_ui.entry:worker")],
+        )
+        (pkg_dir / "shared_ui.py").write_text(
+            "from webcompy.ui import Button\nhelper = Button\n",
+            encoding="utf-8",
+        )
+        config.workers = {"ext_ui_w": WorkerBuildConfig(package_path="../ext_ui_proj")}
+
+        artifacts = resolve_build_artifacts(app, config)
+        assert not artifacts.worker_fw_archives

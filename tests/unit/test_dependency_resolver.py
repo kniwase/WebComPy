@@ -488,6 +488,7 @@ class TestWorkerImportsWebcompyUi:
             "from webcompy.ui.theme import Theme",
             "from webcompy import ui",
             "from webcompy import data, ui as wc_ui",
+            "from webcompy import *",
         ],
     )
     def test_direct_ui_import_forms_return_true(self, tmp_path, import_stmt: str):

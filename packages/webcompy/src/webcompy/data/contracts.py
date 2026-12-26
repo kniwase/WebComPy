@@ -9,7 +9,7 @@ from typing import Any
 from webcompy.rpc import Procedure, StreamingProcedure
 
 INTERNAL_CONTROL_PREFIX = "__wcp_data__."
-"""Reserved RPC method prefix for internal webcompy-data control procedures."""
+"""Reserved RPC method prefix for internal ``webcompy.data`` control procedures."""
 
 
 def _validate_data_contract_name(name: str) -> None:

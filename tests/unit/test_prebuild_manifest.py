@@ -280,6 +280,52 @@ def test_prebuild_manifest_rejects_invalid_worker_dep_archives(bad_archives: obj
         PrebuildManifest.from_dict(_sample_manifest_dict(worker_dep_archives=bad_archives))
 
 
+def test_prebuild_manifest_worker_fw_archives_roundtrip_and_missing_check(tmp_path: Path) -> None:
+    legacy_dict = _sample_manifest_dict()
+    assert "worker_fw_archives" not in legacy_dict
+    legacy_manifest = PrebuildManifest.from_dict(legacy_dict)
+    assert dict(legacy_manifest.worker_fw_archives) == {}
+    assert "worker_fw_archives" not in legacy_manifest.to_dict()
+
+    payload = _sample_manifest_dict(
+        worker_fw_archives={"db": "webcompy_worker-0+sha.1234abcd.zip"},
+    )
+    manifest = PrebuildManifest.from_dict(payload, prebuilt_dir=tmp_path)
+    assert dict(manifest.worker_fw_archives) == {"db": "webcompy_worker-0+sha.1234abcd.zip"}
+    assert manifest.to_dict()["worker_fw_archives"] == {"db": "webcompy_worker-0+sha.1234abcd.zip"}
+    with pytest.raises(TypeError):
+        manifest.worker_fw_archives["x"] = "y.zip"  # type: ignore[index]
+
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / manifest.wheel_filename).write_bytes(b"whl")
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt worker framework archive not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    (pkg_dir / "webcompy_worker-0+sha.1234abcd.zip").write_bytes(b"zip")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+
+@pytest.mark.parametrize(
+    "bad_archives",
+    [
+        "not-a-dict",
+        {"": "webcompy_worker-0+sha.1234abcd.zip"},
+        {"db": "../escape.zip"},
+        {"db": "sub/dir.zip"},
+        {"db": "a\\b.zip"},
+        {"db": ".hidden.zip"},
+        {"db": "bad_space name.zip"},
+        {"db": "not_a_zip.whl"},
+    ],
+)
+def test_prebuild_manifest_rejects_invalid_worker_fw_archives(bad_archives: object) -> None:
+    with pytest.raises(WebComPyException, match="worker"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(worker_fw_archives=bad_archives))
+
+
 @pytest.mark.parametrize(
     "bad_packages",
     [

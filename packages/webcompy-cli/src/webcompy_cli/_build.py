@@ -638,12 +638,14 @@ def resolve_build_artifacts(
             if (
                 wheel_mode == "split"
                 and use_files_zip
+                and not build_config.single_file
                 and worker_registry_fw is not None
                 and len(worker_registry_fw) > 0
             ):
                 from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
                 from webcompy_cli._workers import _parse_entrypoint
 
+                app_parent_root = build_config.app_package_path.parent.resolve()
                 static_dir_for_workers = (build_config.app_package_path / build_config.static_files_dir).resolve()
                 pruned_fw_name: str | None = None
                 for worker in sorted(worker_registry_fw, key=lambda w: w.name):
@@ -664,7 +666,7 @@ def resolve_build_artifacts(
                                     continue
                                 if cand.is_file():
                                     source_path = cand
-                                    search_roots = (base_dir,)
+                                    search_roots = (base_dir, app_parent_root)
                                     break
                     elif raw_entrypoint:
                         try:
@@ -683,7 +685,7 @@ def resolve_build_artifacts(
                                     source_path = rel_base.with_suffix(".py")
                                 elif (rel_base / "__init__.py").is_file():
                                     source_path = rel_base / "__init__.py"
-                                search_roots = (w_layout.pkg_dir.parent,)
+                                search_roots = (w_layout.pkg_dir.parent, app_parent_root)
                             elif parts[0] == build_config.app_package_path.name:
                                 rel_base = (
                                     build_config.app_package_path.joinpath(*parts[1:])
