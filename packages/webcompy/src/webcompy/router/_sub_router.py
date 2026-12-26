@@ -22,8 +22,8 @@ from webcompy.utils._casing import pascal_to_kebab
 
 RouterContextT = TypeVar("RouterContextT", bound=TypedRouterContext[Any, Any, Any])
 RoutedComponentDef: TypeAlias = (
-    Callable[[ComponentContext[RouterContextT]], ComponentTemplateResult]
-    | Callable[[ComponentContext[RouterContextT]], Coroutine[Any, Any, ComponentTemplateResult]]
+    Callable[[ComponentContext[TypedRouterContext[Any, Any, Any]]], ComponentTemplateResult]
+    | Callable[[ComponentContext[TypedRouterContext[Any, Any, Any]]], Coroutine[Any, Any, ComponentTemplateResult]]
 )
 
 _NON_TAG_CHARS_RE = re_compile(r"[^a-z0-9._-]+")
@@ -35,7 +35,7 @@ class _RouteDecorator(Protocol):
     def __call__(self, component: ComponentGenerator[RouterContextT]) -> ComponentGenerator[RouterContextT]: ...
 
     @overload
-    def __call__(self, component: RoutedComponentDef[RouterContextT]) -> ComponentGenerator[RouterContextT]: ...
+    def __call__(self, component: RoutedComponentDef) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
 
 def _join_paths(prefix: str, path: str) -> str:
@@ -107,7 +107,7 @@ def _validate_page_tree(pages: Sequence[RouterPage]) -> None:
 
 
 def _resolve_route_component(
-    component: ComponentGenerator[Any] | RoutedComponentDef[Any],
+    component: ComponentGenerator[Any] | RoutedComponentDef,
     *,
     derived_tag: str,
     custom_element_name: str | None = None,
@@ -130,7 +130,7 @@ def _resolve_route_component(
             f"'{getattr(component, '__name__', component)}' is already a component definition "
             "and cannot be decorated again."
         )
-    component.__webcompy_component_definition__ = True  # type: ignore[attr-defined]
+    setattr(component, "__webcompy_component_definition__", True)
     return ComponentGenerator(
         tag,
         cast("FuncComponentDef[Any]", component),
@@ -193,7 +193,7 @@ def _assert_no_tag_collision(
 
 
 def _check_candidate_tag_collision(
-    component: ComponentGenerator[Any] | RoutedComponentDef[Any],
+    component: ComponentGenerator[Any] | RoutedComponentDef,
     *,
     derived_tag: str,
     custom_element_name: str | None = None,
@@ -300,7 +300,7 @@ class _RouteCollector:
     def _do_add_page(
         self,
         path: str,
-        component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+        component: ComponentGenerator[Any] | RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -308,7 +308,7 @@ class _RouteCollector:
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
-    ) -> ComponentGenerator[RouterContextT]:
+    ) -> ComponentGenerator[Any]:
         _validate_page_fields(path, resources=resources, prerender=prerender)
         effective_path = _join_paths(self._effective_prefix(), path)
         derived_tag = _derive_custom_element_name(effective_path, suffix="page")
@@ -512,11 +512,11 @@ class SubRouter(_RouteCollector):
     @overload
     def layout(
         self,
-        component: RoutedComponentDef[RouterContextT],
+        component: RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-    ) -> ComponentGenerator[RouterContextT]: ...
+    ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
     def layout(
@@ -529,7 +529,7 @@ class SubRouter(_RouteCollector):
 
     def layout(
         self,
-        component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+        component: ComponentGenerator[Any] | RoutedComponentDef | None = None,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -554,7 +554,7 @@ class SubRouter(_RouteCollector):
 
         """
 
-        def _register(target: ComponentGenerator[Any] | RoutedComponentDef[Any]) -> ComponentGenerator[Any]:
+        def _register(target: ComponentGenerator[Any] | RoutedComponentDef) -> ComponentGenerator[Any]:
             if self._layout is not None:
                 raise WebComPyRouterException("Layout is already registered on this SubRouter.")
             derived_tag = _derive_custom_element_name(self._prefix, suffix="layout")
@@ -632,7 +632,7 @@ class SubRouter(_RouteCollector):
     def add_page(
         self,
         path: str,
-        component: RoutedComponentDef[RouterContextT],
+        component: RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -640,12 +640,12 @@ class SubRouter(_RouteCollector):
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
-    ) -> ComponentGenerator[RouterContextT]: ...
+    ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     def add_page(
         self,
         path: str,
-        component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+        component: ComponentGenerator[Any] | RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -653,7 +653,7 @@ class SubRouter(_RouteCollector):
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
-    ) -> ComponentGenerator[RouterContextT]:
+    ) -> ComponentGenerator[Any]:
         """Register a route component imperatively on this sub-router.
 
         Accepts either a raw sync/async setup function or an existing

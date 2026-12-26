@@ -1078,7 +1078,7 @@ Register a lazily imported route component on this router.
 def add_page(
     self,
     path: str,
-    component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+    component: ComponentGenerator[Any] | RoutedComponentDef,
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
@@ -1086,7 +1086,7 @@ def add_page(
     meta: Any = None,
     resources: Sequence[str] | None = None,
     prerender: bool | None = None,
-) -> ComponentGenerator[RouterContextT]
+) -> ComponentGenerator[Any]
 ```
 
 Register a route component imperatively on this router.
@@ -1179,7 +1179,7 @@ Include a `SubRouter` into this router.
 ```python
 def not_found(
     self,
-    component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+    component: ComponentGenerator[Any] | RoutedComponentDef | None = None,
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
@@ -1363,7 +1363,7 @@ Register a lazily imported route component on this sub-router.
 def add_page(
     self,
     path: str,
-    component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+    component: ComponentGenerator[Any] | RoutedComponentDef,
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
@@ -1371,7 +1371,7 @@ def add_page(
     meta: Any = None,
     resources: Sequence[str] | None = None,
     prerender: bool | None = None,
-) -> ComponentGenerator[RouterContextT]
+) -> ComponentGenerator[Any]
 ```
 
 Register a route component imperatively on this sub-router.
@@ -1426,7 +1426,7 @@ Mount a child `SubRouter` inside this sub-router.
 ```python
 def layout(
     self,
-    component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+    component: ComponentGenerator[Any] | RoutedComponentDef | None = None,
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
