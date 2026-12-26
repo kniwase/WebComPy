@@ -8,7 +8,7 @@ from typing import Any
 
 from webcompy.di._exceptions import InjectionError
 
-_active_di_scope: ContextVar[DIScope] = ContextVar("_active_di_scope")
+_active_di_scope: ContextVar[DIScope | None] = ContextVar("_active_di_scope")
 
 _app_di_scope: DIScope | None = None
 
@@ -50,7 +50,7 @@ class DIScope:
         self._parent = parent
         self._children: list[DIScope] = []
         self._disposed = False
-        self._token: Token[DIScope] | None = None
+        self._token: Token[DIScope | None] | None = None
 
     def provide(self, key: object, value: Any) -> None:
         """Register a value for a key in this scope.
@@ -155,5 +155,5 @@ class DIScope:
             try:
                 _active_di_scope.reset(self._token)
             except (RuntimeError, ValueError):
-                _active_di_scope.set(None)  # type: ignore[arg-type]
+                _active_di_scope.set(None)
         self._token = None

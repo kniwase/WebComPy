@@ -187,7 +187,7 @@ def test_rpc_context(
     )
 
 
-test_rpc_context.__test__ = False  # type: ignore[attr-defined]
+setattr(test_rpc_context, "__test__", False)
 
 
 __all__ = [

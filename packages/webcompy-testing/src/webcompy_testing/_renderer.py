@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 from collections.abc import Coroutine
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from webcompy import logging
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
@@ -126,7 +126,11 @@ class TestRendererResult:
 
     @property
     def _root_node(self) -> VirtualDOMNode:
-        return self._parent_node.childNodes[0] if self._parent_node.childNodes.length > 0 else self._parent_node  # type: ignore[return-value]
+        return (
+            cast(VirtualDOMNode, self._parent_node.childNodes[0])
+            if self._parent_node.childNodes.length > 0
+            else self._parent_node
+        )
 
     def query_selector(self, tag: str) -> VirtualDOMNode | None:
         """Return the first node with the given tag.

@@ -10,7 +10,7 @@ import re
 from collections import deque
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from unittest.mock import MagicMock
 
 from webcompy.files._local_file import LocalFile
@@ -258,7 +258,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
         selector: str,
         *,
         root: Any | None = None,
-    ) -> list[FakeDOMNode]:
+    ) -> list[DOMNode]:
         """Find all nodes matching ``selector`` within ``root`` or document.
 
         Args:
@@ -285,7 +285,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
                 if isinstance(child, FakeDOMNode):
                     stack.append(child)
         order: list[FakeDOMNode] = []
-        s: list[FakeDOMNode] = [scope]  # type: ignore[assignment]
+        s: list[FakeDOMNode] = [scope]
         while s:
             cur = s.pop()
             order.append(cur)
@@ -296,7 +296,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
                     s.append(ch)
         index_map = {id(n): i for i, n in enumerate(order)}
         collected.sort(key=lambda n: index_map.get(id(n), len(order)))
-        return collected
+        return cast(list[DOMNode], collected)
 
     def get_element_by_id(self, element_id: str) -> FakeDOMNode | None:
         """Return the element with the given identifier.
@@ -370,7 +370,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
         """
         rect = self._bounding_rects.get(id(node))
         if rect is not None:
-            return dict(rect)  # type: ignore[return-value]
+            return cast(BoundingClientRect, dict(rect))
         return {
             "x": 0.0,
             "y": 0.0,
@@ -587,17 +587,17 @@ class FakeBrowserHostPort(HostPort):
 class FakeBrowserFFIPort(FFIPort):
     """Provide ``FFIPort`` behavior without a JavaScript bridge."""
 
-    def create_proxy(self, func: Any) -> Any:
-        """Create a mock proxy that forwards calls to ``func``.
+    def create_proxy(self, obj: Any) -> Any:
+        """Create a mock proxy that forwards calls to ``obj``.
 
         Args:
-            func: Callable to wrap.
+            obj: Callable to wrap.
 
         Returns:
             A ``MagicMock`` proxy with a ``destroy`` method.
 
         """
-        proxy = MagicMock(side_effect=func)
+        proxy = MagicMock(side_effect=obj)
         proxy.destroy = MagicMock()
         return proxy
 
@@ -611,30 +611,30 @@ class FakeBrowserFFIPort(FFIPort):
         if hasattr(proxy, "destroy"):
             proxy.destroy()
 
-    def is_none(self, value: Any) -> bool:
+    def is_none(self, obj: Any) -> bool:
         """Check whether a value is ``None``.
 
         Args:
-            value: Value to test.
+            obj: Value to test.
 
         Returns:
-            ``True`` when ``value`` is ``None``.
+            ``True`` when ``obj`` is ``None``.
 
         """
-        return value is None
+        return obj is None
 
-    def to_js(self, value: Any, **kwargs: Any) -> Any:
+    def to_js(self, obj: Any, **kwargs: Any) -> Any:
         """Return the value unchanged as a JS equivalent.
 
         Args:
-            value: Value to convert.
+            obj: Value to convert.
             **kwargs: Additional conversion options.
 
         Returns:
-            ``value`` unchanged.
+            ``obj`` unchanged.
 
         """
-        return value
+        return obj
 
     def assign(self, target: Any, source: Any) -> None:
         """Merge ``source`` into ``target``.
@@ -1039,7 +1039,7 @@ class FakeAsyncSchedulerPort(AsyncSchedulerPort):
             self._render_coroutines.append(coro)
         task = _PendingTask(self, coro)
         self._tasks.append(task)
-        return task  # type: ignore[return-value]
+        return cast(asyncio.Task[Any], task)
 
     async def _execute(self, coros: list[Coroutine[Any, Any, Any]]) -> None:
         results = await asyncio.gather(*coros, return_exceptions=True)
@@ -1824,9 +1824,9 @@ class FakeFilePort(FilePort):
         """
         ev = VirtualDOMEvent(event_type, bubbles=True, cancelable=True)
         file_tuple = tuple(files)
-        ev.files = file_tuple  # type: ignore[attr-defined]
-        ev.has_files = bool(file_tuple)  # type: ignore[attr-defined]
-        ev.dataTransfer = _FakeDataTransfer(file_tuple)  # type: ignore[attr-defined]
+        setattr(ev, "files", file_tuple)
+        setattr(ev, "has_files", bool(file_tuple))
+        setattr(ev, "dataTransfer", _FakeDataTransfer(file_tuple))
         return ev
 
     @staticmethod

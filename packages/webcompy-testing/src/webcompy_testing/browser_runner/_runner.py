@@ -79,11 +79,11 @@ def _shim_fail(message: str = "") -> None:
 
 def _build_pytest_shim() -> ModuleType:
     mark = ModuleType("pytest.mark")
-    mark.parametrize = _shim_parametrize  # type: ignore[attr-defined]
+    setattr(mark, "parametrize", _shim_parametrize)
     shim = ModuleType("pytest")
-    shim.mark = mark  # type: ignore[attr-defined]
-    shim.skip = _shim_skip  # type: ignore[attr-defined]
-    shim.fail = _shim_fail  # type: ignore[attr-defined]
+    setattr(shim, "mark", mark)
+    setattr(shim, "skip", _shim_skip)
+    setattr(shim, "fail", _shim_fail)
     return shim
 
 

@@ -13,7 +13,7 @@ import weakref
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Generic, Literal, TypeVar
+from typing import Any, ClassVar, Generic, Literal, TypeVar, cast
 
 from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
 from webcompy.di import InjectionError, InjectKey, inject
@@ -391,7 +391,7 @@ class BaseConnection(ABC, Generic[TClient]):
         return None
 
     async def _get_singleton_client(self) -> TClient:
-        return self  # type: ignore[return-value]
+        return cast(TClient, self)
 
     async def acquire_client(self) -> TClient:
         """Return the client handle for the active call, leasing request-scoped clients on ``AsyncExitStack``.
@@ -813,7 +813,7 @@ class BaseConnection(ABC, Generic[TClient]):
 
             _rpc_stream.__annotations__ = {
                 "params": contract.params_type,
-                "return": AsyncIterator[contract.chunk_type],
+                "return": types.GenericAlias(AsyncIterator, (contract.chunk_type,)),
             }
             registry.bind(contract.procedure, _rpc_stream)
             return target
@@ -1017,7 +1017,7 @@ def bind_streaming_query(
 
         _rpc_stream.__annotations__ = {
             "params": contract.params_type,
-            "return": AsyncIterator[contract.chunk_type],
+            "return": types.GenericAlias(AsyncIterator, (contract.chunk_type,)),
         }
         registry.bind(contract.procedure, _rpc_stream)
         _record_registry_binding(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, ClassVar, Generic, TypeVar
 
 from webcompy.di import InjectionError, inject
@@ -73,7 +73,7 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
     """
 
     connector_type: ClassVar[str] = "async_client"
-    config_schema: ClassVar[dict[str, type[Any]]] = {}
+    config_schema: ClassVar[Mapping[str, type[Any]]] = {}
 
     def __init__(
         self,

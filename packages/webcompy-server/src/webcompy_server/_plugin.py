@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeAlias
 
@@ -253,7 +253,7 @@ class _ServerLifespanCallable:
         return self.runner.server_scope
 
     @contextlib.asynccontextmanager
-    async def __call__(self, _app: Any) -> AsyncIterator[None]:
+    async def __call__(self, _app: Any) -> AsyncGenerator[None]:
         await self.runner.startup()
         try:
             yield
