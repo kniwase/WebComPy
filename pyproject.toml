@@ -91,41 +91,44 @@ check-class-attributes = false
 # Procedure/StreamingProcedure; DOC502 only sees direct raise statements.
 exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy/src/webcompy/data/contracts\\.py"
 
-[tool.pyright]
-pythonVersion = "3.12"
-typeCheckingMode = "basic"
-reportMissingModuleSource = "none"
-reportMissingTypeStubs = "none"
-reportMissingImports = "none"
-reportInvalidTypeForm = "warning"
-reportAttributeAccessIssue = "warning"
-exclude = [
-    "docs/**",
-    "docs_app/**",
-    "e2e/**",
-    "**/node_modules/**",
-    ".venv/**",
-    "tests/unit/**",
-    "tests/browser/**",
-]
-include = [
-    "packages/webcompy/src/webcompy",
-    "packages/webcompy-server/src/webcompy_server",
-    "packages/webcompy-cli/src/webcompy_cli",
-    "packages/webcompy-testing/src/webcompy_testing",
-    "docs_app",
-    "tests/acceptance",
-    "tests/invariants",
-    "tests/conformance",
-    "tests/conftest.py",
-]
-extraPaths = [
+[tool.ty.environment]
+python-version = "3.12"
+root = [
+    ".",
     "packages/webcompy/src",
     "packages/webcompy-server/src",
     "packages/webcompy-cli/src",
     "packages/webcompy-testing/src",
+    "e2e/core",
+    "docs_app",
 ]
-stubPath = "packages/webcompy/src/webcompy/ports"
+
+[tool.ty.src]
+exclude = [
+    "docs/**",
+    "**/node_modules/**",
+    ".venv/**",
+]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = [
+    "js",
+    "pyodide",
+    "pyodide.**",
+    "polyscript",
+    "babel",
+    "babel.**",
+    "pygments",
+    "pygments.**",
+    "matplotlib",
+    "matplotlib.**",
+    "numpy",
+    "numpy.**",
+    "sqlalchemy",
+    "sqlalchemy.**",
+    "snowflake",
+    "snowflake.**",
+]
 
 [tool.mutmut]
 source_paths = ["src/webcompy/"]
@@ -156,12 +159,12 @@ dev = [
     "pre-commit>=4.5.1",
     "pyarrow>=17.0",
     "pydoclint>=0.9.1",
-    "pyright>=1.1.408",
     "pytest>=9.0.3",
     "pytest-asyncio>=0.26.0",
     "pytest-cov>=7.1.0",
     "pytest-playwright>=0.7.2",
     "ruff>=0.15.10",
+    "ty>=1.5.0",
     "websockets>=17.0.1",
 ]
 docs = [
