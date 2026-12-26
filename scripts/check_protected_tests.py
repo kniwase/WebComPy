@@ -12,7 +12,7 @@ Python (AST-based):
 - ``# type: ignore`` comments.
 - Imports of private (``_``-prefixed) module segments or names from the
   framework packages (webcompy, webcompy_server, webcompy_cli,
-  webcompy_testing, webcompy_data, webcompy_data_server).
+  webcompy_testing).
 - Private attribute accesses on objects other than ``self``/``cls`` or
   test-local helper definitions in the same file.
 - ``.assert_called*`` mock assertions; ``unittest.mock`` imports,
@@ -84,8 +84,6 @@ FRAMEWORK_PACKAGES = frozenset(
         "webcompy_server",
         "webcompy_cli",
         "webcompy_testing",
-        "webcompy_data",
-        "webcompy_data_server",
     }
 )
 

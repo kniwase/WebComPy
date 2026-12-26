@@ -8,13 +8,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope
-from webcompy.elements import html
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
-from webcompy.rpc import RpcError
-from webcompy.worker import WebWorker
-from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
-from webcompy_data import (
+from webcompy.data import (
     MutationContract,
     QueryContract,
     SqliteWorkerConnection,
@@ -25,7 +19,13 @@ from webcompy_data import (
     use_query,
     use_table_sync,
 )
-from webcompy_data.testing import FakeQueryClient, SqliteTestHarness, build_seed_bytes
+from webcompy.data.testing import FakeQueryClient, SqliteTestHarness, build_seed_bytes
+from webcompy.di import DIScope
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcError
+from webcompy.worker import WebWorker
+from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
 from webcompy_testing import FakeIndexedDBPort, TestRenderer
 
 
@@ -317,19 +317,19 @@ class TestTableSyncAndHarnesses:
 
         db_conn.close()
 
-    def test_dependency_resolver_classifies_webcompy_data_as_local_pure_python(self) -> None:
-        classified, _unresolved, _warnings = classify_dependencies(["webcompy-data"], {"packages": {}})
+    def test_dependency_resolver_classifies_webcompy_as_local_pure_python(self) -> None:
+        classified, _unresolved, _warnings = classify_dependencies(["webcompy"], {"packages": {}})
         by_name = {d.name: d for d in classified}
-        assert "webcompy-data" in by_name
-        assert by_name["webcompy-data"].kind == PackageKind.LOCAL_PURE_PYTHON
+        assert "webcompy" in by_name
+        assert by_name["webcompy"].kind == PackageKind.LOCAL_PURE_PYTHON
 
     @pytest.mark.asyncio
     async def test_streaming_replace_applies_all_chunks_atomically_and_preserves_state_on_midstream_error(
         self,
     ) -> None:
+        from webcompy.data import StreamingQueryContract
         from webcompy.rpc import RpcStream
         from webcompy.rpc._errors import SERVER_ERROR
-        from webcompy_data import StreamingQueryContract
 
         stream_contract = StreamingQueryContract("products.stream_snap", CursorParams, ProductBatch)
         idb = FakeIndexedDBPort()
@@ -403,8 +403,8 @@ class TestTableSyncAndHarnesses:
     @pytest.mark.asyncio
     async def test_streaming_list_replace_empty_clear_and_authoritative_none_cursor(self) -> None:
         from webcompy.aio import AsyncState
-        from webcompy_data import StreamingQueryContract, use_table_sync
-        from webcompy_data.sync import _merge_replace_batches
+        from webcompy.data import StreamingQueryContract, use_table_sync
+        from webcompy.data.sync import _merge_replace_batches
 
         merged_list = _merge_replace_batches([[ProductRow(1, "A", 1)], [ProductRow(2, "B", 2)]])
         assert merged_list == [ProductRow(1, "A", 1), ProductRow(2, "B", 2)]
@@ -464,7 +464,7 @@ class TestTableSyncAndHarnesses:
                 assert (await local_ds.call_query(LIST_LOCAL_PRODUCTS, EmptyParams())).items == []
 
                 # Empty streaming replace on a fresh DB must not write "" into _webcompy_sync_meta
-                from webcompy_data.testing import build_seed_bytes
+                from webcompy.data.testing import build_seed_bytes
 
                 empty_seed = build_seed_bytes(_PRODUCTS_SCHEMA)
                 await db_conn.import_bytes(empty_seed, persist=False)
@@ -560,7 +560,7 @@ class TestTableSyncAndHarnesses:
 
     @pytest.mark.asyncio
     async def test_bind_table_sync_list_tuple_params_and_streaming_list_replace(self) -> None:
-        from webcompy_data import StreamingQueryContract
+        from webcompy.data import StreamingQueryContract
 
         idb = FakeIndexedDBPort()
         db_worker = WebWorker("sync-seq-params-db")
@@ -968,7 +968,7 @@ class TestTableSyncAndHarnesses:
     def test_dataset_locks_prune_closed_loop_entries(self) -> None:
         import asyncio
 
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         server_fake = FakeQueryClient(name="server")
         server_fake.on_query(

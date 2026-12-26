@@ -16,7 +16,7 @@
 - **HTTP Client** — Browser-native fetch wrapper with async/await
 - **Plugin system** — Extend apps via `WebComPyPlugin` base class
 - **UI Toolkit** — Theme system (light/dark), `CodeBlock` component, CSS design tokens
-- **Data Layer & Local-First SQLite** — Declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, SWR + IndexedDB cache, and browser-resident `SqliteWorkerConnection` (`webcompy-data`), plus CPython PEP 249 `DBAPIConnection`, `AsyncClientConnection`, fail-closed `ServerCacheStore`, and `DataServerPlugin` (`webcompy-data-server`)
+- **Data Layer & Local-First SQLite** — Declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, SWR + IndexedDB cache, and browser-resident `SqliteWorkerConnection` (`webcompy.data`, lazy PEP 562 submodule of `webcompy`), plus CPython PEP 249 `DBAPIConnection`, `AsyncClientConnection`, fail-closed `ServerCacheStore`, and `DataServerPlugin` (`webcompy_server.data` in `webcompy-server`)
 - **Testing module** — `TestRenderer` and fake ports for browserless component testing — requires `webcompy-testing`
 - **Inspector CLI** — Screenshot, console log, DOM query, click, and navigation in headless browser
 - **CLI tools** — Project scaffolding (`init`), dev server (`start`), Static Site Generator (`generate`) — requires `webcompy-cli`

@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from webcompy_data_server.config import (
+from webcompy_server.data.config import (
     CONNECTIONS_FILE_ENV,
     load_connections_config,
 )
-from webcompy_data_server.secrets import (
+from webcompy_server.data.secrets import (
     ConnectionConfigError,
     SecretValue,
     SecurityWarning,
@@ -291,3 +291,182 @@ class TestConnectionsConfigLoader:
             schemas=custom_schemas,
         )
         assert override_cfg.connections["edge"].options["api_token"].get_secret_value() == "env-override-token"
+
+
+class TestConsolidatedDataServerContracts:
+    @pytest.mark.spec("TEST-DATASRV-003")
+    def test_connector_registry_resolves_builtins_registered_and_entry_points(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import importlib.metadata
+
+        from webcompy_server.data import (
+            CONNECTOR_ENTRY_POINT_GROUP,
+            AsyncClientConnection,
+            BaseConnection,
+            ConnectorRegistry,
+            DBAPIConnection,
+            SQLiteConnection,
+            register_connector,
+        )
+
+        assert CONNECTOR_ENTRY_POINT_GROUP == "webcompy_server.data.connectors"
+
+        registry = ConnectorRegistry(discover_entry_points=False)
+        assert registry.resolve("sqlite") is SQLiteConnection
+        assert registry.resolve("dbapi") is DBAPIConnection
+        assert registry.resolve("async_client") is AsyncClientConnection
+
+        class CustomConnector(BaseConnection[object]):
+            connector_type = "custom_test"
+
+            async def open(self) -> None:
+                return None
+
+            async def close(self) -> None:
+                return None
+
+        registry.register("custom_local_test", CustomConnector)
+        assert registry.resolve("custom_local_test") is CustomConnector
+
+        register_connector("custom_default_test", CustomConnector)
+        from webcompy_server.data.registry import get_default_registry
+
+        assert get_default_registry().resolve("custom_default_test") is CustomConnector
+
+        class FakeEntryPoint:
+            name = "clickhouse"
+
+            def load(self) -> type[BaseConnection[object]]:
+                return CustomConnector
+
+        def fake_entry_points(*, group: str = "") -> list[FakeEntryPoint]:
+            return [FakeEntryPoint()] if group == "webcompy_server.data.connectors" else []
+
+        monkeypatch.setattr(importlib.metadata, "entry_points", fake_entry_points)
+        ep_registry = ConnectorRegistry()
+        assert ep_registry.resolve("clickhouse") is CustomConnector
+
+    @pytest.mark.asyncio
+    @pytest.mark.spec("TEST-DATASRV-010")
+    async def test_server_testing_doubles_isolate_ambient_config_and_query_memory(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from dataclasses import dataclass
+
+        from webcompy.di import DIScope
+        from webcompy_server.data.testing import (
+            FakeConnection,
+            InMemorySQLiteConnection,
+            RecordedCall,
+            create_test_data_plugin,
+        )
+
+        @dataclass(frozen=True)
+        class ItemRow:
+            id: int
+            label: str
+
+        monkeypatch.setenv("WEBCOMPY_CONN_AMBIENT__TYPE", "sqlite")
+        monkeypatch.setenv("WEBCOMPY_CONN_AMBIENT__PATH", ":memory:")
+
+        fake_conn = FakeConnection(name="fake", query_results={"SELECT 1": {"ok": True}})
+        plugin = create_test_data_plugin(connections={"fake": fake_conn})
+        scope = DIScope()
+        await plugin.on_startup(scope)
+        try:
+            assert plugin.config is not None
+            assert plugin.config.connections == {}
+            assert set(plugin.connections) == {"fake"}
+        finally:
+            await plugin.on_shutdown(scope)
+
+        result = await fake_conn.execute_query_sql("SELECT 1", {}, dict)
+        assert result == {"ok": True}
+        assert len(fake_conn.calls) == 1
+        assert isinstance(fake_conn.calls[0], RecordedCall)
+        assert fake_conn.calls[0].sql == "SELECT 1"
+
+        mem_conn = InMemorySQLiteConnection(
+            name="mem",
+            schema_sql=(
+                "CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT);"
+                "INSERT INTO items (id, label) VALUES (1, 'alpha');"
+            ),
+        )
+        await mem_conn.open()
+        try:
+            rows = await mem_conn.execute_query_sql("SELECT id, label FROM items ORDER BY id", {}, list[ItemRow])
+            assert rows == [ItemRow(id=1, label="alpha")]
+        finally:
+            await mem_conn.close()
+
+    @pytest.mark.spec("TEST-DATACTR-007")
+    def test_lazy_pyarrow_import_and_actionable_error_message(self) -> None:
+        import json
+        import subprocess
+        import sys
+
+        repo_root = Path(__file__).resolve().parents[3]
+        fresh_proc = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import json, sys, webcompy_server.data\n"
+                    "drivers = ('pyarrow', 'sqlite3', 'sqlalchemy', 'duckdb', 'snowflake')\n"
+                    "print(json.dumps({d: d in sys.modules for d in drivers}))\n"
+                ),
+            ],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert fresh_proc.returncode == 0, fresh_proc.stderr
+        assert json.loads(fresh_proc.stdout.strip()) == {
+            "pyarrow": False,
+            "sqlite3": False,
+            "sqlalchemy": False,
+            "duckdb": False,
+            "snowflake": False,
+        }
+
+        blocked_proc = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import asyncio, sqlite3, sys\n"
+                    "from webcompy.data import ArrowTableBytes\n"
+                    "from webcompy_server.data import DBAPIConnection\n"
+                    "class BlockPyArrow:\n"
+                    "    def find_spec(self, fullname, path, target=None):\n"
+                    "        if fullname == 'pyarrow' or fullname.startswith('pyarrow.'):\n"
+                    "            raise ImportError('blocked pyarrow')\n"
+                    "        return None\n"
+                    "sys.meta_path.insert(0, BlockPyArrow())\n"
+                    "async def main():\n"
+                    "    conn = DBAPIConnection(name='b', factory=lambda: sqlite3.connect(':memory:', check_same_thread=False))\n"
+                    "    await conn.open()\n"
+                    "    try:\n"
+                    "        await conn.execute_query_sql('SELECT 1 AS n', {}, ArrowTableBytes)\n"
+                    "    finally:\n"
+                    "        await conn.close()\n"
+                    "try:\n"
+                    "    asyncio.run(main())\n"
+                    "except ImportError as exc:\n"
+                    "    assert 'webcompy-server[arrow]' in str(exc), str(exc)\n"
+                    "    print('OK')\n"
+                    "else:\n"
+                    "    raise AssertionError('Expected ImportError when pyarrow is blocked')\n"
+                ),
+            ],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert blocked_proc.returncode == 0, blocked_proc.stderr
+        assert blocked_proc.stdout.strip() == "OK"

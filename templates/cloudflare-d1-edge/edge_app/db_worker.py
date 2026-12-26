@@ -9,7 +9,7 @@ from edge_app.contracts import (
     edge_db_worker,
     list_local_catalog,
 )
-from webcompy_data import SqliteWorkerConnection
+from webcompy.data import SqliteWorkerConnection
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS catalog (

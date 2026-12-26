@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the CPython-only `webcompy-data-server` (`webcompy_data_server`) Pure Glue core: optional 3-tier stdlib `tomllib` `connections.toml` configuration and flat `WEBCOMPY_CONN_<NAME>__<FIELD>` overrides, `SecretValue` masking and POSIX `*_file` checks, `entry_points`-extensible `ConnectorRegistry`, `BaseConnection` and declarative RPC contract bindings, fail-closed per-user `ServerCacheStore`, `DataServerPlugin` lifecycle and driver error sanitization, `build_dataset_ticket`, and host-isolated Layer 1/2 testing doubles.
+Defines the CPython-only `webcompy_server.data` Pure Glue core (built into `webcompy-server`): optional 3-tier stdlib `tomllib` `connections.toml` configuration and flat `WEBCOMPY_CONN_<NAME>__<FIELD>` overrides, `SecretValue` masking and POSIX `*_file` checks, `entry_points`-extensible `ConnectorRegistry`, `BaseConnection` and declarative RPC contract bindings, fail-closed per-user `ServerCacheStore`, `DataServerPlugin` lifecycle and driver error sanitization, `build_dataset_ticket`, and host-isolated Layer 1/2 testing doubles.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Defines the CPython-only `webcompy-data-server` (`webcompy_data_server`) Pure Gl
 
 - **Boundary**: `api`
 
-`webcompy_data_server` SHALL export `SecretValue`, `is_secret_field()`, `redact_dsn()`, and `sanitize_error_message()`. `SecretValue` SHALL return `***` from `str()`/`format()`, `SecretValue('***')` from `repr()`, raise `TypeError` from `json.dumps()` and `hash()`, use constant-time equality, and expose raw values only via `get_secret_value()`.
+`webcompy_server.data` SHALL export `SecretValue`, `is_secret_field()`, `redact_dsn()`, and `sanitize_error_message()`. `SecretValue` SHALL return `***` from `str()`/`format()`, `SecretValue('***')` from `repr()`, raise `TypeError` from `json.dumps()` and `hash()`, use constant-time equality, and expose raw values only via `get_secret_value()`.
 
 #### Scenario: [API] SecretValue masking, constant-time equality, and DSN redaction
 
@@ -37,11 +37,11 @@ Defines the CPython-only `webcompy-data-server` (`webcompy_data_server`) Pure Gl
 
 - **Boundary**: `contract`
 
-`ConnectorRegistry`, `get_default_registry()`, `register_connector()`, and `CONNECTOR_ENTRY_POINT_GROUP` (`"webcompy_data.connectors"`) SHALL lazily provide `sqlite`, `dbapi`, and `async_client` connectors and resolve custom registered or entry-point connector classes without importing unused third-party drivers.
+`ConnectorRegistry`, `get_default_registry()`, `register_connector()`, and `CONNECTOR_ENTRY_POINT_GROUP` (`"webcompy_server.data.connectors"`) SHALL lazily provide `sqlite`, `dbapi`, and `async_client` connectors and resolve custom registered or entry-point connector classes without importing unused third-party drivers.
 
 #### Scenario: [Contract] Entry-point connector and builtin resolution
 
-- **WHEN** `ConnectorRegistry` resolves built-in `"sqlite"`/`"dbapi"`/`"async_client"` or an `entry_points` connector `"clickhouse"`
+- **WHEN** `ConnectorRegistry` resolves built-in `"sqlite"`/`"dbapi"`/`"async_client"` or an `entry_points` connector `"clickhouse"` under `"webcompy_server.data.connectors"`
 - **THEN** the matching connector class SHALL instantiate with zero unrelated driver imports
 
 ### Requirement: ServerCacheStore SHALL isolate per-user cached queries and fail closed when principal resolution is unavailable [REQ-DATASRV-004]
@@ -92,18 +92,18 @@ Defines the CPython-only `webcompy-data-server` (`webcompy_data_server`) Pure Gl
 
 - **Boundary**: `api`
 
-`build_dataset_ticket()` and `PresignedUrlProvider` (`webcompy_data_server`) SHALL construct `DatasetTicket` descriptors with monotonic or injected TTL expiry and reject `ttl_seconds <= 0` with `ValueError`.
+`build_dataset_ticket()` and `PresignedUrlProvider` (`webcompy_server.data`) SHALL construct `DatasetTicket` descriptors with monotonic or injected TTL expiry and reject `ttl_seconds <= 0` with `ValueError`.
 
 #### Scenario: [API] Dataset ticket creation and non-positive TTL rejection
 
 - **WHEN** `build_dataset_ticket()` runs with positive TTL vs. `ttl_seconds <= 0`
 - **THEN** positive TTL SHALL compute exact expiry and `ttl_seconds <= 0` SHALL raise `ValueError`
 
-### Requirement: webcompy_data_server.testing provides host-isolated Layer 1-2 test doubles [REQ-DATASRV-009]
+### Requirement: webcompy_server.data.testing provides host-isolated Layer 1-2 test doubles [REQ-DATASRV-010]
 
 - **Boundary**: `api`
 
-`webcompy_data_server.testing` SHALL export `create_test_data_plugin()` (defaulting `file_path=None`, `load_env=False`), `FakeConnection`, `InMemorySQLiteConnection` (`:memory:`), and `RecordedCall` for host-isolated server contract tests.
+`webcompy_server.data.testing` SHALL export `create_test_data_plugin()` (defaulting `file_path=None`, `load_env=False`), `FakeConnection`, `InMemorySQLiteConnection` (`:memory:`), and `RecordedCall` for host-isolated server contract tests.
 
 #### Scenario: [API] Test doubles isolate connections without ambient TOML or env files
 

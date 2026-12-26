@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from webcompy_data import MutationContract, QueryContract
+from webcompy.data import MutationContract, QueryContract
 
 
 @dataclass(frozen=True)

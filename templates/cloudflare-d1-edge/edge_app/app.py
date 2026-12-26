@@ -11,10 +11,7 @@ from edge_app.contracts import (
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, h1, li, main, ul
-from webcompy.reactive_view import reactive_view
-from webcompy.signal import use_computed
-from webcompy_data import (
+from webcompy.data import (
     ServerDataSource,
     TableSyncSpec,
     WorkerDataSource,
@@ -22,6 +19,9 @@ from webcompy_data import (
     use_query,
     use_table_sync,
 )
+from webcompy.html import button, h1, li, main, ul
+from webcompy.reactive_view import reactive_view
+from webcompy.signal import use_computed
 
 CATALOG_SYNC_SPEC = TableSyncSpec(
     dataset="catalog",

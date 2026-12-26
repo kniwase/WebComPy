@@ -1,4 +1,4 @@
-"""Public-API acceptance tests for webcompy_data contracts, cache, hooks, and local SQLite sync."""
+"""Public-API acceptance tests for webcompy.data contracts, cache, hooks, and local SQLite sync."""
 
 from __future__ import annotations
 
@@ -14,13 +14,7 @@ import pytest
 
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope, provide
-from webcompy.elements import html
-from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
-from webcompy.rpc import RpcError, RpcStream, RpcStreamState, decode_wcpb, encode_wcpb
-from webcompy.signal import use_state
-from webcompy.worker import WebWorker
-from webcompy_data import (
+from webcompy.data import (
     INTERNAL_CONTROL_PREFIX,
     SQLITE_HEADER_MAGIC,
     SYNC_META_TABLE_SQL,
@@ -48,13 +42,19 @@ from webcompy_data import (
     use_streaming_query,
     use_table_sync,
 )
-from webcompy_data.testing import (
+from webcompy.data.testing import (
     FakeDataSource,
     FakeQueryClient,
     RecordedCall,
     SqliteTestHarness,
     build_seed_bytes,
 )
+from webcompy.di import DIScope, provide
+from webcompy.elements import html
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcError, RpcStream, RpcStreamState, decode_wcpb, encode_wcpb
+from webcompy.signal import use_state
+from webcompy.worker import WebWorker
 from webcompy_testing import FakeIndexedDBPort, TestRenderer
 
 if TYPE_CHECKING:
@@ -423,7 +423,7 @@ async def test_indexeddb_cache_persistence_round_trip_and_clear() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.spec("TEST-DATA-009")
+@pytest.mark.spec("TEST-DATA-010")
 async def test_fake_query_client_and_alias_record_calls() -> None:
     assert FakeDataSource is FakeQueryClient
     fake = FakeDataSource(name="mem")

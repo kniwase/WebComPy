@@ -34,9 +34,9 @@ if "." not in sys.path:
 from datetime import UTC, datetime
 from typing import Any
 
+from webcompy.data import SqliteWorkerConnection
 from webcompy.utils import IS_WORKER
 from webcompy.worker import run_worker
-from webcompy_data import SqliteWorkerConnection
 
 try:
     from local_sqlite_analytics.contracts import (
@@ -209,7 +209,7 @@ from webcompy_cli.config import WebComPyBuildConfig
 
 config = WebComPyBuildConfig(
     app_module,
-    dependencies=["webcompy-data"],
+    dependencies=[],
 )
 ```
 

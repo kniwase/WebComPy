@@ -7,12 +7,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from webcompy.di import DIScope
-from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.rpc import RpcError, decode_wcpb, encode_wcpb
-from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
-from webcompy.worker._codec import pack_frame, unpack_frame
-from webcompy_data import (
+from webcompy.data import (
     ArrowTableBytes,
     DatasetTicket,
     DataSource,
@@ -25,7 +20,12 @@ from webcompy_data import (
     inject_data_source,
     provide_data_source,
 )
-from webcompy_data.datasource import _FLUSH_PROCEDURE, _ControlAckResult, _ControlEmptyParams
+from webcompy.data.datasource import _FLUSH_PROCEDURE, _ControlAckResult, _ControlEmptyParams
+from webcompy.di import DIScope
+from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
+from webcompy.rpc import RpcError, decode_wcpb, encode_wcpb
+from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer
+from webcompy.worker._codec import pack_frame, unpack_frame
 from webcompy_testing import InProcessWorkerPort
 
 
@@ -79,17 +79,17 @@ class TestLazyImportAndContracts:
     def test_import_webcompy_data_does_not_import_sqlite3_or_pyarrow(self) -> None:
         code = (
             "import sys\n"
-            "import webcompy_data\n"
+            "import webcompy.data\n"
             "from dataclasses import dataclass\n"
             "@dataclass(frozen=True)\n"
             "class P:\n"
             "    x: int\n"
-            "q = webcompy_data.QueryContract('a.b', P, int)\n"
-            "m = webcompy_data.MutationContract('a.c', P, int)\n"
-            "s = webcompy_data.StreamingQueryContract('a.d', P, int)\n"
-            "a = webcompy_data.ArrowTableBytes(data=b'arrow')\n"
-            "p = webcompy_data.ParquetBytes(data=b'parquet')\n"
-            "t = webcompy_data.DatasetTicket(url='https://example.test/d.parquet', format='parquet')\n"
+            "q = webcompy.data.QueryContract('a.b', P, int)\n"
+            "m = webcompy.data.MutationContract('a.c', P, int)\n"
+            "s = webcompy.data.StreamingQueryContract('a.d', P, int)\n"
+            "a = webcompy.data.ArrowTableBytes(data=b'arrow')\n"
+            "p = webcompy.data.ParquetBytes(data=b'parquet')\n"
+            "t = webcompy.data.DatasetTicket(url='https://example.test/d.parquet', format='parquet')\n"
             "assert 'sqlite3' not in sys.modules\n"
             "assert 'pyarrow' not in sys.modules\n"
         )
@@ -358,7 +358,7 @@ class TestDataSourceDIAndPinning:
     def test_pinned_registries_are_weakly_held(self) -> None:
         import gc
 
-        from webcompy_data.datasource import _DataSourceRegistry
+        from webcompy.data.datasource import _DataSourceRegistry
 
         source = WorkerDataSource(_SHARED_PIN_WORKER, name="local")
         registry = _DataSourceRegistry()
@@ -373,9 +373,9 @@ class TestDataSourceDIAndPinning:
 
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
+        from webcompy.data import IndexedDBCachePersistence, provide_cache_persistence
+        from webcompy.data.cache_persistence import get_cache_persistence
         from webcompy.elements import html
-        from webcompy_data import IndexedDBCachePersistence, provide_cache_persistence
-        from webcompy_data.cache_persistence import get_cache_persistence
         from webcompy_server._context import ServerRenderContext
 
         @define_component("test-app-root")
@@ -417,10 +417,10 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_child_uses_root_provided_data_source(self) -> None:
         from webcompy.components import define_component
+        from webcompy.data import use_query
+        from webcompy.data.testing import FakeQueryClient
         from webcompy.elements import html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-        from webcompy_data import use_query
-        from webcompy_data.testing import FakeQueryClient
         from webcompy_testing import TestRenderer
 
         root_fake = FakeQueryClient(name="default")
@@ -447,10 +447,10 @@ class TestDataSourceDIAndPinning:
     @pytest.mark.asyncio
     async def test_async_component_shadowing_does_not_leak_to_async_sibling(self) -> None:
         from webcompy.components import define_component
+        from webcompy.data import use_query
+        from webcompy.data.testing import FakeQueryClient
         from webcompy.elements import html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-        from webcompy_data import use_query
-        from webcompy_data.testing import FakeQueryClient
         from webcompy_testing import TestRenderer
 
         root_fake = FakeQueryClient(name="default")

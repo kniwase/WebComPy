@@ -3,6 +3,6 @@ from webcompy_cli.config import WebComPyBuildConfig
 
 config = WebComPyBuildConfig(
     app_module,
-    dependencies=["webcompy-data"],
+    dependencies=[],
     wheel_mode="split",
 )

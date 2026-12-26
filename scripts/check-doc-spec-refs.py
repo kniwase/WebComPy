@@ -74,6 +74,8 @@ RETIRED_PATTERNS = [
     r"\bregister_subscription\b",
     r"\bRpcWsClient\.call\b",
     r"\bRpcWsClient\.subscribe\b",
+    r"\bwebcompy_data\b",
+    r"\bwebcompy_data_server\b",
 ]
 
 SPEC_REF_RE = re.compile(r"openspec/specs/([\w-]+)(?:/spec\.md)?")

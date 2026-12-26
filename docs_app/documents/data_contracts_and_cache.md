@@ -5,7 +5,7 @@ description: Declare typed QueryContract, MutationContract, and StreamingQueryCo
 
 # Data Contracts & SWR Cache
 
-`webcompy_data` (`webcompy-data`) gives WebComPy applications a contract-first, transport-agnostic data layer. Instead of scattering raw `HttpClient` URLs or raw SQL strings across UI components, you declare typed `QueryContract`, `MutationContract`, and `StreamingQueryContract` objects once in a pure-Python module, resolve transports through `DataSource` dependency injection (`ServerDataSource` or `WorkerDataSource`), and subscribe components with `use_query()`, `use_mutation()`, and `use_streaming_query()` backed by per-context L1 SWR caching and optional L2 IndexedDB persistence.
+`webcompy.data` (built into `webcompy`, lazily loaded via PEP 562) gives WebComPy applications a contract-first, transport-agnostic data layer. Instead of scattering raw `HttpClient` URLs or raw SQL strings across UI components, you declare typed `QueryContract`, `MutationContract`, and `StreamingQueryContract` objects once in a pure-Python module, resolve transports through `DataSource` dependency injection (`ServerDataSource` or `WorkerDataSource`), and subscribe components with `use_query()`, `use_mutation()`, and `use_streaming_query()` backed by per-context L1 SWR caching and optional L2 IndexedDB persistence.
 
 ## When to use
 
@@ -16,13 +16,13 @@ description: Declare typed QueryContract, MutationContract, and StreamingQueryCo
 
 ## Setup
 
-Install `webcompy-data` (and `webcompy-data-server` on CPython servers) and keep contract modules strictly pure-Python (`webcompy_data` + `dataclasses` + stdlib):
+Use `webcompy.data` (built into `webcompy`) and `webcompy_server.data` (built into `webcompy-server` on CPython servers) and keep contract modules strictly pure-Python (`webcompy.data` + `dataclasses` + stdlib):
 
 ```python
 # my_app/contracts.py — safe for browser, Web Worker, and CPython server
 from dataclasses import dataclass
 
-from webcompy_data import (
+from webcompy.data import (
     ArrowTableBytes,
     MutationContract,
     QueryContract,
@@ -88,7 +88,7 @@ Register your `DataSource` (and optional L2 `IndexedDBCachePersistence`) on the 
 ```python
 # my_app/app.py
 from webcompy.app import WebComPyApp
-from webcompy_data import (
+from webcompy.data import (
     IndexedDBCachePersistence,
     ServerDataSource,
     provide_cache_persistence,
@@ -111,7 +111,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.html import button, div, p
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
-from webcompy_data import use_mutation, use_query
+from webcompy.data import use_mutation, use_query
 
 from my_app.contracts import CreateOrderParams, OrderFilter, create_order, list_orders
 
@@ -164,7 +164,7 @@ Calling `provide_data_source(WorkerDataSource(db_worker, pin=True), app=app)` al
 ```python
 from webcompy.html import button, div, p
 from webcompy.signal import use_computed
-from webcompy_data import DatasetTicket, use_streaming_query
+from webcompy.data import DatasetTicket, use_streaming_query
 
 from my_app.contracts import OrderFilter, stream_metrics
 
@@ -188,20 +188,20 @@ For multi-hundred-megabyte extracts hosted in S3, R2, GCS, or warehouse stages, 
 
 ## Behavior notes
 
-- **Reserved contract names**: `QueryContract`, `MutationContract`, and `StreamingQueryContract` reject names beginning with `_webcompy.` or `__wcp_data__.` with `ValueError`, and `webcompy_data` never exposes raw-SQL RPC endpoints.
-- **Zero eager `sqlite3` / `pyarrow` imports**: Importing `webcompy_data` imports only `webcompy` and stdlib modules. `ArrowTableBytes.from_pyarrow()` / `.to_pyarrow()` import `pyarrow` lazily inside the method body.
+- **Reserved contract names**: `QueryContract`, `MutationContract`, and `StreamingQueryContract` reject names beginning with `_webcompy.` or `__wcp_data__.` with `ValueError`, and `webcompy.data` never exposes raw-SQL RPC endpoints.
+- **Zero eager `sqlite3` / `pyarrow` imports**: Importing `webcompy.data` imports only `webcompy` and stdlib modules. `ArrowTableBytes.from_pyarrow()` / `.to_pyarrow()` import `pyarrow` lazily inside the method body.
 - **Per-`DIScope` L1 `ClientQueryCache`**: Each `RenderContext` / `DIScope` owns an isolated `ClientQueryCache` anchored on the context root (zero module globals). Concurrent identical `(source_name, contract.name, params_key)` calls share a single in-flight future (singleflight).
 - **SWR & L2 IndexedDB persistence**: When `IndexedDBCachePersistence` is provided and `contract.persist=True`, cold starts hydrate immediately from `IndexedDBPort` (`from_cache=True`) using schema-driven `from_json` / RPC type-allowlist decoding, then revalidate in the background if stale. `StorageQuotaError` triggers oldest-entry eviction under `prefix` and degrades cleanly to L1-only caching.
 - **SSR hydration transfer**: During server rendering with `ServerDataSource`, `use_query()` awaits render-scoped fetches and transfers the initial snapshot via `use_state` inside `<script id="__webcompy_data__">`, avoiding duplicate client fetches at hydration. Note that non-textual `WCPB` binary responses (`application/vnd.webcompy.rpc-frame+bin`) are excluded from `FetchPort` SSR baking.
 
 ## Testing
 
-Use `FakeQueryClient` (also exported as `FakeDataSource`) from `webcompy_data.testing` for deterministic Layer 3 `TestRenderer` unit tests without spawning Web Workers or ASGI servers:
+Use `FakeQueryClient` (also exported as `FakeDataSource`) from `webcompy.data.testing` for deterministic Layer 3 `TestRenderer` unit tests without spawning Web Workers or ASGI servers:
 
 ```python
 from webcompy.di import DIScope
-from webcompy_data import provide_data_source
-from webcompy_data.testing import FakeQueryClient
+from webcompy.data import provide_data_source
+from webcompy.data.testing import FakeQueryClient
 from webcompy_testing import TestRenderer, VirtualDOMEvent
 
 from my_app.contracts import CreateOrderAck, OrderList, OrderRow, create_order, list_orders

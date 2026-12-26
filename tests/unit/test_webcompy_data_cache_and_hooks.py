@@ -8,12 +8,7 @@ import pytest
 
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
-from webcompy.di import DIScope, provide
-from webcompy.elements import html
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
-from webcompy.rpc import RpcStream, RpcStreamState
-from webcompy.signal import use_state
-from webcompy_data import (
+from webcompy.data import (
     ArrowTableBytes,
     DataSource,
     IndexedDBCachePersistence,
@@ -28,6 +23,11 @@ from webcompy_data import (
     use_query,
     use_streaming_query,
 )
+from webcompy.di import DIScope, provide
+from webcompy.elements import html
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
+from webcompy.rpc import RpcStream, RpcStreamState
+from webcompy.signal import use_state
 from webcompy_testing import FakeIndexedDBPort, TestRenderer
 
 
@@ -364,7 +364,7 @@ class TestCacheAndHooks:
             def stream_query(self, contract: Any, params: Any) -> Any:
                 raise NotImplementedError
 
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         race_ds = _SlowRaceSource(name="default")
         cache = ClientQueryCache()
@@ -386,9 +386,9 @@ class TestCacheAndHooks:
 
     @pytest.mark.asyncio
     async def test_ssr_generic_list_transfer_and_sync_stream_error_handling(self) -> None:
+        from webcompy.data import StreamingQueryContract
+        from webcompy.data.testing import FakeQueryClient
         from webcompy.rpc import RpcStreamState
-        from webcompy_data import StreamingQueryContract
-        from webcompy_data.testing import FakeQueryClient
 
         list_contract = QueryContract("orders.list_items", OrderFilter, list, tags=("orders",))
         stream_contract = StreamingQueryContract("orders.stream_err", OrderFilter, OrderSummary)
@@ -424,7 +424,7 @@ class TestCacheAndHooks:
 
     @pytest.mark.asyncio
     async def test_singleflight_cancelling_joiners_does_not_cancel_creator(self) -> None:
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         gate = asyncio.Event()
         calls = [0]
@@ -503,7 +503,7 @@ class TestCacheAndHooks:
     @pytest.mark.asyncio
     async def test_l2_persistence_fail_open_on_non_quota_get_and_put_errors(self) -> None:
         from webcompy.aio import AsyncState
-        from webcompy_data.testing import FakeQueryClient
+        from webcompy.data.testing import FakeQueryClient
 
         class _BrokenIndexedDBPort(FakeIndexedDBPort):
             async def get(self, key: str) -> bytes | None:
@@ -572,7 +572,7 @@ class TestCacheAndHooks:
 
     @pytest.mark.asyncio
     async def test_superseded_waiter_cancellation_propagates_without_extra_fetch(self) -> None:
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         gate = asyncio.Event()
         calls = [0]
@@ -751,7 +751,7 @@ class TestCacheAndHooks:
             )
 
     def test_subscribe_tag_cleanup_is_per_listener_and_clear_is_storage_only(self) -> None:
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         cache = ClientQueryCache()
         key = cache.make_key(LIST_ORDERS, OrderFilter("open"))
@@ -1040,7 +1040,7 @@ class TestCacheAndHooks:
     def test_cache_subscriber_exceptions_are_isolated(self) -> None:
         import warnings as warnings_mod
 
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         cache = ClientQueryCache()
         key = cache.make_key(LIST_ORDERS, OrderFilter("open"))
@@ -1082,7 +1082,7 @@ class TestCacheAndHooks:
     async def test_cache_joiner_cancellation_retrieves_shared_task_exception(self) -> None:
         import gc
 
-        from webcompy_data import ClientQueryCache
+        from webcompy.data import ClientQueryCache
 
         loop_handler_contexts: list[dict[str, Any]] = []
         asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_handler_contexts.append(ctx))

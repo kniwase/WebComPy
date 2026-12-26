@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from webcompy.data import ArrowTableBytes, MutationContract, QueryContract
 from webcompy.worker import WebWorker
-from webcompy_data import ArrowTableBytes, MutationContract, QueryContract
 
 
 @dataclass(frozen=True)

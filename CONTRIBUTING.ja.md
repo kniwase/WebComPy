@@ -26,13 +26,11 @@ uv sync
 ```
 
 このプロジェクトは [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/)
-構成で、`packages/` 以下に6つのパッケージがあります:
-- `packages/webcompy/` — コアブラウザランタイム（外部依存ゼロ）
-- `packages/webcompy-server/` — サーバーサイドレンダリング
+構成で、`packages/` 以下に4つのパッケージがあります:
+- `packages/webcompy/` — コアブラウザランタイム（外部依存ゼロ・遅延ロードの `webcompy.data` を含む）
+- `packages/webcompy-server/` — サーバーサイドレンダリング（`webcompy_server.data` を含む）
 - `packages/webcompy-cli/` — CLIツール（開発サーバー、SSG、プロジェクト生成）
 - `packages/webcompy-testing/` — テストユーティリティ
-- `packages/webcompy-data/` — ピュアPython データクライアント（`webcompy-data`）
-- `packages/webcompy-data-server/` — CPython サーバーデータ連携（`webcompy-data-server`）
 
 個別パッケージのwheelをビルドする場合:
 

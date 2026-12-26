@@ -445,6 +445,11 @@ def _emit_python_manifest(
                 else []
             ),
             *(
+                [f"    worker_fw_archives={_format_str_dict(manifest.worker_fw_archives)},"]
+                if manifest.worker_fw_archives
+                else []
+            ),
+            *(
                 [f"    js_runtime_files={_format_str_dict(manifest.js_runtime_files)},"]
                 if manifest.js_runtime_files
                 else []
@@ -636,6 +641,7 @@ def prebuild_app(
             worker_scripts=dict(artifacts.worker_script_map) if artifacts.worker_script_map else {},
             worker_packages={k: tuple(v) for k, v in (artifacts.worker_packages or {}).items()},
             worker_dep_archives=dict(artifacts.worker_dep_archives) if artifacts.worker_dep_archives else {},
+            worker_fw_archives=dict(artifacts.worker_fw_archives) if artifacts.worker_fw_archives else {},
             js_runtime_files=dict(load_runtime_manifest()),
         )
         (staging_dir / PREBUILD_MANIFEST_FILENAME).write_text(

@@ -893,7 +893,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/server/database-connections": {
         "description": "Wire CPython database drivers and async clients on the "
-        "server with webcompy-data-server — optional 3-tier "
+        "server with webcompy-server — optional 3-tier "
         "connections.toml, SecretValue, DataServerPlugin, "
         "fail-closed ServerCacheStore, ConnectorRegistry "
         "entry_points, PEP 249 DBAPIConnection, and "
@@ -1601,8 +1601,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/api/data-packages": {
-        "description": "API reference for webcompy_data client contracts, DataSource DI, "
-        "SWR cache, local SQLite sync, and webcompy_data_server Pure Glue "
+        "description": "API reference for webcompy.data client contracts, DataSource DI, "
+        "SWR cache, local SQLite sync, and webcompy_server.data Pure Glue "
         "configuration, caching, DataServerPlugin, PEP 249 "
         "DBAPIConnection, and AsyncClientConnection.",
         "headings": (

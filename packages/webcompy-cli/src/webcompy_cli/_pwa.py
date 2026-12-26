@@ -464,7 +464,10 @@ def precache_entries_for_artifacts(
         cdn_runtime_urls = runtime_entry_urls(artifacts.lockfile_url or artifacts.worker_lockfile_url)
 
     worker_deferred_sizes: dict[str, int] = {}
-    for archive_name in (artifacts.worker_dep_archives or {}).values():
+    for archive_name in (
+        *(artifacts.worker_dep_archives or {}).values(),
+        *(artifacts.worker_fw_archives or {}).values(),
+    ):
         raw = artifacts.app_package_files.get(archive_name) if artifacts.app_package_files else None
         worker_deferred_sizes[f"_webcompy-app-package/{archive_name}"] = len(raw[0]) if raw is not None else 0
 

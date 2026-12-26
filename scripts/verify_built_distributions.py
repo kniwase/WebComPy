@@ -32,11 +32,9 @@ DISTRIBUTIONS: dict[str, str] = {
     "webcompy-server": "webcompy_server",
     "webcompy-cli": "webcompy_cli",
     "webcompy-testing": "webcompy_testing",
-    "webcompy-data": "webcompy_data",
-    "webcompy-data-server": "webcompy_data_server",
 }
 DISTRIBUTION_NAMES = frozenset(DISTRIBUTIONS)
-_REQ_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
+_REQ_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?")
 
 
 def _normalize_name(name: str) -> str:
@@ -51,13 +49,14 @@ def _check_internal_requires(dist_name: str, requires: list[str], expected_versi
         if match is None:
             continue
         dep_name = _normalize_name(match.group(1))
-        if dep_name in DISTRIBUTION_NAMES and head != f"{dep_name}=={expected_version}":
-            errors.append(f"{dist_name}: Requires-Dist {req!r} must pin '{dep_name}=={expected_version}'")
+        extras = match.group(2) or ""
+        if dep_name in DISTRIBUTION_NAMES and head != f"{dep_name}{extras}=={expected_version}":
+            errors.append(f"{dist_name}: Requires-Dist {req!r} must pin '{dep_name}{extras}=={expected_version}'")
     return errors
 
 
 def verify_archives(dist_dir: Path, expected_version: str) -> tuple[list[Path], list[str]]:
-    """Inspect wheel and sdist archives for all six distributions.
+    """Inspect wheel and sdist archives for all four distributions.
 
     Checks metadata, lockstep internal pins, license/README/``py.typed``, core
     assets, and ``webcompy-server`` TypeScript runtime bundles (manifest
@@ -235,21 +234,24 @@ def smoke_test_install(wheels: list[Path], expected_version: str, *, no_deps: bo
             return [f"uv pip install failed: {install_res.stderr.strip() or install_res.stdout.strip()}"]
 
         check_code = (
-            "import sys, webcompy, webcompy_data\n"
+            "import sys, webcompy\n"
+            "assert 'webcompy.data' not in sys.modules, 'webcompy.data must not be imported eagerly by webcompy'\n"
+            "assert 'sqlite3' not in sys.modules, 'sqlite3 must not be imported eagerly by webcompy'\n"
+            "import webcompy.data\n"
             "from webcompy.ui._styles import get_styles_files\n"
             f"assert webcompy.__version__ == {expected_version!r}, webcompy.__version__\n"
             "assert 'tokens.css' in get_styles_files()\n"
-            "assert 'sqlite3' not in sys.modules, 'sqlite3 must not be imported eagerly by webcompy_data'\n"
+            "assert 'sqlite3' not in sys.modules, 'sqlite3 must not be imported eagerly by webcompy.data'\n"
         )
         if not no_deps:
             check_code += (
-                "import webcompy_server, webcompy_cli, webcompy_testing, webcompy_data_server\n"
+                "import webcompy_server, webcompy_cli, webcompy_testing, webcompy_server.data\n"
                 "from webcompy_server import create_prebuilt_asgi_app\n"
                 "from webcompy_cli import generate_static_site\n"
                 "from webcompy_testing import TestRenderer\n"
-                "from webcompy_data_server import AsyncClientConnection, DBAPIConnection, DataServerPlugin, SQLiteConnection\n"
+                "from webcompy_server.data import AsyncClientConnection, DBAPIConnection, DataServerPlugin, SQLiteConnection\n"
                 "for _drv in ('pyarrow', 'sqlite3', 'sqlalchemy', 'duckdb', 'snowflake'):\n"
-                "    assert _drv not in sys.modules, f'{_drv} must not be imported eagerly by webcompy_data_server'\n"
+                "    assert _drv not in sys.modules, f'{_drv} must not be imported eagerly by webcompy_server.data'\n"
             )
         import_res = subprocess.run([str(venv_python), "-c", check_code], capture_output=True, text=True, check=False)
         if import_res.returncode != 0:
