@@ -247,7 +247,7 @@ def file_control_state(
     state = control_state(field, ctx)
     has_files = use_computed(lambda: "true" if len(files_signal.value) > 0 else False)
     if isinstance(disabled, SignalBase):
-        disabled_sig = cast("Signal[bool]", disabled)
+        disabled_sig = disabled
         data_disabled: Any = use_computed(lambda: "true" if disabled_sig.value else False)
     else:
         data_disabled = "true" if disabled else False

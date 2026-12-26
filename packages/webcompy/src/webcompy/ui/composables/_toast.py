@@ -6,7 +6,7 @@ import contextlib
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, cast
 
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
@@ -111,6 +111,6 @@ def use_toast() -> tuple[ToastPush, ToastState]:
 
     state = ToastState(toasts=toasts, dismiss=_dismiss)
     # Attach _remove for host's on_leave_end
-    state._remove = _remove  # type: ignore[attr-defined]
+    cast("Any", state)._remove = _remove
 
     return _push, state

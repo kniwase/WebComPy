@@ -56,7 +56,6 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         slots["default"] = lambda: default_content
     headless_props: HeadlessDropdownProps = {
         "open": props.get("open", False),  # type: ignore[typeddict-item]
-        "on_close": props.get("on_close"),  # type: ignore[typeddict-item]
         "transition_name": props.get("transition_name", "webcompy-dropdown"),
         "class_name": _compose_class("webcompy-dropdown", props.get("class_name", "")),
         "class_trigger": _compose_class("webcompy-dropdown-trigger", props.get("class_trigger", "")),
@@ -65,4 +64,6 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         "align": props.get("align", "start"),
         "positioning": props.get("positioning", "anchor"),
     }
+    if (on_close := props.get("on_close")) is not None:
+        headless_props["on_close"] = on_close
     return HeadlessDropdown(headless_props, slots=slots)  # type: ignore[call-arg, arg-type]

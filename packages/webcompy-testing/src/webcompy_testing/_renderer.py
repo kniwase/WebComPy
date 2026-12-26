@@ -127,7 +127,7 @@ class TestRendererResult:
     @property
     def _root_node(self) -> VirtualDOMNode:
         return (
-            cast(VirtualDOMNode, self._parent_node.childNodes[0])
+            cast("VirtualDOMNode", self._parent_node.childNodes[0])
             if self._parent_node.childNodes.length > 0
             else self._parent_node
         )

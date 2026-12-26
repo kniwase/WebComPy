@@ -44,7 +44,6 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
     props = context.props or {}
     headless_props: HeadlessDrawerProps = {
         "open": props.get("open", False),  # type: ignore[typeddict-item]
-        "on_close": props.get("on_close"),  # type: ignore[typeddict-item]
         "edge": props.get("edge", "right"),  # type: ignore[typeddict-item]
         "aria_label": props.get("aria_label", ""),  # type: ignore[typeddict-item]
         "aria_labelledby": props.get("aria_labelledby", ""),  # type: ignore[typeddict-item]
@@ -55,5 +54,7 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
         "class_backdrop": _compose_class("webcompy-drawer-backdrop", props.get("class_backdrop", "")),
         "class_panel": _compose_class("webcompy-drawer-panel", props.get("class_panel", "")),
     }
+    if (on_close := props.get("on_close")) is not None:
+        headless_props["on_close"] = on_close
     slots: dict[str, Any] = {"default": lambda: context.slots("default", fallback=lambda: None)}
     return HeadlessDrawer(headless_props, slots=slots)  # type: ignore[call-arg, arg-type]

@@ -23,7 +23,7 @@ class CollapseProps(TypedDict, total=False):
     object (two-way), or omitted for an uncontrolled component.
     """
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_toggle: Callable[[bool], None]
     transition_name: str | None
     class_name: str

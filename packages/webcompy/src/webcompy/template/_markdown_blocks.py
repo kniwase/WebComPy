@@ -1014,7 +1014,8 @@ class _Parser:
             else:
                 raise ValueError("continue_ returned illegal value")
             if not all_matched:
-                container = container.parent  # type: ignore[assignment]
+                assert container.parent is not None
+                container = container.parent
                 break
 
         self.all_closed = container is self.oldtip
@@ -1034,11 +1035,13 @@ class _Parser:
             while i < starts_len:
                 res = starts[i](self, container)
                 if res == 1:
-                    container = self.tip  # type: ignore[assignment]
+                    assert self.tip is not None
+                    container = self.tip
                     matched_start = True
                     break
                 elif res == 2:
-                    container = self.tip  # type: ignore[assignment]
+                    assert self.tip is not None
+                    container = self.tip
                     matched_leaf = True
                     matched_start = True
                     break

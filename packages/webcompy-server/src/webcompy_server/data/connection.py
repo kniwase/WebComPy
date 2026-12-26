@@ -391,7 +391,7 @@ class BaseConnection(ABC, Generic[TClient]):
         return None
 
     async def _get_singleton_client(self) -> TClient:
-        return cast(TClient, self)
+        return cast("TClient", self)
 
     async def acquire_client(self) -> TClient:
         """Return the client handle for the active call, leasing request-scoped clients on ``AsyncExitStack``.

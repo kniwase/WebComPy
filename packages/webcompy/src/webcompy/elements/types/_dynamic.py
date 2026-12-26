@@ -6,7 +6,7 @@ import asyncio
 from abc import abstractmethod
 from collections.abc import Callable, Coroutine
 from contextlib import suppress
-from typing import Any
+from typing import Any, cast
 
 from webcompy import logging
 from webcompy.di import inject
@@ -87,7 +87,7 @@ def _run_refresh_sync(refresh: Callable[..., Coroutine[Any, Any, Any]], *args: A
 
             if not getattr(loop, "_nest_asyncio_patched", False):
                 nest_asyncio2.apply(loop)
-                setattr(loop, "_nest_asyncio_patched", True)
+                cast("Any", loop)._nest_asyncio_patched = True
             loop.run_until_complete(refresh(*args))
 
 

@@ -108,10 +108,11 @@ class BrowserWebSocketPort(WebSocketPort):
             if isinstance(data, str):
                 on_message(data)
             else:
+                binary_cb: Any = on_binary
                 if binary_takes_arg:
-                    on_binary(_js_buffer_to_bytes(self._browser, data))  # type: ignore[call-arg]
+                    binary_cb(_js_buffer_to_bytes(self._browser, data))
                 else:
-                    on_binary()  # type: ignore[call-arg]
+                    binary_cb()
 
         def _close_handler(event: Any) -> None:
             on_close(int(event.code), str(event.reason), bool(event.wasClean))

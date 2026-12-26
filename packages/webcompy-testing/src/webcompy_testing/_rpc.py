@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from webcompy.di._scope import DIScope
 from webcompy.rpc._context import RpcRequestContext, RpcResponseMeta, RpcTransportKind
@@ -187,7 +187,7 @@ def test_rpc_context(
     )
 
 
-setattr(test_rpc_context, "__test__", False)
+cast("Any", test_rpc_context).__test__ = False
 
 
 __all__ = [

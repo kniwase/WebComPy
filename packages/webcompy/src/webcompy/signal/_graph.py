@@ -85,7 +85,7 @@ class SignalNode:
             ``True`` if the node is dirty or was never computed.
 
         """
-        return self.dirty or self._value is _SENTINEL  # type: ignore[attr-defined]
+        return self.dirty or getattr(self, "_value", _SENTINEL) is _SENTINEL
 
     def producer_recompute_value(self) -> None:
         """Recompute the value of this producer node.

@@ -57,10 +57,6 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessFileInputProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
-        "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
-        "on_reject": props.get("on_reject"),  # type: ignore[typeddict-item]
         "accept": props.get("accept", ""),
         "multiple": props.get("multiple", False),
         "disabled": props.get("disabled", False),
@@ -78,4 +74,12 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
         "class_file_list": join_classes("webcompy-file-input-files", props.get("class_file_list", "")),
         "class_clear_button": join_classes("webcompy-file-input-clear", props.get("class_clear_button", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (value := props.get("value")) is not None:
+        headless_props["value"] = value
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
+    if (on_reject := props.get("on_reject")) is not None:
+        headless_props["on_reject"] = on_reject
     return HeadlessFileInput(headless_props)  # type: ignore[call-arg]

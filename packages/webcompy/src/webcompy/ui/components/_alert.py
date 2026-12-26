@@ -52,11 +52,12 @@ def Alert(context: ComponentContext[ThemedAlertProps]) -> Any:
     headless_props: HeadlessAlertProps = {
         "variant": variant,
         "dismissable": bool(props.get("dismissable", False)),
-        "on_dismiss": props.get("on_dismiss"),  # type: ignore[typeddict-item]
         "dismiss_label": props.get("dismiss_label", "Dismiss"),
         "class_name": _compose_class(f"webcompy-alert webcompy-alert--{variant}", props.get("class_name", "")),
         "class_dismiss": _compose_class("webcompy-alert-dismiss", props.get("class_dismiss", "")),
     }
+    if (on_dismiss := props.get("on_dismiss")) is not None:
+        headless_props["on_dismiss"] = on_dismiss
     content = context.slots("default", fallback=lambda: None)
     slots: dict[str, Any] = {}
     if content is not None:

@@ -740,14 +740,14 @@ async def notify() -> None: ...
 
 
 @overload
-async def notify(call1: RpcCall[Any, Any]) -> None: ...
+async def notify(call1: RpcCall[Any, Any], /) -> None: ...
 
 
 @overload
-async def notify(call1: RpcCall[Any, Any], call2: RpcCall[Any, Any], *calls: RpcCall[Any, Any]) -> None: ...
+async def notify(call1: RpcCall[Any, Any], call2: RpcCall[Any, Any], /, *calls: RpcCall[Any, Any]) -> None: ...
 
 
-async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportInconsistentOverload]
+async def notify(*calls: RpcCall[Any, Any]) -> None:
     """Send JSON-RPC notifications for the given calls without waiting.
 
     Args:

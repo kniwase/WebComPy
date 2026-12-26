@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from typing import Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._element import Element
@@ -12,6 +12,9 @@ from webcompy.elements.types._static import has_unmaterialized_static_children
 from webcompy.elements.types._text import TextElement
 from webcompy.template._markdown_document import HeadingInfo
 from webcompy.ui.code_block import CodeBlock
+
+if TYPE_CHECKING:
+    from webcompy.ui.code_block._component import CodeBlockProps
 
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _ANCHOR_HEADING_TAGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
@@ -159,7 +162,7 @@ def _maybe_replace_code_block(child: Element, *, copyable: bool = False) -> Any 
             props: dict[str, Any] = {"code": code_text, "lang": lang}
             if copyable:
                 props["copyable"] = True
-            return CodeBlock(props)  # type: ignore[arg-type]
+            return CodeBlock(cast("CodeBlockProps", props))
         if "code" not in spec.subtree_tags:
             return None
     significant = [c for c in child._children if not (isinstance(c, TextElement) and not c._get_text().strip())]
@@ -177,7 +180,7 @@ def _maybe_replace_code_block(child: Element, *, copyable: bool = False) -> Any 
     props: dict[str, Any] = {"code": _resolve_text(code), "lang": m.group(1)}
     if copyable:
         props["copyable"] = True
-    return CodeBlock(props)  # type: ignore[arg-type]
+    return CodeBlock(cast("CodeBlockProps", props))
 
 
 def _code_block_visit(*, copyable: bool = False) -> Visitor:

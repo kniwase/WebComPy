@@ -165,7 +165,7 @@ def _render_declaration_at_rule(selector: str, declaration: dict[str, StyleDecla
     nested: dict[str, dict[str, StyleDeclaration]] = {}
     for key, value in declaration.items():
         if isinstance(value, dict):
-            nested[key] = cast("dict[str, StyleDeclaration]", value)
+            nested[key] = value
         elif isinstance(value, str):
             props[key] = value
     parts: list[str] = []
@@ -254,12 +254,12 @@ def _render_scoped_style_css(
                 )
             parts.append(f"{stripped} {{ {' '.join(inner_parts)} }}")
         elif _is_declaration_body_at_rule(stripped):
-            parts.append(_render_declaration_at_rule(stripped, cast("dict[str, StyleDeclaration]", style_dict)))
+            parts.append(_render_declaration_at_rule(stripped, style_dict))
         elif _classify_nested_key(stripped) == "at-rule":
             inner_parts = _render_at_rule_inner(style_dict, cid, host_tag)
             parts.append(f"{stripped} {{ {' '.join(inner_parts)} }}")
         else:
-            parts.append(_generate_css_recursive(selector, cast("dict[str, StyleDeclaration]", style_dict)))
+            parts.append(_generate_css_recursive(selector, style_dict))
     body = " ".join(parts)
     if not body.strip():
         return ""
@@ -631,9 +631,9 @@ def _create_generator(
     observed_attributes: tuple[str, ...],
     display: ComponentDisplay | None,
 ) -> ComponentGenerator[PropsType]:
-    setup.__webcompy_component_definition__ = True
+    cast("Any", setup).__webcompy_component_definition__ = True
     return ComponentGenerator(
-        setup.__name__,
+        cast("Any", setup).__name__,
         setup,
         custom_element_name=custom_element_name,
         observed_attributes=observed_attributes,
@@ -705,12 +705,12 @@ def define_component(
             )
         if custom_element_name is None:
             try:
-                resolved = pascal_to_kebab(component_def.__name__)
+                resolved = pascal_to_kebab(cast("Any", component_def).__name__)
                 _validate_custom_element_name(resolved)
             except WebComPyComponentException as exc:
                 raise WebComPyComponentException(
                     f"Cannot derive a valid custom element name from the component "
-                    f"definition name '{component_def.__name__}': {exc} "
+                    f"definition name '{cast('Any', component_def).__name__}': {exc} "
                     "Rename the function to a multi-word PascalCase name "
                     "(e.g., 'TodoApp'), or pass an explicit tag: "
                     '@define_component("<your-tag>").'

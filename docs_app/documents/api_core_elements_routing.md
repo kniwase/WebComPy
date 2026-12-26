@@ -887,9 +887,9 @@ Assign the rendered value for this slot inside a transformed block.
 ```python
 def create_typed_route(
     *,
-    params_type: type[ParamsType] = dict[str, Any],
-    query_type: type[QueryParamsType] = dict[str, str],
-    path_params_type: type[PathParamsType] = dict[str, str],
+    params_type: type[ParamsType] = _DEFAULT_PARAMS_TYPE,
+    query_type: type[QueryParamsType] = _DEFAULT_QUERY_TYPE,
+    path_params_type: type[PathParamsType] = _DEFAULT_PATH_PARAMS_TYPE,
 ) -> TypedRoute[ParamsType, QueryParamsType, PathParamsType]
 ```
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from webcompy.app._app import WebComPyApp
 
@@ -27,8 +27,9 @@ def mock_app_run() -> Generator[None]:
     def _noop(self: object, selector: str | None = None) -> None:
         pass
 
-    setattr(WebComPyApp, "run", _noop)
+    app_cls = cast("Any", WebComPyApp)
+    app_cls.run = _noop
     try:
         yield
     finally:
-        setattr(WebComPyApp, "run", original)
+        app_cls.run = original

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Iterator, Mapping
+from collections.abc import Callable, Coroutine, Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from inspect import iscoroutinefunction
@@ -377,7 +377,7 @@ class Component(ElementBase):
         )
 
     @contextmanager
-    def _di_setup_scope(self) -> Iterator[None]:
+    def _di_setup_scope(self) -> Generator[None]:
         from webcompy.di import _pending_di_parent
 
         parent = self._parent_di_scope
@@ -411,7 +411,7 @@ class Component(ElementBase):
         from webcompy.di._keys import _HEAD_PROPS_KEY
         from webcompy.signal._effect import create_effect_scope
 
-        component_name = component_def.__name__
+        component_name = getattr(component_def, "__name__", repr(component_def))
         captured = self._captured_di_scope
         if captured is not None and captured._disposed:
             captured = None

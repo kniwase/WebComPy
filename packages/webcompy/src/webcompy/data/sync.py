@@ -312,7 +312,9 @@ class SyncEngine:
                         return SyncRunResult(
                             dataset=spec.dataset, cursor=latest_cursor, batches_applied=batches_applied
                         )
-                    apply_params = spec.apply_params_factory(batch) if spec.apply_params_factory is not None else batch
+                    apply_params: Any = (
+                        spec.apply_params_factory(batch) if spec.apply_params_factory is not None else batch
+                    )
                     apply_res = await local_ds.call_mutation(spec.apply_worker_mutation, apply_params)
                     latest_cursor = _extract_cursor(spec, batch, apply_res, latest_cursor)
                     batches_applied += 1

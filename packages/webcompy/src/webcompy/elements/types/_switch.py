@@ -172,5 +172,5 @@ class SwitchElement(DynamicElement):
                 self._add_callback_node(self._cases.on_after_updating(self._refresh))
             else:
                 for cond, _ in self._cases:
-                    if isinstance(cond, SignalBase):  # type: ignore
+                    if isinstance(cond, SignalBase):
                         self._add_callback_node(cond.on_after_updating(self._refresh))

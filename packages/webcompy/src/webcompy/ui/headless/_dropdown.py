@@ -80,8 +80,9 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
 
     is_signal = isinstance(open_raw, SignalBase)
     if is_signal:
-        is_open_computed = use_computed(lambda: bool(open_raw.value))  # type: ignore[union-attr]
-        is_open = lambda: bool(is_open_computed.value)
+        open_computed = use_computed(lambda: bool(open_raw.value))  # type: ignore[union-attr]
+        is_open_computed = open_computed
+        is_open = lambda: bool(open_computed.value)
     else:
         is_open_computed = None
         is_open = lambda: bool(open_raw)
@@ -328,7 +329,8 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         if is_signal:
             # Toggle via signal mutation if possible
             try:
-                open_raw.value = not bool(open_raw.value)  # type: ignore[union-attr]
+                open_sig: Any = open_raw
+                open_sig.value = not bool(open_sig.value)
                 return
             except Exception:
                 pass
@@ -348,9 +350,10 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         event("click"): _on_trigger_click,
     }
     # For reactive, aria-expanded and data-state should be computed
-    if is_signal:
-        trigger_attrs["aria-expanded"] = use_computed(lambda: "true" if bool(is_open_computed.value) else "false")  # type: ignore[union-attr]
-        trigger_attrs["data-state"] = use_computed(lambda: "open" if bool(is_open_computed.value) else "closed")  # type: ignore[union-attr]
+    if is_open_computed is not None:
+        trigger_open = is_open_computed
+        trigger_attrs["aria-expanded"] = use_computed(lambda: "true" if bool(trigger_open.value) else "false")
+        trigger_attrs["data-state"] = use_computed(lambda: "open" if bool(trigger_open.value) else "closed")
 
     trigger_inner: list[Any] = []
     tc = trigger_content
@@ -454,14 +457,16 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         "class": _compose_class(_MENU_CLASS, class_menu),
         event("keydown"): _on_menu_keydown,
     }
-    if is_signal:
-        menu_attrs["data-state"] = use_computed(lambda: "open" if bool(is_open_computed.value) else "closed")  # type: ignore[union-attr]
+    if is_open_computed is not None:
+        menu_open = is_open_computed
+        menu_attrs["data-state"] = use_computed(lambda: "open" if bool(menu_open.value) else "closed")
     if render_closed:
         # Static render mode: the menu always stays in the DOM (hidden
         # while closed) so its content is present in SSR output and
         # ``aria-controls`` never dangles. No enter/leave animation.
-        if is_signal:
-            menu_attrs["hidden"] = use_computed(lambda: not bool(is_open_computed.value))  # type: ignore[union-attr]
+        if is_open_computed is not None:
+            hidden_open = is_open_computed
+            menu_attrs["hidden"] = use_computed(lambda: not bool(hidden_open.value))
         else:
             menu_attrs["hidden"] = not bool(open_raw)
 
@@ -506,8 +511,9 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         "class": _compose_class(_FRAMEWORK_CLASS, class_name),
         "data-state": "open" if is_open() else "closed",
     }
-    if is_signal:
-        root_attrs["data-state"] = use_computed(lambda: "open" if bool(is_open_computed.value) else "closed")  # type: ignore[union-attr]
+    if is_open_computed is not None:
+        root_open = is_open_computed
+        root_attrs["data-state"] = use_computed(lambda: "open" if bool(root_open.value) else "closed")
 
     children: list[Any] = [trigger_btn]
     if teleported is not None:

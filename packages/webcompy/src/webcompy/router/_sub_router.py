@@ -130,7 +130,7 @@ def _resolve_route_component(
             f"'{getattr(component, '__name__', component)}' is already a component definition "
             "and cannot be decorated again."
         )
-    setattr(component, "__webcompy_component_definition__", True)
+    cast("Any", component).__webcompy_component_definition__ = True
     return ComponentGenerator(
         tag,
         cast("FuncComponentDef[Any]", component),

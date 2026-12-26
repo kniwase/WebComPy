@@ -296,7 +296,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
                     s.append(ch)
         index_map = {id(n): i for i, n in enumerate(order)}
         collected.sort(key=lambda n: index_map.get(id(n), len(order)))
-        return cast(list[DOMNode], collected)
+        return cast("list[DOMNode]", collected)
 
     def get_element_by_id(self, element_id: str) -> FakeDOMNode | None:
         """Return the element with the given identifier.
@@ -370,7 +370,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
         """
         rect = self._bounding_rects.get(id(node))
         if rect is not None:
-            return cast(BoundingClientRect, dict(rect))
+            return cast("BoundingClientRect", dict(rect))
         return {
             "x": 0.0,
             "y": 0.0,
@@ -1039,7 +1039,7 @@ class FakeAsyncSchedulerPort(AsyncSchedulerPort):
             self._render_coroutines.append(coro)
         task = _PendingTask(self, coro)
         self._tasks.append(task)
-        return cast(asyncio.Task[Any], task)
+        return cast("asyncio.Task[Any]", task)
 
     async def _execute(self, coros: list[Coroutine[Any, Any, Any]]) -> None:
         results = await asyncio.gather(*coros, return_exceptions=True)
@@ -1824,9 +1824,10 @@ class FakeFilePort(FilePort):
         """
         ev = VirtualDOMEvent(event_type, bubbles=True, cancelable=True)
         file_tuple = tuple(files)
-        setattr(ev, "files", file_tuple)
-        setattr(ev, "has_files", bool(file_tuple))
-        setattr(ev, "dataTransfer", _FakeDataTransfer(file_tuple))
+        ev_any = cast("Any", ev)
+        ev_any.files = file_tuple
+        ev_any.has_files = bool(file_tuple)
+        ev_any.dataTransfer = _FakeDataTransfer(file_tuple)
         return ev
 
     @staticmethod

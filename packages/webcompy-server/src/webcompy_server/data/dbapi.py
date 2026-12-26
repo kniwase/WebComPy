@@ -846,7 +846,7 @@ class SQLiteConnection(DBAPIConnection):
             except BaseException:
                 conn.close()
                 raise
-            return cast(DBAPIConnectionProto, conn)
+            return cast("DBAPIConnectionProto", conn)
 
         super().__init__(
             name=name,
