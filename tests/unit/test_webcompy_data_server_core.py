@@ -14,19 +14,19 @@ import pytest
 
 from webcompy.rpc import ProcedureRegistry, RpcError, RpcRequestContext
 from webcompy.rpc._binary_codec import WCPB_FRAME_MEDIA_TYPE, decode_wcpb, encode_wcpb
-from webcompy_data import (
+from webcompy.data import (
     ArrowTableBytes,
     MutationContract,
     QueryContract,
     StreamingQueryContract,
 )
-from webcompy_data_server.cache import ServerCacheStore
-from webcompy_data_server.connection import BaseConnection, bind_query, inject_connection
-from webcompy_data_server.plugin import DataServerPlugin
-from webcompy_data_server.registry import CONNECTOR_ENTRY_POINT_GROUP, ConnectorRegistry
-from webcompy_data_server.secrets import ConnectionConfigError
-from webcompy_data_server.testing import FakeConnection, InMemorySQLiteConnection, create_test_data_plugin
-from webcompy_data_server.tickets import build_dataset_ticket
+from webcompy_server.data.cache import ServerCacheStore
+from webcompy_server.data.connection import BaseConnection, bind_query, inject_connection
+from webcompy_server.data.plugin import DataServerPlugin
+from webcompy_server.data.registry import CONNECTOR_ENTRY_POINT_GROUP, ConnectorRegistry
+from webcompy_server.data.secrets import ConnectionConfigError
+from webcompy_server.data.testing import FakeConnection, InMemorySQLiteConnection, create_test_data_plugin
+from webcompy_server.data.tickets import build_dataset_ticket
 from webcompy_server._plugin import ServerPluginRunner
 from webcompy_server.rpc._dispatcher import create_dispatcher_app
 from webcompy_testing import test_rpc_context
@@ -87,6 +87,8 @@ class TestConnectorRegistryAndDeclarativeBindings:
     def test_entry_points_discovery_and_toml_instantiation(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        assert CONNECTOR_ENTRY_POINT_GROUP == "webcompy_server.data.connectors"
+
         def _fake_entry_points(*, group: str = "") -> list[_FakeEntryPoint]:
             if group == CONNECTOR_ENTRY_POINT_GROUP:
                 return [_FakeEntryPoint("clickhouse", _CustomClickHouseConnection)]
