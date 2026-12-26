@@ -1,7 +1,6 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport
-from webcompy.html import button, div, h1, h2, li, p, ul
+from webcompy.elements import Teleport, button, div, h1, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
 

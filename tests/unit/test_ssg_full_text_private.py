@@ -14,7 +14,7 @@ from webcompy import load_text
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.di import inject
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.router import Router, RouterView
 from webcompy.router._lazy import lazy
@@ -61,7 +61,7 @@ def _make_isolation_app() -> WebComPyApp:
     layout_mod = types.ModuleType("iso_layout_mod")
     exec(
         "from webcompy.components import define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import raw as html\n"
         "from iso_sidebar_mod import IsoSidebar\n"
         "@define_component()\n"
         "def IsoLayout(context):\n"

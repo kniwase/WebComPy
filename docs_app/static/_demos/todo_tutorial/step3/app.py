@@ -2,7 +2,7 @@ from typing import TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h1, li, main, nav, p, span, ul
+from webcompy.elements import div, h1, li, main, nav, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.router import Router, RouterContext, RouterLink, RouterView
 from webcompy.signal import ReactiveList, Signal, SignalBase, use_computed

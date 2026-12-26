@@ -14,7 +14,7 @@ import pytest
 
 from webcompy.components import define_component
 from webcompy.di import DIScope, InjectionError, InjectKey, inject
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.ports import Response
 from webcompy.ports._keys import WORKER_PORT_KEY

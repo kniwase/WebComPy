@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import use_computed, use_reactive_dict, use_reactive_list, use_state
 
 

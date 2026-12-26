@@ -73,7 +73,7 @@ def test_server_render_context_defers_markdown_and_optional_port_factories_in_su
                     ")",
                     "@define_component('lazy-ssr-root')",
                     "def LazySsrRoot(ctx):",
-                    "    from webcompy.elements import html",
+                    "    from webcompy.elements import raw as html",
                     "    return html.DIV({}, 'hi')",
                     "app = WebComPyApp(root_component=LazySsrRoot, config=WebComPyAppConfig(), _render_context_class=ServerRenderContext)",
                     "ctx = app.create_render_context('/')",

@@ -5,7 +5,7 @@ from typing import Any, TypedDict
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import button, div, h1, header, input_, main, p, span
+from webcompy.elements import button, div, h1, header, input_, main, p, span
 from webcompy.ports import (
     FetchMiddleware,
     FetchNext,

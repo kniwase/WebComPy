@@ -24,7 +24,7 @@ from typing import Protocol
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, InjectionError, inject, provide
-from webcompy.html import p
+from webcompy.elements import p
 
 
 class UserService(Protocol):
@@ -103,7 +103,7 @@ from webcompy import use_computed, use_state
 from webcompy.signal import Signal
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, inject, provide
-from webcompy.html import button
+from webcompy.elements import button
 
 AccentKey = InjectKey[Signal[str]]("accent-color")
 

@@ -16,8 +16,7 @@ Pass a config dict (`{"name": "<prefix>"}`, optional `"duration"` in ms and `"on
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition
-from webcompy.html import button, div
+from webcompy.elements import Transition, button, div
 
 
 @define_component()
@@ -99,7 +98,7 @@ All end-event listeners are detached cleanly on finalization.
 
 ## Single-child rule and replacement behavior
 
-`Transition`'s generator **must** return either `None` or a single element owning **one real DOM node** (any standard `webcompy.html` element or a `Component` wrapper):
+`Transition`'s generator **must** return either `None` or a single element owning **one real DOM node** (any standard `webcompy.elements` element or a `Component` wrapper):
 
 - Multi-node structures (`Fragment`, `Teleport`, `switch`, `repeat`, `Suspense`) and non-element values (bare strings, signals, text nodes) raise `WebComPyException` without inserting partial nodes.
 - **Replacing element A with element B**: `Transition` runs sequentially—element A completes (or finalizes) its leave sequence *before* element B mounts and starts entering, so two children never occupy the slot simultaneously.

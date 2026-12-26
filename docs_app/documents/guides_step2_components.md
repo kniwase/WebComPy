@@ -1,6 +1,6 @@
 ---
 title: Step 2 — Components
-description: Extract TodoItem and TodoToolbar into reusable @define_component() components using props, subscript slots, webcompy.html, and reactive_view.
+description: Extract TodoItem and TodoToolbar into reusable @define_component() components using props, subscript slots, webcompy.elements, and reactive_view.
 ---
 
 # Step 2 — Components
@@ -15,7 +15,7 @@ Call `@define_component()` with parentheses so WebComPy derives the Light DOM cu
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import li, span
+from webcompy.elements import li, span
 from webcompy.reactive_view import reactive_view
 
 
@@ -35,7 +35,7 @@ Moving `.todo-item` rules onto `TodoItem.scoped_style` keeps item styling encaps
 ```python
 from typing import TypedDict
 
-from webcompy.html import div, span
+from webcompy.elements import div, span
 from webcompy.signal import SignalBase
 
 

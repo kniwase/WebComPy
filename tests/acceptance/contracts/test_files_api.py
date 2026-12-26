@@ -13,7 +13,7 @@ import webcompy
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.files import (
     LocalFile,
     download_bytes,

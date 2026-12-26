@@ -25,7 +25,7 @@ Import utilities directly from `webcompy_testing`.
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, span
+from webcompy.elements import button, div, span
 from webcompy.signal import use_computed, use_state
 from webcompy_testing import TestRenderer, VirtualDOMEvent
 
@@ -119,7 +119,7 @@ Combine `FakeFetchPort`, `Response` (`webcompy.ports`), `FETCH_PORT_KEY`, `DISco
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.di import DIScope
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.ports import FETCH_PORT_KEY, Response
 from webcompy.signal import use_computed
 from webcompy_testing import FakeFetchPort, TestRenderer

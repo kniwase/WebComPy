@@ -11,7 +11,7 @@ WebComPy combines component-scoped CSS with a layered design-token stylesheet so
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h3
+from webcompy.elements import div, h3
 from webcompy.template import css_text
 
 
@@ -93,7 +93,7 @@ First-party design tokens adapt automatically when the active theme changes betw
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button
+from webcompy.elements import button
 from webcompy.ui.theme import Theme, use_theme
 
 

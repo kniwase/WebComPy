@@ -7,7 +7,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, Transition, create_element
+from webcompy.elements import Teleport, Transition
+from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui.composables._toast import ToastRecord
@@ -76,7 +77,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
                 "data-variant": rec.variant,
                 "role": "alert" if rec.variant == "error" else "status",
             }
-            from webcompy.elements import event as _event
+            from webcompy.elements.raw import event as _event
 
             dismiss_btn = create_element(
                 "button",

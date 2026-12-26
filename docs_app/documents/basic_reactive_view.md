@@ -11,12 +11,11 @@ Use `with reactive_view:` (or `@reactive_view` on standalone view helpers) whene
 
 ## At a glance
 
-Always import `reactive_view` from its own submodule `webcompy.reactive_view` (it is not re-exported from `webcompy` or `webcompy.html`), and import HTML tag factories and `slot` from `webcompy.html`:
+Always import `reactive_view` from its own submodule `webcompy.reactive_view` (it is not re-exported from `webcompy` or `webcompy.elements`), and import HTML tag factories and `slot` from `webcompy.elements`:
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent
-from webcompy.html import button, div, h2, li, p, span, ul
+from webcompy.elements import DOMEvent, button, div, h2, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_reactive_list, use_state
 
@@ -63,7 +62,7 @@ When only one region of a larger static layout needs reactive control flow, use 
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import h1, p, section
+from webcompy.elements import h1, p, section
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
 
@@ -94,7 +93,7 @@ def StatusLayout(context: ComponentContext[None]):
 Outside `@define_component()`, apply `@reactive_view` to a helper function to transform either its `with reactive_view:` blocks or its pure return body when no block is present:
 
 ```python
-from webcompy.html import span
+from webcompy.elements import span
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import SignalBase
 
@@ -132,7 +131,7 @@ List comprehensions inside `with reactive_view:` map to three reactive forms dep
 
 ## Notes & caveats
 
-- Always import `reactive_view` from `webcompy.reactive_view`; neither `webcompy` nor `webcompy.html` re-exports it.
+- Always import `reactive_view` from `webcompy.reactive_view`; neither `webcompy` nor `webcompy.elements` re-exports it.
 - Keep state creation (`use_state`, `use_reactive_list`, `use_reactive_dict`), lifecycle hooks, DI calls, and `await` statements above the `with reactive_view:` block.
 - For dynamically generated N-branch trees, plugin hooks, or non-`.py` environments where decoration-time AST rewriting does not apply, use the low-level primitives documented in [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements).
 

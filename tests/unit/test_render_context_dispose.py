@@ -24,7 +24,7 @@ class _LiveClientServerRenderContext(ServerRenderContext):
 
 @define_component()
 def DisposeTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "hello")
 
@@ -218,7 +218,7 @@ class TestLiveClientIsolation:
 
         @define_component()
         def ProbeComp(context):
-            from webcompy.elements import html
+            from webcompy.elements import raw as html
 
             observed_in_component.append(is_live_client())
             return html.DIV({}, "probe")

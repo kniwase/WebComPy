@@ -14,7 +14,7 @@ import pytest
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy_cli import create_asgi_app, prebuild_app
 from webcompy_cli.config import WebComPyBuildConfig
 from webcompy_testing import render_app_html

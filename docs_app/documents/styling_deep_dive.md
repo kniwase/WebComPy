@@ -39,7 +39,7 @@ Import `css_text` and `css_text_template` from `webcompy.template` to write stan
 ```python
 from webcompy import load_text
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.template import css_text
 
 
@@ -55,7 +55,7 @@ For reactive CSS strings with `{{ var }}` or `{{ a.b.c }}` interpolations, combi
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component, reactive_scoped_style
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.template import css_text_template
 
 
@@ -90,7 +90,7 @@ Declare signal-driven component CSS inside setup using `reactive_scoped_style(fu
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component, reactive_scoped_style
-from webcompy.html import div
+from webcompy.elements import div
 
 
 @define_component()
@@ -157,7 +157,7 @@ When theme or UI customization (accent colors, density, contrast mode) is persis
 ```python
 from webcompy.app import WebComPyApp, pre_paint_vars, use_pre_paint_style
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, option, select
+from webcompy.elements import div, option, select
 
 accent_style = pre_paint_vars(
     key="accent",

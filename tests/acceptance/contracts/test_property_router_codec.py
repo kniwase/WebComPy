@@ -11,7 +11,7 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.hydration import decode, encode
 from webcompy.router import Router
 from webcompy.rpc import WcpbDecodeError, decode_wcpb, encode_wcpb

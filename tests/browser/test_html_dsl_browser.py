@@ -21,8 +21,7 @@ def _wrap_dom_parent(dom_root: Any) -> Any:
 
 async def test_html_dsl_reactive_cls_style_events_bind_and_ref(app, dom_root) -> None:
     from webcompy.components import ComponentContext, define_component
-    from webcompy.elements import DomNodeRef
-    from webcompy.html import button, div, input_, span
+    from webcompy.elements import DomNodeRef, button, div, input_, span
     from webcompy.signal import Signal
 
     active = Signal(False)
@@ -73,8 +72,7 @@ async def test_html_dsl_reactive_cls_style_events_bind_and_ref(app, dom_root) ->
 
 async def test_html_dsl_slots_and_deferred_setup_in_browser(app, dom_root) -> None:
     from webcompy.components import ComponentContext, define_component
-    from webcompy.elements import switch
-    from webcompy.html import div, h2, p, slot, span
+    from webcompy.elements import div, h2, p, slot, span, switch
     from webcompy.signal import Signal
 
     setup_calls: list[str] = []

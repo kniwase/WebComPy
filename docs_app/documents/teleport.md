@@ -41,8 +41,7 @@ Because relocation moves the actual DOM nodes rather than re-serializing HTML:
 ```python
 from webcompy import use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport
-from webcompy.html import button, div, h2
+from webcompy.elements import Teleport, button, div, h2
 from webcompy.reactive_view import reactive_view
 
 

@@ -24,7 +24,7 @@ Registration:
 
 Example:
     >>> from webcompy.components import define_component, reactive_scoped_style
-    >>> from webcompy.html import div
+    >>> from webcompy.elements import div
     >>> from webcompy.signal import Signal
     >>>
     >>> @define_component()

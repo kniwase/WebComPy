@@ -14,7 +14,8 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
 
     from webcompy.di import inject
     from webcompy.di._keys import _TELEPORT_REGISTRY_KEY
-    from webcompy.elements import Teleport, Transition, html
+    from webcompy.elements import Teleport, Transition
+    from webcompy.elements import raw as html
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._teleport import block_end_data, block_start_data
     from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
@@ -137,7 +138,8 @@ async def test_teleport_remote_target_preserves_host_nodes_across_elements(app, 
     import js
 
     from webcompy.di import inject
-    from webcompy.elements import Teleport, html
+    from webcompy.elements import Teleport
+    from webcompy.elements import raw as html
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._fragment import FragmentElement
     from webcompy.elements.types._text import NewLine, RawHTMLElement, TextElement
@@ -191,7 +193,8 @@ async def test_teleport_falsy_live_form_element_preserves_order_and_cleanup(app,
     import js
 
     from webcompy.di import inject
-    from webcompy.elements import Teleport, html
+    from webcompy.elements import Teleport
+    from webcompy.elements import raw as html
     from webcompy.elements.types._abstract import _is_null_dom_node
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._teleport import _same_dom_node

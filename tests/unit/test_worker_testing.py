@@ -11,7 +11,7 @@ import pytest
 
 from webcompy.components import define_component
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.rpc import Procedure, RpcError, StreamingProcedure, Subscription, batch, notify
 from webcompy.worker import WebWorker, WorkerClient, use_worker

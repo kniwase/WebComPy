@@ -1,4 +1,4 @@
-"""Acceptance tests verifying static .pyi type stubs for webcompy.html."""
+"""Acceptance tests verifying static .pyi type stubs for webcompy.elements and webcompy.elements.raw."""
 
 from __future__ import annotations
 
@@ -16,9 +16,22 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
     fixture.write_text(
         "\n".join(
             [
-                "from webcompy import html",
-                "from webcompy.elements import DOMEvent, DomNodeRef",
-                "from webcompy.html import a, button, div, form, img, input_, label, option, select, textarea",
+                "from webcompy import elements",
+                "from webcompy.elements import (",
+                "    DOMEvent,",
+                "    DomNodeRef,",
+                "    a,",
+                "    button,",
+                "    div,",
+                "    form,",
+                "    img,",
+                "    input_,",
+                "    label,",
+                "    option,",
+                "    raw,",
+                "    select,",
+                "    textarea,",
+                ")",
                 "from webcompy.signal import Signal",
                 "sig = Signal('hello')",
                 "flag = Signal(False)",
@@ -34,8 +47,8 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
                 "ok_select = select(bind=sig)[option(value='a')['A']]",
                 "ok_textarea = textarea(rows=4, bind=sig)",
                 "ok_div = div(cls={'a': flag}, style={'margin_top': 0}, ref=node_ref, key='k', preserve_children=True, attrs={'hx-get': '/x'})[ok_a, ok_img, ok_label, ok_select, ok_textarea, ok_form]",
-                "ok_attr_input = html.input(type='text')",
-                "ok_legacy = html.DIV({}, 'ok')",
+                "ok_attr_input = elements.input(type='text')",
+                "ok_raw = raw.DIV({}, 'ok')",
                 "bad_ref = input_(ref='not-a-ref')",
                 "bad_click = button(on_click=123)",
                 "bad_btn_pointer = button(on_pointerdown=123)",
@@ -66,15 +79,31 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
 
 
 @pytest.mark.spec("TEST-HTMLDSL-010")
-def test_pyi_stubs_resolve_text_reexport_without_warnings(tmp_path: Path) -> None:
-    fixture = tmp_path / "html_text_reexport_fixture.py"
+def test_pyi_stubs_resolve_raw_exports_and_text_without_warnings(tmp_path: Path) -> None:
+    fixture = tmp_path / "raw_text_reexport_fixture.py"
     fixture.write_text(
         "\n".join(
             [
-                "from webcompy.elements.html import TEXT as EL_TEXT",
-                "from webcompy.html import TEXT",
+                "from webcompy.elements.raw import (",
+                "    BR,",
+                "    DIV,",
+                "    TEXT,",
+                "    DomNodeRefKey,",
+                "    EventKey,",
+                "    PreserveChildrenKey,",
+                "    break_line,",
+                "    create_element,",
+                "    event,",
+                "    noderef,",
+                "    preserve_children_key,",
+                ")",
                 "ok_text = TEXT('hello')",
-                "ok_el_text = EL_TEXT('hello', False)",
+                "ok_text_plain = TEXT('hello', False)",
+                "ok_br = BR()",
+                "ok_br_fn = break_line()",
+                "ok_div = DIV({event('sl-change'): lambda ev: None, noderef: None, preserve_children_key: True}, 'ok')",
+                "ok_el = create_element('div', {'id': 'x', noderef: None, preserve_children_key: True}, 'ok')",
+                "ok_keys = (EventKey, DomNodeRefKey, PreserveChildrenKey)",
             ]
         )
         + "\n",
@@ -90,4 +119,4 @@ def test_pyi_stubs_resolve_text_reexport_without_warnings(tmp_path: Path) -> Non
     data = json.loads(proc.stdout)
     diags = data.get("generalDiagnostics", [])
     unexpected = [d for d in diags if d.get("severity") in {"error", "warning"}]
-    assert not unexpected, f"Unexpected pyright errors/warnings for TEXT re-export: {unexpected}"
+    assert not unexpected, f"Unexpected pyright errors/warnings for raw exports: {unexpected}"

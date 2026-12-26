@@ -11,11 +11,11 @@ Use components whenever you want a reusable piece of UI with its own props, slot
 
 ## At a glance
 
-A component receives a `ComponentContext` and returns elements built with `webcompy.html` (or `render_template()`):
+A component receives a `ComponentContext` and returns elements built with `webcompy.elements` (or `render_template()`):
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h2, p
+from webcompy.elements import div, h2, p
 
 
 @define_component()
@@ -44,7 +44,7 @@ Calling `GreetingCard(...)` emits `<greeting-card webcompy-component="GreetingCa
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import span
+from webcompy.elements import span
 
 
 @define_component(custom_element_name="user-badge")
@@ -60,7 +60,7 @@ Because the custom element tag acts as a real DOM wrapper, a component can retur
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import h1, p
+from webcompy.elements import h1, p
 
 
 @define_component()
@@ -89,7 +89,7 @@ Components support zero-argument, keyword, and single positional prop calls alon
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, footer, header, section, slot, strong
+from webcompy.elements import div, footer, header, section, slot, strong
 
 
 @define_component()
@@ -109,7 +109,7 @@ PanelCard(title="Overview")[
 ]
 ```
 
-- Calling `context.slots(name)` multiple times for an eager slot (for example, inside a toggleable modal that opens, closes, and reopens) re-derives fresh nodes from `webcompy.html` elements and components automatically. If an eager slot contains a node that cannot be re-derived, use lazy `slot(name, lambda: ...)` instead.
+- Calling `context.slots(name)` multiple times for an eager slot (for example, inside a toggleable modal that opens, closes, and reopens) re-derives fresh nodes from `webcompy.elements` elements and components automatically. If an eager slot contains a node that cannot be re-derived, use lazy `slot(name, lambda: ...)` instead.
 - `SlotEntry` objects are valid only directly inside a component subscript `[...]`; placing `slot(...)` inside an HTML element or returning it as a template root raises `WebComPyComponentException`.
 
 ## Lifecycle hooks
@@ -134,7 +134,7 @@ from webcompy.components import (
     on_before_rendering,
     on_mounted,
 )
-from webcompy.html import div
+from webcompy.elements import div
 
 
 @define_component()
@@ -162,7 +162,7 @@ Attach a static style dictionary to `<Component>.scoped_style` after defining th
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import p
+from webcompy.elements import p
 
 
 @define_component(display="block")
@@ -190,7 +190,7 @@ By default, custom element wrappers use `display: contents` so they remain layou
 ## Notes & caveats
 
 - Always call `@define_component()` with parentheses; bare `@define_component` without parentheses is not supported.
-- Component setup runs once per component mount, not on every reactive update. Read reactive state inside `webcompy.html` bindings, `with reactive_view:`, templates, or `use_computed()` rather than expecting setup to re-execute.
+- Component setup runs once per component mount, not on every reactive update. Read reactive state inside `webcompy.elements` bindings, `with reactive_view:`, templates, or `use_computed()` rather than expecting setup to re-execute.
 - Do not register duplicate custom element tags in the same application — WebComPy rejects collisions at definition time.
 
 ## Next steps

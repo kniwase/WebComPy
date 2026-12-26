@@ -9,8 +9,7 @@ import pytest
 
 from webcompy.app import RenderContext, WebComPyApp
 from webcompy.components import define_component
-from webcompy.elements import Teleport, switch
-from webcompy.html import div, span
+from webcompy.elements import Teleport, div, span, switch
 from webcompy.ports import (
     ASYNC_SCHEDULER_PORT_KEY,
     CUSTOM_ELEMENT_PORT_KEY,

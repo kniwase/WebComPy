@@ -4,9 +4,9 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import button, div, h1, p
+from webcompy.elements import form as form_el
 from webcompy.forms import email, min_length, required, use_field, use_form
-from webcompy.html import button, div, h1, p
-from webcompy.html import form as form_el
 from webcompy.signal import use_computed, use_state
 from webcompy.ui import Checkbox, FileDropzone, FormField, Input, RadioGroup, Select, Switch, Textarea
 

@@ -698,7 +698,7 @@ class TestWorkerLockfileSyncAndCommands:
     def test_lock_command_passes_worker_dependencies(self, tmp_path, monkeypatch):
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.worker import WebWorker
         from webcompy_cli._lock import lock_command
         from webcompy_cli.config._build_config import WorkerBuildConfig
@@ -739,7 +739,7 @@ class TestWorkerLockfileSyncAndCommands:
     def test_resolve_worker_dependencies_rejects_empty_key_even_with_app(self, tmp_path):
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.worker import WebWorker
         from webcompy_cli._lockfile_sync import resolve_worker_dependencies
         from webcompy_cli.config._build_config import WorkerBuildConfig
@@ -767,7 +767,7 @@ class TestWorkerExternalPackageLayout:
     def _make_app(self, app_dir, worker_name="chart", entrypoint=None, script="worker.py"):
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.worker import WebWorker
 
         @define_component()
@@ -929,7 +929,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
     def _make_app(self, app_dir, worker_name="chart", entrypoint="ext_chart.worker:worker"):
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.worker import WebWorker
 
         @define_component()

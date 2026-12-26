@@ -9,7 +9,8 @@ from typing import Any, TypedDict, cast
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
-from webcompy.elements import DOMEvent, create_element, noderef, switch
+from webcompy.elements import DOMEvent, switch
+from webcompy.elements.raw import create_element, noderef
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field

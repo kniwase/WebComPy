@@ -1,6 +1,6 @@
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h1
+from webcompy.elements import div, h1
 
 
 @define_component("hello-world-app")

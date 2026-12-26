@@ -28,7 +28,7 @@ from webcompy.components import (
     define_component,
     on_before_rendering,
 )
-from webcompy.html import section
+from webcompy.elements import section
 from webcompy.template import render_markdown
 
 
@@ -55,8 +55,7 @@ Wrap one or more `async def` components in `Suspense` (or its helper `suspense()
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Suspense
-from webcompy.html import p
+from webcompy.elements import Suspense, p
 
 
 @define_component()
@@ -87,8 +86,7 @@ def DashboardSection(context: ComponentContext[None]):
 Wrap browser-only widgets (charts, canvas tools, WebGL/audio wrappers, components importing browser packages) inside `ClientOnly` or `client_only` from `webcompy.elements`:
 
 ```python
-from webcompy.elements import ClientOnly, client_only
-from webcompy.html import div
+from webcompy.elements import ClientOnly, client_only, div
 
 chart = ClientOnly(
     children=lambda: InteractiveChart(),

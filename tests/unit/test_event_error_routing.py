@@ -7,7 +7,8 @@ import pytest
 
 from webcompy.components import define_component
 from webcompy.components._component import _active_app_context, _set_app_instance
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.elements import raw as html
 from webcompy.elements.types._error_boundary import ErrorBoundaryElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy_server.ports import VirtualDOMEvent

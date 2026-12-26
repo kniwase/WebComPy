@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from webcompy.components._component import Component
 from webcompy.components._generator import ComponentGenerator
-from webcompy.elements.html._dsl import ElementFactory, SlotEntry, _flatten_children, slot
+from webcompy.elements._dsl import ElementFactory, SlotEntry, _flatten_children, slot
 from webcompy.elements.typealias._html_tag_names import HtmlTags
 from webcompy.elements.types._abstract import ElementAbstract
 from webcompy.elements.types._element import Element

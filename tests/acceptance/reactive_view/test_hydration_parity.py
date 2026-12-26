@@ -15,7 +15,7 @@ import pytest
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, h1, input_, li, p, section, span, ul
+from webcompy.elements import button, div, h1, input_, li, p, section, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveDict, ReactiveList, Signal
 from webcompy_testing import TestRenderer, VirtualDOMEvent, render_app_html
@@ -142,7 +142,7 @@ def _write_minimal_app(root_dir: Path, pkg_dir: Path) -> None:
     (pkg_dir / "app.py").write_text(
         """from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, p
+from webcompy.elements import div, p
 from webcompy.reactive_view import reactive_view
 from webcompy.router import Router
 from webcompy.signal import Signal

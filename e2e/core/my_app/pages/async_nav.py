@@ -1,6 +1,6 @@
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, use_async
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import use_state
 
 

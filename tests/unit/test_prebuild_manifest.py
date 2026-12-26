@@ -10,7 +10,7 @@ import pytest
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy_server import (
     PREBUILD_MANIFEST_FILENAME,

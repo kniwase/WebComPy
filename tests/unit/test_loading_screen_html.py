@@ -8,7 +8,7 @@ from webcompy_testing import create_test_app, render_app_html
 
 @define_component()
 def LoadingRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "test")
 

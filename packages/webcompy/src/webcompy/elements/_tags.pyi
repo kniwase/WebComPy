@@ -1,14 +1,12 @@
-"""Static type stubs for ``webcompy.elements.html``."""
+"""Static type stubs for lowercase HTML tag factories on ``webcompy.elements``."""
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal, NoReturn, Protocol, TypeAlias, overload
 
-from webcompy.elements.generators import DomNodeRefKey, EventKey
 from webcompy.elements.typealias._element_property import AttrValue, ElementChildren, EventHandler
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._refference import DomNodeRef
-from webcompy.elements.types._repeat import MultiLineTextElement
-from webcompy.elements.types._text import NewLine, TextElement
+from webcompy.elements.types._text import NewLine
 from webcompy.signal import SignalBase
 
 StrAttr: TypeAlias = str | SignalBase[Any] | None
@@ -25,8 +23,6 @@ ClassValue: TypeAlias = (
 StyleScalar: TypeAlias = str | int | float | Literal[False] | None
 StyleValue: TypeAlias = str | SignalBase[Any] | Mapping[str, StyleScalar | SignalBase[Any]] | Literal[False] | None
 ChildInput: TypeAlias = Any
-_LegacyAttrs: TypeAlias = dict[str | EventKey | DomNodeRefKey, AttrValue | EventHandler | DomNodeRef]
-_LegacyFactory: TypeAlias = Callable[..., Element]
 
 class ElementFactory:
     tag_name: str
@@ -874,111 +870,6 @@ class _TextareaFactory(Protocol):
     ) -> Element: ...
     def __getitem__(self, children: ChildInput) -> Element: ...
 
-def BR() -> NewLine: ...
-def TEXT(text: str | SignalBase[Any], enable_multiline: bool = True) -> MultiLineTextElement | TextElement: ...
-
-A: _LegacyFactory
-ABBR: _LegacyFactory
-ADDRESS: _LegacyFactory
-AREA: _LegacyFactory
-ARTICLE: _LegacyFactory
-ASIDE: _LegacyFactory
-AUDIO: _LegacyFactory
-B: _LegacyFactory
-BDI: _LegacyFactory
-BDO: _LegacyFactory
-BLOCKQUOTE: _LegacyFactory
-BUTTON: _LegacyFactory
-CANVAS: _LegacyFactory
-CAPTION: _LegacyFactory
-CITE: _LegacyFactory
-CODE: _LegacyFactory
-COL: _LegacyFactory
-COLGROUP: _LegacyFactory
-DATA: _LegacyFactory
-DATALIST: _LegacyFactory
-DD: _LegacyFactory
-DEL: _LegacyFactory
-DETAILS: _LegacyFactory
-DFN: _LegacyFactory
-DIALOG: _LegacyFactory
-DIV: _LegacyFactory
-DL: _LegacyFactory
-DT: _LegacyFactory
-EM: _LegacyFactory
-EMBED: _LegacyFactory
-FIELDSET: _LegacyFactory
-FIGCAPTION: _LegacyFactory
-FIGURE: _LegacyFactory
-FOOTER: _LegacyFactory
-FORM: _LegacyFactory
-H1: _LegacyFactory
-H2: _LegacyFactory
-H3: _LegacyFactory
-H4: _LegacyFactory
-H5: _LegacyFactory
-H6: _LegacyFactory
-HEADER: _LegacyFactory
-HR: _LegacyFactory
-I: _LegacyFactory
-IFRAME: _LegacyFactory
-IMG: _LegacyFactory
-INPUT: _LegacyFactory
-INS: _LegacyFactory
-KBD: _LegacyFactory
-LABEL: _LegacyFactory
-LEGEND: _LegacyFactory
-LI: _LegacyFactory
-MAIN: _LegacyFactory
-MAP: _LegacyFactory
-MARK: _LegacyFactory
-MATH: _LegacyFactory
-MENU: _LegacyFactory
-METER: _LegacyFactory
-NAV: _LegacyFactory
-OBJECT: _LegacyFactory
-OL: _LegacyFactory
-OPTGROUP: _LegacyFactory
-OPTION: _LegacyFactory
-OUTPUT: _LegacyFactory
-P: _LegacyFactory
-PARAM: _LegacyFactory
-PICTURE: _LegacyFactory
-PORTAL: _LegacyFactory
-PRE: _LegacyFactory
-PROGRESS: _LegacyFactory
-Q: _LegacyFactory
-RP: _LegacyFactory
-RT: _LegacyFactory
-RUBY: _LegacyFactory
-S: _LegacyFactory
-SAMP: _LegacyFactory
-SECTION: _LegacyFactory
-SELECT: _LegacyFactory
-SMALL: _LegacyFactory
-SOURCE: _LegacyFactory
-SPAN: _LegacyFactory
-STRONG: _LegacyFactory
-SUB: _LegacyFactory
-SUMMARY: _LegacyFactory
-SUP: _LegacyFactory
-SVG: _LegacyFactory
-TABLE: _LegacyFactory
-TBODY: _LegacyFactory
-TD: _LegacyFactory
-TEXTAREA: _LegacyFactory
-TFOOT: _LegacyFactory
-TH: _LegacyFactory
-THEAD: _LegacyFactory
-TIME: _LegacyFactory
-TR: _LegacyFactory
-TRACK: _LegacyFactory
-U: _LegacyFactory
-UL: _LegacyFactory
-VAR: _LegacyFactory
-VIDEO: _LegacyFactory
-WBR: _LegacyFactory
-
 a: _AFactory
 abbr: ElementFactory
 address: ElementFactory
@@ -1085,5 +976,4 @@ var: ElementFactory
 video: ElementFactory
 wbr: _VoidFactory
 
-__all__: list[str]
-_ = (ElementChildren, Iterable, _LegacyAttrs)
+_ = (ElementChildren, Iterable)

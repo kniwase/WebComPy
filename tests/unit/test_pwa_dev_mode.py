@@ -13,7 +13,7 @@ from webcompy_server import configure_server_context
 
 @define_component()
 def PwaDevRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "dev")
 

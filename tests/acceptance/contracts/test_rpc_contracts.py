@@ -6,7 +6,7 @@ from typing import Any, cast
 import pytest
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports import FETCH_PORT_KEY
 from webcompy.rpc import (
     Procedure,

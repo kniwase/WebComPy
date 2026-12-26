@@ -13,7 +13,7 @@ Control overlay visibility with reactive `Signal[bool]` state and close callback
 
 ```python
 from webcompy import use_state
-from webcompy.html import p, slot
+from webcompy.elements import p, slot
 from webcompy.ui import Modal
 
 open_modal = use_state(lambda: False)

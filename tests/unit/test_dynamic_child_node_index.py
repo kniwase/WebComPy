@@ -11,7 +11,8 @@ from webcompy.components import define_component
 from webcompy.di import DIScope, inject
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.di._scope import _active_di_scope
-from webcompy.elements import ClientOnly, html
+from webcompy.elements import ClientOnly
+from webcompy.elements import raw as html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
 from webcompy.elements.types._repeat import RepeatElement

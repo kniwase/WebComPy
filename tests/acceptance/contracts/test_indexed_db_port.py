@@ -8,7 +8,7 @@ import pytest
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports import INDEXED_DB_PORT_KEY, StorageQuotaError
 from webcompy.worker import WebWorker, WorkerServer
 from webcompy_server import ServerRenderContext

@@ -16,7 +16,7 @@ import webcompy.realtime._typed as typed_mod
 import webcompy.realtime._ws as ws_mod
 from webcompy.components import ComponentContext, define_component
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import WEBSOCKET_PORT_KEY
 from webcompy.realtime import (
     ConnectionState,

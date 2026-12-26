@@ -3,7 +3,7 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_before_rendering
-from webcompy.html import aside, button, div, h1, h2, h3, header, main, nav, p, section, span
+from webcompy.elements import aside, button, div, h1, h2, h3, header, main, nav, p, section, span
 from webcompy.router import Router, RouterContext, RouterLink, RouterView, use_router
 from webcompy.signal import use_computed, use_state
 

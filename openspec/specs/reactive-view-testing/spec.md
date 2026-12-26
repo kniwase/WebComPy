@@ -109,12 +109,12 @@ Verification specification for `reactive-view`: traces every `REQ-RVIEW-*` requi
 
 - **Traces**: `REQ-RVIEW-010`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: both import orders, `dir(webcompy)`, fresh-process lazy loading, no re-export on `webcompy.html`, untransformed `with reactive_view:` and `with reactive_view():`
+- **Boundary-Classes**: both import orders, `dir(webcompy)`, fresh-process lazy loading, no re-export on `webcompy.elements`, untransformed `with reactive_view:` and `with reactive_view():`
 - **Pass-Criteria**: `webcompy.reactive_view` SHALL be the submodule in every import order, the singleton SHALL be identical across imports, and untransformed entry SHALL raise `WebComPyComponentException`.
 
 #### Scenario: Traced requirement 010 holds
 - **WHEN** fresh processes import the submodule and top-level package in different orders and undecorated functions enter `reactive_view`
-- **THEN** module and singleton identities SHALL match, the submodule SHALL load only on demand, `webcompy.html` SHALL NOT expose `reactive_view`, and untransformed entry SHALL raise `WebComPyComponentException`
+- **THEN** module and singleton identities SHALL match, the submodule SHALL load only on demand, `webcompy.elements` SHALL NOT expose `reactive_view`, and untransformed entry SHALL raise `WebComPyComponentException`
 
 ### Requirement: Closure, defaults, and globals preservation verification [TEST-RVIEW-011]
 

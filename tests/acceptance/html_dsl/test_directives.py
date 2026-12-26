@@ -8,10 +8,9 @@ import pytest
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import DomNodeRef
+from webcompy.elements import DomNodeRef, button, div, input_, option, select, textarea
 from webcompy.exception import WebComPyException
 from webcompy.forms import Field
-from webcompy.html import button, div, input_, option, select, textarea
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import Computed, Signal
 from webcompy_testing import TestRenderer, VirtualDOMEvent, run_sync

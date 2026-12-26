@@ -12,7 +12,7 @@ from starlette.routing import Route
 from webcompy.ajax import HttpClient
 from webcompy.components import define_component, use_async_result
 from webcompy.di import inject
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, FETCH_PORT_KEY
 from webcompy_server import generate_html
 from webcompy_testing import create_test_app, run_sync

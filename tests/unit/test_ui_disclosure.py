@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import use_state
 from webcompy_server.ports._virtual_dom import VirtualDOMEvent
 from webcompy_testing import TestRenderer

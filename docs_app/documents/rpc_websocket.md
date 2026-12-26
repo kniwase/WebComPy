@@ -60,7 +60,7 @@ On the client, instantiate `RpcWsClient()` inside component setup and pass it to
 ```python
 # Client component consuming the subscription
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import div, li, p, ul
+from webcompy.elements import div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcWsClient
 from webcompy.signal import use_reactive_list
@@ -132,7 +132,7 @@ async def handle_watch(params: FeedParams) -> AsyncIterator[FeedItem]:
 ```python
 # Client: monitor RESYNC_REQUIRED -> refetch via HTTP + resubscribe
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.rpc import RpcHttpClient, RpcSubscriptionState, RpcWsClient
 
 http_client = RpcHttpClient()

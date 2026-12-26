@@ -21,7 +21,7 @@ from webcompy import load_text
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.di import inject
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.ports import COOKIE_PORT_KEY
 from webcompy.router import Router, RouterView
@@ -612,7 +612,7 @@ class TestRootAppAndEmscriptenRuntimeConstraints:
             "import sys\n"
             "from webcompy.app import WebComPyApp, WebComPyAppConfig\n"
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from webcompy_server import create_prebuilt_asgi_app\n"
             "@define_component()\n"
             "def SubRoot(_ctx):\n"

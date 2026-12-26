@@ -20,7 +20,7 @@ Call `use_readonly_signal(initial)` to create a `(view, update)` pair. `view` is
 ```python
 from webcompy import use_computed, use_readonly_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, span
+from webcompy.elements import button, div, span
 from webcompy.signal import ReadonlySignal
 
 
@@ -46,7 +46,7 @@ Use `use_window_event(event_type, initial, transform=...)` inside component setu
 ```python
 from webcompy import use_computed, use_window_event
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import p
+from webcompy.elements import p
 
 
 @define_component()
@@ -68,7 +68,7 @@ def ViewportIndicator(context: ComponentContext[None]):
 ```python
 from webcompy import use_computed, use_document_event
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import span
+from webcompy.elements import span
 
 
 @define_component()

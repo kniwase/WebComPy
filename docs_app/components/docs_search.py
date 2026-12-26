@@ -4,8 +4,7 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
 from webcompy.di import inject
-from webcompy.elements import raw_html
-from webcompy.html import button, div, input_, kbd, li, p, slot, span, ul
+from webcompy.elements import button, div, input_, kbd, li, p, raw_html, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterLink, use_router

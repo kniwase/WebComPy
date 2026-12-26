@@ -1,8 +1,7 @@
 """Template text input demo component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent
-from webcompy.html import div, h4, input_, p
+from webcompy.elements import DOMEvent, div, h4, input_, p
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 

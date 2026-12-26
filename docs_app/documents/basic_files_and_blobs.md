@@ -20,7 +20,7 @@ When a [Web Worker](/documents/advanced/web-workers) returns binary image bytes 
 ```python
 from webcompy import download_bytes, use_blob_url, use_computed, use_state
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, img
+from webcompy.elements import button, div, img
 
 
 @define_component()
@@ -60,7 +60,7 @@ from webcompy.aio import AsyncWrapper
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import DOMEvent
 from webcompy.files import extract_files, matches_accept
-from webcompy.html import div, input_, p
+from webcompy.elements import div, input_, p
 from webcompy.signal import use_state
 
 

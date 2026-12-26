@@ -11,7 +11,7 @@ Disclosure and feedback components from `webcompy.ui` organize collapsible secti
 
 ```python
 from webcompy import use_state
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.ui import Tabs
 
 active = use_state(lambda: "a")

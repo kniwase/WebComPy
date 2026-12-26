@@ -1,7 +1,7 @@
 """Overlay components documentation page."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, h3, li, p, slot, span
+from webcompy.elements import button, div, h3, li, p, slot, span
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.template import load_markdown_document

@@ -13,7 +13,7 @@ import pytest
 
 from webcompy.app import WebComPyApp
 from webcompy.components._generator import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.router import Router
 from webcompy_cli._argparser import get_params

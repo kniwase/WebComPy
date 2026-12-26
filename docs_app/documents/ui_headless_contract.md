@@ -90,7 +90,7 @@ User classes are always appended **after** framework/default classes so consumer
 ```python
 from webcompy.components import ComponentContext, define_component
 from webcompy.forms import Field, required
-from webcompy.html import div
+from webcompy.elements import div
 from webcompy.ui.headless import FormField, Input
 
 
@@ -125,7 +125,7 @@ Before blur (`email.touched.value == False`), both `FormField` and `Input` carry
 Themed exports (`from webcompy.ui import ...`) delegate directly to the headless layer, so passing `class_name=` or part props (`class_panel`, `class_menu`, `class_tab`) appends your custom class last on top of the `@layer components` stylesheet:
 
 ```python
-from webcompy.html import slot
+from webcompy.elements import slot
 from webcompy.ui import Card
 
 Card(class_name="pricing-card", class_header="pricing-card-head")[

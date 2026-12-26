@@ -13,7 +13,7 @@ Load a `.md` resource from your app package inside an `async def` component setu
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import article
+from webcompy.elements import article
 from webcompy.router import RouterContext
 from webcompy.template import load_markdown_document
 
@@ -91,7 +91,7 @@ Use `load_markdown_document()` when loading a resource file via `ResourcePort`. 
 Build a table-of-contents sidebar directly from `doc.toc`:
 
 ```python
-from webcompy.html import a, li, ul
+from webcompy.elements import a, li, ul
 
 ul(cls="toc")[
     [

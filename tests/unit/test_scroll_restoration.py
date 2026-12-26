@@ -8,7 +8,7 @@ from tests.unit.conftest import FakeBrowserModule, MockHistoryPort
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import DIScope
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._browser import _raw
 from webcompy.ports._browser._history import BrowserHistoryPort
 from webcompy.ports._history import HistoryPort

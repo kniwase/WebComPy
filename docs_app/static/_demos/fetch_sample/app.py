@@ -4,7 +4,7 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import code, div, h5, li, pre, ul
+from webcompy.elements import code, div, h5, li, pre, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_reactive_list, use_state
 

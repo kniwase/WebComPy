@@ -2,7 +2,7 @@ from typing import Any
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, h1, p, span
+from webcompy.elements import button, div, h1, p, span
 from webcompy.i18n import I18N_KEY, I18nManager, use_i18n
 from webcompy.signal import use_computed, use_state
 

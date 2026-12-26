@@ -7,7 +7,8 @@ import pytest
 
 from webcompy.components import define_component, on_after_rendering, on_before_destroy, on_before_rendering
 from webcompy.components._component import _active_app_context, _set_app_instance
-from webcompy.elements import ErrorBoundary, Transition, html
+from webcompy.elements import ErrorBoundary, Transition
+from webcompy.elements import raw as html
 from webcompy.elements.generators import repeat, suspense, switch
 from webcompy.elements.types._error_boundary import ErrorBoundaryElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY

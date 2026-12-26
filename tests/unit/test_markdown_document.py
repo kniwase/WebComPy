@@ -9,7 +9,7 @@ from webcompy.components._component import HeadPropsStore
 from webcompy.components._generator import ComponentStore, define_component
 from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import create_element
+from webcompy.elements.raw import create_element
 from webcompy.elements.types._element import Element
 from webcompy.ports._keys import MARKDOWN_PORT_KEY, RESOURCE_PORT_KEY
 from webcompy.template import load_markdown_document

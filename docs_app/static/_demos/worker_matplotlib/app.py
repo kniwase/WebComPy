@@ -5,9 +5,8 @@ from typing import Any
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_after_rendering
-from webcompy.elements import DOMEvent, DomNodeRef
+from webcompy.elements import DOMEvent, DomNodeRef, button, div, h1, h2, img, input_, label, p, section, span
 from webcompy.files import download_bytes, use_blob_url
-from webcompy.html import button, div, h1, h2, img, input_, label, p, section, span
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure
 from webcompy.signal import use_computed, use_state

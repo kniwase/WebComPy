@@ -11,7 +11,7 @@ The live interactive demo and complete source for this step appear at the bottom
 
 ## Validating input with `use_field()` and `use_form()`
 
-Inside `TodoApp`, wrap a string `Signal` in `use_field(...)` with built-in `required` and `min_length` validators, then group it into a `Form` with `use_form(...)`. Name the local variable `task_form` so it does not shadow the `form` HTML tag factory imported from `webcompy.html`:
+Inside `TodoApp`, wrap a string `Signal` in `use_field(...)` with built-in `required` and `min_length` validators, then group it into a `Form` with `use_form(...)`. Name the local variable `task_form` so it does not shadow the `form` HTML tag factory imported from `webcompy.elements`:
 
 ```python
 from typing import Any
@@ -41,7 +41,7 @@ def on_submit(values: dict[str, Any]) -> None:
 Wrap `Input` inside `FormField[...]` so the `<label>`, `<input>`, and validation error region link automatically via accessible IDs and show errors only once the field is touched and invalid:
 
 ```python
-from webcompy.html import button, form
+from webcompy.elements import button, form
 from webcompy.ui import FormField, Input
 
 form(cls="todo-form", on_submit=task_form.submit(on_submit))[

@@ -14,7 +14,7 @@ import pytest
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components._generator import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.router import Router
 from webcompy_cli._server import (
@@ -321,7 +321,7 @@ class TestCreateDevAsgiAppFactory:
         app_file.write_text(
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "from webcompy.router import Router\n"
             "@define_component()\n"
             "def ModTestRoot(_):\n"

@@ -14,7 +14,7 @@ Define a flat `Router`, mount `RouterView()` in your root layout, and navigate w
 ```python
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h1, main, nav
+from webcompy.elements import div, h1, main, nav
 from webcompy.router import Router, RouterContext, RouterLink, RouterView
 
 
@@ -77,7 +77,7 @@ Alongside the declarative dictionary table above, `Router` supports FastAPI-styl
 
 ```python
 from webcompy.components import ComponentContext
-from webcompy.html import h1, p
+from webcompy.elements import h1, p
 from webcompy.router import Router, RouterContext
 
 router = Router(mode="history")
@@ -113,7 +113,7 @@ Annotate routed page components with `ComponentContext[RouterContext]` to inspec
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.router import RouterContext
 
 
@@ -134,10 +134,10 @@ def SearchPage(context: ComponentContext[RouterContext]):
 
 ## `RouterLink` and active styling
 
-`RouterLink` renders an `<a>` element that intercepts left-clicks for SPA navigation while keeping valid `href` attributes for copy-link, open-in-new-tab, and SSR output. Pass children in `[...]` just like `webcompy.html` tags:
+`RouterLink` renders an `<a>` element that intercepts left-clicks for SPA navigation while keeping valid `href` attributes for copy-link, open-in-new-tab, and SSR output. Pass children in `[...]` just like `webcompy.elements` tags:
 
 ```python
-from webcompy.html import span
+from webcompy.elements import span
 from webcompy.router import RouterLink
 from webcompy.signal import use_state
 
@@ -153,7 +153,7 @@ RouterLink(
 )[span["Activity"]]
 ```
 
-- Subscript brackets `[...]` accept strings, signals, elements, or tuples of children — matching the same flattening rules as `webcompy.html`.
+- Subscript brackets `[...]` accept strings, signals, elements, or tuples of children — matching the same flattening rules as `webcompy.elements`.
 - Pass `path_params`, `query`, or `params` as `Signal`s when parameterized targets or history state change dynamically.
 - When `active_class` is set and the link matches the active URL (`exact=False` matches child prefixes by default; `exact=True` requires an exact match), `RouterLink` appends `active_class` to `class` and sets `aria-current="page"`.
 - Pass `on_click=` (a sync callable or `async def` handler receiving the click `DOMEvent`) for click side effects such as closing menus or logging analytics; `RouterLink` runs it after calling `preventDefault()` and before navigating (synchronous exceptions skip navigation and route to event-error handling, while route cancellation belongs in `before_route_change`).
@@ -164,7 +164,7 @@ Inside any component under the router scope, call `use_router()` to inject the a
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import span
+from webcompy.elements import span
 from webcompy.router import use_router
 from webcompy.signal import use_computed
 

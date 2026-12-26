@@ -1,11 +1,11 @@
 ---
 title: Step 1 — App Shell and Reactive State
-description: Model tasks in a ReactiveList, track a filter signal with use_state, derive counts and filtered views with use_computed, and render keyed lists with webcompy.html and reactive_view.
+description: Model tasks in a ReactiveList, track a filter signal with use_state, derive counts and filtered views with use_computed, and render keyed lists with webcompy.elements and reactive_view.
 ---
 
 # Step 1 — App Shell and Reactive State
 
-In this first step (~10 minutes), you build the root `TodoApp` shell with three seeded tasks, reactive filter buttons (`All`, `Active`, `Done`), and a live counter showing how many tasks remain. There are no input forms or subcomponents yet — the goal is to wire reactive state and keyed list rendering cleanly with `webcompy.html` and `with reactive_view:`.
+In this first step (~10 minutes), you build the root `TodoApp` shell with three seeded tasks, reactive filter buttons (`All`, `Active`, `Done`), and a live counter showing how many tasks remain. There are no input forms or subcomponents yet — the goal is to wire reactive state and keyed list rendering cleanly with `webcompy.elements` and `with reactive_view:`.
 
 The live interactive demo and complete source for this step appear at the bottom of the page.
 
@@ -61,10 +61,10 @@ Because `use_computed` tracks every signal read during execution, you never have
 
 ## Rendering keyed lists and filter buttons using `with reactive_view:`
 
-Import lowercase tag factories from `webcompy.html` and `reactive_view` from `webcompy.reactive_view`. Inside `with reactive_view:`, a standard Python list comprehension compiles into keyed reactive list reconciliation when you pass `key=task["id"]`, and `cls={...}` dictionaries toggle classes reactively:
+Import lowercase tag factories from `webcompy.elements` and `reactive_view` from `webcompy.reactive_view`. Inside `with reactive_view:`, a standard Python list comprehension compiles into keyed reactive list reconciliation when you pass `key=task["id"]`, and `cls={...}` dictionaries toggle classes reactively:
 
 ```python
-from webcompy.html import button, div, h1, li, span, ul
+from webcompy.elements import button, div, h1, li, span, ul
 from webcompy.reactive_view import reactive_view
 
 with reactive_view:

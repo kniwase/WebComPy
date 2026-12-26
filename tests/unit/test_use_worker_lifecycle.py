@@ -97,7 +97,7 @@ class _StubWorkerPort(WorkerPort):
 
 @define_component("ssr-worker-root")
 def _SsrRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "root")
 
@@ -221,7 +221,7 @@ def test_component_before_destroy_hook_releases_pooled_lease() -> None:
 
     @define_component("worker-user")
     def WorkerUser(context):
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         clients.append(use_worker(worker, shared=True))
         return html.DIV({}, "child")

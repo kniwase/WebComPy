@@ -10,7 +10,7 @@ from webcompy_testing._utils import run_sync
 def _make_app(**config_kwargs):
     from webcompy.app import WebComPyApp
     from webcompy.components._generator import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy_server import configure_server_context
 
     @define_component()

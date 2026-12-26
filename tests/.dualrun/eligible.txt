@@ -15,6 +15,7 @@ tests/acceptance/contracts/test_server_resource_port.py
 tests/acceptance/contracts/test_signal_graph_semantics.py
 tests/acceptance/contracts/test_signal_value_transfer.py
 tests/acceptance/contracts/test_ssg_render_isolation.py
+tests/acceptance/elements/test_raw_elements.py
 tests/acceptance/html_dsl/test_catalog.py
 tests/acceptance/html_dsl/test_component_invocation.py
 tests/acceptance/html_dsl/test_component_slots.py

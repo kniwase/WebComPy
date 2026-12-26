@@ -13,7 +13,8 @@ import pytest
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
 from webcompy.di._keys import ERROR_POLICY_KEY
-from webcompy.elements import ErrorBoundary, html
+from webcompy.elements import ErrorBoundary
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView
 from webcompy_cli import prebuild_app
 from webcompy_cli._exception import WebComPyCliException

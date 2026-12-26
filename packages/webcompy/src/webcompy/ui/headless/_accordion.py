@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import create_element
+from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed, use_state
 from webcompy.ui.headless._collapse import Collapse, CollapseProps
 

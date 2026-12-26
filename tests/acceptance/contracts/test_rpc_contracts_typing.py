@@ -94,7 +94,7 @@ def test_rpc_stream_element_type() -> None:
     import warnings
 
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.ports import FETCH_PORT_KEY
     from webcompy_testing import create_test_app
 

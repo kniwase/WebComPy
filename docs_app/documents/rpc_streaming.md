@@ -79,7 +79,7 @@ Invoke `stream_tokens(client, params)` on the client with `RpcHttpClient` and it
 # my_app/components/streamer.py — browser component
 from webcompy import use_computed, use_state
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import div, p, pre
+from webcompy.elements import div, p, pre
 from webcompy.rpc import RpcError, RpcHttpClient, RpcStreamState
 from my_app.contracts import PromptParams, stream_tokens
 
@@ -145,7 +145,7 @@ async def handle_export(params: ExportParams) -> AsyncIterator[ExportStep]:
 # Client component
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, li, p, ul
+from webcompy.elements import div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import RpcHttpClient, RpcStreamState
 
@@ -252,7 +252,7 @@ async def handle_export_live(params: ExportParams) -> AsyncIterator[ExportStep]:
 # Client component installing a mock stream for offline demos / tests
 import json
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.ports import FetchStream
 from webcompy.rpc import RpcContext, RpcHttpClient, add_rpc_middleware
 from webcompy.signal import use_state

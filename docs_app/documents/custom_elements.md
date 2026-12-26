@@ -22,7 +22,7 @@ Always invoke `@define_component(...)` as a decorator factory with parentheses. 
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import footer, header, main
+from webcompy.elements import footer, header, main
 
 
 @define_component(custom_element_name="app-status-card", display="block")
@@ -57,7 +57,7 @@ Use `@on_mounted` / `@on_unmounted` (or `context.on_mounted(...)` / `context.on_
 
 ```python
 from webcompy.components import ComponentContext, define_component, on_mounted, on_unmounted
-from webcompy.html import div
+from webcompy.elements import div
 
 
 @define_component()
@@ -82,7 +82,7 @@ Declare `observed_attributes=("theme-color", ...)` to expose DOM attribute chang
 ```python
 from webcompy import use_computed
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import span
+from webcompy.elements import span
 
 
 @define_component(observed_attributes=("theme-color",))

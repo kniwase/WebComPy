@@ -1,7 +1,7 @@
 """Template not-found page component."""
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, h3, pre
+from webcompy.elements import div, h3, pre
 from webcompy.router import RouterContext
 
 

@@ -30,7 +30,7 @@ All three converters live in `webcompy.aio`. `to_signal` and `to_reactive_list` 
 ```python
 from webcompy.aio import to_reactive_list, to_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, li, p, ul
+from webcompy.elements import div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_websocket
 
@@ -57,7 +57,7 @@ def TelemetryPanel(context: ComponentContext[None]):
 ```python
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, li, p, ul
+from webcompy.elements import div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 
@@ -85,7 +85,7 @@ def AuditLog(context: ComponentContext[None]):
 from webcompy import use_computed
 from webcompy.aio import to_signal
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import span
+from webcompy.elements import span
 
 
 async def count_steps():
@@ -114,7 +114,7 @@ from webcompy import use_state
 from webcompy.aio import to_async_iter
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import div, input_, p
+from webcompy.elements import div, input_, p
 
 
 @define_component()

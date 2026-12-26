@@ -21,7 +21,7 @@ from webcompy.data import (
 )
 from webcompy.data.testing import FakeQueryClient, SqliteTestHarness, build_seed_bytes
 from webcompy.di import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
 from webcompy.rpc import RpcError
 from webcompy.worker import WebWorker

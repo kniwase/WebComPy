@@ -45,7 +45,7 @@ def test_disallowed_constructs_fail_at_decoration_with_source_location(
 ) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         f"@define_component('acc-bad-{case_id}')\n"
@@ -66,7 +66,7 @@ def test_disallowed_constructs_fail_at_decoration_with_source_location(
 def test_handler_lambda_side_effect_is_accepted_and_executes(tmp_path: Path) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import button, div\n"
+        "from webcompy.elements import button, div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "recorded = []\n"
@@ -128,7 +128,7 @@ def test_completeness_violations_fail_at_decoration_time(
 ) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         f"@define_component('acc-cf-{case_id}')\n"
@@ -146,7 +146,7 @@ def test_completeness_violations_fail_at_decoration_time(
 def test_early_return_and_async_setup_before_block_render(tmp_path: Path) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import p, ul\n"
+        "from webcompy.elements import p, ul\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "async def load_initial():\n"

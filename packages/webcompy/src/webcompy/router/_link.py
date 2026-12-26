@@ -150,7 +150,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
                 supplied or if this link already has subscript children.
 
         """
-        from webcompy.elements.html._dsl import _flatten_children
+        from webcompy.elements._dsl import _flatten_children
 
         if self._has_explicit_text:
             raise WebComPyRouterException("RouterLink cannot combine non-empty text= with subscript children '[...]'")

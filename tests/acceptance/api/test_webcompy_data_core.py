@@ -50,7 +50,7 @@ from webcompy.data.testing import (
     build_seed_bytes,
 )
 from webcompy.di import DIScope, provide
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, INDEXED_DB_PORT_KEY
 from webcompy.rpc import RpcError, RpcStream, RpcStreamState, decode_wcpb, encode_wcpb
 from webcompy.signal import use_state

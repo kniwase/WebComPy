@@ -375,7 +375,7 @@ class TestDataSourceDIAndPinning:
         from webcompy.components import define_component
         from webcompy.data import IndexedDBCachePersistence, provide_cache_persistence
         from webcompy.data.cache_persistence import get_cache_persistence
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_server._context import ServerRenderContext
 
         @define_component("test-app-root")
@@ -419,7 +419,7 @@ class TestDataSourceDIAndPinning:
         from webcompy.components import define_component
         from webcompy.data import use_query
         from webcompy.data.testing import FakeQueryClient
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_testing import TestRenderer
 
@@ -449,7 +449,7 @@ class TestDataSourceDIAndPinning:
         from webcompy.components import define_component
         from webcompy.data import use_query
         from webcompy.data.testing import FakeQueryClient
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
         from webcompy_testing import TestRenderer
 

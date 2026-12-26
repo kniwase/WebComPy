@@ -126,19 +126,21 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_core_elements_routing.md",
         slug="elements-and-routing",
         title="Elements, Routing & DI API",
-        description="API reference for webcompy.elements, webcompy.html, webcompy.reactive_view, webcompy.router, and webcompy.di.",
+        description="API reference for webcompy.elements, webcompy.elements.raw, webcompy.reactive_view, webcompy.router, and webcompy.di.",
         clusters=(
             ApiClusterRule(
                 "Elements, Control Flow & Head",
                 ("webcompy.elements",),
-                exclude_prefixes=("webcompy.elements.html.html_tags",),
+                exclude_prefixes=("webcompy.elements._tags", "webcompy.elements.raw"),
             ),
             ApiClusterRule("Reactive View", ("webcompy.reactive_view",)),
             ApiClusterRule("Router & Navigation", ("webcompy.router",)),
             ApiClusterRule("Dependency Injection", ("webcompy.di",)),
-            ApiClusterRule("HTML Tag Factories", ("webcompy.elements.html.html_tags",), compact_table=True),
+            ApiClusterRule("HTML Tag Factories", ("webcompy.elements._tags",), compact_table=True),
+            ApiClusterRule("Raw Element Helpers", ("webcompy.elements.raw._factory",)),
+            ApiClusterRule("Raw HTML Tag Factories", ("webcompy.elements.raw._tags",), compact_table=True),
         ),
-        default_intro="Reference for `webcompy.html` (`ElementFactory`, `slot`, lowercase tag factories, and non-`__all__` namespace aliases `html.input`, `html.map`, `html.object`), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.elements`, `webcompy.router`, and `webcompy.di`.",
+        default_intro="Reference for `webcompy.elements` (`ElementFactory`, `slot`, `SlotEntry`, lowercase tag factories, non-`__all__` namespace aliases `elements.input`, `elements.map`, `elements.object`, control flow, and boundaries), `webcompy.elements.raw` (lazy dict-based helpers and uppercase tag factories), `webcompy.reactive_view` (`reactive_view`, `ReactiveViewSlot`), `webcompy.router`, and `webcompy.di`.",
         default_see_also="- Concept guides: [Elements & Events](/documents/basic/elements-and-events), [Reactive View](/documents/basic/reactive-view), [Routing](/documents/basic/routing), [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements), and [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).",
     ),
     ApiPageSpec(
@@ -616,7 +618,11 @@ def generate_reference(
     return written
 
 
-REQUIRED_ALL_EXPORT_MODULES: tuple[str, ...] = ("webcompy.html", "webcompy.reactive_view")
+REQUIRED_ALL_EXPORT_MODULES: tuple[str, ...] = (
+    "webcompy.elements",
+    "webcompy.elements.raw",
+    "webcompy.reactive_view",
+)
 
 
 def _find_missing_required_all_exports(
@@ -658,6 +664,8 @@ def _find_missing_required_all_exports(
         for export_name in sorted(all_names):
             sym = exports_by_mod_name.get((mod_name, export_name))
             if sym is None:
+                if registry.locate(f"{mod_name}.{export_name}") is not None:
+                    continue
                 target_path = output_dir / fallback_page
                 missing_by_page.setdefault(target_path, []).append(f"{mod_name}.{export_name} (unresolved)")
                 continue

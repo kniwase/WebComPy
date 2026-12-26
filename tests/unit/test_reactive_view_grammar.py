@@ -69,7 +69,7 @@ def test_disallowed_statements_in_return_mode_raise_with_location(
 ) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@define_component('bad-stmt-comp')\n"
@@ -89,7 +89,7 @@ def test_disallowed_statements_in_return_mode_raise_with_location(
 def test_disallowed_async_for_and_nonlocal_with_valid_syntax(tmp_path: Path) -> None:
     async_for_src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@define_component('bad-async-for')\n"
@@ -105,7 +105,7 @@ def test_disallowed_async_for_and_nonlocal_with_valid_syntax(tmp_path: Path) -> 
 
     nonlocal_src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "def make():\n"
@@ -143,7 +143,7 @@ def test_disallowed_expressions_outside_lambda_raise_with_location(
 ) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@define_component('bad-expr-comp')\n"
@@ -220,7 +220,7 @@ def test_disallowed_handle_mode_constructs_and_completeness(tmp_path: Path) -> N
     for case_id, body, keyword in cases:
         src = (
             "from webcompy.components import define_component\n"
-            "from webcompy.html import div\n"
+            "from webcompy.elements import div\n"
             "from webcompy.reactive_view import reactive_view\n"
             "\n"
             f"@define_component('bad-handle-{case_id}')\n"
@@ -266,7 +266,7 @@ def test_return_mode_placement_and_fallthrough_violations(tmp_path: Path) -> Non
     for case_id, body in cases:
         src = (
             "from webcompy.components import define_component\n"
-            "from webcompy.html import div\n"
+            "from webcompy.elements import div\n"
             "from webcompy.reactive_view import reactive_view\n"
             "\n"
             f"@define_component('bad-ret-cf-{case_id}')\n"
@@ -282,7 +282,7 @@ def test_return_mode_placement_and_fallthrough_violations(tmp_path: Path) -> Non
 
 def test_blockless_helper_enforces_return_mode_grammar_and_completeness(tmp_path: Path) -> None:
     bad_stmt_src = (
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@reactive_view\n"
@@ -296,7 +296,7 @@ def test_blockless_helper_enforces_return_mode_grammar_and_completeness(tmp_path
     assert "for" in str(exc_stmt.value).lower()
 
     bad_cf_src = (
-        "from webcompy.html import div\n"
+        "from webcompy.elements import div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "@reactive_view\n"
@@ -313,7 +313,7 @@ def test_blockless_helper_enforces_return_mode_grammar_and_completeness(tmp_path
 def test_allowed_assign_pass_lambda_early_return_and_async_setup(tmp_path: Path) -> None:
     src = (
         "from webcompy.components import define_component\n"
-        "from webcompy.html import button, div\n"
+        "from webcompy.elements import button, div\n"
         "from webcompy.reactive_view import reactive_view\n"
         "\n"
         "async def load_flag():\n"

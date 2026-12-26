@@ -11,7 +11,7 @@ from webcompy_server._html import generate_html
 
 @define_component()
 def PrerenderTestRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     return html.DIV({}, "test content")
 

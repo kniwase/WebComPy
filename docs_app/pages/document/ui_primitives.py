@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, span
+from webcompy.elements import div, span
 from webcompy.router import RouterContext
 from webcompy.template import load_markdown_document
 from webcompy.ui import Spinner

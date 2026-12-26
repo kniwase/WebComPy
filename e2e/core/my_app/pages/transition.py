@@ -1,5 +1,6 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, Transition, html
+from webcompy.elements import Teleport, Transition
+from webcompy.elements import raw as html
 from webcompy.signal import use_state
 
 

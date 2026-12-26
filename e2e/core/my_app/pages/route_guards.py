@@ -1,7 +1,7 @@
 import asyncio
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import use_router
 
 _auth_state = {"authenticated": False}

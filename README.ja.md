@@ -43,7 +43,7 @@
   <script type="py" config='{"packages": ["webcompy"]}'>
     from webcompy.app import WebComPyApp, WebComPyAppConfig
     from webcompy.components import ComponentContext, define_component
-    from webcompy.html import button, div, p
+    from webcompy.elements import button, div, p
     from webcompy.signal import Signal
 
     @define_component("counter-app")
@@ -125,8 +125,7 @@ import uuid
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, DomNodeRef
-from webcompy.html import button, div, input_, label, li, p, span, ul
+from webcompy.elements import DOMEvent, DomNodeRef, button, div, input_, label, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, use_reactive_dict, use_state
 

@@ -21,7 +21,7 @@ Call `use_event_source(url)` in component setup and bridge it with `to_reactive_
 ```python
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, li, p, ul
+from webcompy.elements import div, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 
@@ -49,7 +49,7 @@ Pass `events=(...)` as a non-empty tuple of event names and observe `es.state.va
 ```python
 from webcompy import ConnectionState, use_computed
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.html import div, p, span
+from webcompy.elements import div, p, span
 from webcompy.realtime import use_event_source
 from webcompy.signal import use_state
 
@@ -101,7 +101,7 @@ import json
 
 from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import div, span
+from webcompy.elements import div, span
 from webcompy.reactive_view import reactive_view
 from webcompy.realtime import use_event_source
 

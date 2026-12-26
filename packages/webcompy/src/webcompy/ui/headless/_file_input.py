@@ -6,7 +6,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, create_element, noderef, switch
+from webcompy.elements import DOMEvent, switch
+from webcompy.elements.raw import create_element, noderef
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field

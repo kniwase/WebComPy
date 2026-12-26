@@ -9,7 +9,7 @@ from tests.unit.test_hydration_preservation_helpers import (
 )
 from webcompy.components import ComponentContext, define_component
 from webcompy.di._keys import _ROUTER_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router, RouterView
 
 pytestmark = pytest.mark.usefixtures("fake_browser_full")

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.files import LocalFile
 from webcompy.forms import min_length, use_field

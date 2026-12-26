@@ -7,7 +7,7 @@ from typing import Any
 
 from webcompy.components import define_component
 from webcompy.di._scope import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import MARKDOWN_PORT_KEY
 from webcompy.ports._markdown import MarkdownPort
 from webcompy.signal import Signal, use_reactive_list, use_state

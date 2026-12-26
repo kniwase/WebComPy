@@ -357,7 +357,7 @@ for _p in ("./_wc_fw", "_wc_fw"):
 import webcompy
 from webcompy.app import WebComPyApp
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.utils import ENVIRONMENT
 
 @define_component()

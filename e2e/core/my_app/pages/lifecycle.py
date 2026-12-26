@@ -5,7 +5,7 @@ from webcompy.components import (
     on_before_destroy,
     on_before_rendering,
 )
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import Signal, use_state
 
 

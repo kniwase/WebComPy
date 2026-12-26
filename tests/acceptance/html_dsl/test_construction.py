@@ -7,12 +7,10 @@ from typing import Any, get_args
 
 import pytest
 
-from webcompy import html
+from webcompy import elements
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements.html import ElementFactory
-from webcompy.elements.typealias import HtmlTags
-from webcompy.exception import WebComPyException
-from webcompy.html import (
+from webcompy.elements import (
+    ElementFactory,
     area,
     br,
     col,
@@ -23,11 +21,14 @@ from webcompy.html import (
     input_,
     label,
     param,
+    raw,
     source,
     span,
     track,
     wbr,
 )
+from webcompy.elements.typealias import HtmlTags
+from webcompy.exception import WebComPyException
 from webcompy_testing import TestRenderer
 
 
@@ -55,19 +56,19 @@ def test_reusing_configured_base_element_across_multiple_subscripts() -> None:
 
 
 @pytest.mark.spec("TEST-HTMLDSL-002")
-def test_double_subscripting_and_legacy_element_subscript_rejected() -> None:
+def test_double_subscripting_and_raw_element_subscript_rejected() -> None:
     with pytest.raises(WebComPyException):
         _ = div["First"]["Second"]
-    legacy_el: Any = html.DIV({})
+    raw_el: Any = raw.DIV({})
     with pytest.raises(WebComPyException):
-        _ = legacy_el["Child"]
+        _ = raw_el["Child"]
 
 
 @pytest.mark.spec("TEST-HTMLDSL-003")
 def test_void_factory_set_matches_serializer_void_set() -> None:
     expected_void = {"area", "br", "col", "embed", "hr", "img", "input", "param", "source", "track", "wbr"}
     catalog_factories = {
-        getattr(html, name) for name in html.__all__ if isinstance(getattr(html, name), ElementFactory)
+        getattr(elements, name) for name in elements.__all__ if isinstance(getattr(elements, name), ElementFactory)
     }
     void_factories = {factory.tag_name for factory in catalog_factories if factory.is_void}
     assert void_factories == expected_void
@@ -75,7 +76,7 @@ def test_void_factory_set_matches_serializer_void_set() -> None:
     serialized_void: set[str] = set()
     for tag_name in set(get_args(HtmlTags)) | {"br"}:
         alias = f"{tag_name}_" if tag_name in {"del", "input", "map", "object"} else tag_name
-        factory = getattr(html, alias)
+        factory = getattr(elements, alias)
         rendered = _render_inner(lambda f=factory: f())
         if f"</{tag_name}>" not in rendered:
             serialized_void.add(tag_name)

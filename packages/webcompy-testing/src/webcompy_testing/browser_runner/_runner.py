@@ -97,9 +97,9 @@ def _ensure_pytest_shim() -> None:
 
 @define_component()
 def BrowserTestDefaultRoot(context):
-    from webcompy.elements import html
+    from webcompy.elements.raw import DIV
 
-    return html.DIV({})
+    return DIV({})
 
 
 def _make_default_app() -> WebComPyApp:

@@ -15,7 +15,7 @@ from webcompy_server._html import generate_html
 class _TestApp:
     def __init__(self, plugins: list[str] | None = None):
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
 
         @define_component()
         def TestRoot(context):

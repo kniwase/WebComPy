@@ -7,9 +7,8 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DomNodeRef
+from webcompy.elements import DomNodeRef, button, div, footer, input_, p, slot, span
 from webcompy.forms import Field
-from webcompy.html import button, div, footer, input_, p, slot, span
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, SignalBase
 from webcompy_testing import TestRenderer

@@ -19,7 +19,7 @@ from webcompy.data import (
     use_query,
     use_table_sync,
 )
-from webcompy.html import button, h1, li, main, ul
+from webcompy.elements import button, h1, li, main, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_computed
 

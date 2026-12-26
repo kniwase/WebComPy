@@ -1,5 +1,5 @@
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import br, div, h1, p, section, slot
+from webcompy.elements import br, div, h1, p, section, slot
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text
 
@@ -103,7 +103,7 @@ def HomeContent(_: ComponentContext[None]):
                         code=_code(
                             """
                             from webcompy.components import ComponentContext, define_component
-                            from webcompy.html import h1
+                            from webcompy.elements import h1
 
 
                             @define_component()

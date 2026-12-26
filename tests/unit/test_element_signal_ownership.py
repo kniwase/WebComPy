@@ -11,7 +11,8 @@ from webcompy.components._component import Component, HeadPropsStore
 from webcompy.di import DIScope
 from webcompy.di._keys import _HEAD_PROPS_KEY, _ROUTER_KEY
 from webcompy.di._scope import _active_di_scope
-from webcompy.elements import html, raw_html
+from webcompy.elements import raw as html
+from webcompy.elements import raw_html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._fragment import FragmentElement
 from webcompy.elements.types._repeat import MultiLineTextElement

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.types._error_boundary import ErrorBoundaryElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY, FFI_PORT_KEY, HOST_PORT_KEY
 from webcompy_server.ports import VirtualDOMNode

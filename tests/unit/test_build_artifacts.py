@@ -64,7 +64,7 @@ class TestCreateAsgiAppMode:
     def _make_minimal_app(self) -> WebComPyApp:
         @define_component()
         def BuildArtifactsRoot(context):
-            from webcompy.elements import html
+            from webcompy.elements import raw as html
 
             return html.DIV({}, "hello")
 
@@ -246,7 +246,7 @@ class TestResourceVersionMetadata:
         app_file.write_text(
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "@define_component()\n"
             "def ResRoot(ctx):\n"
             "    return html.DIV({}, 'ok')\n"
@@ -281,7 +281,7 @@ class TestResourceVersionMetadata:
 
         @define_component()
         def MetaRoot(_ctx):
-            from webcompy.elements import html
+            from webcompy.elements import raw as html
 
             return html.DIV({}, "ok")
 
@@ -374,7 +374,7 @@ class TestDeterministicArtifactEnumerations:
         (pkg / "app.py").write_text(
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components import define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import raw as html\n"
             "@define_component()\n"
             "def OrderedRoot(ctx):\n"
             "    return html.DIV({}, 'ok')\n"

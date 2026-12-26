@@ -237,7 +237,7 @@ class TestWebComPyBuildConfig:
         return (
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components._generator import define_component\n"
-            "from webcompy.elements import html\n\n"
+            "from webcompy.elements import raw as html\n\n"
             "@define_component()\n"
             "def AppRoot(context):\n"
             "    return html.DIV({}, 'test')\n\n"
@@ -389,7 +389,7 @@ class TestWorkerBuildConfig:
         app_py.write_text(
             "from webcompy.app import WebComPyApp\n"
             "from webcompy.components._generator import define_component\n"
-            "from webcompy.elements import html\n\n"
+            "from webcompy.elements import raw as html\n\n"
             "@define_component()\n"
             "def WorkerCfgRoot(context):\n"
             "    return html.DIV({}, 'ok')\n\n"

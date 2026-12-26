@@ -7,7 +7,8 @@ import pytest
 
 from tests.unit.conftest import FakeDOMNode
 from webcompy.components import define_component, on_after_rendering, on_before_destroy, on_before_rendering
-from webcompy.elements import Transition, html
+from webcompy.elements import Transition
+from webcompy.elements import raw as html
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._transition import TransitionElement
 from webcompy.exception import WebComPyException

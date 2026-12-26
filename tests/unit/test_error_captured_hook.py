@@ -5,7 +5,7 @@ import pytest
 from webcompy.components import ComponentContext, define_component, on_error_captured
 from webcompy.components._hooks import _active_component_context
 from webcompy.components._libs import Context
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy_testing import TestRenderer
 
 

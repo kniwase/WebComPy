@@ -9,7 +9,7 @@ from webcompy.components._component import HeadPropsStore
 from webcompy.components._generator import ComponentStore
 from webcompy.di import DIScope
 from webcompy.di._keys import _COMPONENT_STORE_KEY, _HEAD_PROPS_KEY
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.elements.types._dynamic import DynamicElement
 from webcompy.router._lazy import LazyComponentGenerator, lazy
 from webcompy.router._pages import WebComPyRouterException

@@ -379,7 +379,7 @@ class TestHeadElementAppStyle:
     def test_append_script_pre_paint_routes_to_pre_paint_list(self):
         from webcompy.app import WebComPyApp
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_testing import create_test_app
 
         @define_component()
@@ -537,7 +537,7 @@ class TestPrePaintStyleRuntime:
     def test_shared_runner_emitted_once_and_ordered_before_pre_paint_scripts_and_links(self):
         from webcompy.app import PrePaintStyle, pre_paint_vars
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_testing import create_test_app
 
         @define_component()
@@ -649,7 +649,7 @@ class TestPrePaintStyleRuntime:
     async def test_ssr_cookie_parity_case_insensitive_and_fallback(self):
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy_testing import create_test_app
 
         spec = pre_paint_vars(
@@ -701,7 +701,7 @@ class TestPrePaintStyleRuntime:
     def test_local_and_session_storage_json_unwrap_write_and_invalid_variant_guard(self):
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
         from webcompy_server import ServerRenderContext
         from webcompy_testing import FakeBrowserDOMPort, FakeStoragePort, create_test_app
@@ -767,7 +767,7 @@ class TestPrePaintStyleRuntime:
 
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
         from webcompy_server import ServerRenderContext
         from webcompy_testing import FakeBrowserDOMPort, FakeStoragePort, create_test_app
@@ -811,7 +811,7 @@ class TestPrePaintStyleRuntime:
     def test_use_pre_paint_style_errors_and_multi_context_isolation(self):
         from webcompy.app import PrePaintStyle, pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import COOKIE_PORT_KEY
         from webcompy_testing import create_test_app
 
@@ -858,7 +858,7 @@ class TestPrePaintStyleRuntime:
     def test_hydration_deferral_no_revert_and_cleanup(self):
         from webcompy.app import pre_paint_vars, use_pre_paint_style
         from webcompy.components._generator import define_component
-        from webcompy.elements import html
+        from webcompy.elements import raw as html
         from webcompy.ports._keys import DOM_PORT_KEY, STORAGE_PORT_KEY
         from webcompy_server import ServerRenderContext
         from webcompy_testing import FakeStoragePort, create_test_app

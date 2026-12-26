@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.router import Router
 from webcompy.router._pages import RouterPage, WebComPyRouterException
 

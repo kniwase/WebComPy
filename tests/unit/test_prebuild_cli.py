@@ -41,7 +41,7 @@ def _write_cli_project(root: Path, *, with_resources: bool = True, with_static_r
         "from webcompy import load_text\n"
         "from webcompy.app import WebComPyApp, WebComPyAppConfig\n"
         "from webcompy.components import define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import raw as html\n"
         "from webcompy.router import Router, RouterView\n\n"
         "@define_component()\n"
         "def HomeView(_ctx):\n"

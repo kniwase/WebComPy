@@ -38,7 +38,7 @@ def test_create_text_node_and_query_selector(app, dom_root):
 
 def test_static_element_template_clone_and_single_text(app, dom_root):
     from webcompy.di import inject
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
     from webcompy.ports._keys import DOM_PORT_KEY
@@ -91,7 +91,7 @@ def test_static_element_template_clone_and_single_text(app, dom_root):
 def test_static_subtree_hydration_preserves_dom_identity_without_expanding_children(app, dom_root):
     import js
 
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.elements.types._element import Element
     from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 

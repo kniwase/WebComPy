@@ -98,7 +98,7 @@ Registration is what lets `webcompy start`, `webcompy generate`, and `webcompy p
 
 ```python
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, p
+from webcompy.elements import button, div, p
 from webcompy.signal import use_state
 from webcompy.worker import use_worker
 
@@ -379,7 +379,7 @@ def process_chunk(chunk: FrameChunk, factor: int = 1) -> FrameChunk:
 import functools
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.html import button, div, span
+from webcompy.elements import button, div, span
 from webcompy.signal import use_state
 from webcompy.worker import WorkerExecutionError, as_completed, use_worker_executor
 

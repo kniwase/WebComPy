@@ -76,7 +76,7 @@ def _make_app(base_url: str = "/", router=None):
 
 
 def _make_router(pages: list[dict], mode: str = "history"):
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
     from webcompy.router._router import Router
 
     def setup(ctx):
@@ -88,7 +88,7 @@ def _make_router(pages: list[dict], mode: str = "history"):
 
 def _make_page_component():
     from webcompy.components import define_component
-    from webcompy.elements import html
+    from webcompy.elements import raw as html
 
     @define_component()
     def TestPage(ctx):

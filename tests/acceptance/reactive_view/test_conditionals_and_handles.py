@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
-from webcompy.html import div, h1, p, section, span
+from webcompy.elements import div, h1, p, section, span
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal
 from webcompy_testing import TestRenderer

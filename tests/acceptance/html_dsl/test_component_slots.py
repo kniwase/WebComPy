@@ -7,12 +7,10 @@ from typing import Any
 
 import pytest
 
-from webcompy import html
 from webcompy.components import ComponentContext, WebComPyComponentException, define_component
 from webcompy.di import InjectKey, inject, provide
-from webcompy.elements import repeat, switch
+from webcompy.elements import div, h2, p, raw, repeat, slot, span, switch
 from webcompy.elements.types import FragmentElement
-from webcompy.html import div, h2, p, slot, span
 from webcompy.signal import ReactiveList, Signal
 from webcompy_testing import TestRenderer
 
@@ -77,7 +75,7 @@ def test_invalid_slot_usage_and_non_component_child_paths_rejected() -> None:
 
     slot_entry: Any = slot("header")[h2["Title"]]
     with pytest.raises(WebComPyComponentException):
-        _ = html.DIV({}, slot_entry)
+        _ = raw.DIV({}, slot_entry)
 
     @define_component()
     def BadRoot(context: ComponentContext[None]):
@@ -187,10 +185,10 @@ def test_eager_slot_with_non_rederivable_legacy_element_raises_on_second_request
 
     @define_component()
     def HostComp(context: ComponentContext[None]):
-        return box_gen(open=open_sig)[slot("header")[html.DIV({}, "legacy")]]
+        return box_gen(open=open_sig)[slot("header")[raw.DIV({}, "raw")]]
 
     with TestRenderer.render(HostComp) as result:
-        assert "legacy" in result.to_html()
+        assert "raw" in result.to_html()
         open_sig.value = False
         open_sig.value = True
         assert len(captured_errors) == 1

@@ -24,7 +24,7 @@ from webcompy.components._hooks import use_async_result
 from webcompy.components._libs import generate_id
 from webcompy.di._keys import HYDRATION_DATA_KEY, HYDRATION_SIGNAL_DATA_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.hydration._collect import collect_transfer_data
 from webcompy.hydration._payload import TransferAsyncResultEntry
 from webcompy.signal import use_state

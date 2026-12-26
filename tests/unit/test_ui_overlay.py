@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from webcompy.components import define_component
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.signal import Signal, use_state
 from webcompy_testing import TestRenderer
 

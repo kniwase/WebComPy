@@ -8,7 +8,8 @@ from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
-from webcompy.elements import DomNodeRef, create_element, repeat
+from webcompy.elements import DomNodeRef, repeat
+from webcompy.elements.raw import create_element
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY

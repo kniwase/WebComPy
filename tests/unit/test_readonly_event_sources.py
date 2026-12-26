@@ -14,7 +14,7 @@ from webcompy.components import define_component
 from webcompy.components._context_manager import ComponentRenderState, component_context
 from webcompy.components._hooks import on_before_destroy
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal._effect import EffectScope
 from webcompy_testing import FakeBrowserHostPort, TestRenderer

@@ -103,7 +103,7 @@ def test_webcompy_reexports_and_app_workers_are_lazy() -> None:
                     "from webcompy.components import define_component",
                     "@define_component('lazy-worker-root')",
                     "def LazyWorkerRoot(ctx):",
-                    "    from webcompy.elements import html",
+                    "    from webcompy.elements import raw as html",
                     "    return html.DIV({}, 'ok')",
                     "app = WebComPyApp(root_component=LazyWorkerRoot, config=WebComPyAppConfig())",
                     "mod_before = 'webcompy.worker' in sys.modules",

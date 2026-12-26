@@ -6,7 +6,7 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.html import button, div, h1, h2, input_, li, p, span, ul
+from webcompy.elements import button, div, h1, h2, input_, li, p, span, ul
 from webcompy.ports import FetchMiddleware, FetchNext, FetchRequest, FetchStream, Response, add_fetch_middleware
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveList, use_reactive_list, use_state

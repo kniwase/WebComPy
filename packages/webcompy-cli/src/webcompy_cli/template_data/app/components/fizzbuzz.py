@@ -5,8 +5,7 @@ from webcompy.components import (
     define_component,
     on_before_rendering,
 )
-from webcompy.elements import DOMEvent
-from webcompy.html import button, div, h2, li, p, ul
+from webcompy.elements import DOMEvent, button, div, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_computed, use_state

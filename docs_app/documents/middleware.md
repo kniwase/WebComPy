@@ -21,7 +21,7 @@ Install fetch middlewares through `add_fetch_middleware` (`webcompy.ports`) and 
 ```python
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.ajax import HttpClient
-from webcompy.html import p
+from webcompy.elements import p
 from webcompy.ports import FetchNext, FetchRequest, add_fetch_middleware
 from webcompy import use_computed
 

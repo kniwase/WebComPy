@@ -1,7 +1,7 @@
 from contextlib import suppress
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
-from webcompy.html import aside, button, div, nav, span
+from webcompy.elements import aside, button, div, nav, span
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext, RouterLink, RouterView, use_router
 from webcompy.signal import use_computed, use_state

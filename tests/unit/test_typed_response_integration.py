@@ -14,7 +14,7 @@ from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
 from webcompy.di._scope import DIScope
-from webcompy.elements import html
+from webcompy.elements import raw as html
 from webcompy.ports._fetch import Response as PortResponse
 from webcompy.ports._keys import FETCH_PORT_KEY
 from webcompy.signal import use_state
