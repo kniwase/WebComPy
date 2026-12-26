@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from typing import Any, cast
 
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
@@ -30,7 +31,7 @@ class _InitCountingPlugin(WebComPyPlugin):
 class TestPluginRenderContextInit:
     def test_on_render_context_init_called_per_request(self):
         test_module = sys.modules[__name__]
-        test_module._InitCountingPlugin = _InitCountingPlugin
+        cast("Any", test_module)._InitCountingPlugin = _InitCountingPlugin
         try:
             app = create_test_app(
                 root_component=PluginTestRoot,
@@ -41,7 +42,7 @@ class TestPluginRenderContextInit:
 
             instances = app._plugin_manager._plugin_instances
             assert len(instances) == 1
-            assert instances[0].init_count == 2
+            assert cast("Any", instances[0]).init_count == 2
 
             ctx2.dispose()
             ctx1.dispose()
@@ -65,7 +66,7 @@ class TestPluginRenderContextInit:
         pm = PluginManager(app)
 
         test_module = sys.modules[__name__]
-        test_module._ManualInitPlugin = ManualInitPlugin
+        cast("Any", test_module)._ManualInitPlugin = ManualInitPlugin
         try:
             pm.discover(["tests.unit.test_plugin_render_context_init:_ManualInitPlugin"])
             pm.init_all()
@@ -75,7 +76,7 @@ class TestPluginRenderContextInit:
             ctx2 = app.create_render_context()
             pm.init_render_context(ctx2)
 
-            assert pm._plugin_instances[0].init_count == 2
+            assert cast("Any", pm._plugin_instances[0]).init_count == 2
 
             ctx2.dispose()
             ctx1.dispose()

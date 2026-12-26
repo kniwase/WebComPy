@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import contextvars
-from typing import ClassVar
+from typing import Any, ClassVar, cast
 
 from webcompy.components._component import _active_app_context, _get_app_instance, _set_app_instance
 from webcompy.components._generator import define_component
@@ -50,15 +50,18 @@ class TestRenderContextDispose:
         di_scope = ctx._di_scope
 
         ctx.dispose()
+        assert di_scope is not None
         assert di_scope._disposed is True
 
     def test_di_scope_children_disposed(self):
         app = create_test_app(root_component=DisposeTestRoot)
         ctx = app.create_render_context()
         di_scope = ctx._di_scope
+        assert di_scope is not None
         child = di_scope.create_child()
 
         ctx.dispose()
+        assert di_scope is not None
         assert di_scope._disposed is True
         assert child._disposed is True
 
@@ -99,7 +102,7 @@ class TestDisposeUnwindsActiveDescendant:
         app = create_test_app(root_component=DisposeTestRoot)
         app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
-        child = ctx._di_scope.create_child()
+        child = cast("Any", ctx._di_scope).create_child()
         child.provide("probe-key", "probe-value")
         _active_di_scope.set(child)
 
@@ -113,7 +116,7 @@ class TestDisposeUnwindsActiveDescendant:
         app = create_test_app(root_component=DisposeTestRoot)
         app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
-        child = ctx._di_scope.create_child()
+        child = cast("Any", ctx._di_scope).create_child()
         grandchild = child.create_child()
         _active_di_scope.set(grandchild)
 
@@ -127,7 +130,7 @@ class TestDisposeUnwindsActiveDescendant:
         app = create_test_app(root_component=DisposeTestRoot)
         app._render_context_class = _LiveClientServerRenderContext
         ctx = app.create_render_context()
-        child = ctx._di_scope.create_child()
+        child = cast("Any", ctx._di_scope).create_child()
         _active_di_scope.set(child)
 
         ctx.dispose()
@@ -138,6 +141,7 @@ class TestDisposeUnwindsActiveDescendant:
         app = create_test_app(root_component=DisposeTestRoot)
         app._render_context_class = _LiveClientServerRenderContext
         ctx1 = app.create_render_context()
+        assert ctx1._di_scope is not None
         child1 = ctx1._di_scope.create_child()
         ctx2 = app.create_render_context()
         _active_di_scope.set(child1)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from tests.unit.conftest import FakeDOMNode
@@ -60,7 +62,7 @@ class TestElementDetachFromNode:
         el._adopt_node(node)
         proxy = next(h for et, h in node._event_listeners if et == "click")
         el._detach_from_node()
-        proxy.destroy.assert_called()
+        cast("Any", proxy).destroy.assert_called()
 
     def test_detach_clears_node_cache(self, fake_browser_full):
         el = _setup_element("div", {"class": "test"})
@@ -465,7 +467,7 @@ class TestSwitchElementRefreshPatching:
         sw, _cond = self._setup_switch()
         await sw._render()
         assert len(sw._children) == 1
-        assert sw._children[0]._tag_name == "span"
+        assert cast("Any", sw._children[0])._tag_name == "span"
 
         old_node = sw._children[0]._node_cache
 
@@ -481,7 +483,7 @@ class TestSwitchElementRefreshPatching:
                 await child._render()
 
         assert len(sw._children) == 1
-        assert sw._children[0]._tag_name == "span"
+        assert cast("Any", sw._children[0])._tag_name == "span"
         assert sw._children[0]._node_cache is old_node
 
     @pytest.mark.asyncio
@@ -489,7 +491,7 @@ class TestSwitchElementRefreshPatching:
         sw, _cond = self._setup_switch()
         await sw._render()
         assert len(sw._children) == 1
-        assert sw._children[0]._tag_name == "span"
+        assert cast("Any", sw._children[0])._tag_name == "span"
 
         old_node = sw._children[0]._node_cache
 
@@ -503,7 +505,7 @@ class TestSwitchElementRefreshPatching:
                 await child._render()
 
         assert len(sw._children) == 1
-        assert sw._children[0]._tag_name == "span"
+        assert cast("Any", sw._children[0])._tag_name == "span"
         assert sw._children[0]._node_cache is old_node
 
     @pytest.mark.asyncio
@@ -511,7 +513,7 @@ class TestSwitchElementRefreshPatching:
         sw, cond = self._setup_switch()
         await sw._render()
         assert len(sw._children) == 1
-        assert sw._children[0]._tag_name == "span"
+        assert cast("Any", sw._children[0])._tag_name == "span"
 
         cond.value = False
         cond1 = Signal(True)
@@ -542,7 +544,7 @@ class TestSwitchElementRefreshPatching:
         await asyncio.sleep(0)
 
         assert len(sw2._children) == 1
-        assert sw2._children[0]._tag_name == "div"
+        assert cast("Any", sw2._children[0])._tag_name == "div"
         assert sw2._children[0]._mounted is True
 
     @pytest.mark.asyncio

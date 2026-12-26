@@ -11,6 +11,8 @@ Covers:
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.components import ComponentContext, define_component
@@ -42,7 +44,7 @@ class _FakeComponentCtx:
 
 def _make_state(name: str = "TestComp", transfer_id: str | None = None) -> ComponentRenderState:
     return ComponentRenderState(
-        context=_FakeComponentCtx(name, transfer_id),  # pyright: ignore[reportArgumentType]
+        context=cast("Any", _FakeComponentCtx(name, transfer_id)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )
@@ -75,14 +77,14 @@ class TestHydrationPayloadOpenCheck:
         assert _is_hydration_payload_open() is True
 
     def test_open_when_context_exists_but_not_closed(self):
-        token = _active_app_context.set(_FakeAppCtx(closed=False))  # pyright: ignore[reportArgumentType]
+        token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=False)))
         try:
             assert _is_hydration_payload_open() is True
         finally:
             _active_app_context.reset(token)
 
     def test_closed_when_context_marks_payload_closed(self):
-        token = _active_app_context.set(_FakeAppCtx(closed=True))  # pyright: ignore[reportArgumentType]
+        token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=True)))
         try:
             assert _is_hydration_payload_open() is False
         finally:
@@ -93,7 +95,7 @@ class TestHydrationPayloadOpenCheck:
         assert _is_hydration_payload_open() is False
 
     def test_open_when_context_lacks_the_flag(self):
-        token = _active_app_context.set(object())  # pyright: ignore[reportArgumentType]
+        token = _active_app_context.set(cast("Any", object()))
         try:
             assert _is_hydration_payload_open() is True
         finally:
@@ -108,7 +110,7 @@ class TestUseStateGating:
         scope = DIScope()
         scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload)
         token = _active_di_scope.set(scope)
-        app_token = _active_app_context.set(_FakeAppCtx(closed=False))  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=False)))
         try:
             with component_context(state):
                 calls: list[str] = []
@@ -126,7 +128,7 @@ class TestUseStateGating:
         scope = DIScope()
         scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload)
         token = _active_di_scope.set(scope)
-        app_token = _active_app_context.set(_FakeAppCtx(closed=True))  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=True)))
         try:
             with component_context(state):
                 calls: list[str] = []
@@ -144,7 +146,7 @@ class TestUseStateGating:
         scope = DIScope()
         scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload)
         token = _active_di_scope.set(scope)
-        app_token = _active_app_context.set(_FakeAppCtx(closed=True))  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=True)))
         try:
             with component_context(state):
                 s = use_state("k", lambda: "fresh")
@@ -161,7 +163,7 @@ class TestUseAsyncResultGating:
         scope = DIScope()
         scope.provide(HYDRATION_DATA_KEY, {cid: TransferAsyncResultEntry(state="success", data="stale-ok")})
         token = _active_di_scope.set(scope)
-        app_token = _active_app_context.set(_FakeAppCtx(closed=False))  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=False)))
         try:
             with component_context(state):
 
@@ -183,7 +185,7 @@ class TestUseAsyncResultGating:
         scope = DIScope()
         scope.provide(HYDRATION_DATA_KEY, {cid: TransferAsyncResultEntry(state="success", data="stale-ok")})
         token = _active_di_scope.set(scope)
-        app_token = _active_app_context.set(_FakeAppCtx(closed=True))  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", _FakeAppCtx(closed=True)))
         try:
             with component_context(state):
 
@@ -280,7 +282,7 @@ class TestMultiInstanceTransfer:
         scope = DIScope()
         scope.provide(HYDRATION_SIGNAL_DATA_KEY, payload)
         fake_app = _FakeAppCtx(closed=False)
-        app_token = _active_app_context.set(fake_app)  # pyright: ignore[reportArgumentType]
+        app_token = _active_app_context.set(cast("Any", fake_app))
         try:
             with TestRenderer.render(MultiRoot, parent_scope=scope) as result:
                 rendered = result.to_html()
@@ -291,13 +293,13 @@ class TestMultiInstanceTransfer:
                     def __init__(self, children: list) -> None:
                         self._children = children
 
-                collected = collect_transfer_data(_FakeRoot([result._instance]))  # pyright: ignore[reportArgumentType]
+                collected = collect_transfer_data(cast("Any", _FakeRoot([result._instance])))
                 signals = collected.signals
                 assert set(signals.keys()) == {f"{leaf_id}#0", f"{leaf_id}#1"}
                 assert signals[f"{leaf_id}#0"]["value"] == 11
                 assert signals[f"{leaf_id}#1"]["value"] == 22
 
-                leaves = [c for c in result._instance._children[0]._children]
+                leaves = [cast("Any", c) for c in result._instance._children[0]._children]
                 assert leaves[0]._property["component_id"] == leaf_id
                 assert leaves[0]._property["transfer_id"] == f"{leaf_id}#0"
                 assert leaves[1]._property["transfer_id"] == f"{leaf_id}#1"
@@ -321,7 +323,7 @@ class TestMultiInstanceTransfer:
 @pytest.mark.parametrize("closed", [True, False])
 def test_payload_close_flag_isolation_between_apps(closed: bool):
     other = _FakeAppCtx(closed=closed)
-    token = _active_app_context.set(other)  # pyright: ignore[reportArgumentType]
+    token = _active_app_context.set(cast("Any", other))
     try:
         assert _is_hydration_payload_open() is (not closed)
     finally:
@@ -336,9 +338,9 @@ class TestResolveActiveRenderContext:
 
         app_ctx = object()
         app = type("_App", (), {"_render_context_cv": ContextVar("_rt_cv", default=None)})()
-        token = _active_app_context.set(app_ctx)  # pyright: ignore[reportArgumentType]
+        token = _active_app_context.set(cast("Any", app_ctx))
         try:
-            assert _resolve_active_render_context(app) is app_ctx  # pyright: ignore[reportArgumentType]
+            assert _resolve_active_render_context(cast("Any", app)) is app_ctx
         finally:
             _active_app_context.reset(token)
 
@@ -352,7 +354,7 @@ class TestResolveActiveRenderContext:
         app = type("_App", (), {"_render_context_cv": cv})()
         cv.set(app_ctx)
         try:
-            assert _resolve_active_render_context(app) is app_ctx  # pyright: ignore[reportArgumentType]
+            assert _resolve_active_render_context(cast("Any", app)) is app_ctx
         finally:
             cv.set(None)
 
@@ -365,7 +367,7 @@ class TestResolveActiveRenderContext:
         app = type("_App", (), {"_render_context_cv": ContextVar("_rt_cv", default=None)})()
         _set_app_instance(app_ctx)
         try:
-            assert _resolve_active_render_context(app) is app_ctx  # pyright: ignore[reportArgumentType]
+            assert _resolve_active_render_context(cast("Any", app)) is app_ctx
         finally:
             _set_app_instance(None)
 
@@ -375,7 +377,7 @@ class TestResolveActiveRenderContext:
         from webcompy.app._root_component import _resolve_active_render_context
 
         app = type("_App", (), {"_render_context_cv": ContextVar("_rt_cv", default=None)})()
-        assert _resolve_active_render_context(app) is None  # pyright: ignore[reportArgumentType]
+        assert _resolve_active_render_context(cast("Any", app)) is None
 
 
 class _DummyParent:

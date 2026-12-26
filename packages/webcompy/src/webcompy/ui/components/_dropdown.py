@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._dropdown import Dropdown as HeadlessDropdown
 from webcompy.ui.headless._dropdown import DropdownProps as HeadlessDropdownProps
 
@@ -13,7 +14,7 @@ from webcompy.ui.headless._dropdown import DropdownProps as HeadlessDropdownProp
 class DropdownProps(TypedDict, total=False):
     """Props for the themed ``Dropdown``."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     transition_name: str | None
     class_name: str
@@ -55,7 +56,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     if default_content is not None:
         slots["default"] = lambda: default_content
     headless_props: HeadlessDropdownProps = {
-        "open": props.get("open", False),  # type: ignore[typeddict-item]
+        "open": props.get("open", False),
         "transition_name": props.get("transition_name", "webcompy-dropdown"),
         "class_name": _compose_class("webcompy-dropdown", props.get("class_name", "")),
         "class_trigger": _compose_class("webcompy-dropdown-trigger", props.get("class_trigger", "")),

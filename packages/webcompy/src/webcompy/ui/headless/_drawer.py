@@ -28,7 +28,7 @@ from webcompy.ui.headless._overlay_utils import (
 class DrawerProps(TypedDict, total=False):
     """Props for the headless ``Drawer`` component."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     edge: Literal["left", "right", "top", "bottom"]
     aria_label: str

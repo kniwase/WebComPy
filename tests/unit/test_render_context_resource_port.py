@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from webcompy.app._app import WebComPyApp
@@ -13,25 +14,25 @@ from webcompy_server.ports._resource import ServerResourcePort
 
 class TestConfigureServerContextResourcePort:
     def test_resource_port_kwarg_sets_app_attribute(self, tmp_path) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         port = ServerResourcePort(tmp_path, frozenset())
         configure_server_context(app, resource_port=port)
         assert app._server_resource_port is port
 
     def test_default_kwarg_leaves_attribute_none(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         assert app._server_resource_port is None
 
     def test_explicit_none_does_not_set_attribute(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app, resource_port=None)
         assert app._server_resource_port is None
 
 
 class TestServerRenderContextResourcePortInjection:
     def test_resource_port_provided_when_configured(self, tmp_path) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         port = ServerResourcePort(tmp_path, frozenset({"a.html"}))
         configure_server_context(app, resource_port=port)
         ctx = app.create_render_context("/", initial_theme=None)
@@ -45,7 +46,7 @@ class TestServerRenderContextResourcePortInjection:
             ctx.dispose()
 
     def test_resource_port_not_provided_when_omitted(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         ctx = app.create_render_context("/", initial_theme=None)
         try:

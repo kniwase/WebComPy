@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from webcompy.app._app import WebComPyApp
@@ -24,7 +25,7 @@ class _CustomMarkdownParser(MarkdownPort):
 
 class TestServerRenderContextMarkdownPortDefault:
     def test_default_markdown_parser_provided(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         ctx = app.create_render_context("/", initial_theme=None)
         try:
@@ -34,7 +35,7 @@ class TestServerRenderContextMarkdownPortDefault:
             ctx.dispose()
 
     def test_default_markdown_parser_is_fresh_instance(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         ctx = app.create_render_context("/", initial_theme=None)
         try:
@@ -47,7 +48,7 @@ class TestServerRenderContextMarkdownPortDefault:
 
 class TestServerRenderContextMarkdownPortOverride:
     def test_custom_parser_overrides_default_via_app_provide(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         custom = _CustomMarkdownParser(tag="custom-md")
         app.provide(MARKDOWN_PORT_KEY, custom)
@@ -60,7 +61,7 @@ class TestServerRenderContextMarkdownPortOverride:
             ctx.dispose()
 
     def test_custom_parser_renders_via_injected_port(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         custom = _CustomMarkdownParser(tag="x-md")
         app.provide(MARKDOWN_PORT_KEY, custom)
@@ -73,7 +74,7 @@ class TestServerRenderContextMarkdownPortOverride:
             ctx.dispose()
 
     def test_custom_parser_overrides_default_when_called_before_context(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         custom = _CustomMarkdownParser(tag="early-md")
         app.provide(MARKDOWN_PORT_KEY, custom)
@@ -88,7 +89,7 @@ class TestServerRenderContextMarkdownPortOverride:
 
 class TestServerRenderContextMarkdownPortGlobalInject:
     def test_global_inject_returns_default_while_context_active(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         ctx = app.create_render_context("/", initial_theme=None)
         try:
@@ -98,7 +99,7 @@ class TestServerRenderContextMarkdownPortGlobalInject:
             ctx.dispose()
 
     def test_global_inject_returns_custom_when_overridden(self) -> None:
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
         custom = _CustomMarkdownParser(tag="global-md")
         app.provide(MARKDOWN_PORT_KEY, custom)

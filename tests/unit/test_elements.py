@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Any, Protocol, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -52,7 +52,7 @@ class TestDomNodeRef:
             pass
 
         node = FakeNode()
-        ref.__init_node__(node)
+        ref.__init_node__(cast("Any", node))
         assert ref._node is node
 
     def test_reset_node_clears(self):
@@ -61,7 +61,7 @@ class TestDomNodeRef:
         class FakeNode:
             pass
 
-        ref.__init_node__(FakeNode())
+        ref.__init_node__(cast("Any", FakeNode()))
         ref.__reset_node__()
         assert ref._node is None
 
@@ -84,7 +84,7 @@ class TestGenerators:
         ref = DomNodeRef()
         el = create_element(
             "div",
-            {"class": "test", "id": "x", "@click": lambda: None, ":ref": ref},
+            cast("Any", {"class": "test", "id": "x", "@click": lambda: None, ":ref": ref}),
         )
         assert el._attrs == {"class": "test", "id": "x"}
         assert "click" in el._event_handlers
@@ -262,31 +262,31 @@ class TestElementBookkeepingAndComponentMemoization:
         assert leaf._get_belonging_component() == ""
 
         inner = create_element("span", {}, leaf)
-        inner._parent = parent_a  # type: ignore[assignment]
+        inner._parent = cast("Any", parent_a)
         assert leaf._get_belonging_component() == "cid-a"
         assert leaf._get_belonging_component() == "cid-a"
         assert inner._get_processed_attrs()["webcompy-cid-cid-a"] == ""
         assert parent_a.calls == 1
 
-        inner._parent = parent_b  # type: ignore[assignment]
+        inner._parent = cast("Any", parent_b)
         assert leaf._get_belonging_component() == "cid-b"
         assert inner._get_belonging_component() == "cid-b"
         assert parent_b.calls == 1
 
         frag_child = create_element("em", {}, "x")
         frag = FragmentElement([frag_child])
-        frag._parent = parent_a  # type: ignore[assignment]
+        frag._parent = cast("Any", parent_a)
         assert frag_child._get_belonging_component() == "cid-a"
         assert frag_child._get_belonging_component() == "cid-a"
-        frag._parent = parent_b  # type: ignore[assignment]
+        frag._parent = cast("Any", parent_b)
         assert frag_child._get_belonging_component() == "cid-b"
 
         boundary = ErrorBoundaryElement(children=lambda: create_element("p", {}, "ok"), fallback=lambda e, r: None)
-        boundary._parent = parent_a  # type: ignore[assignment]
+        boundary._parent = cast("Any", parent_a)
         boundary_child = boundary._generate_boundary_children(boundary._children_generator)[0]
         boundary._children = [boundary_child]
         assert boundary_child._get_belonging_component() == "cid-a"
-        boundary._parent = parent_b  # type: ignore[assignment]
+        boundary._parent = cast("Any", parent_b)
         assert boundary_child._get_belonging_component() == "cid-b"
 
 
@@ -325,7 +325,7 @@ class TestHybridStaticSubtreeElement:
             parent._get_belonging_component.return_value = "42"
 
             el = Element._with_static_children("p", {"class": "lead"}, {}, None, spec)
-            el._parent = parent
+            el._parent = cast("Any", parent)
             el._node_idx = 0
             await el._render()
 
@@ -399,7 +399,7 @@ class TestHybridStaticSubtreeElement:
             parent._get_belonging_component.return_value = "7"
 
             el = Element._with_static_children("p", {"class": "lead"}, {}, None, spec)
-            el._parent = parent
+            el._parent = cast("Any", parent)
             el._node_idx = 0
             await el._render()
 

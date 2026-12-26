@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -95,7 +95,7 @@ class TestRenderMarkdownMultiRoot:
         h1, p = result._pending_children
         assert isinstance(h1, Element) and h1._tag_name == "h1"
         assert isinstance(p, Element) and p._tag_name == "p"
-        assert p._children[0]._text == "Text."
+        assert cast("Any", p._children[0])._text == "Text."
 
     def test_empty_markdown_returns_empty_fragment(self):
         with _markdown_di_scope():
@@ -121,8 +121,8 @@ class TestRenderMarkdownInterpolation:
         sig_child = result._children[1]
         assert isinstance(sig_child, TextElement)
         assert sig_child._text is sig
-        assert result._children[0]._text == "Hello, "
-        assert result._children[2]._text == "!"
+        assert cast("Any", result._children[0])._text == "Hello, "
+        assert cast("Any", result._children[2])._text == "!"
 
     def test_signal_value_reflects_current_state(self):
         sig = Signal("a")
@@ -198,7 +198,7 @@ class TestRenderMarkdownForBlock:
             lis = [c for c in ul._children if isinstance(c, Element) and c._tag_name == "li"]
             assert len(lis) == 3
             for li in lis:
-                text = li._children[0]._text
+                text = cast("Any", li._children[0])._text
                 assert text in ("a", "b", "c")
 
     def test_for_and_endfor_directives_p_stripped(self):
@@ -253,7 +253,7 @@ class TestRenderMarkdownComponentTags:
                 result._ensure_setup()
         assert captured["title"] == "Hello"
         assert isinstance(result, ElementAbstract)
-        assert result._tag_name == "user-card"
+        assert cast("Any", result)._tag_name == "user-card"
         assert _extract_text(result) == "Hello"
 
     def test_component_tag_in_html_block_alongside_paragraph(self):
@@ -278,9 +278,9 @@ class TestRenderMarkdownComponentTags:
         assert len(result._pending_children) == 2
         p, badge = result._pending_children
         assert isinstance(p, Element) and p._tag_name == "p"
-        assert p._children[0]._text == "Hello"
+        assert cast("Any", p._children[0])._text == "Hello"
         assert isinstance(badge, ElementAbstract)
-        assert badge._tag_name == "my-badge"
+        assert cast("Any", badge)._tag_name == "my-badge"
         assert _extract_text(badge) == "World"
 
 
@@ -303,9 +303,9 @@ class TestRenderMarkdownFileLoading:
         assert isinstance(result, FragmentElement)
         h1, p = result._pending_children
         assert isinstance(h1, Element) and h1._tag_name == "h1"
-        assert h1._children[0]._text == "Title"
+        assert cast("Any", h1._children[0])._text == "Title"
         assert isinstance(p, Element) and p._tag_name == "p"
-        assert p._children[0]._text == "Hello"
+        assert cast("Any", p._children[0])._text == "Hello"
 
         recorded = port.get_recorded_resources()
         assert "page.md" in recorded

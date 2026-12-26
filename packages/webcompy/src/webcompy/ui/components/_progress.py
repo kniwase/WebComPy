@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._progress import Progress as HeadlessProgress
 from webcompy.ui.headless._progress import ProgressProps as HeadlessProgressProps
 
@@ -12,10 +13,10 @@ from webcompy.ui.headless._progress import ProgressProps as HeadlessProgressProp
 class ThemedProgressProps(TypedDict, total=False):
     """Props accepted by the themed ``Progress`` component."""
 
-    value: float
-    min: float
-    max: float
-    indeterminate: bool
+    value: float | SignalBase[float] | SignalBase[int]
+    min: float | SignalBase[float] | SignalBase[int]
+    max: float | SignalBase[float] | SignalBase[int]
+    indeterminate: bool | SignalBase[bool]
     aria_label: str
     class_name: str
     class_fill: str
@@ -48,10 +49,10 @@ def Progress(context: ComponentContext[ThemedProgressProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessProgressProps = {
-        "value": props.get("value", 0),  # type: ignore[typeddict-item]
-        "min": props.get("min", 0),  # type: ignore[typeddict-item]
-        "max": props.get("max", 100),  # type: ignore[typeddict-item]
-        "indeterminate": props.get("indeterminate", False),  # type: ignore[typeddict-item]
+        "value": props.get("value", 0),
+        "min": props.get("min", 0),
+        "max": props.get("max", 100),
+        "indeterminate": props.get("indeterminate", False),
         "aria_label": props.get("aria_label", ""),
         "class_name": _compose_class("webcompy-progress", props.get("class_name", "")),
         "class_fill": _compose_class("webcompy-progress-fill", props.get("class_fill", "")),

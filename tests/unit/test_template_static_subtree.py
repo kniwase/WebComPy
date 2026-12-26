@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from typing import Any, cast
 
 from webcompy.components import define_component
 from webcompy.components._component import HeadPropsStore
@@ -46,16 +47,19 @@ def test_nested_static_template_skips_eager_children_and_expands_lazily():
         assert el._children_list == []
 
         parent_dom = port.create_element("div")
-        el._parent = type(
-            "_P",
-            (),
-            {
-                "_get_node": lambda s: parent_dom,
-                "_get_belonging_component": lambda s: "",
-                "_get_belonging_components": lambda s: (),
-                "_re_index_children": lambda s, r: None,
-            },
-        )()  # type: ignore[assignment]
+        el._parent = cast(
+            "Any",
+            type(
+                "_P",
+                (),
+                {
+                    "_get_node": lambda s: parent_dom,
+                    "_get_belonging_component": lambda s: "",
+                    "_get_belonging_components": lambda s: (),
+                    "_re_index_children": lambda s, r: None,
+                },
+            )(),
+        )
         el._node_idx = 0
         run_sync(el._render())
         assert el._children_list == []
@@ -117,20 +121,20 @@ def test_registered_non_hyphenated_component_inside_subtree_disables_static_coll
 
 def test_html5_boundary_constructs_bypass_unsafe_template_batching():
     bare_table_ast = parse_template("<table><tr><td>a</td></tr></table>")
-    assert bare_table_ast[0]._static_children is None  # type: ignore[union-attr]
+    assert cast("Any", bare_table_ast[0])._static_children is None
 
     explicit_table_ast = parse_template("<table><tbody><tr><td>a</td></tr></tbody></table>")
-    assert explicit_table_ast[0]._static_children is not None  # type: ignore[union-attr]
+    assert cast("Any", explicit_table_ast[0])._static_children is not None
 
     pre_nl_ast = parse_template("<pre>\ncode</pre>")
-    assert pre_nl_ast[0]._static_children is None  # type: ignore[union-attr]
+    assert cast("Any", pre_nl_ast[0])._static_children is None
 
     pre_inline_ast = parse_template("<pre><code>code</code></pre>")
-    assert pre_inline_ast[0]._static_children is not None  # type: ignore[union-attr]
+    assert cast("Any", pre_inline_ast[0])._static_children is not None
 
     for tag in ("svg", "math", "template", "noscript", "textarea"):
         ast = parse_template(f"<{tag}><span>inner</span></{tag}>")
-        assert ast[0]._static_children is None  # type: ignore[union-attr]
+        assert cast("Any", ast[0])._static_children is None
 
 
 def test_scoped_cid_applies_to_descendants_except_br_in_static_subtree():

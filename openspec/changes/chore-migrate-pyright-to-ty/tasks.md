@@ -23,7 +23,7 @@
 
 ## 5. Full Unit Test Layer (`tests/unit/`, 281 files)
 
-- [ ] 5.1 **(<= 2h)** Resolve `ty` diagnostics in `tests/unit/` batch 1 (core elements, template, hydration, transition, bind, markdown: `test_transition.py`, `test_template_binder.py`, `test_hydration_*.py`, `test_markdown_*.py`, `test_bind.py`, `test_elements*.py`, and related files). Verify with `uv run ty check tests/unit/test_transition.py tests/unit/test_template_binder.py tests/unit/test_markdown_for.py tests/unit/test_bind.py && uv run python -m pytest tests/unit/ --tb=short`.
+- [x] 5.1 **(<= 2h)** Resolve `ty` diagnostics in `tests/unit/` batch 1 (core elements, template, hydration, transition, bind, markdown: `test_transition.py`, `test_template_binder.py`, `test_hydration_*.py`, `test_markdown_*.py`, `test_bind.py`, `test_elements*.py`, and related files). Verify with `uv run ty check tests/unit/test_transition.py tests/unit/test_template_binder.py tests/unit/test_markdown_for.py tests/unit/test_bind.py && uv run python -m pytest tests/unit/ --tb=short`.
 - [ ] 5.2 **(<= 2h)** Resolve `ty` diagnostics in `tests/unit/` batch 2 (UI, router, components, custom elements, docs demos: `test_ui_*.py`, `test_router_*.py`, `test_custom_element_*.py`, `test_docs_demos.py`, and related files). Verify with `uv run ty check tests/unit/test_ui_*.py tests/unit/test_router_*.py tests/unit/test_docs_demos.py && uv run python -m pytest tests/unit/ --tb=short`.
 - [ ] 5.3 **(<= 2h)** Resolve all remaining `ty` diagnostics and stale `# type: ignore[...]` / `# pyright: ignore[...]` comments across the rest of `tests/unit/` until `uv run ty check` reports 0 errors and 0 warnings across the entire repository. Verify with `uv run ty check && uv run python -m pytest tests/ --tb=short`.
 

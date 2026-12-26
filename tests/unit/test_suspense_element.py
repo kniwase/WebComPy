@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -87,7 +87,7 @@ class TestSuspenseScopeRestoration:
 
         self._scope_with_head_props(suspense_scope)
         el = self._suspense_with_provider()
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         original = _active_di_scope.get(None)
@@ -103,7 +103,7 @@ class TestSuspenseScopeRestoration:
         monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
         self._scope_with_head_props(suspense_scope)
         el = self._suspense_with_provider()
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         original = _active_di_scope.get(None)
@@ -120,7 +120,7 @@ class TestSuspenseScopeRestoration:
         self._scope_with_head_props(suspense_scope)
         suspense_scope.provide(HYDRATION_DATA_KEY, {generate_id("SuspenseProvideChild"): {"state": "success"}})
         el = self._suspense_with_provider()
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         original = _active_di_scope.get(None)
@@ -161,7 +161,7 @@ class TestSuspenseScopeRestoration:
             )
 
         el = SuspenseElement(fallback=lambda: html.P({}, "loading"), children=children_generator)
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         original = _active_di_scope.get(None)
@@ -223,7 +223,7 @@ class TestSuspenseElement:
             fallback=lambda: html.P({}, "loading"),
             children=lambda: html.DIV({"id": "content"}, "hello"),
         )
-        el._parent = parent
+        el._parent = cast("Any", parent)
         el._node_idx = 0
         await el._render()
 
@@ -256,7 +256,7 @@ class TestSuspenseElement:
             fallback=lambda: html.P({}, "loading..."),
             children=children_generator,
         )
-        el._parent = parent
+        el._parent = cast("Any", parent)
         el._node_idx = 0
         await el._render()
 
@@ -279,7 +279,7 @@ class TestSuspenseElement:
             children=lambda: html.DIV({}, "content"),
         )
         parent = _DummyParent()
-        el._parent = parent
+        el._parent = cast("Any", parent)
         assert el._children == []
 
     @pytest.mark.asyncio
@@ -291,7 +291,7 @@ class TestSuspenseElement:
             children=lambda: html.DIV({}, "content"),
         )
         parent = _DummyParent()
-        el._parent = parent
+        el._parent = cast("Any", parent)
         el._node_idx = 0
         await el._render()
 
@@ -310,7 +310,7 @@ class TestSuspenseElement:
             children=lambda: html.DIV({}, "content"),
         )
         parent = _DummyParent()
-        el._parent = parent
+        el._parent = cast("Any", parent)
 
         fallback = el._generate_fallback()
         assert len(fallback) == 1
@@ -345,7 +345,7 @@ class TestSuspenseHydrationOrdinals:
         app_ctx._transfer_ordinal_counters = {}
         app_ctx._transfer_probe_depth = 0
         app_ctx._hydration_payload_closed = False
-        app_token = _active_app_context.set(app_ctx)
+        app_token = _active_app_context.set(cast("Any", app_ctx))
 
         async def _noop():
             return None
@@ -377,7 +377,7 @@ class TestSuspenseHydrationOrdinals:
                 fallback=lambda: html.P({}, SuspenseOrdinalChild(None)),
                 children=children_generator,
             )
-            el._parent = _DummyParent()
+            el._parent = cast("Any", _DummyParent())
             el._node_idx = 0
 
             el._hydrate_node()
@@ -385,7 +385,7 @@ class TestSuspenseHydrationOrdinals:
             probe_child = probe["wrapper"]._children[0]
             fallback_child = el._children[0]._children[0]
             assert probe_child._property["transfer_id"] == f"{name_id}#0"
-            assert fallback_child._property["transfer_id"] == name_id
+            assert cast("Any", fallback_child)._property["transfer_id"] == name_id
             assert app_ctx._transfer_ordinal_counters["SuspenseOrdinalChild"] == 1
 
             later = SuspenseOrdinalChild(None)
@@ -434,7 +434,7 @@ class TestSuspenseTimeoutProbeDestroy:
                 self._async_results = []
 
         state = ComponentRenderState(
-            context=_Ctx(),
+            context=cast("Any", _Ctx()),
             effect_scope=EffectScope(),
             framework_cleanup=lambda: None,
         )
@@ -452,7 +452,7 @@ class TestSuspenseTimeoutProbeDestroy:
             children=lambda: html.DIV({}, TimeoutDestroyChild(None), comp),
             timeout=0.05,
         )
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()
@@ -501,7 +501,7 @@ class TestSuspenseHydrationFastPath:
             return wrapper
 
         el = SuspenseElement(fallback=lambda: html.P({}, "loading"), children=children_generator)
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()
@@ -521,7 +521,7 @@ class TestSuspenseHydrationFastPath:
             fallback=lambda: html.P({}, "loading"),
             children=lambda: html.DIV({}, self._make_component(cid, f"{cid}#0")),
         )
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()
@@ -555,7 +555,7 @@ class TestSuspenseHydrationFastPath:
             return wrapper
 
         el = SuspenseElement(fallback=lambda: html.P({}, "loading"), children=children_generator)
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()
@@ -602,7 +602,7 @@ class TestSuspenseHydrationFastPath:
             fallback=lambda: html.P({}, "loading"),
             children=lambda: html.DIV({}, self._make_component(cid, f"{cid}#0")),
         )
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()
@@ -640,7 +640,7 @@ class TestSuspenseHydrationFastPath:
                 return f"{generate_id(name)}#{ordinal}"
 
         app_ctx = _AppCtx()
-        token = _active_app_context.set(app_ctx)
+        token = _active_app_context.set(cast("Any", app_ctx))
         try:
             suspense_scope.provide(HYDRATION_SIGNAL_DATA_KEY, {f"{cid}#0": {"k": 42}})
 
@@ -655,7 +655,7 @@ class TestSuspenseHydrationFastPath:
                     self._async_results = []
 
             state = ComponentRenderState(
-                context=_Ctx(),
+                context=cast("Any", _Ctx()),
                 effect_scope=EffectScope(),
                 framework_cleanup=lambda: None,
             )
@@ -676,7 +676,7 @@ class TestSuspenseHydrationFastPath:
                 fallback=lambda: html.P({}, "loading"),
                 children=lambda: html.DIV({}, comp, unresolved),
             )
-            el._parent = _DummyParent()
+            el._parent = cast("Any", _DummyParent())
             el._node_idx = 0
 
             el._hydrate_node()
@@ -714,7 +714,7 @@ class TestSuspenseHydrationFastPath:
                 self._async_results = []
 
         state = ComponentRenderState(
-            context=_Ctx(),
+            context=cast("Any", _Ctx()),
             effect_scope=EffectScope(),
             framework_cleanup=lambda: None,
         )
@@ -733,7 +733,7 @@ class TestSuspenseHydrationFastPath:
             children=lambda: html.DIV({}, comp, unresolved),
             timeout=0.05,
         )
-        el._parent = _DummyParent()
+        el._parent = cast("Any", _DummyParent())
         el._node_idx = 0
 
         el._hydrate_node()

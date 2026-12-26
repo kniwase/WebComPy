@@ -17,10 +17,10 @@ class ProgressProps(TypedDict, total=False):
     or signal-like objects for reactive updates.
     """
 
-    value: float
-    min: float
-    max: float
-    indeterminate: bool
+    value: float | SignalBase[float] | SignalBase[int]
+    min: float | SignalBase[float] | SignalBase[int]
+    max: float | SignalBase[float] | SignalBase[int]
+    indeterminate: bool | SignalBase[bool]
     aria_label: str
     class_name: str
     class_fill: str

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -876,7 +876,7 @@ class TestIncomingSignalOwnership:
 
         with TestRenderer.render(ManualRootPage) as result:
             inner = result._instance._children[0]
-            assert "class" in inner._attrs
+            assert "class" in cast("Any", inner)._attrs
             members = _collect_component_signals(result._instance)
             assert not any(key.startswith("__attr_") for key in members)
             result._instance._remove_element()

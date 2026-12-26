@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from inspect import iscoroutinefunction
 from operator import truth
 from typing import Any, TypeAlias, cast
@@ -23,8 +23,8 @@ from webcompy.signal import SignalBase
 from webcompy.signal._computed import _claim_owned_computed
 
 NodeGenerator: TypeAlias = Callable[[], ElementChildren]
-SwitchCasesSignal: TypeAlias = list[tuple[Any, NodeGenerator]]
-SwitchCasesSignalList: TypeAlias = SignalBase[list[tuple[Any, NodeGenerator]]]
+SwitchCasesSignal: TypeAlias = Sequence[tuple[Any, NodeGenerator]]
+SwitchCasesSignalList: TypeAlias = SignalBase[Sequence[tuple[Any, NodeGenerator]]]
 SwitchCases: TypeAlias = SwitchCasesSignal | SwitchCasesSignalList
 """Case list: a static ``(condition, generator)`` list or a reactive signal of it."""
 

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._collapse import Collapse as HeadlessCollapse
 from webcompy.ui.headless._collapse import CollapseProps as HeadlessCollapseProps
 
@@ -13,7 +14,7 @@ from webcompy.ui.headless._collapse import CollapseProps as HeadlessCollapseProp
 class ThemedCollapseProps(TypedDict, total=False):
     """Props accepted by the themed ``Collapse`` component."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_toggle: Callable[[bool], None]
     animated: bool
     class_name: str
@@ -63,7 +64,7 @@ def Collapse(context: ComponentContext[ThemedCollapseProps]) -> Any:
     # Omit the key entirely when not supplied so the headless component
     # can enter its uncontrolled mode (design D10).
     if props.get("open") is not None:
-        headless_props["open"] = props["open"]  # type: ignore[typeddict-unknown-key]
+        headless_props["open"] = props["open"]
     trigger_content = context.slots("trigger", fallback=lambda: None)
     default_content = context.slots("default", fallback=lambda: None)
     slots: dict[str, Any] = {}

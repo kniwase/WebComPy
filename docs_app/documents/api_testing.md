@@ -1493,7 +1493,7 @@ Enable or disable transition callbacks.
 **`set_style`** (method)
 
 ```python
-def set_style(self, node: FakeDOMNode, name: str, value: str) -> None
+def set_style(self, node: DOMNode, name: str, value: str) -> None
 ```
 
 Set a CSS property in the fake computed-style table.

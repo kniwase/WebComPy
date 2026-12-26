@@ -53,7 +53,7 @@ def OverlayPage(context: ComponentContext[Any]):
         html.H2({}, "Overlay Tests"),
         html.BUTTON({"data-testid": "open-modal", "@click": _open_modal}, "Open Modal"),
         Modal(
-            cast("Any", {"open": modal_open, "on_close": _close_modal, "aria_label": "Test modal"}),
+            {"open": modal_open, "on_close": _close_modal, "aria_label": "Test modal"},
             slots={
                 "default": lambda: html.DIV(
                     {"data-testid": "modal-content"},
@@ -64,13 +64,13 @@ def OverlayPage(context: ComponentContext[Any]):
         ),
         html.BUTTON({"data-testid": "open-drawer", "@click": _open_drawer}, "Open Drawer"),
         Drawer(
-            cast("Any", {"open": drawer_open, "on_close": _close_drawer, "edge": "right", "aria_label": "Test drawer"}),
+            {"open": drawer_open, "on_close": _close_drawer, "edge": "right", "aria_label": "Test drawer"},
             slots={"default": lambda: html.DIV({"data-testid": "drawer-content"}, "Drawer content")},
         ),
         html.DIV(
             {"data-testid": "dropdown-wrapper"},
             Dropdown(
-                cast("Any", {"open": dropdown_open, "on_close": _close_dropdown}),
+                {"open": dropdown_open, "on_close": _close_dropdown},
                 slots=cast(
                     "Any",
                     {
@@ -89,7 +89,7 @@ def OverlayPage(context: ComponentContext[Any]):
             html.DIV(
                 {"data-testid": "dropdown-a"},
                 Dropdown(
-                    cast("Any", {"open": dropdown_a_open, "on_close": _close_dropdown_a}),
+                    {"open": dropdown_a_open, "on_close": _close_dropdown_a},
                     slots=cast(
                         "Any",
                         {
@@ -104,7 +104,7 @@ def OverlayPage(context: ComponentContext[Any]):
             html.DIV(
                 {"data-testid": "dropdown-b"},
                 Dropdown(
-                    cast("Any", {"open": dropdown_b_open, "on_close": _close_dropdown_b}),
+                    {"open": dropdown_b_open, "on_close": _close_dropdown_b},
                     slots=cast(
                         "Any",
                         {

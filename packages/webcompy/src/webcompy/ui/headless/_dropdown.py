@@ -21,7 +21,7 @@ from webcompy.ui.headless._overlay_utils import overlay_dom_id
 class DropdownProps(TypedDict, total=False):
     """Props for the headless ``Dropdown`` component."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     transition_name: str | None
     class_name: str

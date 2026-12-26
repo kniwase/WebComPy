@@ -28,7 +28,7 @@ from webcompy.ui.headless._overlay_utils import (
 class ModalProps(TypedDict, total=False):
     """Props for the headless ``Modal`` component."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     aria_label: str
     aria_labelledby: str

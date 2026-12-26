@@ -8,7 +8,7 @@ from webcompy.di import DIScope
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView
-from webcompy_testing import TestRenderer
+from webcompy_testing import TestRenderer, TestRendererResult
 
 _setup_counts: dict[str, list[int]] = {}
 
@@ -115,7 +115,7 @@ def _make_router(*, mode: str = "hash") -> tuple[Router, MockHistoryPort]:
     return router, hist
 
 
-def _render(router: Router) -> TestRenderer:
+def _render(router: Router) -> TestRendererResult:
     scope = DIScope()
     scope.provide(_ROUTER_KEY, router)
     return TestRenderer.render(RootLayout, parent_scope=scope)

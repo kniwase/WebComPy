@@ -1217,7 +1217,7 @@ class FakeTransitionPort(TransitionPort):
         """
         return FakeTransitionStyle(self._styles.get(id(node), {}))
 
-    def set_style(self, node: FakeDOMNode, name: str, value: str) -> None:
+    def set_style(self, node: DOMNode, name: str, value: str) -> None:
         """Set a CSS property in the fake computed-style table.
 
         Args:

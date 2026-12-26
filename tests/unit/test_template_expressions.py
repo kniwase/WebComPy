@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.components import define_component
@@ -101,7 +103,7 @@ class TestReactiveExpressionText:
         children = bind_children(roots, {"a": 1, "b": 2})
         assert len(children) == 1
         p = children[0]
-        text_child = p._children[0]
+        text_child = cast("Any", p)._children[0]
         assert not isinstance(text_child, Computed)
 
     def test_plain_path_passes_signal_through(self):
@@ -109,7 +111,7 @@ class TestReactiveExpressionText:
         roots = parse_template("<p>{{ count }}</p>")
         children = bind_children(roots, {"count": sig})
         p = children[0]
-        text_child = p._children[0]
+        text_child = cast("Any", p)._children[0]
         assert not isinstance(text_child, Computed)
         assert getattr(text_child, "_text", None) is sig
 
@@ -134,7 +136,7 @@ class TestReactiveExpressionFor:
             assert [li.textContent for li in lis] == ["1", "2", "3"]
             items = captured["items"]
             assert hasattr(items, "pop")
-            items.pop(0)
+            cast("Any", items).pop(0)
             lis = result.query_selector_all("li")
             assert [li.textContent for li in lis] == ["2", "3", "4"]
 
@@ -143,7 +145,7 @@ class TestReactiveExpressionAttribute:
     def test_attr_expression_creates_computed(self):
         ratio = Signal(0.5)
         roots = parse_template('<div style="width: {{ ratio * 100 }}%"></div>')
-        el = bind_element(roots[0], {"ratio": ratio})
+        el = cast("Any", bind_element)(roots[0], {"ratio": ratio})
         style_value = el._attrs["style"]
         assert isinstance(style_value, Computed)
         assert style_value.value == "width: 50.0%"
@@ -152,5 +154,5 @@ class TestReactiveExpressionAttribute:
 
     def test_attr_expression_static_without_signal(self):
         roots = parse_template('<div title="{{ 1 + 2 }}"></div>')
-        el = bind_element(roots[0], {})
+        el = cast("Any", bind_element)(roots[0], {})
         assert el._attrs["title"] == "3"

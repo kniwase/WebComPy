@@ -58,7 +58,7 @@ def DisclosurePage(context: ComponentContext[Any]):
         Tabs(cast("Any", {"tabs": tabs, "active": active_tab, "on_select": _on_select, "aria_label": "Demo tabs"})),
         html.H2({}, "Collapse"),
         Collapse(
-            cast("Any", {"open": collapse_open, "on_toggle": _on_collapse_toggle}),
+            {"open": collapse_open, "on_toggle": _on_collapse_toggle},
             slots={
                 "trigger": lambda: html.SPAN({"data-testid": "collapse-trigger-label"}, "Toggle details"),
                 "default": lambda: html.P({"data-testid": "collapse-body"}, "Collapsed body text"),
@@ -72,7 +72,7 @@ def DisclosurePage(context: ComponentContext[Any]):
             slots={"default": lambda: html.SPAN({"data-testid": "alert-message"}, "Something failed")},
         ),
         html.H2({}, "Progress"),
-        Progress(cast("Any", {"value": progress_value, "min": 0, "max": 100, "aria_label": "Upload progress"})),
+        Progress({"value": progress_value, "min": 0, "max": 100, "aria_label": "Upload progress"}),
         html.BUTTON({"data-testid": "bump-progress", "@click": _bump}, "Bump"),
         Progress({"indeterminate": True, "aria_label": "Loading"}),
         html.H2({}, "Feedback bits"),
