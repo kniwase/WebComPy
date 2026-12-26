@@ -178,6 +178,7 @@ async def generate_html(
     worker_scripts: Mapping[str, str] | None = None,
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
+    worker_fw_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
     single_file: bool = False,
     app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
@@ -210,6 +211,7 @@ Generate the full HTML document for the application.
 - `worker_scripts`: Optional mapping of registered worker names to generated bootstrap script filenames under `_webcompy-worker/`, emitted inside `#wc-manifest.workers.entries`.
 - `worker_packages`: Optional mapping of worker names to package names emitted inside `#wc-manifest.workers.entries`.
 - `worker_dep_archives`: Optional mapping of worker names to dependency `.zip` archive filenames under `_webcompy-app-package/`.
+- `worker_fw_archives`: Optional mapping of worker names to pruned framework `.zip` archive filenames replacing the main split `webcompy` archive inside `#wc-manifest.workers.entries[name].config.files`.
 - `worker_lockfile_url`: Optional Pyodide lockfile URL forwarded to workers with external packages when `runtime_serving != "local"`.
 - `single_file`: Whether to emit a self-contained single HTML document with inline JS, CSS, manifest, and Base64-encoded archives.
 - `app_package_files`: Mapping of app/framework/worker archive filenames to raw bytes (or `(bytes, media_type)` tuples) embedded as `inline:` Base64 entries when `single_file=True`.
@@ -444,6 +446,7 @@ class PrebuildManifest:
     worker_scripts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     worker_packages: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
     worker_dep_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    worker_fw_archives: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     js_runtime_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     prebuilt_dir: Path | None = field(default=None, compare=False, repr=False)
     embedded_resources: Mapping[str, bytes] | None = field(default=None, compare=False, repr=False)
@@ -487,6 +490,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `worker_scripts`: Optional mapping from registered worker name to generated script filename under `public/_webcompy-worker/`.
 - `worker_packages`: Optional mapping from registered worker name to worker-scoped Pyodide/CDN package names.
 - `worker_dep_archives`: Optional mapping from registered worker name to worker dependency archive filename under `public/_webcompy-app-package/`.
+- `worker_fw_archives`: Optional mapping from registered worker name to UI-pruned framework archive filename under `public/_webcompy-app-package/`.
 - `js_runtime_files`: Optional mapping from logical TypeScript runtime bundle filename to its content-hashed filename under `public/_webcompy-runtime/`.
 - `prebuilt_dir`: Optional directory on disk containing `prebuild.json` and `public/`.
 - `embedded_resources`: Optional in-memory resource bytes for zero-FS deployments.
@@ -523,6 +527,7 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `worker_scripts`: Immutable mapping from worker name to generated script filename under `public/_webcompy-worker/`.
 - `worker_packages`: Immutable mapping from worker name to worker package names.
 - `worker_dep_archives`: Immutable mapping from worker name to dependency archive filename under `public/_webcompy-app-package/`.
+- `worker_fw_archives`: Immutable mapping from worker name to UI-pruned framework archive filename under `public/_webcompy-app-package/`.
 - `js_runtime_files`: Immutable mapping from logical TypeScript runtime bundle filename to its content-hashed serving filename under `public/_webcompy-runtime/`.
 - `prebuilt_dir`: Resolved root prebuild directory when loaded from disk, or `None`.
 - `embedded_resources`: Immutable mapping of embedded resource bytes, or `None`.

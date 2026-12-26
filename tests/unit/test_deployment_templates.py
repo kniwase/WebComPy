@@ -12,7 +12,7 @@ import pytest
 from webcompy_cli._build import resolve_build_artifacts
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._secret_guard import scan_directory_for_secrets
-from webcompy_data_server import ConnectionConfigError, load_connections_config
+from webcompy_server.data import ConnectionConfigError, load_connections_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 TEMPLATES_DIR = REPO_ROOT / "templates"

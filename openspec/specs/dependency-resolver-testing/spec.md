@@ -128,14 +128,26 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **WHEN** worker resolution runs over the default, group, explicit-override, and missing-manifest fixtures in temporary directories
 - **THEN** the resolved name lists SHALL equal the stated values exactly and the missing case SHALL raise `WebComPyCliException`
 
-### Requirement: Server-only workspace packages SHALL be rejected when declared in browser or worker dependencies verification [TEST-DEPRES-011]
+### Requirement: Four-package server-only dependency rejection verification [TEST-DEPRES-012]
 
-- **Traces**: `REQ-DEPRES-011`
+- **Traces**: `REQ-DEPRES-012`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; server-only spellings in main and worker scope, transitive server-only rejection, normalized separator variants, zero classified entries per rejection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each server-only spelling in main, worker, or transitive dependencies produces exactly one stated rejection with zero classified entries.
+- **Boundary-Classes**: `api`; rejection of `webcompy-server`, `webcompy-cli`, `webcompy-testing` across `-`/`_`/`.` variants; acceptance of `webcompy`
+- **Pass-Criteria**: SHALL hold: each server-only package raises a validation error naming the package and referencing `webcompy.data`; `webcompy` passes validation.
 
-#### Scenario: Traced requirement 011 holds
+#### Scenario: Traced requirement 012 holds
 
-- **WHEN** classification runs over the eight spelling-and-scope fixtures and the transitive fixture against an empty lock mapping
-- **THEN** each run SHALL yield exactly one stated error and zero classified entries for the rejected name
+- **WHEN** dependency resolution runs against each server-only package and against `webcompy`
+- **THEN** all server-only packages SHALL be rejected with diagnostic errors and `webcompy` SHALL succeed
+
+### Requirement: Worker archive webcompy.ui pruning verification [TEST-DEPRES-013]
+
+- **Traces**: `REQ-DEPRES-013`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `contract`; data-only worker (UI pruned even with `import webcompy`), direct/transitive `import webcompy.ui`, `from webcompy.ui import ...`, `from webcompy import ui` (UI retained), `zipfile` entry inspection
+- **Pass-Criteria**: SHALL hold: a non-UI worker archive contains zero `webcompy/ui/` entries and includes `webcompy/data/`; direct or transitive `webcompy.ui` import forms retain `webcompy/ui/` entries.
+
+#### Scenario: Traced requirement 013 holds
+
+- **WHEN** worker archives are built for a data-only worker and for direct and transitive UI-importing workers
+- **THEN** `zipfile` inspection SHALL confirm exact pruning and retention criteria

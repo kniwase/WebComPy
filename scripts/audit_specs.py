@@ -60,7 +60,7 @@ PRIVATE_IDENT_RE = re.compile(r"(?:^|(?<=[\s.(]))(_[a-zA-Z][a-zA-Z0-9_]*)(?!__)"
 
 FILE_PATH_RE = re.compile(
     r"(?:packages/|webcompy/|webcompy_server/|webcompy_cli/|webcompy_testing/|"
-    r"webcompy_data/|webcompy_data_server/|runtime/|src/|tests/)"
+    r"runtime/|src/|tests/)"
     r"[A-Za-z0-9_./-]+\.(?:py|ts|mjs|js|json|toml|html|css)"
 )
 

@@ -408,12 +408,11 @@ class TestClassifyWorkerDependencies:
     @pytest.mark.parametrize(
         "server_pkg",
         [
-            "webcompy-data-server",
-            "webcompy_data_server",
-            "webcompy-data-server[arrow]",
-            "webcompy-data-server>=0.0.18",
             "webcompy-server",
             "webcompy_server",
+            "webcompy.server",
+            "webcompy-server[arrow]",
+            "webcompy-server>=0.0.21",
             "webcompy-cli",
             "webcompy_testing",
         ],
@@ -426,10 +425,151 @@ class TestClassifyWorkerDependencies:
         assert classified == []
         assert len(errors) == 1
         assert "server-only CPython package" in errors[0]
-        assert "webcompy-data" in errors[0]
+        assert "webcompy.data" in errors[0]
+        assert "webcompy-data" not in errors[0]
 
         w_classified, w_errors, _ = classify_worker_dependencies({"db": [server_pkg]}, lock)
         assert w_classified == {"db": []}
         assert len(w_errors) == 1
         assert "[worker 'db']" in w_errors[0]
-        assert "webcompy-data" in w_errors[0]
+        assert "webcompy.data" in w_errors[0]
+
+    def test_webcompy_core_not_rejected_as_server_only(self):
+        lock = {"packages": {}}
+        _classified, errors, _ = classify_dependencies(["webcompy"], lock)
+        assert all("server-only CPython package" not in e for e in errors)
+
+    def test_transitive_server_only_package_rejected(self, tmp_path, monkeypatch):
+        import importlib.metadata
+
+        pkg_dir = tmp_path / "wrapper_pkg"
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+
+        monkeypatch.setattr(
+            "webcompy_cli._dependency_resolver._find_package_dir",
+            lambda name: pkg_dir if name == "wrapper_pkg" else None,
+        )
+        monkeypatch.setattr(
+            "webcompy_cli._dependency_resolver._get_package_version",
+            lambda name: "1.0.0" if name == "wrapper_pkg" else None,
+        )
+        monkeypatch.setattr(
+            importlib.metadata,
+            "requires",
+            lambda name: ["webcompy-server>=0.0.21"] if name == "wrapper_pkg" else None,
+        )
+
+        lock = {"packages": {}}
+        _classified, errors, _ = classify_dependencies(["wrapper_pkg"], lock)
+        assert len(errors) == 1
+        assert "server-only CPython package" in errors[0]
+        assert "webcompy-server" in errors[0]
+        assert "webcompy.data" in errors[0]
+
+
+class TestWorkerImportsWebcompyUi:
+    def test_non_ui_worker_returns_false(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        entry = tmp_path / "db_worker.py"
+        entry.write_text(
+            "import json\nimport webcompy\nfrom webcompy.data import SqliteWorkerConnection\nfrom webcompy.worker import WebWorker\n",
+            encoding="utf-8",
+        )
+        assert worker_imports_webcompy_ui(entry, search_roots=(tmp_path,)) is False
+
+    @pytest.mark.parametrize(
+        "import_stmt",
+        [
+            "import webcompy.ui",
+            "import webcompy.ui.theme",
+            "from webcompy.ui import Button",
+            "from webcompy.ui.theme import Theme",
+            "from webcompy import ui",
+            "from webcompy import data, ui as wc_ui",
+            "from webcompy import *",
+        ],
+    )
+    def test_direct_ui_import_forms_return_true(self, tmp_path, import_stmt: str):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        entry = tmp_path / "ui_worker.py"
+        entry.write_text(f"{import_stmt}\n", encoding="utf-8")
+        assert worker_imports_webcompy_ui(entry, search_roots=(tmp_path,)) is True
+
+    def test_transitive_relative_and_absolute_local_imports(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        pkg = tmp_path / "my_app"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "leaf.py").write_text("from webcompy.ui import Button\n", encoding="utf-8")
+        (pkg / "rel_mid.py").write_text("from .leaf import Button\n", encoding="utf-8")
+        (pkg / "rel_worker.py").write_text("from .rel_mid import Button\n", encoding="utf-8")
+        (pkg / "abs_worker.py").write_text("from my_app.leaf import Button\n", encoding="utf-8")
+
+        assert worker_imports_webcompy_ui(pkg / "rel_worker.py", search_roots=(tmp_path,)) is True
+        assert worker_imports_webcompy_ui(pkg / "abs_worker.py", search_roots=(tmp_path,)) is True
+
+    def test_transitive_package_init_import(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        pkg = tmp_path / "my_app"
+        sub = pkg / "helpers"
+        sub.mkdir(parents=True)
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (sub / "__init__.py").write_text("from webcompy import ui\n", encoding="utf-8")
+        (sub / "calc.py").write_text("X = 1\n", encoding="utf-8")
+        entry = pkg / "worker.py"
+        entry.write_text("from my_app.helpers.calc import X\n", encoding="utf-8")
+
+        assert worker_imports_webcompy_ui(entry, search_roots=(tmp_path,)) is True
+
+    def test_type_checking_and_false_guards_ignored(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        entry = tmp_path / "guarded_worker.py"
+        entry.write_text(
+            "import typing\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from webcompy.ui import Button\n"
+            "if typing.TYPE_CHECKING:\n"
+            "    import webcompy.ui.theme\n"
+            "if False:\n"
+            "    from webcompy import ui\n",
+            encoding="utf-8",
+        )
+        assert worker_imports_webcompy_ui(entry, search_roots=(tmp_path,)) is False
+
+    def test_else_branch_of_type_checking_is_inspected(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        entry = tmp_path / "else_worker.py"
+        entry.write_text(
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    from webcompy.ui import Button\n",
+            encoding="utf-8",
+        )
+        assert worker_imports_webcompy_ui(entry, search_roots=(tmp_path,)) is True
+
+    def test_cyclic_local_imports_terminate_cleanly(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        pkg = tmp_path / "cyc"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "a.py").write_text("from .b import B\nA = 1\n", encoding="utf-8")
+        (pkg / "b.py").write_text("from .a import A\nB = 2\n", encoding="utf-8")
+
+        assert worker_imports_webcompy_ui(pkg / "a.py", search_roots=(tmp_path,)) is False
+
+    def test_missing_or_syntax_error_source_is_conservative(self, tmp_path):
+        from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+
+        missing = tmp_path / "does_not_exist.py"
+        assert worker_imports_webcompy_ui(missing, search_roots=(tmp_path,)) is True
+
+        broken = tmp_path / "broken.py"
+        broken.write_text("def oops(:\n", encoding="utf-8")
+        assert worker_imports_webcompy_ui(broken, search_roots=(tmp_path,)) is True

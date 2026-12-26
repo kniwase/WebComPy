@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.metadata
 import importlib.util
 import pathlib
@@ -149,7 +150,6 @@ _SERVER_ONLY_WORKSPACE_PACKAGES: frozenset[str] = frozenset(
         "webcompy_server",
         "webcompy_cli",
         "webcompy_testing",
-        "webcompy_data_server",
     }
 )
 
@@ -167,8 +167,143 @@ def _server_only_error(dep_name: str, config_hint: str) -> str:
     return (
         f"Package '{dep_name}' ({dist_name}) is a server-only CPython package and cannot be bundled "
         f"into browser or Web Worker environments ({config_hint}). "
-        "Use 'webcompy-data' in browser/worker dependencies instead."
+        "Use 'webcompy.data' in browser/worker imports instead."
     )
+
+
+def _is_ui_guard_exempt(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name) and test.id == "TYPE_CHECKING":
+        return True
+    if isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING":
+        return True
+    return isinstance(test, ast.Constant) and test.value is False
+
+
+def _is_inside_roots(path: pathlib.Path, roots: tuple[pathlib.Path, ...]) -> bool:
+    resolved = path.resolve()
+    for root in roots:
+        try:
+            resolved.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _resolve_module_candidates(
+    base_dir: pathlib.Path,
+    parts: list[str],
+    roots: tuple[pathlib.Path, ...],
+) -> list[pathlib.Path]:
+    found: list[pathlib.Path] = []
+    if not parts:
+        init_py = base_dir / "__init__.py"
+        if init_py.is_file() and _is_inside_roots(init_py, roots):
+            found.append(init_py.resolve())
+        return found
+    for idx in range(1, len(parts)):
+        pkg_init = base_dir.joinpath(*parts[:idx], "__init__.py")
+        if pkg_init.is_file() and _is_inside_roots(pkg_init, roots):
+            found.append(pkg_init.resolve())
+    target = base_dir.joinpath(*parts)
+    file_cand = target.with_suffix(".py")
+    if file_cand.is_file() and _is_inside_roots(file_cand, roots):
+        found.append(file_cand.resolve())
+    pkg_cand = target / "__init__.py"
+    if pkg_cand.is_file() and _is_inside_roots(pkg_cand, roots):
+        found.append(pkg_cand.resolve())
+    return found
+
+
+def worker_imports_webcompy_ui(
+    entry_source: pathlib.Path,
+    search_roots: tuple[pathlib.Path, ...] | list[pathlib.Path] = (),
+) -> bool:
+    """Return whether a worker script or its reachable local modules import ``webcompy.ui``.
+
+    Performs static AST analysis ignoring ``if TYPE_CHECKING:`` and
+    ``if False:`` guarded branches (while still inspecting ``else`` branches).
+    If ``entry_source`` is missing, unreadable, or has a syntax error, returns
+    ``True`` conservatively so UI modules are preserved.
+
+    Args:
+        entry_source: Path to the worker entrypoint Python source file.
+        search_roots: Root directories searched when resolving reachable local
+            module imports.
+
+    Returns:
+        ``True`` if ``webcompy.ui`` is imported directly or transitively (or
+        cannot be statically ruled out), otherwise ``False``.
+
+    """
+    try:
+        start = entry_source.resolve()
+    except OSError:
+        return True
+    if not start.is_file():
+        return True
+
+    roots = tuple(r.resolve() for r in search_roots)
+    visited: set[pathlib.Path] = set()
+    stack: list[pathlib.Path] = [start]
+
+    while stack:
+        current = stack.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+
+        try:
+            source_bytes = current.read_bytes()
+            tree = ast.parse(source_bytes, filename=str(current))
+        except (OSError, SyntaxError):
+            return True
+
+        pending_nodes: list[ast.AST] = list(tree.body)
+        while pending_nodes:
+            node = pending_nodes.pop()
+            if isinstance(node, ast.If):
+                if not _is_ui_guard_exempt(node.test):
+                    pending_nodes.extend(node.body)
+                pending_nodes.extend(node.orelse)
+                continue
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "webcompy.ui" or alias.name.startswith("webcompy.ui."):
+                        return True
+                    if roots:
+                        parts = alias.name.split(".")
+                        for root in roots:
+                            stack.extend(_resolve_module_candidates(root, parts, roots))
+                continue
+            if isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if node.level == 0:
+                    if mod == "webcompy.ui" or mod.startswith("webcompy.ui."):
+                        return True
+                    if mod == "webcompy" and any(alias.name in {"ui", "*"} for alias in node.names):
+                        return True
+                    if roots and mod:
+                        parts = mod.split(".")
+                        for root in roots:
+                            stack.extend(_resolve_module_candidates(root, parts, roots))
+                            for alias in node.names:
+                                if alias.name != "*":
+                                    stack.extend(_resolve_module_candidates(root, [*parts, alias.name], roots))
+                elif roots:
+                    base_dir = current.parent
+                    for _ in range(node.level - 1):
+                        base_dir = base_dir.parent
+                    if _is_inside_roots(base_dir, roots) or base_dir.resolve() in roots:
+                        parts = mod.split(".") if mod else []
+                        stack.extend(_resolve_module_candidates(base_dir, parts, roots))
+                        for alias in node.names:
+                            if alias.name != "*":
+                                stack.extend(_resolve_module_candidates(base_dir, [*parts, alias.name], roots))
+                continue
+            pending_nodes.extend(ast.iter_child_nodes(node))
+
+    return False
 
 
 def classify_dependencies(

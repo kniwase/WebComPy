@@ -6,19 +6,6 @@ Verification specification for `webcompy-data-connectors`: each requirement trac
 
 ## Requirements
 
-### Requirement: Lazy pyarrow import verification [TEST-DATACTR-001]
-
-- **Traces**: `REQ-DATACTR-001`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; fresh-interpreter `webcompy_data_server` import without `pyarrow`/drivers, blocked `pyarrow` `ImportError` message
-- **Pass-Criteria**: SHALL hold: a fresh interpreter importing `webcompy_data_server` leaves `pyarrow`, `sqlite3`, `sqlalchemy`, `duckdb`, and `snowflake` absent from `sys.modules`.
-
-#### Scenario: Traced requirement 001 holds
-
-- **WHEN** `webcompy_data_server` is imported in a fresh interpreter and an Arrow query runs with `pyarrow` import blocked
-- **THEN** every stated pass criterion SHALL hold with exact equality
-- **AND** With `pyarrow` import blocked, an `ArrowTableBytes` query on a fake connection SHALL raise `ImportError` containing `webcompy-data-server[arrow]`.
-
 ### Requirement: DBAPIConnection PEP 249 off-loop verification [TEST-DATACTR-002]
 
 - **Traces**: `REQ-DATACTR-002`
@@ -79,3 +66,15 @@ Verification specification for `webcompy-data-connectors`: each requirement trac
 
 - **WHEN** bound query, mutation, and failing contracts run through `AsyncClientConnection` under `DataServerPlugin`
 - **THEN** scope teardown counts, cached responses, and sanitized error messages SHALL hold with exact equality
+
+### Requirement: Lazy pyarrow import in webcompy_server.data verification [TEST-DATACTR-007]
+
+- **Traces**: `REQ-DATACTR-007`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; fresh-interpreter `webcompy_server.data` import without `pyarrow`/drivers, blocked `pyarrow` `ImportError` message naming `webcompy-server[arrow]`
+- **Pass-Criteria**: SHALL hold: a fresh interpreter importing `webcompy_server.data` leaves `pyarrow`, `sqlite3`, `sqlalchemy`, `duckdb`, and `snowflake` absent from `sys.modules`, and blocked `pyarrow` raises `ImportError` containing `webcompy-server[arrow]`.
+
+#### Scenario: Traced requirement 007 holds
+
+- **WHEN** `webcompy_server.data` is imported in a fresh interpreter and an Arrow query runs with `pyarrow` import blocked
+- **THEN** every stated pass criterion SHALL hold with exact equality

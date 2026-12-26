@@ -10,8 +10,6 @@ webcompy = { workspace = true }
 webcompy-server = { workspace = true }
 webcompy-cli = { workspace = true }
 webcompy-testing = { workspace = true }
-webcompy-data = { workspace = true }
-webcompy-data-server = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -55,8 +53,6 @@ pythonpath = [
     "packages/webcompy-server/src",
     "packages/webcompy-cli/src",
     "packages/webcompy-testing/src",
-    "packages/webcompy-data/src",
-    "packages/webcompy-data-server/src",
 ]
 markers = [
     "browser: executed inside the real Direct Pyodide runtime via the browser test harness",
@@ -68,7 +64,7 @@ markers = [
 
 
 [tool.ruff.lint.isort]
-known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing", "webcompy_data", "webcompy_data_server"]
+known-first-party = ["webcompy", "webcompy_server", "webcompy_cli", "webcompy_testing"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -91,9 +87,9 @@ check-class-attributes = false
 # _get_port; DOC502 only sees direct raise statements.
 # rpc/_middleware.run_rpc_middlewares raises RuntimeError from a nested closure
 # wrapping each middleware layer; DOC502 only sees direct raise statements.
-# webcompy_data/contracts.py raises transitively via validation helpers and
+# webcompy/data/contracts.py raises transitively via validation helpers and
 # Procedure/StreamingProcedure; DOC502 only sees direct raise statements.
-exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy-data/src/webcompy_data/contracts\\.py"
+exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy/src/webcompy/data/contracts\\.py"
 
 [tool.pyright]
 pythonVersion = "3.12"
@@ -117,8 +113,6 @@ include = [
     "packages/webcompy-server/src/webcompy_server",
     "packages/webcompy-cli/src/webcompy_cli",
     "packages/webcompy-testing/src/webcompy_testing",
-    "packages/webcompy-data/src/webcompy_data",
-    "packages/webcompy-data-server/src/webcompy_data_server",
     "docs_app",
     "tests/acceptance",
     "tests/invariants",
@@ -130,13 +124,11 @@ extraPaths = [
     "packages/webcompy-server/src",
     "packages/webcompy-cli/src",
     "packages/webcompy-testing/src",
-    "packages/webcompy-data/src",
-    "packages/webcompy-data-server/src",
 ]
 stubPath = "packages/webcompy/src/webcompy/ports"
 
 [tool.mutmut]
-source_paths = ["src/webcompy/", "src/webcompy_data/"]
+source_paths = ["src/webcompy/"]
 only_mutate = [
     "src/webcompy/signal/*",
     "src/webcompy/router/*",
@@ -145,7 +137,7 @@ only_mutate = [
     "src/webcompy/rpc/_binary_codec.py",
     "src/webcompy/ajax/_sse.py",
     "src/webcompy/ajax/_serde.py",
-    "src/webcompy_data/*",
+    "src/webcompy/data/*",
 ]
 pytest_add_cli_args_test_selection = ["tests/acceptance/"]
 also_copy = ["e2e", "packages/webcompy-server/src/webcompy_server/_runtime"]

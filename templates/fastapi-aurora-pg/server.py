@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from webcompy.rpc import RpcRequestContext
 from webcompy_cli import create_asgi_app
-from webcompy_data_server import AsyncClientConnection, DataServerPlugin
 from webcompy_server import compose_server_lifespan, configure_server_context
+from webcompy_server.data import AsyncClientConnection, DataServerPlugin
 from webcompy_server.rpc import create_dispatcher_app
 
 

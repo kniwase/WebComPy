@@ -545,6 +545,7 @@ def _build_prebuilt_asset_routes(
         {manifest.wheel_filename}
         | set(manifest.extra_wheel_filenames or ())
         | set(manifest.worker_dep_archives.values())
+        | set(manifest.worker_fw_archives.values())
     )
 
     async def send_app_package_file(request: Request) -> Response:
@@ -860,6 +861,7 @@ def _build_prebuilt_serving_components(
         worker_scripts=manifest.worker_scripts if manifest.worker_scripts else None,
         worker_packages=manifest.worker_packages if manifest.worker_packages else None,
         worker_dep_archives=manifest.worker_dep_archives if manifest.worker_dep_archives else None,
+        worker_fw_archives=manifest.worker_fw_archives if manifest.worker_fw_archives else None,
         worker_lockfile_url=worker_lockfile_url,
     )
 

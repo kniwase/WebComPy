@@ -182,12 +182,12 @@ The framework SHALL provide a prebuild command, a prebuilt startup flag, and a p
 - **Boundary**: `contract`
 - **Scope**: `packages/webcompy/src/webcompy/__init__.py` (`_SUBMODULES`, `_LAZY_ATTRS`, `__getattr__`)
 
-Top-level package exports SHALL resolve lazily through PEP 562 module hooks backed by type-checking-only imports. Importing the top-level package SHALL NOT eagerly import unused subsystems. Accessing any exported symbol SHALL cache it without circular-import failures, and `dir()` SHALL list every export.
+Top-level package exports, including `data`, `ui`, `files`, and `storage`, SHALL resolve lazily through PEP 562 module hooks backed by type-checking-only imports. Importing the top-level package SHALL NOT eagerly import unused subsystems or `sqlite3`. Accessing any exported symbol SHALL cache it without circular-import failures, and `dir()` SHALL list every export.
 
 #### Scenario: [Contract] Importing the package avoids eager subsystem loading
 
-- **WHEN** application startup imports the top-level package without referencing optional subsystems
-- **THEN** those submodules SHALL NOT be loaded as a side effect
+- **WHEN** application startup imports the top-level package without referencing optional subsystems such as `webcompy.data`
+- **THEN** those submodules and `sqlite3` SHALL NOT be loaded as a side effect
 
 ### Requirement: Files submodule and file helpers load lazily [INV-ARCH-013]
 

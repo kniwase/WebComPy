@@ -47,7 +47,7 @@ Verification specification for `webcompy-data-local-sync`: each requirement trac
 
 - **Traces**: `REQ-DATASYNC-004`
 - **Tier**: `tier-2`
-- **Boundary-Classes**: `api`; `SqliteTestHarness` and `build_seed_bytes()` from `webcompy_data.testing`, seed build, exact reset, default non-persisting reset, invalid seed rejection, failure dump openable as SQLite
+- **Boundary-Classes**: `api`; `SqliteTestHarness` and `build_seed_bytes()` from `webcompy.data.testing`, seed build, exact reset, default non-persisting reset, invalid seed rejection, failure dump openable as SQLite
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: seed reset restores deterministic state without persisting by default, and failed dumps leave the store unchanged.
 
 #### Scenario: Traced requirement 004 holds

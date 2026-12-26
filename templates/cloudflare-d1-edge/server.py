@@ -8,7 +8,7 @@ from edge_app.contracts import CatalogItem, SyncDeltaBatch, SyncDeltaParams, fet
 from edge_app.webcompy_config import config as build_config
 
 from webcompy_cli import create_asgi_app
-from webcompy_data_server import AsyncClientConnection, DataServerPlugin, load_secret_file
+from webcompy_server.data import AsyncClientConnection, DataServerPlugin, load_secret_file
 
 
 def _open_d1_client() -> httpx.AsyncClient:

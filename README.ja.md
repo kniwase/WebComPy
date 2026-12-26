@@ -18,7 +18,7 @@
 - **HTTP クライアント** — ブラウザネイティブ fetch の async/await ラッパー
 - **プラグインシステム** — `WebComPyPlugin` 基底クラスによる機能拡張
 - **UI ツールキット** — テーマシステム（ライト/ダーク）、`CodeBlock` コンポーネント、CSS デザイントークン
-- **データ層 & ローカル SQLite** — 宣言的 `QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR + IndexedDB キャッシュ、ブラウザ内 `SqliteWorkerConnection`（`webcompy-data`）、および CPython 向け PEP 249 `DBAPIConnection`・`AsyncClientConnection`・`DataServerPlugin`（`webcompy-data-server`）
+- **データ層 & ローカル SQLite** — 宣言的 `QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR + IndexedDB キャッシュ、ブラウザ内 `SqliteWorkerConnection`（`webcompy.data`：`webcompy` 同梱・PEP 562 遅延ロード）、および CPython 向け PEP 249 `DBAPIConnection`・`AsyncClientConnection`・`DataServerPlugin`（`webcompy_server.data`：`webcompy-server` 同梱）
 - **テストモジュール** — `TestRenderer` とフェイクポートによる、ブラウザを使わないコンポーネントテスト。`webcompy-testing` パッケージが必要
 - **インスペクタ CLI** — ヘッドレスブラウザでのスクリーンショット、コンソールログ、DOM クエリ、クリック、ナビゲーション
 - **CLI ツール** — プロジェクトのひな形生成（`init`）、開発サーバー（`start`）、静的サイト生成（`generate`）。`webcompy-cli` パッケージが必要

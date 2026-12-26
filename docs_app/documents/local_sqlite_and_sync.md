@@ -23,7 +23,7 @@ Define pure-Python contracts in a shared module, bind SQL handlers onto `SqliteW
 from dataclasses import dataclass
 
 from webcompy.worker import WebWorker
-from webcompy_data import MutationContract, QueryContract
+from webcompy.data import MutationContract, QueryContract
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ In `db_worker.py`, `SqliteWorkerConnection` imports `sqlite3` lazily inside the 
 # my_app/db_worker.py — runs only inside the Pyodide Web Worker
 from typing import Any
 
-from webcompy_data import SqliteWorkerConnection
+from webcompy.data import SqliteWorkerConnection
 
 from my_app.db_contracts import AddSaleParams, MutationAck, RegionFilter, SaleList, SaleRow, add_sale, db_worker, list_sales
 
@@ -118,7 +118,7 @@ Pin `WorkerDataSource(db_worker, pin=True)` on the root `WebComPyApp` so the sha
 ```python
 # my_app/app.py
 from webcompy.app import WebComPyApp
-from webcompy_data import ServerDataSource, WorkerDataSource, provide_data_source
+from webcompy.data import ServerDataSource, WorkerDataSource, provide_data_source
 
 from my_app.db_contracts import db_worker
 
@@ -245,13 +245,13 @@ download_bytes(raw_db, filename="sales-snapshot.db", mime_type="application/x-sq
 
 WebComPy structures data-layer testing across four complementary layers:
 
-1. **Layer 1 (Server unit)** — `FakeConnection` / `InMemorySQLiteConnection` from `webcompy_data_server.testing`.
+1. **Layer 1 (Server unit)** — `FakeConnection` / `InMemorySQLiteConnection` from `webcompy_server.data.testing`.
 2. **Layer 2 (Server ASGI + `WCPB`)** — `create_test_data_plugin()` + `test_rpc_context()` + `httpx.AsyncClient(ASGITransport)`.
 3. **Layer 3 (Client component unit)** — `TestRenderer` + `FakeQueryClient` (no workers), or `TestRenderer` + `InProcessWorkerPort(parent_scope=..., shared=True)` + `FakeIndexedDBPort` executing real `SqliteWorkerConnection` handlers in CPython.
 4. **Layer 4 (Playwright E2E with `<1ms` resets)** — `SqliteTestHarness` + `build_seed_bytes()` pre-build a binary seed image once per session and reset live SQLite worker state in `<1ms` between stateful tests via `deserialize()`, plus `dump_to()` for inspecting failing `.db` artifacts with the `sqlite3` CLI:
 
 ```python
-from webcompy_data.testing import SqliteTestHarness, build_seed_bytes
+from webcompy.data.testing import SqliteTestHarness, build_seed_bytes
 
 SEED_BYTES = build_seed_bytes(
     SCHEMA_SQL,

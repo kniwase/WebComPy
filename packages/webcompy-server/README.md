@@ -8,6 +8,7 @@ Server-side rendering, HTML generation, ASGI embedding, and JSON-RPC server disp
 - Lightweight production ASGI serving from prebuilt artifacts (`create_prebuilt_asgi_app`, `PrebuildManifest`, `load_prebuild_manifest`, `validate_prebuild_manifest`) for CPython FaaS and threadless server-side Emscripten runtimes
 - JSON-RPC HTTP, streaming, and WebSocket server endpoints (`webcompy_server.rpc`)
 - Typed server response helpers (`webcompy_server.contrib`)
+- CPython server data glue (`webcompy_server.data`) with optional `webcompy-server[arrow]` extra for `pyarrow` Arrow IPC extraction
 
 This distribution is versioned in lockstep with `webcompy`.
 

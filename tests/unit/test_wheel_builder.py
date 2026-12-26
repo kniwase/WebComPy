@@ -1251,3 +1251,83 @@ class TestMakeWorkerDepsZip:
             assert zf.namelist() == ["solo_mod.py"]
         assert zip_from_dir.name == zip_from_file.name
         assert zip_from_dir.read_bytes() == zip_from_file.read_bytes()
+
+
+class TestWorkerWebcompyZipPruning:
+    def test_make_browser_webcompy_zip_exclude_rel_prefixes(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        (webcompy_pkg / "data").mkdir()
+        (webcompy_pkg / "data" / "__init__.py").write_text("", encoding="utf-8")
+        (webcompy_pkg / "ui").mkdir()
+        (webcompy_pkg / "ui" / "__init__.py").write_text("", encoding="utf-8")
+        (webcompy_pkg / "ui" / "button.py").write_text("X = 1\n", encoding="utf-8")
+
+        dest = tmp_path / "out"
+        dest.mkdir()
+        pruned = make_browser_webcompy_zip(webcompy_pkg, dest, exclude_rel_prefixes=("ui",))
+        with zipfile.ZipFile(pruned) as zf:
+            names = set(zf.namelist())
+            assert "webcompy/__init__.py" in names
+            assert "webcompy/data/__init__.py" in names
+            assert not any(n.startswith("webcompy/ui/") for n in names)
+
+    def test_make_worker_webcompy_zip_prunes_or_keeps_ui(self, tmp_path):
+        from webcompy_cli._wheel_builder import make_worker_webcompy_zip
+
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        (webcompy_pkg / "data").mkdir()
+        (webcompy_pkg / "data" / "__init__.py").write_text("", encoding="utf-8")
+        (webcompy_pkg / "ui").mkdir()
+        (webcompy_pkg / "ui" / "__init__.py").write_text("", encoding="utf-8")
+        (webcompy_pkg / "ui" / "table.py").write_text("Y = 2\n", encoding="utf-8")
+
+        d_pruned = tmp_path / "pruned"
+        d_pruned2 = tmp_path / "pruned2"
+        d_full = tmp_path / "full"
+        d_pruned.mkdir()
+        d_pruned2.mkdir()
+        d_full.mkdir()
+
+        pruned_zip = make_worker_webcompy_zip(webcompy_pkg, d_pruned, include_ui=False)
+        pruned_zip2 = make_worker_webcompy_zip(webcompy_pkg, d_pruned2, include_ui=False)
+        assert re.fullmatch(r"webcompy_worker-0\+sha\.[0-9a-f]{8}\.zip", pruned_zip.name)
+        assert pruned_zip.name == pruned_zip2.name
+        assert pruned_zip.read_bytes() == pruned_zip2.read_bytes()
+        with zipfile.ZipFile(pruned_zip) as zf:
+            names = set(zf.namelist())
+            assert "webcompy/__init__.py" in names
+            assert "webcompy/data/__init__.py" in names
+            assert not any(n.startswith("webcompy/ui/") for n in names)
+
+        full_zip = make_worker_webcompy_zip(webcompy_pkg, d_full, include_ui=True)
+        assert re.fullmatch(r"webcompy-0\+sha\.[0-9a-f]{8}\.zip", full_zip.name)
+        with zipfile.ZipFile(full_zip) as zf:
+            names = set(zf.namelist())
+            assert "webcompy/data/__init__.py" in names
+            assert "webcompy/ui/__init__.py" in names
+            assert "webcompy/ui/table.py" in names
+
+    def test_make_worker_deps_zip_can_exclude_webcompy_ui(self, tmp_path):
+        webcompy_pkg = _create_multi_file_package(tmp_path / "src", "webcompy")
+        (webcompy_pkg / "data").mkdir()
+        (webcompy_pkg / "data" / "__init__.py").write_text("", encoding="utf-8")
+        (webcompy_pkg / "ui").mkdir()
+        (webcompy_pkg / "ui" / "__init__.py").write_text("", encoding="utf-8")
+        helper_pkg = _create_multi_file_package(tmp_path / "src", "helper")
+        (helper_pkg / "ui").mkdir()
+        (helper_pkg / "ui" / "__init__.py").write_text("", encoding="utf-8")
+
+        dest = tmp_path / "out"
+        dest.mkdir()
+        w_zip = make_worker_deps_zip(
+            dest,
+            "data_worker",
+            [("webcompy", webcompy_pkg), ("helper", helper_pkg)],
+            exclude_webcompy_ui=True,
+        )
+        assert w_zip is not None
+        with zipfile.ZipFile(w_zip) as zf:
+            names = set(zf.namelist())
+            assert "webcompy/data/__init__.py" in names
+            assert not any(n.startswith("webcompy/ui/") for n in names)
+            assert "helper/ui/__init__.py" in names

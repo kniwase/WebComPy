@@ -27,6 +27,9 @@ dependencies = [
     "starlette",
 ]
 
+[project.optional-dependencies]
+arrow = ["pyarrow>=17.0"]
+
 [project.urls]
 Homepage = "https://github.com/kniwase/WebComPy"
 Documentation = "https://webcompy.net/documents/"

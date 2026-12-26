@@ -2,20 +2,9 @@
 
 ## Purpose
 
-Defines the zero-third-party-driver universal database and async client adapters shipped in `webcompy-data-server`: lazy optional `pyarrow` loading, the PEP 249 (DB-API 2.0) off-loop `DBAPIConnection` adapter and stdlib `SQLiteConnection` preset with transparent SQL passthrough and duck-typed Arrow IPC extraction over `WCPB`, and the generic `AsyncClientConnection[TClient]` wrapper for async-native clients.
+Defines the zero-third-party-driver universal database and async client adapters shipped in `webcompy_server.data`: lazy optional `pyarrow` loading, the PEP 249 (DB-API 2.0) off-loop `DBAPIConnection` adapter and stdlib `SQLiteConnection` preset with transparent SQL passthrough and duck-typed Arrow IPC extraction over `WCPB`, and the generic `AsyncClientConnection[TClient]` wrapper for async-native clients.
 
 ## Requirements
-
-### Requirement: Optional pyarrow dependency SHALL load lazily with actionable installation messages [REQ-DATACTR-001]
-
-- **Boundary**: `api`
-
-`webcompy_data_server` SHALL import successfully with only base dependencies and SHALL NOT import `pyarrow` or third-party database drivers at import time. Arrow IPC use SHALL import `pyarrow` lazily and SHALL raise `ImportError` instructing `pip install "webcompy-data-server[arrow]"` when `pyarrow` is absent.
-
-#### Scenario: [API] Importing webcompy_data_server without optional extras installed
-
-- **WHEN** `import webcompy_data_server` runs with only base dependencies (`webcompy`, `webcompy-server`, `webcompy-data`)
-- **THEN** import SHALL succeed with `pyarrow` and third-party driver modules absent, and Arrow IPC extraction without `pyarrow` SHALL raise `ImportError` instructing `pip install "webcompy-data-server[arrow]"`
 
 ### Requirement: DBAPIConnection adapts PEP 249 drivers off-loop with SQL passthrough [REQ-DATACTR-002]
 
@@ -54,7 +43,7 @@ When an `ArrowTableBytes` query or streaming contract runs on `DBAPIConnection` 
 
 - **Boundary**: `api`
 
-`webcompy_data_server` SHALL export `SQLiteConnection` (`type = "sqlite"`) as a `DBAPIConnection` preset using stdlib `sqlite3` with `read_only`, `pragmas`, `schema_sql`, `max_workers=1`, and `chunk_size=500` defaults.
+`webcompy_server.data` SHALL export `SQLiteConnection` (`type = "sqlite"`) as a `DBAPIConnection` preset using stdlib `sqlite3` with `read_only`, `pragmas`, `schema_sql`, `max_workers=1`, and `chunk_size=500` defaults.
 
 #### Scenario: [API] SQLiteConnection preset configures single-writer stdlib sqlite3
 
@@ -71,3 +60,14 @@ Under `DataServerPlugin`, `AsyncClientConnection` SHALL run `request_scope_fn(cl
 
 - **WHEN** bound contracts run through `AsyncClientConnection` under `DataServerPlugin`
 - **THEN** `request_scope_fn` SHALL enter/exit per request, queries SHALL honor cache/timeout rules, and errors SHALL sanitize secrets and SQL
+
+### Requirement: Optional pyarrow dependency in webcompy_server.data SHALL load lazily with actionable installation messages [REQ-DATACTR-007]
+
+- **Boundary**: `api`
+
+`webcompy_server.data` SHALL import successfully with only base dependencies and SHALL NOT import `pyarrow` or third-party database drivers at import time. Arrow IPC use SHALL import `pyarrow` lazily and SHALL raise `ImportError` instructing `pip install "webcompy-server[arrow]"` when `pyarrow` is absent.
+
+#### Scenario: [API] Importing webcompy_server.data without optional extras installed
+
+- **WHEN** `import webcompy_server.data` runs with only base dependencies (`webcompy`, `webcompy-server`)
+- **THEN** import SHALL succeed with `pyarrow` and third-party driver modules absent, and Arrow IPC extraction without `pyarrow` SHALL raise `ImportError` instructing `pip install "webcompy-server[arrow]"`

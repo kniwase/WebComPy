@@ -1,12 +1,12 @@
 ---
 title: Data Packages API
-description: API reference for webcompy_data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_data_server Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.
+description: API reference for webcompy.data client contracts, DataSource DI, SWR cache, local SQLite sync, and webcompy_server.data Pure Glue configuration, caching, DataServerPlugin, PEP 249 DBAPIConnection, and AsyncClientConnection.
 ---
 
 # Data Packages API
 
 <!-- author:start:intro -->
-Reference for the pure-Python `webcompy-data` package and the CPython `webcompy-data-server` package: declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.
+Reference for `webcompy.data` (built into `webcompy`, lazily loaded via PEP 562) and `webcompy_server.data` (built into `webcompy-server`): declarative data contracts, columnar byte wrappers, `DataSource` DI, SWR caching, `SqliteWorkerConnection`, atomic table sync, optional 3-tier `connections.toml`, `SecretValue`, `ServerCacheStore`, `DataServerPlugin`, PEP 249 `DBAPIConnection` / `SQLiteConnection`, `AsyncClientConnection`, and Layer 1-4 testing utilities.
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -22,7 +22,7 @@ class ArrowTableBytes:
     row_count: int | None = None
 ```
 
-Key: `webcompy_data.types:ArrowTableBytes` · Exports: `from webcompy_data import ArrowTableBytes`
+Key: `webcompy.data.types:ArrowTableBytes` · Exports: `from webcompy.data import ArrowTableBytes`
 
 Zero-dependency container for Apache Arrow IPC stream bytes.
 
@@ -85,14 +85,14 @@ class CacheKey:
     params_key: str
 ```
 
-Key: `webcompy_data.cache:CacheKey` · Exports: `from webcompy_data import CacheKey`
+Key: `webcompy.data.cache:CacheKey` · Exports: `from webcompy.data import CacheKey`
 
 Composite cache key identifying a cached query result.
 
 **Args:**
 
-- `source_name`: Logical `webcompy_data.DataSource` name.
-- `contract_name`: `webcompy_data.QueryContract` name.
+- `source_name`: Logical `webcompy.data.DataSource` name.
+- `contract_name`: `webcompy.data.QueryContract` name.
 - `params_key`: Canonicalized parameter key string.
 
 **Attributes:**
@@ -107,7 +107,7 @@ Composite cache key identifying a cached query result.
 def canonical_params_key(params: Any) -> str
 ```
 
-Key: `webcompy_data.cache:canonical_params_key` · Exports: `from webcompy_data import canonical_params_key`
+Key: `webcompy.data.cache:canonical_params_key` · Exports: `from webcompy.data import canonical_params_key`
 
 Compute a deterministic, SHA-256-safe canonical cache key string for `params`.
 
@@ -126,7 +126,7 @@ class ClientQueryCache:
     def __init__(self) -> None
 ```
 
-Key: `webcompy_data.cache:ClientQueryCache` · Exports: `from webcompy_data import ClientQueryCache`
+Key: `webcompy.data.cache:ClientQueryCache` · Exports: `from webcompy.data import ClientQueryCache`
 
 Per-DIScope L1 SWR query cache with singleflight deduplication and tag invalidation.
 
@@ -302,7 +302,7 @@ Register an invalidation and optional update listener for `key`.
 DatasetFormat = Literal['arrow_ipc', 'parquet', 'csv', 'jsonl', 'sqlite_db']
 ```
 
-Key: `webcompy_data.tickets:DatasetFormat` · Exports: `from webcompy_data import DatasetFormat`
+Key: `webcompy.data.tickets:DatasetFormat` · Exports: `from webcompy.data import DatasetFormat`
 
 Supported external dataset payload formats for `DatasetTicket`.
 
@@ -318,7 +318,7 @@ class DatasetTicket:
     headers: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 ```
 
-Key: `webcompy_data.tickets:DatasetTicket` · Exports: `from webcompy_data import DatasetTicket`
+Key: `webcompy.data.tickets:DatasetTicket` · Exports: `from webcompy.data import DatasetTicket`
 
 Descriptor for a short-lived presigned dataset download URL.
 
@@ -349,7 +349,7 @@ class DataSource(ABC):
     def __init__(self, *, name: str = 'default') -> None
 ```
 
-Key: `webcompy_data.datasource:DataSource` · Exports: `from webcompy_data import DataSource`
+Key: `webcompy.data.datasource:DataSource` · Exports: `from webcompy.data import DataSource`
 
 Abstract transport adapter executing typed data contracts.
 
@@ -449,7 +449,7 @@ Start a finite streaming query and return its `webcompy.rpc.RpcStream`.
 DurabilityMode = Literal['immediate', 'debounced']
 ```
 
-Key: `webcompy_data.sqlite_worker:DurabilityMode` · Exports: `from webcompy_data import DurabilityMode`
+Key: `webcompy.data.sqlite_worker:DurabilityMode` · Exports: `from webcompy.data import DurabilityMode`
 
 Persistence durability mode for `SqliteWorkerConnection` writes.
 
@@ -459,7 +459,7 @@ Persistence durability mode for `SqliteWorkerConnection` writes.
 def get_cache_persistence() -> IndexedDBCachePersistence | None
 ```
 
-Key: `webcompy_data.cache_persistence:get_cache_persistence` · Exports: `from webcompy_data import get_cache_persistence`
+Key: `webcompy.data.cache_persistence:get_cache_persistence` · Exports: `from webcompy.data import get_cache_persistence`
 
 Return the active `IndexedDBCachePersistence` or `None` if unconfigured.
 
@@ -471,7 +471,7 @@ Return the active `IndexedDBCachePersistence` or `None` if unconfigured.
 def get_query_cache() -> ClientQueryCache
 ```
 
-Key: `webcompy_data.cache:get_query_cache` · Exports: `from webcompy_data import get_query_cache`
+Key: `webcompy.data.cache:get_query_cache` · Exports: `from webcompy.data import get_query_cache`
 
 Resolve or lazily create the `ClientQueryCache` for the active DI scope.
 
@@ -486,11 +486,11 @@ class IndexedDBCachePersistence:
     def __init__(self, *, prefix: str = 'wcp-data-cache:', max_entries: int = 256) -> None
 ```
 
-Key: `webcompy_data.cache_persistence:IndexedDBCachePersistence` · Exports: `from webcompy_data import IndexedDBCachePersistence`
+Key: `webcompy.data.cache_persistence:IndexedDBCachePersistence` · Exports: `from webcompy.data import IndexedDBCachePersistence`
 
 L2 IndexedDB cache persistence storing `persist=True` entries as raw WCPB v1 frames.
 
-Binary leaves (such as `webcompy_data.ArrowTableBytes` and `webcompy_data.ParquetBytes`) are stored zero-Base64 in WCPB v1 sidecar buffers. On `webcompy.storage.StorageQuotaError`, evicts the oldest cached entries under `prefix` once and degrades gracefully to L1-only caching if storage remains full.
+Binary leaves (such as `webcompy.data.ArrowTableBytes` and `webcompy.data.ParquetBytes`) are stored zero-Base64 in WCPB v1 sidecar buffers. On `webcompy.storage.StorageQuotaError`, evicts the oldest cached entries under `prefix` once and degrades gracefully to L1-only caching if storage remains full.
 
 **Args:**
 
@@ -593,7 +593,7 @@ Map a `CacheKey` to a compact prefixed IndexedDB storage key.
 def inject_data_source(name: str = 'default') -> DataSource
 ```
 
-Key: `webcompy_data.datasource:inject_data_source` · Exports: `from webcompy_data import inject_data_source`
+Key: `webcompy.data.datasource:inject_data_source` · Exports: `from webcompy.data import inject_data_source`
 
 Resolve a named `DataSource` from the active DI scope chain.
 
@@ -615,9 +615,9 @@ If `name == "default"` and no explicit data source has been provided, lazily cre
 INTERNAL_CONTROL_PREFIX = '__wcp_data__.'
 ```
 
-Key: `webcompy_data.contracts:INTERNAL_CONTROL_PREFIX` · Exports: `from webcompy_data import INTERNAL_CONTROL_PREFIX`
+Key: `webcompy.data.contracts:INTERNAL_CONTROL_PREFIX` · Exports: `from webcompy.data import INTERNAL_CONTROL_PREFIX`
 
-Reserved RPC method prefix for internal webcompy-data control procedures.
+Reserved RPC method prefix for internal `webcompy.data` control procedures.
 
 ### MutationContract
 
@@ -634,7 +634,7 @@ class MutationContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:MutationContract` · Exports: `from webcompy_data import MutationContract`
+Key: `webcompy.data.contracts:MutationContract` · Exports: `from webcompy.data import MutationContract`
 
 Declarative state-changing mutation contract backed by a typed RPC `Procedure`.
 
@@ -732,7 +732,7 @@ class MutationResult:
     ) -> None
 ```
 
-Key: `webcompy_data.hooks:MutationResult` · Exports: `from webcompy_data import MutationResult`
+Key: `webcompy.data.hooks:MutationResult` · Exports: `from webcompy.data import MutationResult`
 
 Reactive mutation handle returned by `use_mutation`.
 
@@ -783,7 +783,7 @@ class ParquetBytes:
     compression: str = ''
 ```
 
-Key: `webcompy_data.types:ParquetBytes` · Exports: `from webcompy_data import ParquetBytes`
+Key: `webcompy.data.types:ParquetBytes` · Exports: `from webcompy.data import ParquetBytes`
 
 Zero-dependency container for Apache Parquet file bytes.
 
@@ -811,7 +811,7 @@ def provide_cache_persistence(
 ) -> IndexedDBCachePersistence
 ```
 
-Key: `webcompy_data.cache_persistence:provide_cache_persistence` · Exports: `from webcompy_data import provide_cache_persistence`
+Key: `webcompy.data.cache_persistence:provide_cache_persistence` · Exports: `from webcompy.data import provide_cache_persistence`
 
 Register L2 `IndexedDBCachePersistence` in the active DI scope or app.
 
@@ -837,7 +837,7 @@ def provide_data_source(
 ) -> DataSource
 ```
 
-Key: `webcompy_data.datasource:provide_data_source` · Exports: `from webcompy_data import provide_data_source`
+Key: `webcompy.data.datasource:provide_data_source` · Exports: `from webcompy.data import provide_data_source`
 
 Register a `DataSource` in the active DI scope or on a `WebComPyApp`.
 
@@ -875,7 +875,7 @@ class QueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:QueryContract` · Exports: `from webcompy_data import QueryContract`
+Key: `webcompy.data.contracts:QueryContract` · Exports: `from webcompy.data import QueryContract`
 
 Declarative read-only query contract backed by a typed RPC `Procedure`.
 
@@ -1000,7 +1000,7 @@ class QueryResult:
     ) -> None
 ```
 
-Key: `webcompy_data.hooks:QueryResult` · Exports: `from webcompy_data import QueryResult`
+Key: `webcompy.data.hooks:QueryResult` · Exports: `from webcompy.data import QueryResult`
 
 Reactive query state handle returned by `use_query`.
 
@@ -1049,7 +1049,7 @@ class ServerDataSource(DataSource):
     ) -> None
 ```
 
-Key: `webcompy_data.datasource:ServerDataSource` · Exports: `from webcompy_data import ServerDataSource`
+Key: `webcompy.data.datasource:ServerDataSource` · Exports: `from webcompy.data import ServerDataSource`
 
 DataSource backed by a server JSON-RPC / WCPB v1 transport.
 
@@ -1134,7 +1134,7 @@ Start a streaming query over the configured server RPC transport.
 SQLITE_HEADER_MAGIC = b'SQLite format 3\x00'
 ```
 
-Key: `webcompy_data.sqlite_worker:SQLITE_HEADER_MAGIC` · Exports: `from webcompy_data import SQLITE_HEADER_MAGIC`
+Key: `webcompy.data.sqlite_worker:SQLITE_HEADER_MAGIC` · Exports: `from webcompy.data import SQLITE_HEADER_MAGIC`
 
 16-byte SQLite 3 database file header magic bytes.
 
@@ -1153,7 +1153,7 @@ class SqliteWorkerConnection:
     ) -> None
 ```
 
-Key: `webcompy_data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy_data import SqliteWorkerConnection`
+Key: `webcompy.data.sqlite_worker:SqliteWorkerConnection` · Exports: `from webcompy.data import SqliteWorkerConnection`
 
 Single-Writer SQLite connection isolated inside a `webcompy.worker.WebWorker`.
 
@@ -1415,7 +1415,7 @@ class StreamingQueryContract:
     ) -> None
 ```
 
-Key: `webcompy_data.contracts:StreamingQueryContract` · Exports: `from webcompy_data import StreamingQueryContract`
+Key: `webcompy.data.contracts:StreamingQueryContract` · Exports: `from webcompy.data import StreamingQueryContract`
 
 Declarative finite-stream query contract backed by `StreamingProcedure`.
 
@@ -1502,7 +1502,7 @@ class StreamingQueryResult:
     ) -> None
 ```
 
-Key: `webcompy_data.hooks:StreamingQueryResult` · Exports: `from webcompy_data import StreamingQueryResult`
+Key: `webcompy.data.hooks:StreamingQueryResult` · Exports: `from webcompy.data import StreamingQueryResult`
 
 Reactive streaming query handle returned by `use_streaming_query`.
 
@@ -1547,7 +1547,7 @@ Cancel any active stream and start a fresh stream for the current parameters.
 SYNC_META_TABLE_SQL = ...
 ```
 
-Key: `webcompy_data.sync:SYNC_META_TABLE_SQL` · Exports: `from webcompy_data import SYNC_META_TABLE_SQL`
+Key: `webcompy.data.sync:SYNC_META_TABLE_SQL` · Exports: `from webcompy.data import SYNC_META_TABLE_SQL`
 
 Idempotent DDL creating the `_webcompy_sync_meta` watermark cursor table.
 
@@ -1566,7 +1566,7 @@ class SyncEngine:
     ) -> None
 ```
 
-Key: `webcompy_data.sync:SyncEngine` · Exports: `from webcompy_data import SyncEngine`
+Key: `webcompy.data.sync:SyncEngine` · Exports: `from webcompy.data import SyncEngine`
 
 Coordinator pulling datasets from a server `DataSource` into a local worker.
 
@@ -1606,7 +1606,7 @@ Execute one synchronization pass for `spec`.
 SyncMode = Literal['replace', 'upsert']
 ```
 
-Key: `webcompy_data.sync:SyncMode` · Exports: `from webcompy_data import SyncMode`
+Key: `webcompy.data.sync:SyncMode` · Exports: `from webcompy.data import SyncMode`
 
 Synchronization strategy for `TableSyncSpec` (`"replace"` or `"upsert"`).
 
@@ -1619,7 +1619,7 @@ class SyncRunResult:
     batches_applied: int
 ```
 
-Key: `webcompy_data.sync:SyncRunResult` · Exports: `from webcompy_data import SyncRunResult`
+Key: `webcompy.data.sync:SyncRunResult` · Exports: `from webcompy.data import SyncRunResult`
 
 Summary returned by `SyncEngine.sync`.
 
@@ -1650,7 +1650,7 @@ class TableSyncResult:
     ) -> None
 ```
 
-Key: `webcompy_data.hooks:TableSyncResult` · Exports: `from webcompy_data import TableSyncResult`
+Key: `webcompy.data.hooks:TableSyncResult` · Exports: `from webcompy.data import TableSyncResult`
 
 Reactive table synchronization handle returned by `use_table_sync`.
 
@@ -1680,7 +1680,7 @@ async def sync(self) -> SyncRunResult | None
 
 Execute a synchronization pass and update reactive status signals.
 
-**Returns:** The `webcompy_data.SyncRunResult` produced by `SyncEngine`, or `None` if the owning component has been destroyed.
+**Returns:** The `webcompy.data.SyncRunResult` produced by `SyncEngine`, or `None` if the owning component has been destroyed.
 
 ### TableSyncSpec
 
@@ -1700,7 +1700,7 @@ class TableSyncSpec:
     ) -> None
 ```
 
-Key: `webcompy_data.sync:TableSyncSpec` · Exports: `from webcompy_data import TableSyncSpec`
+Key: `webcompy.data.sync:TableSyncSpec` · Exports: `from webcompy.data import TableSyncSpec`
 
 Declarative specification for synchronizing a server dataset into local SQLite.
 
@@ -1746,14 +1746,14 @@ def use_mutation(
 ) -> MutationResult[P, R]
 ```
 
-Key: `webcompy_data.hooks:use_mutation` · Exports: `from webcompy_data import use_mutation`
+Key: `webcompy.data.hooks:use_mutation` · Exports: `from webcompy.data import use_mutation`
 
 Create a reactive mutation handle with automatic post-success cache invalidation.
 
 **Args:**
 
 - `contract`: Mutation contract declaration.
-- `source`: Logical `webcompy_data.DataSource` name. Defaults to `"default"`.
+- `source`: Logical `webcompy.data.DataSource` name. Defaults to `"default"`.
 - `invalidates_tags`: Additional cache tags to invalidate on success beyond `contract.invalidates_tags`.
 - `on_success`: Optional callback invoked with the resolved result. Exceptions raised by the callback are isolated: a `RuntimeWarning` is emitted and the successful result is still returned without changing the `SUCCESS` state.
 - `on_error`: Optional callback invoked when the mutation raises. Exceptions raised by the callback are isolated: a `RuntimeWarning` is emitted and the original mutation exception is re-raised to the caller.
@@ -1774,17 +1774,17 @@ def use_query(
 ) -> QueryResult[R]
 ```
 
-Key: `webcompy_data.hooks:use_query` · Exports: `from webcompy_data import use_query`
+Key: `webcompy.data.hooks:use_query` · Exports: `from webcompy.data import use_query`
 
 Subscribe a component to a `QueryContract` with SWR caching and L2 hydration.
 
-Tracks reactive `params` and `enabled` inputs (static values, `webcompy.signal.SignalBase`, or zero-arg callables), deduplicates concurrent fetches via `webcompy_data.ClientQueryCache`, hydrates L2 `webcompy_data.IndexedDBCachePersistence` on cold starts when `contract.persist=True`, and detaches all subscriptions on component destruction.
+Tracks reactive `params` and `enabled` inputs (static values, `webcompy.signal.SignalBase`, or zero-arg callables), deduplicates concurrent fetches via `webcompy.data.ClientQueryCache`, hydrates L2 `webcompy.data.IndexedDBCachePersistence` on cold starts when `contract.persist=True`, and detaches all subscriptions on component destruction.
 
 **Args:**
 
 - `contract`: Query contract declaration to execute.
 - `params`: Static parameter dataclass, reactive signal, or callable returning the parameter dataclass.
-- `source`: Logical `webcompy_data.DataSource` name. Defaults to `"default"`.
+- `source`: Logical `webcompy.data.DataSource` name. Defaults to `"default"`.
 - `enabled`: Static boolean, reactive signal, or callable controlling whether fetching is active. Defaults to `True`.
 - `stale_time`: Optional freshness window override in seconds.
 - `keep_previous_data`: When `True`, retain the previous query's `data` while fetching new `params`. Defaults to `False`.
@@ -1803,7 +1803,7 @@ def use_streaming_query(
 ) -> StreamingQueryResult[Chunk]
 ```
 
-Key: `webcompy_data.hooks:use_streaming_query` · Exports: `from webcompy_data import use_streaming_query`
+Key: `webcompy.data.hooks:use_streaming_query` · Exports: `from webcompy.data import use_streaming_query`
 
 Bind a `StreamingQueryContract` to reactive signals with lifecycle cleanup.
 
@@ -1813,7 +1813,7 @@ Cancels any active stream when `params` or `enabled` changes or when the owning 
 
 - `contract`: Streaming query contract declaration.
 - `params`: Static parameter dataclass, reactive signal, or callable returning the parameter dataclass.
-- `source`: Logical `webcompy_data.DataSource` name. Defaults to `"default"`.
+- `source`: Logical `webcompy.data.DataSource` name. Defaults to `"default"`.
 - `enabled`: Static boolean, reactive signal, or callable controlling whether the stream is active. Defaults to `True`.
 
 **Returns:** A reactive `StreamingQueryResult` handle.
@@ -1830,15 +1830,15 @@ def use_table_sync(
 ) -> TableSyncResult
 ```
 
-Key: `webcompy_data.hooks:use_table_sync` · Exports: `from webcompy_data import use_table_sync`
+Key: `webcompy.data.hooks:use_table_sync` · Exports: `from webcompy.data import use_table_sync`
 
-Bind a `webcompy_data.TableSyncSpec` to reactive component signals.
+Bind a `webcompy.data.TableSyncSpec` to reactive component signals.
 
-Pulls datasets from `server_source` into `local_source` via `webcompy_data.SyncEngine`, flushes local durability, and invalidates declared cache tags. Cancels pending updates cleanly on component destruction. Create at most one `use_table_sync` handle per dataset per screen: serialization is per engine, so handles for the same dataset from separate calls are not coordinated with each other.
+Pulls datasets from `server_source` into `local_source` via `webcompy.data.SyncEngine`, flushes local durability, and invalidates declared cache tags. Cancels pending updates cleanly on component destruction. Create at most one `use_table_sync` handle per dataset per screen: serialization is per engine, so handles for the same dataset from separate calls are not coordinated with each other.
 
 **Args:**
 
-- `spec`: `webcompy_data.TableSyncSpec` describing the dataset sync.
+- `spec`: `webcompy.data.TableSyncSpec` describing the dataset sync.
 - `server_source`: Logical DI name of the server `DataSource`. Defaults to `"server"`.
 - `local_source`: Logical DI name of the local `DataSource`. Defaults to `"local"`.
 - `immediate`: Whether to schedule an initial sync pass during setup. Defaults to `True`.
@@ -1852,7 +1852,7 @@ class WorkerDataSource(DataSource):
     def __init__(self, worker: WebWorker, *, name: str = 'default', pin: bool = True) -> None
 ```
 
-Key: `webcompy_data.datasource:WorkerDataSource` · Exports: `from webcompy_data import WorkerDataSource`
+Key: `webcompy.data.datasource:WorkerDataSource` · Exports: `from webcompy.data import WorkerDataSource`
 
 DataSource backed by a Single-Writer `webcompy.worker.WebWorker`.
 
@@ -1977,7 +1977,7 @@ class BaseConnection(ABC, Generic[TClient]):
     ) -> None
 ```
 
-Key: `webcompy_data_server.connection:BaseConnection` · Exports: `from webcompy_data_server import BaseConnection`
+Key: `webcompy_server.data.connection:BaseConnection` · Exports: `from webcompy_server.data import BaseConnection`
 
 Abstract base class for server-side database adapters and connectors.
 
@@ -2036,7 +2036,7 @@ def bind_mutation(
 ) -> Any
 ```
 
-Bind a `webcompy_data.MutationContract` onto `registry` backed by this connection.
+Bind a `webcompy.data.MutationContract` onto `registry` backed by this connection.
 
 **Args:**
 
@@ -2051,7 +2051,7 @@ Bind a `webcompy_data.MutationContract` onto `registry` backed by this connectio
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.MutationContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.MutationContract`.
 
 **`bind_query`** (method)
 
@@ -2069,7 +2069,7 @@ def bind_query(
 ) -> Any
 ```
 
-Bind a `webcompy_data.QueryContract` onto `registry` backed by this connection.
+Bind a `webcompy.data.QueryContract` onto `registry` backed by this connection.
 
 **Args:**
 
@@ -2085,7 +2085,7 @@ Bind a `webcompy_data.QueryContract` onto `registry` backed by this connection.
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.QueryContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.QueryContract`.
 - `ConnectionConfigError`: If `cache_scope` is invalid or forbidden on this connection.
 
 **`bind_streaming_query`** (method)
@@ -2102,7 +2102,7 @@ def bind_streaming_query(
 ) -> Any
 ```
 
-Bind a `webcompy_data.StreamingQueryContract` onto `registry` backed by this connection.
+Bind a `webcompy.data.StreamingQueryContract` onto `registry` backed by this connection.
 
 **Args:**
 
@@ -2116,7 +2116,7 @@ Bind a `webcompy_data.StreamingQueryContract` onto `registry` backed by this con
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.StreamingQueryContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.StreamingQueryContract`.
 
 **`close`** (async_method)
 
@@ -2298,9 +2298,9 @@ def bind_mutation(
 ) -> Any
 ```
 
-Key: `webcompy_data_server.connection:bind_mutation` · Exports: `from webcompy_data_server import bind_mutation`
+Key: `webcompy_server.data.connection:bind_mutation` · Exports: `from webcompy_server.data import bind_mutation`
 
-Declaratively bind a `webcompy_data.MutationContract` at import time.
+Declaratively bind a `webcompy.data.MutationContract` at import time.
 
 **Args:**
 
@@ -2316,7 +2316,7 @@ Declaratively bind a `webcompy_data.MutationContract` at import time.
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.MutationContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.MutationContract`.
 
 ### bind_query
 
@@ -2334,9 +2334,9 @@ def bind_query(
 ) -> Any
 ```
 
-Key: `webcompy_data_server.connection:bind_query` · Exports: `from webcompy_data_server import bind_query`
+Key: `webcompy_server.data.connection:bind_query` · Exports: `from webcompy_server.data import bind_query`
 
-Declaratively bind a `webcompy_data.QueryContract` at import time.
+Declaratively bind a `webcompy.data.QueryContract` at import time.
 
 Resolves `inject_connection(connection)` on each RPC invocation and records a `DeclarativeBinding` on `registry` so `DataServerPlugin.on_startup` validates connection existence and `cache_scope` invariants fail-closed at startup.
 
@@ -2355,7 +2355,7 @@ Resolves `inject_connection(connection)` on each RPC invocation and records a `D
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.QueryContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.QueryContract`.
 - `ConnectionConfigError`: If `cache_scope` is invalid.
 
 ### bind_streaming_query
@@ -2372,9 +2372,9 @@ def bind_streaming_query(
 ) -> Any
 ```
 
-Key: `webcompy_data_server.connection:bind_streaming_query` · Exports: `from webcompy_data_server import bind_streaming_query`
+Key: `webcompy_server.data.connection:bind_streaming_query` · Exports: `from webcompy_server.data import bind_streaming_query`
 
-Declaratively bind a `webcompy_data.StreamingQueryContract` at import time.
+Declaratively bind a `webcompy.data.StreamingQueryContract` at import time.
 
 **Args:**
 
@@ -2389,7 +2389,7 @@ Declaratively bind a `webcompy_data.StreamingQueryContract` at import time.
 
 **Raises:**
 
-- `TypeError`: If `contract` is not a `webcompy_data.StreamingQueryContract`.
+- `TypeError`: If `contract` is not a `webcompy.data.StreamingQueryContract`.
 
 ### build_dataset_ticket
 
@@ -2406,9 +2406,9 @@ def build_dataset_ticket(
 ) -> DatasetTicket
 ```
 
-Key: `webcompy_data_server.tickets:build_dataset_ticket` · Exports: `from webcompy_data_server import build_dataset_ticket`
+Key: `webcompy_server.data.tickets:build_dataset_ticket` · Exports: `from webcompy_server.data import build_dataset_ticket`
 
-Construct a `webcompy_data.DatasetTicket` with an ISO-8601 expiration timestamp.
+Construct a `webcompy.data.DatasetTicket` with an ISO-8601 expiration timestamp.
 
 **Args:**
 
@@ -2420,7 +2420,7 @@ Construct a `webcompy_data.DatasetTicket` with an ISO-8601 expiration timestamp.
 - `headers`: Optional sequence of `(header_name, header_value)` pairs.
 - `now`: Optional UTC reference timestamp for deterministic testing.
 
-**Returns:** A validated `webcompy_data.DatasetTicket`.
+**Returns:** A validated `webcompy.data.DatasetTicket`.
 
 **Raises:**
 
@@ -2435,7 +2435,7 @@ class CacheEntry:
     tags: tuple[str, ...] = ()
 ```
 
-Key: `webcompy_data_server.cache:CacheEntry` · Exports: `from webcompy_data_server import CacheEntry`
+Key: `webcompy_server.data.cache:CacheEntry` · Exports: `from webcompy_server.data import CacheEntry`
 
 Cached query value with expiration timestamp and invalidation metadata.
 
@@ -2457,7 +2457,7 @@ Cached query value with expiration timestamp and invalidation metadata.
 CacheScope = Literal['global', 'user', 'none']
 ```
 
-Key: `webcompy_data_server.config:CacheScope` · Exports: `from webcompy_data_server import CacheScope`
+Key: `webcompy_server.data.config:CacheScope` · Exports: `from webcompy_server.data import CacheScope`
 
 Server-side query cache isolation scope.
 
@@ -2467,7 +2467,7 @@ Server-side query cache isolation scope.
 CONN_ENV_PREFIX: Final[str] = 'WEBCOMPY_CONN_'
 ```
 
-Key: `webcompy_data_server.config:CONN_ENV_PREFIX` · Exports: `from webcompy_data_server import CONN_ENV_PREFIX`
+Key: `webcompy_server.data.config:CONN_ENV_PREFIX` · Exports: `from webcompy_server.data import CONN_ENV_PREFIX`
 
 Environment variable prefix for per-connection flat overrides.
 
@@ -2477,7 +2477,7 @@ Environment variable prefix for per-connection flat overrides.
 class ConnectionConfigError(WebComPyException)
 ```
 
-Key: `webcompy_data_server.secrets:ConnectionConfigError` · Exports: `from webcompy_data_server import ConnectionConfigError`
+Key: `webcompy_server.data.secrets:ConnectionConfigError` · Exports: `from webcompy_server.data import ConnectionConfigError`
 
 Raised when connection configuration, secrets, or cache policies are invalid.
 
@@ -2491,7 +2491,7 @@ class ConnectionEntryConfig:
     source_dir: Path = field(default_factory=Path.cwd)
 ```
 
-Key: `webcompy_data_server.config:ConnectionEntryConfig` · Exports: `from webcompy_data_server import ConnectionEntryConfig`
+Key: `webcompy_server.data.config:ConnectionEntryConfig` · Exports: `from webcompy_server.data import ConnectionEntryConfig`
 
 Resolved, validated configuration for a single named database connection.
 
@@ -2515,7 +2515,7 @@ Resolved, validated configuration for a single named database connection.
 CONNECTIONS_FILE_ENV: Final[str] = 'WEBCOMPY_CONNECTIONS_FILE'
 ```
 
-Key: `webcompy_data_server.config:CONNECTIONS_FILE_ENV` · Exports: `from webcompy_data_server import CONNECTIONS_FILE_ENV`
+Key: `webcompy_server.data.config:CONNECTIONS_FILE_ENV` · Exports: `from webcompy_server.data import CONNECTIONS_FILE_ENV`
 
 Environment variable overriding the `connections.toml` discovery path.
 
@@ -2528,7 +2528,7 @@ class ConnectionsConfig:
     source_file: Path | None = None
 ```
 
-Key: `webcompy_data_server.config:ConnectionsConfig` · Exports: `from webcompy_data_server import ConnectionsConfig`
+Key: `webcompy_server.data.config:ConnectionsConfig` · Exports: `from webcompy_server.data import ConnectionsConfig`
 
 Top-level resolved configuration loaded from `connections.toml`, env, and kwargs.
 
@@ -2550,7 +2550,7 @@ Top-level resolved configuration loaded from `connections.toml`, env, and kwargs
 ConnectionScope = Literal['singleton', 'request']
 ```
 
-Key: `webcompy_data_server.config:ConnectionScope` · Exports: `from webcompy_data_server import ConnectionScope`
+Key: `webcompy_server.data.config:ConnectionScope` · Exports: `from webcompy_server.data import ConnectionScope`
 
 Connection lifecycle scope managed by `DataServerPlugin`.
 
@@ -2564,7 +2564,7 @@ class ConnectionsDefaults:
     strict_permissions: bool = False
 ```
 
-Key: `webcompy_data_server.config:ConnectionsDefaults` · Exports: `from webcompy_data_server import ConnectionsDefaults`
+Key: `webcompy_server.data.config:ConnectionsDefaults` · Exports: `from webcompy_server.data import ConnectionsDefaults`
 
 Default connection settings parsed from the `[defaults]` TOML table.
 
@@ -2585,10 +2585,10 @@ Default connection settings parsed from the `[defaults]` TOML table.
 ### CONNECTOR_ENTRY_POINT_GROUP
 
 ```python
-CONNECTOR_ENTRY_POINT_GROUP: Final[str] = 'webcompy_data.connectors'
+CONNECTOR_ENTRY_POINT_GROUP: Final[str] = 'webcompy_server.data.connectors'
 ```
 
-Key: `webcompy_data_server.registry:CONNECTOR_ENTRY_POINT_GROUP` · Exports: `from webcompy_data_server import CONNECTOR_ENTRY_POINT_GROUP`
+Key: `webcompy_server.data.registry:CONNECTOR_ENTRY_POINT_GROUP` · Exports: `from webcompy_server.data import CONNECTOR_ENTRY_POINT_GROUP`
 
 Python packaging entry-point group name for third-party database connectors.
 
@@ -2605,17 +2605,17 @@ class ConnectorRegistry:
     ) -> None
 ```
 
-Key: `webcompy_data_server.registry:ConnectorRegistry` · Exports: `from webcompy_data_server import ConnectorRegistry`
+Key: `webcompy_server.data.registry:ConnectorRegistry` · Exports: `from webcompy_server.data import ConnectorRegistry`
 
 Registry mapping connector type names to `BaseConnection` subclasses.
 
-Built-in connectors (`"sqlite"`, `"dbapi"`, `"async_client"`) are registered by lazy dotted import path so importing `webcompy_data_server` does not load optional third-party libraries. Third-party connectors are discovered lazily via `importlib.metadata.entry_points` under the `webcompy_data.connectors` group or registered programmatically.
+Built-in connectors (`"sqlite"`, `"dbapi"`, `"async_client"`) are registered by lazy dotted import path so importing `webcompy_server.data` does not load optional third-party libraries. Third-party connectors are discovered lazily via `importlib.metadata.entry_points` under the `webcompy_server.data.connectors` group or registered programmatically.
 
 **Args:**
 
 - `connectors`: Optional initial mapping of connector type name to class or dotted `"module:Class"` path.
 - `include_builtins`: Whether to pre-populate lazy built-in connector paths. Defaults to `True`.
-- `discover_entry_points`: Whether to inspect `importlib.metadata.entry_points(group="webcompy_data.connectors")` when a connector type is not registered locally. Defaults to `True`.
+- `discover_entry_points`: Whether to inspect `importlib.metadata.entry_points(group="webcompy_server.data.connectors")` when a connector type is not registered locally. Defaults to `True`.
 
 #### Members
 
@@ -2693,10 +2693,10 @@ Resolve `type_name` to its `BaseConnection` subclass.
 ### DATA_CONNECTIONS_KEY
 
 ```python
-DATA_CONNECTIONS_KEY: InjectKey[dict[str, BaseConnection[Any]]] = InjectKey('webcompy_data_server.connections')
+DATA_CONNECTIONS_KEY: InjectKey[dict[str, BaseConnection[Any]]] = InjectKey('webcompy_server.data.connections')
 ```
 
-Key: `webcompy_data_server.connection:DATA_CONNECTIONS_KEY` · Exports: `from webcompy_data_server import DATA_CONNECTIONS_KEY`
+Key: `webcompy_server.data.connection:DATA_CONNECTIONS_KEY` · Exports: `from webcompy_server.data import DATA_CONNECTIONS_KEY`
 
 DI key providing the server-scoped mapping of named `BaseConnection` instances.
 
@@ -2720,7 +2720,7 @@ class DataServerPlugin(ServerPlugin):
     ) -> None
 ```
 
-Key: `webcompy_data_server.plugin:DataServerPlugin` · Exports: `from webcompy_data_server import DataServerPlugin`
+Key: `webcompy_server.data.plugin:DataServerPlugin` · Exports: `from webcompy_server.data import DataServerPlugin`
 
 Server-only lifecycle plugin managing database connections, caching, and error sanitization.
 
@@ -2770,7 +2770,7 @@ def bind_mutation(
 ) -> Any
 ```
 
-Declaratively bind a `webcompy_data.MutationContract` validated by this plugin at startup.
+Declaratively bind a `webcompy.data.MutationContract` validated by this plugin at startup.
 
 **Args:**
 
@@ -2801,7 +2801,7 @@ def bind_query(
 ) -> Any
 ```
 
-Declaratively bind a `webcompy_data.QueryContract` validated by this plugin at startup.
+Declaratively bind a `webcompy.data.QueryContract` validated by this plugin at startup.
 
 **Args:**
 
@@ -2831,7 +2831,7 @@ def bind_streaming_query(
 ) -> Any
 ```
 
-Declaratively bind a `webcompy_data.StreamingQueryContract` validated by this plugin at startup.
+Declaratively bind a `webcompy.data.StreamingQueryContract` validated by this plugin at startup.
 
 **Args:**
 
@@ -2901,7 +2901,7 @@ class DeclarativeBinding:
     cache_scope: CacheScope | None = None
 ```
 
-Key: `webcompy_data_server.connection:DeclarativeBinding` · Exports: `from webcompy_data_server import DeclarativeBinding`
+Key: `webcompy_server.data.connection:DeclarativeBinding` · Exports: `from webcompy_server.data import DeclarativeBinding`
 
 Metadata recorded for an import-time declarative contract binding.
 
@@ -2925,7 +2925,7 @@ Metadata recorded for an import-time declarative contract binding.
 def get_default_registry() -> ConnectorRegistry
 ```
 
-Key: `webcompy_data_server.registry:get_default_registry` · Exports: `from webcompy_data_server import get_default_registry`
+Key: `webcompy_server.data.registry:get_default_registry` · Exports: `from webcompy_server.data import get_default_registry`
 
 Return the process default `ConnectorRegistry`.
 
@@ -2937,7 +2937,7 @@ Return the process default `ConnectorRegistry`.
 def get_registry_bindings(registry: ProcedureRegistry) -> tuple[DeclarativeBinding, ...]
 ```
 
-Key: `webcompy_data_server.connection:get_registry_bindings` · Exports: `from webcompy_data_server import get_registry_bindings`
+Key: `webcompy_server.data.connection:get_registry_bindings` · Exports: `from webcompy_server.data import get_registry_bindings`
 
 Return all declarative data-server bindings attached to `registry`.
 
@@ -2953,7 +2953,7 @@ Return all declarative data-server bindings attached to `registry`.
 def get_server_cache_store() -> ServerCacheStore | None
 ```
 
-Key: `webcompy_data_server.connection:get_server_cache_store` · Exports: `from webcompy_data_server import get_server_cache_store`
+Key: `webcompy_server.data.connection:get_server_cache_store` · Exports: `from webcompy_server.data import get_server_cache_store`
 
 Resolve the active `ServerCacheStore` from DI, or `None` if absent.
 
@@ -2965,7 +2965,7 @@ Resolve the active `ServerCacheStore` from DI, or `None` if absent.
 GLOBAL_PRINCIPAL_KEY: Final[str] = '__global__'
 ```
 
-Key: `webcompy_data_server.cache:GLOBAL_PRINCIPAL_KEY` · Exports: `from webcompy_data_server import GLOBAL_PRINCIPAL_KEY`
+Key: `webcompy_server.data.cache:GLOBAL_PRINCIPAL_KEY` · Exports: `from webcompy_server.data import GLOBAL_PRINCIPAL_KEY`
 
 Synthetic principal key used exclusively for explicitly `cache_scope="global"` entries.
 
@@ -2975,7 +2975,7 @@ Synthetic principal key used exclusively for explicitly `cache_scope="global"` e
 def inject_connection(name: str = 'default') -> BaseConnection[Any]
 ```
 
-Key: `webcompy_data_server.connection:inject_connection` · Exports: `from webcompy_data_server import inject_connection`
+Key: `webcompy_server.data.connection:inject_connection` · Exports: `from webcompy_server.data import inject_connection`
 
 Resolve a named `BaseConnection` from the active server or request DI scope.
 
@@ -2996,7 +2996,7 @@ class InMemoryServerCacheBackend:
     def __init__(self, *, max_entries: int = 1024) -> None
 ```
 
-Key: `webcompy_data_server.cache:InMemoryServerCacheBackend` · Exports: `from webcompy_data_server import InMemoryServerCacheBackend`
+Key: `webcompy_server.data.cache:InMemoryServerCacheBackend` · Exports: `from webcompy_server.data import InMemoryServerCacheBackend`
 
 Bounded LRU + TTL in-memory implementation of `ServerCacheBackend`.
 
@@ -3074,7 +3074,7 @@ Insert or update `key` and evict least-recently-used entries if over capacity.
 def is_secret_field(field_name: str) -> bool
 ```
 
-Key: `webcompy_data_server.secrets:is_secret_field` · Exports: `from webcompy_data_server import is_secret_field`
+Key: `webcompy_server.data.secrets:is_secret_field` · Exports: `from webcompy_server.data import is_secret_field`
 
 Return whether `field_name` classifies as a secret configuration field.
 
@@ -3099,7 +3099,7 @@ def load_connections_config(
 ) -> ConnectionsConfig
 ```
 
-Key: `webcompy_data_server.config:load_connections_config` · Exports: `from webcompy_data_server import load_connections_config`
+Key: `webcompy_server.data.config:load_connections_config` · Exports: `from webcompy_server.data import load_connections_config`
 
 Load and validate connection configurations using 3-tier precedence.
 
@@ -3140,7 +3140,7 @@ def load_secret_file(
 ) -> SecretValue
 ```
 
-Key: `webcompy_data_server.secrets:load_secret_file` · Exports: `from webcompy_data_server import load_secret_file`
+Key: `webcompy_server.data.secrets:load_secret_file` · Exports: `from webcompy_server.data import load_secret_file`
 
 Read a mounted secret file into a `SecretValue` with POSIX permission checks.
 
@@ -3164,7 +3164,7 @@ On POSIX systems, files readable or writable by group or others (`st_mode & 0o07
 class PresignedUrlProvider(Protocol)
 ```
 
-Key: `webcompy_data_server.tickets:PresignedUrlProvider` · Exports: `from webcompy_data_server import PresignedUrlProvider`
+Key: `webcompy_server.data.tickets:PresignedUrlProvider` · Exports: `from webcompy_server.data import PresignedUrlProvider`
 
 Protocol for generating short-lived presigned dataset download URLs.
 
@@ -3196,7 +3196,7 @@ Generate a presigned download URL for `object_key`.
 PrincipalResolver = Callable[[RpcRequestContext], str | None]
 ```
 
-Key: `webcompy_data_server.cache:PrincipalResolver` · Exports: `from webcompy_data_server import PrincipalResolver`
+Key: `webcompy_server.data.cache:PrincipalResolver` · Exports: `from webcompy_server.data import PrincipalResolver`
 
 Callable extracting an authenticated principal identifier from `RpcRequestContext`.
 
@@ -3206,7 +3206,7 @@ Callable extracting an authenticated principal identifier from `RpcRequestContex
 def redact_dsn(value: str) -> str
 ```
 
-Key: `webcompy_data_server.secrets:redact_dsn` · Exports: `from webcompy_data_server import redact_dsn`
+Key: `webcompy_server.data.secrets:redact_dsn` · Exports: `from webcompy_server.data import redact_dsn`
 
 Mask embedded passwords inside DSN or URL strings.
 
@@ -3225,7 +3225,7 @@ def register_connector(
 ) -> None
 ```
 
-Key: `webcompy_data_server.registry:register_connector` · Exports: `from webcompy_data_server import register_connector`
+Key: `webcompy_server.data.registry:register_connector` · Exports: `from webcompy_server.data import register_connector`
 
 Register a custom connector class on the default `ConnectorRegistry`.
 
@@ -3240,7 +3240,7 @@ Register a custom connector class on the default `ConnectorRegistry`.
 def sanitize_error_message(message: str, secrets: Iterable[SecretValue | str] = ()) -> str
 ```
 
-Key: `webcompy_data_server.secrets:sanitize_error_message` · Exports: `from webcompy_data_server import sanitize_error_message`
+Key: `webcompy_server.data.secrets:sanitize_error_message` · Exports: `from webcompy_server.data import sanitize_error_message`
 
 Scrub DSN passwords and known secret strings from an error message.
 
@@ -3258,7 +3258,7 @@ class SecretValue:
     def __init__(self, value: str | bytes) -> None
 ```
 
-Key: `webcompy_data_server.secrets:SecretValue` · Exports: `from webcompy_data_server import SecretValue`
+Key: `webcompy_server.data.secrets:SecretValue` · Exports: `from webcompy_server.data import SecretValue`
 
 Wrapper holding sensitive string or bytes material without accidental exposure.
 
@@ -3310,17 +3310,17 @@ Return the underlying raw secret string or bytes.
 class SecurityWarning(UserWarning)
 ```
 
-Key: `webcompy_data_server.secrets:SecurityWarning` · Exports: `from webcompy_data_server import SecurityWarning`
+Key: `webcompy_server.data.secrets:SecurityWarning` · Exports: `from webcompy_server.data import SecurityWarning`
 
 Warning emitted when a mounted secret file has permissive POSIX permissions.
 
 ### SERVER_CACHE_STORE_KEY
 
 ```python
-SERVER_CACHE_STORE_KEY: InjectKey[ServerCacheStore] = InjectKey('webcompy_data_server.cache_store')
+SERVER_CACHE_STORE_KEY: InjectKey[ServerCacheStore] = InjectKey('webcompy_server.data.cache_store')
 ```
 
-Key: `webcompy_data_server.connection:SERVER_CACHE_STORE_KEY` · Exports: `from webcompy_data_server import SERVER_CACHE_STORE_KEY`
+Key: `webcompy_server.data.connection:SERVER_CACHE_STORE_KEY` · Exports: `from webcompy_server.data import SERVER_CACHE_STORE_KEY`
 
 DI key providing the server-scoped `ServerCacheStore` instance.
 
@@ -3330,7 +3330,7 @@ DI key providing the server-scoped `ServerCacheStore` instance.
 class ServerCacheBackend(Protocol)
 ```
 
-Key: `webcompy_data_server.cache:ServerCacheBackend` · Exports: `from webcompy_data_server import ServerCacheBackend`
+Key: `webcompy_server.data.cache:ServerCacheBackend` · Exports: `from webcompy_server.data import ServerCacheBackend`
 
 Pluggable storage backend protocol for `ServerCacheStore`.
 
@@ -3404,14 +3404,14 @@ class ServerCacheKey:
     params_hash: str
 ```
 
-Key: `webcompy_data_server.cache:ServerCacheKey` · Exports: `from webcompy_data_server import ServerCacheKey`
+Key: `webcompy_server.data.cache:ServerCacheKey` · Exports: `from webcompy_server.data import ServerCacheKey`
 
 Composite cache key partitioning server query results by connection, contract, principal, and params.
 
 **Args:**
 
 - `conn_name`: Logical database connection name.
-- `contract_name`: `webcompy_data.QueryContract` name.
+- `contract_name`: `webcompy.data.QueryContract` name.
 - `principal_key`: Authenticated principal identifier or `"__global__"`.
 - `params_hash`: SHA-256 hex digest of canonicalized query parameters.
 
@@ -3435,7 +3435,7 @@ class ServerCacheStore:
     ) -> None
 ```
 
-Key: `webcompy_data_server.cache:ServerCacheStore` · Exports: `from webcompy_data_server import ServerCacheStore`
+Key: `webcompy_server.data.cache:ServerCacheStore` · Exports: `from webcompy_server.data import ServerCacheStore`
 
 Fail-closed per-app server query cache with singleflight deduplication.
 
@@ -3494,7 +3494,7 @@ Return a cached query result or execute `fetcher` with singleflight deduplicatio
 **Args:**
 
 - `conn`: Active `BaseConnection` executing the query.
-- `contract`: `webcompy_data.QueryContract` being executed.
+- `contract`: `webcompy.data.QueryContract` being executed.
 - `params`: Decoded query parameter object.
 - `fetcher`: Zero-argument async callable executing the underlying query.
 - `ttl`: Optional per-query TTL override in seconds.
@@ -3560,11 +3560,11 @@ class AsyncClientConnection(BaseConnection[TClient], Generic[TClient]):
     ) -> None
 ```
 
-Key: `webcompy_data_server.async_client:AsyncClientConnection` · Exports: `from webcompy_data_server import AsyncClientConnection`
+Key: `webcompy_server.data.async_client:AsyncClientConnection` · Exports: `from webcompy_server.data import AsyncClientConnection`
 
 Generic `BaseConnection` wrapper for async-native database and HTTP clients.
 
-Integrates libraries such as `SQLAlchemy AsyncEngine`, `asyncpg`, `psycopg.AsyncConnection`, or `httpx.AsyncClient` (for Cloudflare D1 or internal REST services) into `DataServerPlugin` without adding third-party dependencies to `webcompy-data-server`. Bound handlers receive `(client, params)` directly and automatically inherit `ServerCacheStore`, timeout enforcement, `AsyncExitStack` teardown, and credential-safe error sanitization.
+Integrates libraries such as `SQLAlchemy AsyncEngine`, `asyncpg`, `psycopg.AsyncConnection`, or `httpx.AsyncClient` (for Cloudflare D1 or internal REST services) into `DataServerPlugin` without adding third-party dependencies to `webcompy-server`. Bound handlers receive `(client, params)` directly and automatically inherit `ServerCacheStore`, timeout enforcement, `AsyncExitStack` teardown, and credential-safe error sanitization.
 
 See https://webcompy.net/llms.txt for LLM-readable data-server docs.
 
@@ -3657,7 +3657,7 @@ Return `True` when `scope="request"` or `request_scope_fn` is configured.
 AsyncCloseFn = Callable[[TClient], Awaitable[None] | None]
 ```
 
-Key: `webcompy_data_server.async_client:AsyncCloseFn` · Exports: `from webcompy_data_server import AsyncCloseFn`
+Key: `webcompy_server.data.async_client:AsyncCloseFn` · Exports: `from webcompy_server.data import AsyncCloseFn`
 
 Optional callable closing an async-native database or HTTP client.
 
@@ -3667,7 +3667,7 @@ Optional callable closing an async-native database or HTTP client.
 AsyncHealthcheckFn = Callable[[TClient], Awaitable[bool] | bool]
 ```
 
-Key: `webcompy_data_server.async_client:AsyncHealthcheckFn` · Exports: `from webcompy_data_server import AsyncHealthcheckFn`
+Key: `webcompy_server.data.async_client:AsyncHealthcheckFn` · Exports: `from webcompy_server.data import AsyncHealthcheckFn`
 
 Optional callable verifying health of an async-native client.
 
@@ -3677,7 +3677,7 @@ Optional callable verifying health of an async-native client.
 AsyncOpenFn = Callable[[], Awaitable[TClient] | TClient]
 ```
 
-Key: `webcompy_data_server.async_client:AsyncOpenFn` · Exports: `from webcompy_data_server import AsyncOpenFn`
+Key: `webcompy_server.data.async_client:AsyncOpenFn` · Exports: `from webcompy_server.data import AsyncOpenFn`
 
 Callable initializing an async-native database or HTTP client.
 
@@ -3687,7 +3687,7 @@ Callable initializing an async-native database or HTTP client.
 AsyncRequestScopeFn = ...
 ```
 
-Key: `webcompy_data_server.async_client:AsyncRequestScopeFn` · Exports: `from webcompy_data_server import AsyncRequestScopeFn`
+Key: `webcompy_server.data.async_client:AsyncRequestScopeFn` · Exports: `from webcompy_server.data import AsyncRequestScopeFn`
 
 Optional async hook deriving a per-request client/session and registering cleanup on `AsyncExitStack`.
 
@@ -3697,7 +3697,7 @@ Optional async hook deriving a per-request client/session and registering cleanu
 DBAPIBorrow = Callable[[], AbstractContextManager[DBAPIConnectionProto]]
 ```
 
-Key: `webcompy_data_server.dbapi:DBAPIBorrow` · Exports: `from webcompy_data_server import DBAPIBorrow`
+Key: `webcompy_server.data.dbapi:DBAPIBorrow` · Exports: `from webcompy_server.data import DBAPIBorrow`
 
 Callable returning a context manager that checks out a PEP 249 connection from an external pool.
 
@@ -3721,11 +3721,11 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
     ) -> None
 ```
 
-Key: `webcompy_data_server.dbapi:DBAPIConnection` · Exports: `from webcompy_data_server import DBAPIConnection`
+Key: `webcompy_server.data.dbapi:DBAPIConnection` · Exports: `from webcompy_server.data import DBAPIConnection`
 
 Universal off-loop PEP 249 (DB-API 2.0) database adapter with zero driver dependencies.
 
-Executes synchronous PEP 249 drivers (such as `sqlite3`, `duckdb`, `psycopg`, `PyMySQL`, `snowflake-connector-python`, `oracledb`, or ADBC) inside a dedicated bounded `concurrent.futures.ThreadPoolExecutor` so blocking calls never stall the ASGI event loop. SQL strings and parameters pass through verbatim without rewriting driver-native `paramstyle`. When a contract declares `webcompy_data.ArrowTableBytes` and the cursor exposes Arrow methods (`fetch_arrow_table`, `fetch_arrow_all`, `fetch_record_batch`, `fetch_arrow_batches`), extracts Arrow IPC bytes directly via a lazy `pyarrow` import.
+Executes synchronous PEP 249 drivers (such as `sqlite3`, `duckdb`, `psycopg`, `PyMySQL`, `snowflake-connector-python`, `oracledb`, or ADBC) inside a dedicated bounded `concurrent.futures.ThreadPoolExecutor` so blocking calls never stall the ASGI event loop. SQL strings and parameters pass through verbatim without rewriting driver-native `paramstyle`. When a contract declares `webcompy.data.ArrowTableBytes` and the cursor exposes Arrow methods (`fetch_arrow_table`, `fetch_arrow_all`, `fetch_record_batch`, `fetch_arrow_batches`), extracts Arrow IPC bytes directly via a lazy `pyarrow` import.
 
 See https://webcompy.net/llms.txt for LLM-readable data-server docs.
 
@@ -3806,7 +3806,7 @@ Execute a read-only SQL query off-loop with transparent SQL/parameter passthroug
 - `row_factory`: Optional custom mapper transforming `(columns, rows)`.
 - `**kwargs`: Unused additional options.
 
-**Returns:** Query result matching `result_type` (including duck-typed `webcompy_data.ArrowTableBytes` when supported by the cursor).
+**Returns:** Query result matching `result_type` (including duck-typed `webcompy.data.ArrowTableBytes` when supported by the cursor).
 
 **`healthcheck`** (async_method)
 
@@ -3850,7 +3850,7 @@ Stream PEP 249 query results off-loop via duck-typed Arrow batches or `fetchmany
 - `chunk_size`: Maximum rows per yielded chunk. Defaults to the connection's `chunk_size`.
 - `**kwargs`: Unused additional options.
 
-**Yields:** Any: Streamed `webcompy_data.ArrowTableBytes` batches or chunks coerced to `chunk_type`.
+**Yields:** Any: Streamed `webcompy.data.ArrowTableBytes` batches or chunks coerced to `chunk_type`.
 
 **`uses_request_exit_stack`** (property)
 
@@ -3867,7 +3867,7 @@ Return `True` when `scope="request"` or `borrow` is configured.
 class DBAPIConnectionProto(Protocol)
 ```
 
-Key: `webcompy_data_server.dbapi:DBAPIConnectionProto` · Exports: `from webcompy_data_server import DBAPIConnectionProto`
+Key: `webcompy_server.data.dbapi:DBAPIConnectionProto` · Exports: `from webcompy_server.data import DBAPIConnectionProto`
 
 Structural PEP 249 (DB-API 2.0) connection protocol requiring zero third-party imports.
 
@@ -3911,7 +3911,7 @@ Roll back any pending transaction.
 class DBAPICursorProto(Protocol)
 ```
 
-Key: `webcompy_data_server.dbapi:DBAPICursorProto` · Exports: `from webcompy_data_server import DBAPICursorProto`
+Key: `webcompy_server.data.dbapi:DBAPICursorProto` · Exports: `from webcompy_server.data import DBAPICursorProto`
 
 Structural PEP 249 (DB-API 2.0) cursor protocol requiring zero third-party imports.
 
@@ -3994,7 +3994,7 @@ Number of rows affected or returned by the last operation.
 DBAPIFactory = ...
 ```
 
-Key: `webcompy_data_server.dbapi:DBAPIFactory` · Exports: `from webcompy_data_server import DBAPIFactory`
+Key: `webcompy_server.data.dbapi:DBAPIFactory` · Exports: `from webcompy_server.data import DBAPIFactory`
 
 Factory callable creating a PEP 249 connection (optionally receiving `RpcRequestContext`).
 
@@ -4020,7 +4020,7 @@ class SQLiteConnection(DBAPIConnection):
     ) -> None
 ```
 
-Key: `webcompy_data_server.dbapi:SQLiteConnection` · Exports: `from webcompy_data_server import SQLiteConnection`
+Key: `webcompy_server.data.dbapi:SQLiteConnection` · Exports: `from webcompy_server.data import SQLiteConnection`
 
 Thin stdlib `sqlite3` preset of `DBAPIConnection` (`type = "sqlite"`).
 
@@ -4056,7 +4056,7 @@ def build_seed_bytes(
 ) -> bytes
 ```
 
-Key: `webcompy_data.testing:build_seed_bytes` · Exports: `from webcompy_data.testing import build_seed_bytes`
+Key: `webcompy.data.testing:build_seed_bytes` · Exports: `from webcompy.data.testing import build_seed_bytes`
 
 Pre-build a binary SQLite 3 seed image in memory for sub-millisecond test resets.
 
@@ -4086,7 +4086,7 @@ def create_test_data_plugin(
 ) -> DataServerPlugin
 ```
 
-Key: `webcompy_data_server.testing:create_test_data_plugin` · Exports: `from webcompy_data_server.testing import create_test_data_plugin`
+Key: `webcompy_server.data.testing:create_test_data_plugin` · Exports: `from webcompy_server.data.testing import create_test_data_plugin`
 
 Create a host-isolated `DataServerPlugin` for Layer 1 and Layer 2 tests.
 
@@ -4125,7 +4125,7 @@ class FakeConnection(BaseConnection['FakeConnection']):
     ) -> None
 ```
 
-Key: `webcompy_data_server.testing:FakeConnection` · Exports: `from webcompy_data_server.testing import FakeConnection`
+Key: `webcompy_server.data.testing:FakeConnection` · Exports: `from webcompy_server.data.testing import FakeConnection`
 
 In-memory scriptable `BaseConnection` double for Layer 1 unit tests.
 
@@ -4315,7 +4315,7 @@ class FakeQueryClient(DataSource):
     def __init__(self, *, name: str = 'default') -> None
 ```
 
-Key: `webcompy_data.testing:FakeQueryClient` · Exports: `from webcompy_data.testing import FakeDataSource`, `from webcompy_data.testing import FakeQueryClient`
+Key: `webcompy.data.testing:FakeQueryClient` · Exports: `from webcompy.data.testing import FakeDataSource`, `from webcompy.data.testing import FakeQueryClient`
 
 Zero-worker in-memory `DataSource` fake for Layer 3 `TestRenderer` unit tests.
 
@@ -4476,7 +4476,7 @@ class InMemorySQLiteConnection(SQLiteConnection):
     ) -> None
 ```
 
-Key: `webcompy_data_server.testing:InMemorySQLiteConnection` · Exports: `from webcompy_data_server.testing import InMemorySQLiteConnection`
+Key: `webcompy_server.data.testing:InMemorySQLiteConnection` · Exports: `from webcompy_server.data.testing import InMemorySQLiteConnection`
 
 In-memory preset of `SQLiteConnection` for Layer 1 and Layer 2 server tests.
 
@@ -4499,7 +4499,7 @@ class RecordedCall:
     params: Any
 ```
 
-Key: `webcompy_data.testing:RecordedCall` · Exports: `from webcompy_data.testing import RecordedCall`
+Key: `webcompy.data.testing:RecordedCall` · Exports: `from webcompy.data.testing import RecordedCall`
 
 Record of one contract invocation observed by `FakeQueryClient`.
 
@@ -4525,7 +4525,7 @@ class RecordedCall:
     headers: dict[str, str]
 ```
 
-Key: `webcompy_data_server.testing:RecordedCall` · Exports: `from webcompy_data_server.testing import RecordedCall`
+Key: `webcompy_server.data.testing:RecordedCall` · Exports: `from webcompy_server.data.testing import RecordedCall`
 
 Recorded invocation captured by `FakeConnection`.
 
@@ -4554,7 +4554,7 @@ class SqliteTestHarness:
     ) -> None
 ```
 
-Key: `webcompy_data.testing:SqliteTestHarness` · Exports: `from webcompy_data.testing import SqliteTestHarness`
+Key: `webcompy.data.testing:SqliteTestHarness` · Exports: `from webcompy.data.testing import SqliteTestHarness`
 
 Layer 4 testing harness providing sub-millisecond SQLite seed resets and `.db` failure dumps.
 

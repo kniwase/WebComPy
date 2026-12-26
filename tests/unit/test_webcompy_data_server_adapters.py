@@ -16,6 +16,7 @@ import httpx
 import pyarrow as pa
 import pytest
 
+from webcompy.data import ArrowTableBytes, MutationContract, QueryContract, StreamingQueryContract
 from webcompy.rpc import ProcedureRegistry, RpcRequestContext
 from webcompy.rpc._binary_codec import (
     WCPB_FRAME_MEDIA_TYPE,
@@ -24,17 +25,16 @@ from webcompy.rpc._binary_codec import (
     decode_wcpb,
     encode_wcpb,
 )
-from webcompy_data import ArrowTableBytes, MutationContract, QueryContract, StreamingQueryContract
-from webcompy_data_server import (
+from webcompy_server._plugin import ServerPluginRunner
+from webcompy_server.data import (
     AsyncClientConnection,
     DBAPIConnection,
     DBAPIConnectionProto,
     DBAPICursorProto,
     SQLiteConnection,
 )
-from webcompy_data_server.secrets import ConnectionConfigError
-from webcompy_data_server.testing import create_test_data_plugin
-from webcompy_server._plugin import ServerPluginRunner
+from webcompy_server.data.secrets import ConnectionConfigError
+from webcompy_server.data.testing import create_test_data_plugin
 from webcompy_server.rpc._dispatcher import create_dispatcher_app
 from webcompy_testing import test_rpc_context
 
@@ -375,7 +375,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
 
         monkeypatch.setattr(builtins, "__import__", _fake_import)
         try:
-            with pytest.raises(ImportError, match="webcompy-data-server\\[arrow\\]"):
+            with pytest.raises(ImportError, match="webcompy-server\\[arrow\\]"):
                 await db.execute_query_sql("SELECT 1", {}, ArrowTableBytes)
         finally:
             await db.close()
@@ -436,7 +436,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
             )
 
         code = (
-            "import sys, webcompy_data_server\n"
+            "import sys, webcompy_server.data\n"
             "for mod in ('pyarrow', 'sqlite3', 'sqlalchemy', 'duckdb', 'snowflake'):\n"
             "    assert mod not in sys.modules, f'unexpected eager import: {mod}'\n"
         )

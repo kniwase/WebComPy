@@ -27,13 +27,11 @@ uv sync
 ```
 
 The project is a [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/)
-with six packages under `packages/`:
-- `packages/webcompy/` — Core browser runtime (zero external deps)
-- `packages/webcompy-server/` — Server-side rendering
+with four packages under `packages/`:
+- `packages/webcompy/` — Core browser runtime (zero external deps; includes lazy `webcompy.data`)
+- `packages/webcompy-server/` — Server-side rendering (includes `webcompy_server.data`)
 - `packages/webcompy-cli/` — CLI tools (dev server, SSG, project init)
 - `packages/webcompy-testing/` — Testing utilities
-- `packages/webcompy-data/` — Pure-Python client data layer
-- `packages/webcompy-data-server/` — CPython server data glue
 
 To build a wheel for an individual package:
 

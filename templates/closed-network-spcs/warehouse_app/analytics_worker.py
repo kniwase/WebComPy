@@ -1,5 +1,5 @@
 from warehouse_app.contracts import BatchSummary, arrow_worker, summarize_arrow_batch
-from webcompy_data import ArrowTableBytes
+from webcompy.data import ArrowTableBytes
 
 
 @arrow_worker.bind(summarize_arrow_batch.procedure)

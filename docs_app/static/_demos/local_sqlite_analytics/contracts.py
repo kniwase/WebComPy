@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
+from webcompy.data import MutationContract, QueryContract
 from webcompy.worker import WebWorker
-from webcompy_data import MutationContract, QueryContract
 
 REGIONS = ("all", "americas", "emea", "apac")
 

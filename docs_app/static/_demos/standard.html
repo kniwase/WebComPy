@@ -283,6 +283,23 @@
       }
     };
 
+    const hasParentMainScript = () => {
+      if (!parentDoc) {
+        return false;
+      }
+      try {
+        return Boolean(
+          parentDoc.querySelector('script[type="module"][src*="/_webcompy-runtime/main."]'),
+        );
+      } catch (_err) {
+        parentDoc = null;
+        return false;
+      }
+    };
+
+    const hasParentRuntimeConfig = () =>
+      hasParentManifest() && hasParentMainScript();
+
     const isParentLoading = () => {
       if (!parentDoc) {
         return false;
@@ -383,7 +400,6 @@
         packages.unshift(wheel);
       }
       if (app === "local_sqlite_analytics") {
-        files["/_demos/local_sqlite_analytics/webcompy_data.zip"] = "./";
         files["/_demos/local_sqlite_analytics/__init__.py"] = "./local_sqlite_analytics/__init__.py";
         files["/_demos/local_sqlite_analytics/contracts.py"] = "./local_sqlite_analytics/contracts.py";
         files["/_demos/local_sqlite_analytics/compute_tasks.py"] = "./local_sqlite_analytics/compute_tasks.py";
@@ -435,7 +451,7 @@
       document.body.appendChild(mainScript);
     };
 
-    if (parentDoc && !hasParentManifest() && isParentLoading()) {
+    if (parentDoc && !hasParentRuntimeConfig() && isParentLoading()) {
       let configObserver = null;
       const cleanupWait = () => {
         if (parentDoc) {
@@ -451,7 +467,7 @@
         }
       };
       const tryBoot = () => {
-        if (!hasParentManifest() && isParentLoading()) {
+        if (!hasParentRuntimeConfig() && isParentLoading()) {
           return false;
         }
         cleanupWait();

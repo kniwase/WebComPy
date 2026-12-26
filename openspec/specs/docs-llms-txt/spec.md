@@ -79,7 +79,7 @@ The docs site SHALL advertise the LLM index in page head metadata, in the shared
 
 - **Boundary**: `contract`
 
-All six published packages SHALL reference the LLM index URL in top-level and primary entry-point docstrings and in package URL metadata, and the CLI help epilog SHALL display the bundle URLs. Docstring checks SHALL continue to pass with no specification-artifact references.
+All four published packages SHALL reference the LLM index URL in top-level and primary entry-point docstrings and in package URL metadata, and the CLI help epilog SHALL display the bundle URLs. Docstring checks SHALL continue to pass with no specification-artifact references.
 
 #### Scenario: [Contract] Docstring rules still pass everywhere
 
@@ -111,12 +111,12 @@ A validation script SHALL run in CI and local CI verifying format, complete mani
 
 - **Boundary**: `contract`
 
-The preamble and checker SHALL include both data packages in the architectural overview, guardrails, and cheat-sheet export verification, including the shared-worker pinning rule and external connection-config placement, within both byte budgets.
+The preamble and checker SHALL include `webcompy.data` and `webcompy_server.data` in the architectural overview, guardrails, and cheat-sheet export verification, including the shared-worker pinning rule and external connection-config placement, within both byte budgets.
 
 #### Scenario: [Contract] Data exports and demo sources verify
 
 - **WHEN** the LLM documentation checker runs
-- **THEN** every data-package cheat-sheet symbol SHALL resolve, the SQLite analytics demo sources SHALL inline, all manifest and demo-backed pages SHALL be included, and all checks SHALL pass
+- **THEN** every `webcompy.data` and `webcompy_server.data` cheat-sheet symbol SHALL resolve, the SQLite analytics demo sources SHALL inline, all manifest and demo-backed pages SHALL be included, and all checks SHALL pass
 
 ### Requirement: LLM documentation bundles shall include canonical HTML DSL and reactive_view patterns within size budgets [REQ-DOCSLLMS-008]
 

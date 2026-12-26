@@ -47,7 +47,7 @@ Demo entry code SHALL enter the iframe through the manifest `files` mapping from
 
 - **Boundary**: `contract`
 
-The manifest `files` mapping SHALL contain only the demo entry file, the inherited framework archive, and declared shared modules (`local_sqlite_analytics/__init__.py`, `contracts.py`, `compute_tasks.py`). Demo data files SHALL NOT be mapped; data access SHALL use absolute HTTP URLs.
+The manifest `files` mapping SHALL contain only the demo entry file, the inherited framework archive (which includes `webcompy.data`), and declared shared modules (`local_sqlite_analytics/__init__.py`, `contracts.py`, `compute_tasks.py`). Demo data files SHALL NOT be mapped; data access SHALL use absolute HTTP URLs.
 
 #### Scenario: [Contract] Data files are accessed over HTTP
 
@@ -58,7 +58,7 @@ The manifest `files` mapping SHALL contain only the demo entry file, the inherit
 #### Scenario: [Contract] SQLite analytics maps archive and shared modules
 
 - **WHEN** `standard.html?app=local_sqlite_analytics` initializes
-- **THEN** `files` SHALL include `/_demos/local_sqlite_analytics/webcompy_data.zip` mapped to `./`
+- **THEN** `files` SHALL inherit the core framework archive containing `webcompy.data` without a separate `webcompy_data.zip`
 - **AND** `files` SHALL include `/_demos/local_sqlite_analytics/__init__.py`, `contracts.py`, and `compute_tasks.py`
 
 ### Requirement: Demo source code SHALL be fetched for display [REQ-DEMOISO-004]
@@ -225,18 +225,6 @@ The shell SHALL whitelist `worker_matplotlib` with no main-thread packages while
 - **THEN** the contracts SHALL run in-process without starting a worker loop
 - **AND** `matplotlib_sample` SHALL keep `["numpy", "matplotlib"]` and `web_workers` SHALL keep `[]` in the whitelist
 
-### Requirement: Local SQLite & Parallel Analytics demo SHALL execute in an isolated standard.html iframe with webcompy_data.zip and __webcompy_executor__ [REQ-DEMOISO-014]
-
-- **Boundary**: `contract`
-
-The shell SHALL whitelist `local_sqlite_analytics` with no CDN packages, map `webcompy_data.zip` and shared modules, and register only the `__webcompy_executor__` worker entry. The docs shell SHALL NOT depend on the data package.
-
-#### Scenario: [Contract] Isolated iframe runs SQLite worker analytics
-
-- **WHEN** a user opens the local-SQLite analytics example page
-- **THEN** the parent document SHALL register zero user workers, listing only `__webcompy_executor__`
-- **AND** the iframe SHALL initialize `SqliteWorkerConnection`, persist snapshots to IndexedDB, run `TableSyncSpec` replace and upsert, and run parallel aggregations
-
 ### Requirement: Demo shell SHALL be a single static HTML with dynamic Direct Pyodide injection [REQ-DEMOISO-015]
 
 - **Boundary**: `contract`
@@ -280,3 +268,15 @@ One static shell SHALL serve all demos: it SHALL validate the app name, resolve 
 - **WHEN** the shell HTML is parsed and the app is valid
 - **THEN** the `#wc-manifest` script SHALL be inserted before the runtime module script
 - **AND** the module script SHALL load only after the manifest is present in the DOM
+
+### Requirement: Local SQLite & Parallel Analytics demo SHALL execute in an isolated standard.html iframe with core webcompy.data and __webcompy_executor__ [REQ-DEMOISO-016]
+
+- **Boundary**: `contract`
+
+The shell SHALL whitelist `local_sqlite_analytics` with no CDN packages, inherit `webcompy.data` through the core framework archive without a separate `webcompy_data.zip`, map shared modules, and register only the `__webcompy_executor__` worker entry.
+
+#### Scenario: [Contract] Isolated iframe runs SQLite worker analytics
+
+- **WHEN** a user opens the local-SQLite analytics example page
+- **THEN** the parent document SHALL register zero user workers, listing only `__webcompy_executor__`
+- **AND** the iframe SHALL initialize `SqliteWorkerConnection` from `webcompy.data`, persist snapshots to IndexedDB, run `TableSyncSpec` replace and upsert, and run parallel aggregations

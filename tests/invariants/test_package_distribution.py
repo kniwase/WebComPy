@@ -13,12 +13,10 @@ DISTRIBUTIONS: dict[str, str] = {
     "webcompy-server": "webcompy_server",
     "webcompy-cli": "webcompy_cli",
     "webcompy-testing": "webcompy_testing",
-    "webcompy-data": "webcompy_data",
-    "webcompy-data-server": "webcompy_data_server",
 }
 DISTRIBUTION_NAMES = frozenset(DISTRIBUTIONS)
 VERSION_MODULE = REPO_ROOT / "packages" / "webcompy" / "src" / "webcompy" / "_version.py"
-_DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
+_DEP_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?")
 _MODULE_VERSION_RE = re.compile(r'(?m)^__version__ = "([^"]*)"$')
 
 
@@ -70,9 +68,10 @@ class TestPackageDistributionMetadata:
                 match = _DEP_NAME_RE.match(head)
                 assert match is not None
                 dep_name = _normalize_name(match.group(1))
+                extras = match.group(2) or ""
                 if dep_name in DISTRIBUTION_NAMES:
-                    assert head == f"{dep_name}=={expected}", (
-                        f"{dist_name}: internal dependency {req!r} must be pinned to '{dep_name}=={expected}'"
+                    assert head == f"{dep_name}{extras}=={expected}", (
+                        f"{dist_name}: internal dependency {req!r} must be pinned to '{dep_name}{extras}=={expected}'"
                     )
 
     def test_readme_license_and_pep639_metadata(self) -> None:

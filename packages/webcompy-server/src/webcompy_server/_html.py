@@ -607,6 +607,7 @@ async def generate_html(
     worker_scripts: Mapping[str, str] | None = None,
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
+    worker_fw_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
     single_file: bool = False,
     app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
@@ -645,6 +646,9 @@ async def generate_html(
             emitted inside ``#wc-manifest.workers.entries``.
         worker_dep_archives: Optional mapping of worker names to dependency
             ``.zip`` archive filenames under ``_webcompy-app-package/``.
+        worker_fw_archives: Optional mapping of worker names to pruned framework
+            ``.zip`` archive filenames replacing the main split ``webcompy`` archive
+            inside ``#wc-manifest.workers.entries[name].config.files``.
         worker_lockfile_url: Optional Pyodide lockfile URL forwarded to workers
             with external packages when ``runtime_serving != "local"``.
         single_file: Whether to emit a self-contained single HTML document
@@ -683,6 +687,7 @@ async def generate_html(
             worker_scripts,
             worker_packages,
             worker_dep_archives,
+            worker_fw_archives,
             worker_lockfile_url,
             single_file,
             app_package_files,
@@ -767,6 +772,7 @@ async def _generate_html_impl(
     worker_scripts: Mapping[str, str] | None = None,
     worker_packages: Mapping[str, Sequence[str]] | None = None,
     worker_dep_archives: Mapping[str, str] | None = None,
+    worker_fw_archives: Mapping[str, str] | None = None,
     worker_lockfile_url: str | None = None,
     single_file: bool = False,
     app_package_files: Mapping[str, bytes | tuple[bytes, str]] | None = None,
@@ -801,12 +807,16 @@ async def _generate_html_impl(
     app_wheel_url = f"{base_url}_webcompy-app-package/{wheel_filename}"
     use_files_zip = wheel_filename.endswith(".zip") and not pyodide_package_names
     pyodide_cfg: dict[str, object] = {"index_url": pyodide_index_url}
+    main_fw_files_key: str | None = None
     if single_file:
         files_map: dict[str, str] = {}
         if extra_wheel_filenames:
             for idx, name in enumerate(extra_wheel_filenames):
                 dest_dir = "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
-                files_map[_to_inline_uri(name, _extract_archive_bytes(name, app_package_files))] = dest_dir
+                entry_key = _to_inline_uri(name, _extract_archive_bytes(name, app_package_files))
+                files_map[entry_key] = dest_dir
+                if dest_dir == "./_wc_fw":
+                    main_fw_files_key = entry_key
             files_map[_to_inline_uri(wheel_filename, _extract_archive_bytes(wheel_filename, app_package_files))] = (
                 "./_wc_app"
             )
@@ -822,7 +832,10 @@ async def _generate_html_impl(
             files_map = {}
             for idx, name in enumerate(extra_wheel_filenames):
                 dest_dir = "./_wc_fw" if name.startswith("webcompy-") else f"./_wc_extra_{idx}"
-                files_map[f"{base_url}_webcompy-app-package/{name}"] = dest_dir
+                entry_key = f"{base_url}_webcompy-app-package/{name}"
+                files_map[entry_key] = dest_dir
+                if dest_dir == "./_wc_fw":
+                    main_fw_files_key = entry_key
             files_map[app_wheel_url] = "./_wc_app"
         else:
             files_map = {app_wheel_url: "./"}
@@ -857,7 +870,12 @@ async def _generate_html_impl(
     worker_entries: dict[str, dict[str, object]] = {
         "__webcompy_executor__": {"role": "executor"},
     }
-    worker_names = sorted(set(worker_scripts or ()) | set(worker_packages or ()) | set(worker_dep_archives or ()))
+    worker_names = sorted(
+        set(worker_scripts or ())
+        | set(worker_packages or ())
+        | set(worker_dep_archives or ())
+        | set(worker_fw_archives or ())
+    )
     for name in worker_names:
         if name == "__webcompy_executor__":
             continue
@@ -883,18 +901,22 @@ async def _generate_html_impl(
                 and (wasm_local_urls is None or any(pkg in wasm_local_urls for pkg in raw_pkgs))
             ):
                 worker_cfg["lockfile_url"] = worker_lockfile_url
+        worker_files_cfg: dict[str, str | None] = {}
         archive_name = worker_dep_archives.get(name) if worker_dep_archives else None
         if archive_name:
             if single_file:
-                worker_cfg["files"] = {
-                    _to_inline_uri(
-                        archive_name, _extract_archive_bytes(archive_name, app_package_files)
-                    ): "./_wc_worker_deps",
-                }
+                worker_files_cfg[
+                    _to_inline_uri(archive_name, _extract_archive_bytes(archive_name, app_package_files))
+                ] = "./_wc_worker_deps"
             else:
-                worker_cfg["files"] = {
-                    f"{base_url}_webcompy-app-package/{archive_name}": "./_wc_worker_deps",
-                }
+                worker_files_cfg[f"{base_url}_webcompy-app-package/{archive_name}"] = "./_wc_worker_deps"
+        fw_archive_name = worker_fw_archives.get(name) if worker_fw_archives else None
+        if fw_archive_name and main_fw_files_key is not None and not single_file:
+            worker_files_cfg[main_fw_files_key] = None
+            pruned_key = f"{base_url}_webcompy-app-package/{fw_archive_name}"
+            worker_files_cfg[pruned_key] = "./_wc_fw"
+        if worker_files_cfg:
+            worker_cfg["files"] = worker_files_cfg
         if worker_cfg:
             worker_entry["config"] = worker_cfg
         worker_entries[name] = worker_entry

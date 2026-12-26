@@ -754,6 +754,8 @@ def test_demo_shell_waits_for_loading_parent_py_config():
     shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
     assert 'readyState === "loading"' in shell_html
     assert "DOMContentLoaded" in shell_html
+    assert "hasParentMainScript" in shell_html
+    assert "hasParentRuntimeConfig" in shell_html
     assert "bootDemo" in shell_html
 
 
@@ -1060,7 +1062,7 @@ def test_docs_app_static_routes_include_sqlite_demo_assets():
 
     routes = config.static_routes() if callable(config.static_routes) else []
     route_paths = {r.path for r in routes}
-    assert "/_demos/local_sqlite_analytics/webcompy_data.zip" in route_paths
+    assert "/_demos/local_sqlite_analytics/webcompy_data.zip" not in route_paths
     assert "/_demos/local_sqlite_analytics/_wc_executor.py" in route_paths
 
 
@@ -1096,7 +1098,7 @@ async def test_local_sqlite_analytics_demo_sync_crud_p2p_and_db_export_import():
             sales_db_worker,
         )
 
-        from webcompy_data import WorkerDataSource, provide_data_source
+        from webcompy.data import WorkerDataSource, provide_data_source
 
         scope = DIScope()
         idb = FakeIndexedDBPort()
@@ -1141,7 +1143,7 @@ async def test_local_sqlite_analytics_demo_sync_crud_p2p_and_db_export_import():
                 assert "Parallel P2P aggregation complete" in result.to_html()
                 assert "AMERICAS: 1 order(s)" in result.to_html()
 
-                from webcompy_data import get_query_cache
+                from webcompy.data import get_query_cache
 
                 buttons["Export .db"].dispatchEvent(VirtualDOMEvent("click"))
                 await scheduler.drain()
