@@ -44,10 +44,20 @@ def test_import_webcompy_does_not_eagerly_load_optional_subsystems() -> None:
     loaded = data["wc"]
     assert len(loaded) < 15, f"Expected minimal modules on import webcompy, got {loaded}"
     assert "webcompy.resources" not in loaded
-    for optional in ("webcompy.rpc", "webcompy.realtime", "webcompy.forms", "webcompy.ajax", "webcompy.storage"):
+    for optional in (
+        "webcompy.data",
+        "webcompy.ui",
+        "webcompy.rpc",
+        "webcompy.realtime",
+        "webcompy.forms",
+        "webcompy.ajax",
+        "webcompy.storage",
+        "sqlite3",
+    ):
         assert not any(m == optional or m.startswith(f"{optional}.") for m in loaded), (
             f"Optional subsystem {optional} loaded eagerly: {loaded}"
         )
+    assert "sqlite3" not in _run_python("import json, sys, webcompy; print(json.dumps(sorted(sys.modules)))")
 
 
 def test_minimal_app_init_defers_rpc_and_optional_subsystems() -> None:
@@ -187,3 +197,48 @@ def test_every_webcompy_submodule_imports_in_isolated_subprocess_without_cycles(
     assert not failures, "Isolated submodule imports failed:\n" + "\n\n".join(
         f"=== {mod} ===\n{err}" for mod, err in failures[:10]
     )
+
+
+def test_data_and_ui_submodules_resolve_lazily_without_sqlite3() -> None:
+    out = _run_python(
+        "\n".join(
+            [
+                "import json, sys, types, webcompy",
+                "d = dir(webcompy)",
+                "result = {",
+                "    'data_in_all': 'data' in webcompy.__all__,",
+                "    'ui_in_all': 'ui' in webcompy.__all__,",
+                "    'data_in_dir': 'data' in d,",
+                "    'ui_in_dir': 'ui' in d,",
+                "    'data_loaded_before': 'webcompy.data' in sys.modules,",
+                "    'ui_loaded_before': 'webcompy.ui' in sys.modules,",
+                "    'sqlite3_before': 'sqlite3' in sys.modules,",
+                "}",
+                "data_mod = webcompy.data",
+                "ui_mod = webcompy.ui",
+                "result.update({",
+                "    'data_is_module': isinstance(data_mod, types.ModuleType),",
+                "    'ui_is_module': isinstance(ui_mod, types.ModuleType),",
+                "    'data_cached': webcompy.__dict__.get('data') is data_mod,",
+                "    'ui_cached': webcompy.__dict__.get('ui') is ui_mod,",
+                "    'sqlite3_after_data': 'sqlite3' in sys.modules,",
+                "})",
+                "print(json.dumps(result))",
+            ]
+        )
+    )
+    assert json.loads(out) == {
+        "data_in_all": True,
+        "ui_in_all": True,
+        "data_in_dir": True,
+        "ui_in_dir": True,
+        "data_loaded_before": False,
+        "ui_loaded_before": False,
+        "sqlite3_before": False,
+        "data_is_module": True,
+        "ui_is_module": True,
+        "data_cached": True,
+        "ui_cached": True,
+        "sqlite3_after_data": False,
+    }
+

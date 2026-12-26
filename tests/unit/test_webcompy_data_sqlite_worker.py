@@ -13,7 +13,7 @@ from webcompy.rpc import RpcError
 from webcompy.storage import StorageQuotaError
 from webcompy.worker import WebWorker, WorkerPoolExecutor, inject_worker_peer, leaf_worker_guard, use_worker_executor
 from webcompy.worker._composable import _WorkerClientPool
-from webcompy_data import (
+from webcompy.data import (
     MutationContract,
     QueryContract,
     SqliteWorkerConnection,
@@ -264,7 +264,7 @@ class TestSqliteWorkerDefenseAndDurability:
 
     @pytest.mark.asyncio
     async def test_reset_seed_and_import_bytes_recover_from_corrupt_persisted_snapshot(self) -> None:
-        from webcompy_data.testing import build_seed_bytes
+        from webcompy.data.testing import build_seed_bytes
 
         corrupt = b"SQLite format 3\x00" + b"\xff" * 200
 
@@ -608,7 +608,7 @@ class TestSqliteWorkerDefenseAndDurability:
     def test_readonly_authorizer_denies_denied_functions_passed_in_arg2(self) -> None:
         import sqlite3
 
-        from webcompy_data.sqlite_worker import _DENIED_READONLY_FUNCTIONS, _make_readonly_authorizer
+        from webcompy.data.sqlite_worker import _DENIED_READONLY_FUNCTIONS, _make_readonly_authorizer
 
         authorizer = _make_readonly_authorizer(sqlite3)
         for func_name in sorted(_DENIED_READONLY_FUNCTIONS):
@@ -653,7 +653,7 @@ class TestSqliteWorkerDefenseAndDurability:
 
     @pytest.mark.asyncio
     async def test_reset_seed_and_import_bytes_cancel_pending_debounced_persist(self) -> None:
-        from webcompy_data.testing import build_seed_bytes
+        from webcompy.data.testing import build_seed_bytes
 
         idb = FakeIndexedDBPort()
         worker_name = "sqlite-cancel-debounce"
