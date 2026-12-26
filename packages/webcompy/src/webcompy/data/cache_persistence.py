@@ -15,7 +15,7 @@ from webcompy.ports._keys import INDEXED_DB_PORT_KEY
 from webcompy.rpc import WcpbDecodeError, decode_wcpb
 from webcompy.rpc._binary_codec import _encode_wcpb_with_builder, _FrameBuilder
 from webcompy.storage import StorageQuotaError
-from webcompy_data.cache import CacheKey
+from webcompy.data.cache import CacheKey
 
 if TYPE_CHECKING:
     from webcompy.app import WebComPyApp
@@ -37,8 +37,8 @@ def _safe_int(value: Any, default: int = 0) -> int:
 class IndexedDBCachePersistence:
     """L2 IndexedDB cache persistence storing ``persist=True`` entries as raw WCPB v1 frames.
 
-    Binary leaves (such as :class:`~webcompy_data.ArrowTableBytes` and
-    :class:`~webcompy_data.ParquetBytes`) are stored zero-Base64 in WCPB v1
+    Binary leaves (such as :class:`~webcompy.data.ArrowTableBytes` and
+    :class:`~webcompy.data.ParquetBytes`) are stored zero-Base64 in WCPB v1
     sidecar buffers. On :class:`~webcompy.storage.StorageQuotaError`, evicts
     the oldest cached entries under ``prefix`` once and degrades gracefully to
     L1-only caching if storage remains full.
@@ -324,7 +324,7 @@ def provide_cache_persistence(
         def _init_on_context(ctx: RenderContext) -> None:
             ctx.di_scope.provide(_CACHE_PERSISTENCE_KEY, persistence)
 
-        app._add_context_init_hook(_init_on_context, key="webcompy_data.cache_persistence")
+        app._add_context_init_hook(_init_on_context, key="webcompy.data.cache_persistence")
         return persistence
 
     provide(_CACHE_PERSISTENCE_KEY, persistence)

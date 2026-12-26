@@ -16,13 +16,13 @@ from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.rpc import RpcStream, RpcStreamState
 from webcompy.signal import Computed, ReactiveList, Signal, SignalBase, effect, use_state
 from webcompy.utils._environment import is_live_client
-from webcompy_data.cache import CacheKey, get_query_cache
-from webcompy_data.cache_persistence import get_cache_persistence
-from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract, _normalize_tags
-from webcompy_data.datasource import ServerDataSource, inject_data_source
+from webcompy.data.cache import CacheKey, get_query_cache
+from webcompy.data.cache_persistence import get_cache_persistence
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract, _normalize_tags
+from webcompy.data.datasource import ServerDataSource, inject_data_source
 
 if TYPE_CHECKING:
-    from webcompy_data.sync import SyncRunResult, TableSyncSpec
+    from webcompy.data.sync import SyncRunResult, TableSyncSpec
 
 P = TypeVar("P")
 R = TypeVar("R")
@@ -49,7 +49,7 @@ def _schedule_coro(coro: Coroutine[Any, Any, Any], *, render: bool = False) -> N
         asyncio.get_running_loop()
     except RuntimeError:
         warnings.warn(
-            "webcompy_data: no AsyncSchedulerPort or running event loop; dropping scheduled coroutine",
+            "webcompy.data: no AsyncSchedulerPort or running event loop; dropping scheduled coroutine",
             RuntimeWarning,
             stacklevel=2,
         )
@@ -128,8 +128,8 @@ def use_query[P, R](
 
     Tracks reactive ``params`` and ``enabled`` inputs (static values,
     :class:`~webcompy.signal.SignalBase`, or zero-arg callables), deduplicates
-    concurrent fetches via :class:`~webcompy_data.ClientQueryCache`, hydrates
-    L2 :class:`~webcompy_data.IndexedDBCachePersistence` on cold starts when
+    concurrent fetches via :class:`~webcompy.data.ClientQueryCache`, hydrates
+    L2 :class:`~webcompy.data.IndexedDBCachePersistence` on cold starts when
     ``contract.persist=True``, and detaches all subscriptions on component
     destruction.
 
@@ -137,7 +137,7 @@ def use_query[P, R](
         contract: Query contract declaration to execute.
         params: Static parameter dataclass, reactive signal, or callable
             returning the parameter dataclass.
-        source: Logical :class:`~webcompy_data.DataSource` name. Defaults to
+        source: Logical :class:`~webcompy.data.DataSource` name. Defaults to
             ``"default"``.
         enabled: Static boolean, reactive signal, or callable controlling
             whether fetching is active. Defaults to ``True``.
@@ -453,7 +453,7 @@ def use_mutation[P, R](
 
     Args:
         contract: Mutation contract declaration.
-        source: Logical :class:`~webcompy_data.DataSource` name. Defaults to
+        source: Logical :class:`~webcompy.data.DataSource` name. Defaults to
             ``"default"``.
         invalidates_tags: Additional cache tags to invalidate on success beyond
             ``contract.invalidates_tags``.
@@ -583,7 +583,7 @@ def use_streaming_query[P, Chunk](
         contract: Streaming query contract declaration.
         params: Static parameter dataclass, reactive signal, or callable
             returning the parameter dataclass.
-        source: Logical :class:`~webcompy_data.DataSource` name. Defaults to
+        source: Logical :class:`~webcompy.data.DataSource` name. Defaults to
             ``"default"``.
         enabled: Static boolean, reactive signal, or callable controlling
             whether the stream is active. Defaults to ``True``.
@@ -720,7 +720,7 @@ class TableSyncResult:
         """Execute a synchronization pass and update reactive status signals.
 
         Returns:
-            The :class:`~webcompy_data.SyncRunResult` produced by ``SyncEngine``,
+            The :class:`~webcompy.data.SyncRunResult` produced by ``SyncEngine``,
             or ``None`` if the owning component has been destroyed.
 
         """
@@ -734,17 +734,17 @@ def use_table_sync(
     local_source: str = "local",
     immediate: bool = True,
 ) -> TableSyncResult:
-    """Bind a :class:`~webcompy_data.TableSyncSpec` to reactive component signals.
+    """Bind a :class:`~webcompy.data.TableSyncSpec` to reactive component signals.
 
     Pulls datasets from ``server_source`` into ``local_source`` via
-    :class:`~webcompy_data.SyncEngine`, flushes local durability, and
+    :class:`~webcompy.data.SyncEngine`, flushes local durability, and
     invalidates declared cache tags. Cancels pending updates cleanly on
     component destruction. Create at most one ``use_table_sync`` handle per
     dataset per screen: serialization is per engine, so handles for the same
     dataset from separate calls are not coordinated with each other.
 
     Args:
-        spec: :class:`~webcompy_data.TableSyncSpec` describing the dataset sync.
+        spec: :class:`~webcompy.data.TableSyncSpec` describing the dataset sync.
         server_source: Logical DI name of the server :class:`DataSource`.
             Defaults to ``"server"``.
         local_source: Logical DI name of the local :class:`DataSource`.
@@ -756,7 +756,7 @@ def use_table_sync(
         A reactive :class:`TableSyncResult` handle.
 
     """
-    from webcompy_data.sync import SyncEngine
+    from webcompy.data.sync import SyncEngine
 
     cache = get_query_cache()
     server_ds = inject_data_source(server_source)

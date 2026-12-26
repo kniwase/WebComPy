@@ -2,9 +2,9 @@
 
 ## 1. Move `webcompy-data` into `webcompy.data` (<= 2h)
 
-- [ ] **1.1 (Red)** Add failing tests asserting `webcompy.data` lazy PEP 562 export (`sqlite3` not imported on `import webcompy`), `webcompy.data.testing` doubles (`TEST-DATA-010`, `TEST-DATASYNC-004`), and 4-package workspace topology (`INV-PKGTOP-001`, `INV-PKGTOP-002`, `INV-PKGTOP-006`, `INV-PKGTOP-010`).
+- [x] **1.1 (Red)** Add failing tests asserting `webcompy.data` lazy PEP 562 export (`sqlite3` not imported on `import webcompy`), `webcompy.data.testing` doubles (`TEST-DATA-010`, `TEST-DATASYNC-004`), and 4-package workspace topology (`INV-PKGTOP-001`, `INV-PKGTOP-002`, `INV-PKGTOP-006`, `INV-PKGTOP-010`).
   - Verify: `uv run pytest tests/invariants/test_lazy_imports.py tests/invariants/test_package_topology.py tests/acceptance/api/test_webcompy_data_core.py tests/unit/test_webcompy_data_contracts_and_datasource.py` (expected Red before move).
-- [ ] **1.2 (Green)** Move `packages/webcompy-data/src/webcompy_data/` into `packages/webcompy/src/webcompy/data/`, register `data` in `webcompy/__init__.py` `__getattr__`, update internal imports to `webcompy.data`, and remove `packages/webcompy-data/`.
+- [x] **1.2 (Green)** Move `packages/webcompy-data/src/webcompy_data/` into `packages/webcompy/src/webcompy/data/`, register `data` in `webcompy/__init__.py` `__getattr__`, update internal imports to `webcompy.data`, and remove `packages/webcompy-data/`.
   - Verify: `uv run --no-sync pytest tests/invariants/test_lazy_imports.py tests/acceptance/api/test_webcompy_data_core.py tests/unit/test_webcompy_data_contracts_and_datasource.py tests/unit/test_webcompy_data_cache_and_hooks.py tests/unit/test_webcompy_data_sqlite_worker.py tests/unit/test_webcompy_data_sync_and_testing.py && uv run --no-sync pyright`
 
 ## 2. Move `webcompy-data-server` into `webcompy_server.data` (<= 2h)

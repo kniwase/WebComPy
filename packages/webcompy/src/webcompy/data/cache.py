@@ -15,8 +15,8 @@ from typing import Any, TypeVar
 from webcompy.di import DIScope, InjectKey
 from webcompy.di._scope import _active_di_scope, _get_app_di_scope
 from webcompy.hydration._transfer_meta import encode_with_meta
-from webcompy_data.contracts import QueryContract, _normalize_tags
-from webcompy_data.datasource import inject_data_source
+from webcompy.data.contracts import QueryContract, _normalize_tags
+from webcompy.data.datasource import inject_data_source
 
 P = TypeVar("P")
 R = TypeVar("R")
@@ -71,8 +71,8 @@ class CacheKey:
     """Composite cache key identifying a cached query result.
 
     Args:
-        source_name: Logical :class:`~webcompy_data.DataSource` name.
-        contract_name: :class:`~webcompy_data.QueryContract` name.
+        source_name: Logical :class:`~webcompy.data.DataSource` name.
+        contract_name: :class:`~webcompy.data.QueryContract` name.
         params_key: Canonicalized parameter key string.
 
     Attributes:
@@ -301,7 +301,7 @@ class ClientQueryCache:
                     listener()
                 except Exception as err:
                     warnings.warn(
-                        f"webcompy_data: cache update subscriber raised: {err!r}", RuntimeWarning, stacklevel=2
+                        f"webcompy.data: cache update subscriber raised: {err!r}", RuntimeWarning, stacklevel=2
                     )
         return entry
 
@@ -421,7 +421,7 @@ class ClientQueryCache:
             if not force and not l2_checked and contract.persist and self._get_entry(key) is None:
                 l2_checked = True
                 if resolved_persistence is None:
-                    from webcompy_data.cache_persistence import get_cache_persistence
+                    from webcompy.data.cache_persistence import get_cache_persistence
 
                     resolved_persistence = get_cache_persistence()
                 if resolved_persistence is not None:
@@ -459,7 +459,7 @@ class ClientQueryCache:
 
         resolved_source = data_source if data_source is not None else inject_data_source(source)
         if contract.persist and resolved_persistence is None:
-            from webcompy_data.cache_persistence import get_cache_persistence
+            from webcompy.data.cache_persistence import get_cache_persistence
 
             resolved_persistence = get_cache_persistence()
         launch_epoch = key_epoch
@@ -560,7 +560,7 @@ class ClientQueryCache:
                 try:
                     listener()
                 except Exception as err:
-                    warnings.warn(f"webcompy_data: cache subscriber raised: {err!r}", RuntimeWarning, stacklevel=2)
+                    warnings.warn(f"webcompy.data: cache subscriber raised: {err!r}", RuntimeWarning, stacklevel=2)
 
         self.gc()
         return len(matched)

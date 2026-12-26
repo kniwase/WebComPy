@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from webcompy.rpc import RpcError, RpcStream
 from webcompy.rpc._errors import SERVER_ERROR
-from webcompy_data.contracts import MutationContract, QueryContract, StreamingQueryContract
-from webcompy_data.datasource import DataSource, WorkerDataSource
-from webcompy_data.sqlite_worker import (
+from webcompy.data.contracts import MutationContract, QueryContract, StreamingQueryContract
+from webcompy.data.datasource import DataSource, WorkerDataSource
+from webcompy.data.sqlite_worker import (
     _EXPORT_DB_PROC,
     _RESET_SEED_PROC,
     SqliteWorkerConnection,

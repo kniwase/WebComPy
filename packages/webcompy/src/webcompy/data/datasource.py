@@ -20,7 +20,7 @@ from webcompy.rpc._errors import METHOD_NOT_FOUND
 from webcompy.worker import WebWorker, WorkerClient, inject_worker_peer
 from webcompy.worker._composable import _WorkerClientPool
 from webcompy.worker._peer import _PeerClientPool
-from webcompy_data.contracts import (
+from webcompy.data.contracts import (
     INTERNAL_CONTROL_PREFIX,
     MutationContract,
     QueryContract,
@@ -475,7 +475,7 @@ class WorkerDataSource(DataSource):
 
         When the worker does not expose the flush procedure (for example a
         plain :class:`~webcompy.worker.WebWorker` with manual handlers and no
-        :class:`~webcompy_data.SqliteWorkerConnection` bound), this is a
+        :class:`~webcompy.data.SqliteWorkerConnection` bound), this is a
         no-op, matching the base :meth:`DataSource.flush` contract of
         flushing only when supported by the transport. Any other RPC failure
         from the worker propagates to the caller.
@@ -564,7 +564,7 @@ def provide_data_source(
             if isinstance(source, WorkerDataSource) and source.pin and ctx.is_live_client:
                 source._pin_on_scope(ctx.di_scope, registry)
 
-        app._add_context_init_hook(_init_on_context, key=("webcompy_data.data_source", reg_name))
+        app._add_context_init_hook(_init_on_context, key=("webcompy.data.data_source", reg_name))
         return source
 
     registry = _get_or_create_registry()

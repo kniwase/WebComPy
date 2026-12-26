@@ -20,9 +20,9 @@ from webcompy.di import inject
 from webcompy.ports._keys import INDEXED_DB_PORT_KEY
 from webcompy.rpc import Procedure
 from webcompy.worker import WebWorker, leaf_worker_guard
-from webcompy_data.contracts import INTERNAL_CONTROL_PREFIX, MutationContract, QueryContract
-from webcompy_data.datasource import _ControlAckResult, _ControlEmptyParams
-from webcompy_data.sync import (
+from webcompy.data.contracts import INTERNAL_CONTROL_PREFIX, MutationContract, QueryContract
+from webcompy.data.datasource import _ControlAckResult, _ControlEmptyParams
+from webcompy.data.sync import (
     _GET_SYNC_CURSOR_PROC,
     SYNC_META_TABLE_SQL,
     SyncMode,
@@ -407,7 +407,7 @@ class SqliteWorkerConnection:
             except Exception as err:
                 if not self._closed:
                     warnings.warn(
-                        f"webcompy_data: debounced SQLite persist failed for storage key {self._storage_key!r}: {err}",
+                        f"webcompy.data: debounced SQLite persist failed for storage key {self._storage_key!r}: {err}",
                         RuntimeWarning,
                         stacklevel=2,
                     )

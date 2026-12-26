@@ -9,15 +9,15 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypeVar, cast, get_origin
 
 from webcompy.rpc import Procedure, RpcError
-from webcompy_data.cache import ClientQueryCache, get_query_cache
-from webcompy_data.contracts import (
+from webcompy.data.cache import ClientQueryCache, get_query_cache
+from webcompy.data.contracts import (
     INTERNAL_CONTROL_PREFIX,
     MutationContract,
     QueryContract,
     StreamingQueryContract,
     _normalize_tags,
 )
-from webcompy_data.datasource import DataSource, WorkerDataSource, inject_data_source
+from webcompy.data.datasource import DataSource, WorkerDataSource, inject_data_source
 
 P = TypeVar("P")
 BatchT = TypeVar("BatchT")

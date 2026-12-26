@@ -23,7 +23,7 @@ from pathlib import Path
 
 BROWSER_ONLY_MODULES = frozenset({"js", "pyscript", "pyodide"})
 FORBIDDEN_FAKE_PREFIXES = ("Fake", "_")
-FAKE_SOURCE_MODULES = frozenset({"webcompy_testing", "webcompy_data.testing"})
+FAKE_SOURCE_MODULES = frozenset({"webcompy_testing", "webcompy.data.testing"})
 
 VIOLATION_MESSAGE = (
     "{path}:{lineno}: top-level import of '{module}' is not allowed in "
@@ -45,7 +45,8 @@ def _check_import(tree: ast.Module, path: Path) -> list[str]:
             root = (node.module or "").split(".")[0]
             if node.level == 0 and root in BROWSER_ONLY_MODULES:
                 problems.append(VIOLATION_MESSAGE.format(path=path, lineno=node.lineno, module=node.module or ""))
-            if node.level == 0 and root in FAKE_SOURCE_MODULES:
+            mod = node.module or ""
+            if node.level == 0 and any(mod == src or mod.startswith(f"{src}.") for src in FAKE_SOURCE_MODULES):
                 for alias in node.names:
                     if alias.name.startswith(FORBIDDEN_FAKE_PREFIXES) and alias.name != "__all__":
                         problems.append(

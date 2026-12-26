@@ -6,31 +6,31 @@ LLM-friendly documentation is published at https://webcompy.net/llms.txt
 
 from __future__ import annotations
 
-from webcompy_data.cache import (
+from webcompy.data.cache import (
     CacheKey,
     ClientQueryCache,
     canonical_params_key,
     get_query_cache,
 )
-from webcompy_data.cache_persistence import (
+from webcompy.data.cache_persistence import (
     IndexedDBCachePersistence,
     get_cache_persistence,
     provide_cache_persistence,
 )
-from webcompy_data.contracts import (
+from webcompy.data.contracts import (
     INTERNAL_CONTROL_PREFIX,
     MutationContract,
     QueryContract,
     StreamingQueryContract,
 )
-from webcompy_data.datasource import (
+from webcompy.data.datasource import (
     DataSource,
     ServerDataSource,
     WorkerDataSource,
     inject_data_source,
     provide_data_source,
 )
-from webcompy_data.hooks import (
+from webcompy.data.hooks import (
     MutationResult,
     QueryResult,
     StreamingQueryResult,
@@ -40,20 +40,20 @@ from webcompy_data.hooks import (
     use_streaming_query,
     use_table_sync,
 )
-from webcompy_data.sqlite_worker import (
+from webcompy.data.sqlite_worker import (
     SQLITE_HEADER_MAGIC,
     DurabilityMode,
     SqliteWorkerConnection,
 )
-from webcompy_data.sync import (
+from webcompy.data.sync import (
     SYNC_META_TABLE_SQL,
     SyncEngine,
     SyncMode,
     SyncRunResult,
     TableSyncSpec,
 )
-from webcompy_data.tickets import DatasetFormat, DatasetTicket
-from webcompy_data.types import ArrowTableBytes, ParquetBytes
+from webcompy.data.tickets import DatasetFormat, DatasetTicket
+from webcompy.data.types import ArrowTableBytes, ParquetBytes
 
 __all__ = [
     "INTERNAL_CONTROL_PREFIX",

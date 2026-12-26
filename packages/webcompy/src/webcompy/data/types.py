@@ -46,7 +46,7 @@ class ArrowTableBytes:
     def from_pyarrow(cls, table: Any, *, schema_hint: str = "") -> ArrowTableBytes:
         """Serialize a ``pyarrow.Table`` into an :class:`ArrowTableBytes` wrapper.
 
-        Imports ``pyarrow`` lazily so ``webcompy_data`` stays standard-library
+        Imports ``pyarrow`` lazily so ``webcompy.data`` stays standard-library
         only when ``pyarrow`` is not installed.
 
         Args:

@@ -1,4 +1,4 @@
-"""Direct Pyodide browser tests for webcompy_data, SqliteWorkerConnection, and TableSyncSpec.
+"""Direct Pyodide browser tests for webcompy.data, SqliteWorkerConnection, and TableSyncSpec.
 
 Top-level imports remain strictly CPython-importable and avoid browser/fake-only
 modules so the same module executes cleanly inside the Direct Pyodide runtime.
@@ -13,7 +13,7 @@ from webcompy.di import inject
 from webcompy.files import download_bytes
 from webcompy.ports._keys import INDEXED_DB_PORT_KEY
 from webcompy.worker import WebWorker, WorkerPoolExecutor
-from webcompy_data import (
+from webcompy.data import (
     ArrowTableBytes,
     MutationContract,
     QueryContract,
@@ -81,7 +81,7 @@ for _candidate in ("/home/pyodide/_wc_src", "./_wc_fw", "_wc_fw"):
         sys.path.insert(0, _candidate)
 
 from webcompy.worker import WebWorker, run_worker
-from webcompy_data import MutationContract, QueryContract, SqliteWorkerConnection
+from webcompy.data import MutationContract, QueryContract, SqliteWorkerConnection
 
 
 @dataclass(frozen=True)
@@ -171,8 +171,8 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
     except ImportError:
         blob_opts = js.Object.fromEntries([["type", "text/python"]])
 
-    from webcompy_data.sqlite_worker import _EXPORT_DB_PROC, _IMPORT_DB_PROC, _ControlEmptyParams, _ImportDbParams
-    from webcompy_data.testing import FakeQueryClient
+    from webcompy.data.sqlite_worker import _EXPORT_DB_PROC, _IMPORT_DB_PROC, _ControlEmptyParams, _ImportDbParams
+    from webcompy.data.testing import FakeQueryClient
 
     storage_key = f"browser-sqlite-{uuid.uuid4().hex}.db"
     source = _make_sqlite_worker_script(storage_key)
@@ -247,8 +247,8 @@ async def test_query_cache_singleflight_and_use_query_in_browser(app, dom_root) 
     from webcompy.elements.types._element import Element
     from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
     from webcompy.template import render_template
-    from webcompy_data import ClientQueryCache, DataSource, get_query_cache, use_query
-    from webcompy_data.testing import FakeQueryClient
+    from webcompy.data import ClientQueryCache, DataSource, get_query_cache, use_query
+    from webcompy.data.testing import FakeQueryClient
 
     gate = asyncio.Event()
     calls = [0]
