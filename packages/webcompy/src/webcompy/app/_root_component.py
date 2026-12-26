@@ -17,9 +17,9 @@ from webcompy.components._generator import ComponentGenerator
 from webcompy.di import inject
 from webcompy.di._keys import _HEAD_PROPS_KEY, _ROUTER_KEY
 from webcompy.di._scope import DIScope, _active_di_scope
-from webcompy.elements import html
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements._head import HeadElement
+from webcompy.elements.raw import DIV
 from webcompy.hydration._collect import collect_transfer_data
 from webcompy.hydration._payload import DEFAULT_COMPRESSION_THRESHOLD, serialize_payload
 from webcompy.hydration._report import emit_report_summary
@@ -96,7 +96,7 @@ class AppDocumentRoot(Component):
         )
 
         def _root_template(context):
-            return html.DIV({"id": _mount_id}, context.slots("root"))
+            return DIV({"id": _mount_id}, context.slots("root"))
 
         _root_template.__webcompy_component_definition__ = True
 

@@ -10,7 +10,8 @@ from typing import Any, TypedDict
 from webcompy.aio._aio import resolve_async
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import Teleport, Transition, create_element
+from webcompy.elements import Teleport, Transition
+from webcompy.elements.raw import create_element
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
@@ -335,7 +336,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         if is_open() and on_close is not None:
             on_close()
 
-    from webcompy.elements import event
+    from webcompy.elements.raw import event
 
     trigger_attrs: dict[str, Any] = {
         "id": trigger_id,

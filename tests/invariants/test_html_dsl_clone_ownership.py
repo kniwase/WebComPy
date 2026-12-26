@@ -7,9 +7,8 @@ from typing import Any
 import pytest
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DomNodeRef, switch
+from webcompy.elements import DomNodeRef, div, input_, option, select, span, switch
 from webcompy.exception import WebComPyException
-from webcompy.html import div, input_, option, select, span
 from webcompy.signal import Signal
 from webcompy_testing import TestRenderer
 

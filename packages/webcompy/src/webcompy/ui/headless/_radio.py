@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import create_element
+from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
 from webcompy.signal import SignalBase

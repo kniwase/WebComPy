@@ -7,7 +7,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition, create_element, event
+from webcompy.elements import Transition
+from webcompy.elements.raw import create_element, event
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._dom_id import component_dom_id

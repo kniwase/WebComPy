@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import create_element
+from webcompy.elements.raw import create_element
 
 
 class SpinnerProps(TypedDict, total=False):

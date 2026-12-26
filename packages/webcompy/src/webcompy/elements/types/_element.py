@@ -25,7 +25,7 @@ from webcompy.signal._computed import _claim_owned_computed, _OwnedComputed
 from webcompy.signal._graph import consumer_destroy
 
 if TYPE_CHECKING:
-    from webcompy.elements.html._dsl import _DslElementConfig
+    from webcompy.elements._dsl import _DslElementConfig
     from webcompy.elements.types._static import _StaticChildrenSpec
 
 
@@ -384,7 +384,7 @@ class Element(ElementBase):
                 ``ElementFactory``, is a void element, or already has children.
 
         """
-        from webcompy.elements.html._dsl import _build_element_from_config, _flatten_children
+        from webcompy.elements._dsl import _build_element_from_config, _flatten_children
         from webcompy.exception import WebComPyException
 
         config = getattr(self, "_dsl_config", None)

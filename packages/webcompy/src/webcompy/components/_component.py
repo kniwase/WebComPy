@@ -130,7 +130,7 @@ def _normalize_component_template(template: ComponentTemplateResult | None) -> l
         normalized = list(template)
     else:
         normalized = [template]
-    from webcompy.elements.html._dsl import SlotEntry
+    from webcompy.elements._dsl import SlotEntry
 
     for child in normalized:
         if isinstance(child, SlotEntry):
@@ -303,7 +303,7 @@ class Component(ElementBase):
                 names are declared.
 
         """
-        from webcompy.elements.html._dsl import (
+        from webcompy.elements._dsl import (
             SlotEntry,
             _build_eager_slot_generator,
             _flatten_children,

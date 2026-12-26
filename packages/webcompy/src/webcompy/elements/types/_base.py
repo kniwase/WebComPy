@@ -331,7 +331,7 @@ class ElementWithChildren(ElementAbstract):
     ):
         if child is None:
             return None
-        from webcompy.elements.html._dsl import SlotEntry
+        from webcompy.elements._dsl import SlotEntry
 
         if isinstance(child, SlotEntry):
             from webcompy.components._libs import WebComPyComponentException

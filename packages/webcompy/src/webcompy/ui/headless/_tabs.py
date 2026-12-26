@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import create_element, event
+from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
