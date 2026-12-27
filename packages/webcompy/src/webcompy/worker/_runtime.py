@@ -672,6 +672,7 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
         control_port = getattr(worker_host, "controlPort", None)
         if control_port is None:
             raise WebComPyException("globalThis.__webcompy_worker_host__ is missing controlPort")
+        active_port = control_port
         port_proxy = create_proxy(_on_port_message)
         proxies.append(port_proxy)
         control_port.onmessage = port_proxy
