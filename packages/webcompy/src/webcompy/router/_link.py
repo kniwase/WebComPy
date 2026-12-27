@@ -298,10 +298,13 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             return
         from webcompy.css._collector import _record_css_refs
         from webcompy.elements._dsl import _compile_cls_evaluator
+        from webcompy.signal._computed import _claim_owned_computed
 
-        static_cls, cls_eval, refs = _compile_cls_evaluator(self._given_cls)
+        static_cls, cls_eval, refs, inner_owned = _compile_cls_evaluator(self._given_cls)
         if refs:
             _record_css_refs(refs)
+        for idx, owned in enumerate(inner_owned):
+            _claim_owned_computed(self, f"__cls_inner_owned_{idx}", owned)
         self._cls_static = static_cls
         self._cls_eval = cls_eval
 

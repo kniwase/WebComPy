@@ -158,9 +158,9 @@ def _normalize_cls_node(raw: Any, refs: list[Any]) -> tuple[tuple[Any, ...], boo
         for key, pred in raw.items():
             if not isinstance(key, str):
                 raise TypeError(
-                    f"cls dict keys must be str, or nested ClassValue sequences/dicts (got {type(raw).__name__})"
+                    f"cls dict keys must be str, or nested ClassValue sequences/dicts (got {type(key).__name__})"
                 )
-            if isinstance(key, CssClass):
+            if isinstance(key, CssClass) and (isinstance(pred, SignalBase) or pred):
                 refs.append(key)
             if isinstance(pred, SignalBase):
                 has_signal = True
@@ -288,7 +288,9 @@ def _compile_static_cls_value(raw_cls: Any) -> tuple[Any, tuple[Any, ...]]:
     return static_cls, refs
 
 
-def _compile_cls_evaluator(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...]]:
+def _compile_cls_evaluator(
+    raw_cls: Any,
+) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...], tuple[_OwnedComputed[Any], ...]]:
     refs: list[Any] = []
     node, has_signal = _normalize_cls_node(raw_cls, refs)
     unique_refs: list[Any] = []
@@ -299,17 +301,20 @@ def _compile_cls_evaluator(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None,
             seen_refs.add(token)
             unique_refs.append(ref)
     refs_tuple = tuple(unique_refs)
+    inner_owned: list[_OwnedComputed[Any]] = []
     if not has_signal:
         tokens: dict[str, None] = {}
         _eval_static_cls_node(node, tokens)
-        return (" ".join(tokens) if tokens else None), None, refs_tuple
+        return (" ".join(tokens) if tokens else None), None, refs_tuple, tuple(inner_owned)
+
+    frozen = _freeze_cls_node(node, inner_owned)
 
     def _eval() -> str | bool:
         tokens: dict[str, None] = {}
-        _eval_runtime_cls_node(node, tokens)
+        _eval_runtime_cls_node(frozen, tokens)
         return " ".join(tokens) if tokens else False
 
-    return None, _eval, refs_tuple
+    return None, _eval, refs_tuple, tuple(inner_owned)
 
 
 def _normalize_css_prop(name: str) -> str:

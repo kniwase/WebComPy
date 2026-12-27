@@ -307,6 +307,35 @@ def test_class_value_rejects_invalid_values(bad_cls: Any) -> None:
         _ = div_factory(cls=bad_cls)
 
 
+def test_class_value_non_str_dict_key_reports_key_type() -> None:
+    from webcompy.elements import div as div_factory
+
+    bad_cls: Any = {123: True}
+    with pytest.raises(TypeError, match=r"got int"):
+        _ = div_factory(cls=bad_cls)
+
+
+def test_static_false_cls_mapping_does_not_collect_unused_css_class() -> None:
+    from webcompy.css import StyleSheet
+
+    class RuleStyles(StyleSheet):
+        used: ClassVar[dict[str, str]] = {"color": "red"}
+        unused: ClassVar[dict[str, str]] = {"background": "blue"}
+
+    used_cls = cast("ClassValue", RuleStyles.used)
+    unused_key: Any = RuleStyles.unused
+
+    @define_component()
+    def StylingRoot(context: ComponentContext[None]) -> Any:
+        return div(id="target", cls=[used_cls, {unused_key: False}])
+
+    html_str = _render_app(StylingRoot)
+    style_text = _critical_style_text(html_str)
+    assert f".{RuleStyles.used} {{" in style_text
+    assert f".{RuleStyles.unused}" not in style_text
+    assert str(RuleStyles.unused) not in html_str
+
+
 def test_define_component_cls_and_display_emit_where_rule_without_cid() -> None:
     from webcompy.css import StyleSheet, css
     from webcompy.elements import Teleport

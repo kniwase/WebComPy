@@ -220,3 +220,44 @@ def test_router_link_cls_cleans_up_edges_on_unmount() -> None:
             assert _consumer_count(pin) == 0
     finally:
         ctx.dispose()
+
+
+def test_router_link_cls_cleans_up_owned_computed_edges_on_unmount() -> None:
+    from webcompy.signal._computed import _OwnedComputed
+
+    router = _make_router()
+    source = Signal("tone")
+    owned = _OwnedComputed(lambda: source.value)
+    show = Signal(True)
+
+    @define_component(custom_element_name="owned-cls-link-root")
+    def Root(context: ComponentContext[Any]):
+        return div[
+            switch(
+                {
+                    "case": show,
+                    "generator": lambda: RouterLink(to="/x", cls=[owned])["X"],
+                },
+                default=lambda: div["off"],
+            )
+        ]
+
+    app = WebComPyApp(
+        root_component=Root,
+        router=router,
+        config=WebComPyAppConfig(base_url="/"),
+        _render_context_class=ServerRenderContext,
+    )
+    ctx = app.create_render_context("/")
+    try:
+        with TestRenderer.render(Root, parent_scope=ctx.di_scope) as result:
+            link = result.query_selector("a")
+            assert link is not None
+            assert link.getAttribute("class") == "tone"
+            assert _consumer_count(source) > 0
+            assert _consumer_count(owned) > 0
+            show.value = False
+            assert _consumer_count(source) == 0
+            assert _consumer_count(owned) == 0
+    finally:
+        ctx.dispose()
