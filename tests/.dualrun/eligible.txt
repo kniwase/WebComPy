@@ -29,6 +29,7 @@ tests/acceptance/reactive_view/test_conditionals_and_handles.py
 tests/acceptance/reactive_view/test_expressions.py
 tests/acceptance/reactive_view/test_grammar_and_completeness.py
 tests/acceptance/reactive_view/test_hydration_parity.py
+tests/invariants/test_css_architecture_invariants.py
 tests/invariants/test_html_dsl_clone_ownership.py
 tests/invariants/test_reactive_view_invariants.py
 tests/invariants/test_reactive_view_ownership.py

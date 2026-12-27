@@ -204,7 +204,7 @@ Static generation SHALL use the module-level `generate_static_site(app=None)`, d
 
 - **Boundary**: `api`
 
-`WebComPyApp` SHALL expose `routes`, `set_path`, `head`, `set_html_attr`, `remove_html_attr`, `html_attrs`, `set_title`, `set_meta`, `append_link`, `append_style`, `append_script`, `scripts`, `router_mode`, `scoped_styles`, and `di_scope`, removing `app.style` and delegating to the active context or config.
+`WebComPyApp` SHALL expose `routes`, `set_path`, `head`, `set_html_attr`, `remove_html_attr`, `html_attrs`, `set_title`, `set_meta`, `append_link`, `append_style`, `append_script`, `scripts`, `router_mode`, and `di_scope`, removing `app.style` and `app.scoped_styles` and delegating to the active context or config.
 
 #### Scenario: [API] Accessing app routes
 
@@ -234,9 +234,8 @@ Static generation SHALL use the module-level `generate_static_site(app=None)`, d
 
 #### Scenario: [API] Accessing scoped_styles
 
-- **WHEN** `app.scoped_styles` is accessed with an active render context
-- **THEN** a mapping of component ids to CSS strings SHALL be returned
-- **AND** the entries SHALL be ordered by sorted component name
+- **WHEN** `app.scoped_styles` is accessed
+- **THEN** an `AttributeError` SHALL be raised because `scoped_styles` is removed
 
 #### Scenario: [API] Accessing style (removed)
 

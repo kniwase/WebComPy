@@ -162,7 +162,7 @@ The framework SHALL provide an opt-in `prose.css` typography preset served at `/
 #### Scenario: [EndUser] Prose layer declared after components
 
 - **WHEN** `prose.css` content is inspected
-- **THEN** it SHALL declare `@layer reset, tokens, components, prose, webcompy-scope;` before its `@layer prose` rules
+- **THEN** it SHALL declare `@layer reset, tokens, layout, components, prose, app;` before its `@layer prose` rules
 
 #### Scenario: [EndUser] Code block stylesheet participates in the layer system
 

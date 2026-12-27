@@ -71,13 +71,13 @@ Verification specification for application bootstrapping: each requirement trace
 
 - **Traces**: `REQ-APP-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; per-component data-webcompy-cid style uniqueness, utility hidden rule element, lazy-resolved single style injection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: each component CSS text appears once in an element with its `data-webcompy-cid` value, the utility rule appears once in the `webcompy-scoped-styles` element, and lazy resolution adds exactly one style element.
+- **Boundary-Classes**: `api`; `<style data-webcompy-css>` rule uniqueness, utility hidden rule, lazy-resolved single rule injection
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: each referenced `webcompy.css` rule appears once in `<style data-webcompy-css>` with zero `data-webcompy-cid` elements, the utility hidden rule is active, and lazy resolution appends new rules without duplication.
 
 #### Scenario: Traced requirement 006 holds
 
-- **WHEN** two components define scoped CSS and a lazy component resolves during navigation
-- **THEN** style elements and rule texts SHALL match the registered CSS exactly
+- **WHEN** two components define `webcompy.css` styles and a lazy component resolves during navigation
+- **THEN** `<style data-webcompy-css>` rule texts SHALL match the referenced styles without duplication
 
 ### Requirement: Multi-app isolation verification [TEST-APP-007]
 

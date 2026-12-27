@@ -2,6 +2,7 @@
 
 ## Purpose
 CSS custom property design tokens (`tokens.css` and `webcompy.ui.theme` token definitions), color-scheme defaults, native form-control styling baselines, and WCAG 2.1 AA contrast guarantees across light and dark themes.
+
 ## Requirements
 
 ### Requirement: The framework SHALL provide a CSS custom property file with light and dark token values [REQ-TOKENS-001]
@@ -12,7 +13,7 @@ The framework SHALL provide `tokens.css` defining light token values on `:root` 
 
 #### Scenario: [Contract] Application uses a token
 
-- **WHEN** a component's `scoped_style` references `var(--color-bg)` under the light theme, the dark theme, or the system theme with a dark OS preference
+- **WHEN** a component `StyleSheet` references `var(--color-bg)` under the light theme, the dark theme, or the system theme with a dark OS preference
 - **THEN** the resolved value SHALL be the light value in the first case and the dark value in the other two cases
 
 ### Requirement: The token set SHALL cover color, spacing, typography, radius, shadow, and syntax token categories [REQ-TOKENS-002]
@@ -23,7 +24,7 @@ The framework SHALL define six token categories: 16 color tokens, `--space-1` th
 
 #### Scenario: [API] Component references a typography token
 
-- **WHEN** a component's `scoped_style` sets `font-size: var(--font-size-base)`
+- **WHEN** a component `StyleSheet` sets `font-size: var(--font-size-base)`
 - **THEN** the rendered font size SHALL equal the active theme's `--font-size-base` value
 
 #### Scenario: [API] Overlay or card references --shadow-lg
@@ -33,7 +34,7 @@ The framework SHALL define six token categories: 16 color tokens, `--space-1` th
 
 #### Scenario: [API] Component references an undefined token
 
-- **WHEN** a component's `scoped_style` references a token name not defined in `tokens.css`
+- **WHEN** a component `StyleSheet` references a token name not defined in `tokens.css`
 - **THEN** the browser SHALL treat the CSS property as invalid
 
 ### Requirement: The token file SHALL declare `color-scheme: light dark` on `:root` [REQ-TOKENS-003]

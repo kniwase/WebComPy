@@ -41,24 +41,24 @@ Named components defined with `@define_component("my-card")` render as Light DOM
 
 - **Boundary**: `end-user`
 
-The framework SHALL emit `[webcompy-component] { display: contents; }` once per document in an early cascade layer before `webcompy-scope`, in SSR and browser injection. A `display` keyword or `:host` style SHALL override it through cascade layering; the default element SHALL precede component scoped styles in `<head>`.
+The framework SHALL emit `[webcompy-component] { display: contents; }` once per document in an early cascade layer before `@layer app`, in SSR and browser injection. A `display` keyword or `cls` style SHALL override it through cascade layering; the default element SHALL precede `<style data-webcompy-css>` in `<head>`.
 
 #### Scenario: [EndUser] Wrapper is transparent without author opt-in
 
-- **WHEN** a component with no `display` keyword and no `:host` display rule renders in the browser or SSR
+- **WHEN** a component with no `display` keyword and no `cls` display rule renders in the browser or SSR
 - **THEN** the document SHALL contain the `[webcompy-component] { display: contents; }` rule exactly once
 - **AND** the wrapper SHALL generate no layout box, leaving parent layout to the template children
 
 #### Scenario: [EndUser] Author overrides the default
 
-- **WHEN** a component declares `display="block"` or a `:host` scoped style with a display value
-- **THEN** the author-level rule SHALL win over the framework default through cascade layering
+- **WHEN** a component declares `display="block"` or a `cls` stylesheet rule with a display value
+- **THEN** the `@layer app` author-level rule SHALL win over the framework default through cascade layering
 - **AND** the wrapper SHALL generate a box with the declared display type
 
 #### Scenario: [EndUser] Runtime default precedes component styles without the framework stylesheet
 
-- **WHEN** a page that does not link the framework UI stylesheet boots a WebComPy app in the browser and component style elements are injected into `<head>` during registration
-- **THEN** the `webcompy-component-defaults` style element SHALL be placed before every `style[data-webcompy-cid]` and `style[data-webcompy-cid-rx]` element in `<head>`
+- **WHEN** a page that does not link the framework UI stylesheet boots a WebComPy app in the browser and `<style data-webcompy-css>` is injected into `<head>`
+- **THEN** the `webcompy-component-defaults` style element SHALL be placed before `<style data-webcompy-css>` in `<head>`
 - **AND** a component declared with `display="block"` SHALL compute to `display: block` on its wrapper despite the framework default
 
 ### Requirement: Named components shall expose exactly one parent-facing DOM node [REQ-CE-003]

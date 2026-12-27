@@ -10,13 +10,13 @@ Verification specification for `app-styles`: each requirement traces exactly one
 
 - **Traces**: `REQ-APPSTYLE-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; static string, `Computed[str]`, multiple sequential ids `0..2`, `PrePaintStyle` registration + equal deduplication
-- **Pass-Criteria**: SHALL hold exactly: string, `Computed[str]`, and `PrePaintStyle` registrations emit `<style data-webcompy-dynamic="0">` elements; three registrations emit ids `0`, `1`, `2` with independent contents; an equal `PrePaintStyle` re-registered adds no second element.
+- **Boundary-Classes**: `api`; 4 types, `PrePaintStyle`/`GlobalStyleSheet` dedup, per-app/multi-`RenderContext`, ids `0..2`, `TypeError`
+- **Pass-Criteria**: SHALL emit unlayered `<style data-webcompy-dynamic="{id}">` (`0..2`), dedup `PrePaintStyle`, emit `GlobalStyleSheet` once per `RenderContext` (isolated per app), and raise `TypeError` on invalid types.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** `append_style` is called with a string, a computed, multiple contents, and a duplicate pre-paint spec
-- **THEN** every stated pass criterion SHALL hold with exact value equality
+- **WHEN** `app.append_style` receives duplicate `GlobalStyleSheet` before three dynamic entries (plus duplicate `PrePaintStyle`) and an invalid type, then two `RenderContext`s render for `app` plus one for a separate app
+- **THEN** each `app` context SHALL emit `GlobalStyleSheet` once in `@layer app`, the separate app SHALL omit it, 0-based ids (`0..2`) SHALL stay unaffected, and invalid types SHALL raise `TypeError`
 
 ### Requirement: unlayered emission verification [TEST-APPSTYLE-002]
 

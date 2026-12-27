@@ -10,7 +10,7 @@ WebComPy provides a `Teleport` element for relocating a subtree of DOM nodes to 
 
 - **Boundary**: `api`
 
-`Teleport` SHALL be importable from `webcompy.elements`, accept a non-empty static string `to` selector and optional `ssr` flag, and at mount SHALL resolve `to` and mount children under that node, retaining scoped attributes, bindings, and handlers. An empty or non-string `to` SHALL raise `ValueError`.
+`Teleport` SHALL be importable from `webcompy.elements`, accept a non-empty static string `to` selector and optional `ssr` flag, and at mount SHALL resolve `to` and mount children under that node, retaining `webcompy.css` class names, bindings, and handlers without `webcompy-cid-*` attributes. An empty or non-string `to` SHALL raise `ValueError`.
 
 #### Scenario: [API] Modal content renders under body
 
@@ -26,8 +26,8 @@ WebComPy provides a `Teleport` element for relocating a subtree of DOM nodes to 
 
 #### Scenario: [API] Scoped styles and event handlers survive relocation
 
-- **WHEN** a teleported element has scoped styles and an event handler
-- **THEN** the scoped-style attribute SHALL remain so document-global rules match
+- **WHEN** a teleported element has `webcompy.css` hashed `.wc-<hash8>` classes and an event handler
+- **THEN** the `.wc-<hash8>` classes SHALL remain on the relocated node with zero `webcompy-cid-*` attributes so `@layer app` rules match
 - **AND** the handler SHALL fire on the relocated node
 
 #### Scenario: [API] Invalid target selector is rejected at construction

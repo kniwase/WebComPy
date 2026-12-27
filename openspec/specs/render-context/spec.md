@@ -71,7 +71,7 @@ A server render context SHALL provide `render_html()` returning complete HTML fo
 - **WHEN** `app.create_render_context(path="/users/42")` is called and `render_html()` is invoked
 - **THEN** the rendered HTML SHALL include the component tree for `/users/42`
 - **AND** head elements specific to that route SHALL be included
-- **AND** scoped CSS for all registered components SHALL be included
+- **AND** collected Critical CSS for rendered `webcompy.css` rules SHALL be included
 
 #### Scenario: [API] Rendering HTML for a hash-mode route
 

@@ -112,7 +112,7 @@ def test_repeat_remove_items():
         assert "<li" not in result.to_html()
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-006")
 def test_keyed_repeat_add_items():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -145,7 +145,7 @@ def test_keyed_repeat_remove_first():
         assert result.to_html().count("<li") == 2
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-006")
 def test_keyed_repeat_insert_at_start():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -162,7 +162,7 @@ def test_keyed_repeat_insert_at_start():
         assert result.to_html().count("<li") == 3
 
 
-@pytest.mark.spec("TEST-COMP-009")
+@pytest.mark.spec("TEST-LIST-007")
 def test_dict_repeat_add_items():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -178,7 +178,7 @@ def test_dict_repeat_add_items():
         assert result.to_html().count("<li") == 2
 
 
-@pytest.mark.spec("TEST-COMP-008")
+@pytest.mark.spec("TEST-LIST-007")
 def test_dict_repeat_remove_first():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -195,7 +195,7 @@ def test_dict_repeat_remove_first():
         assert result.to_html().count("<li") == 2
 
 
-@pytest.mark.spec("TEST-COMP-009")
+@pytest.mark.spec("TEST-LIST-007")
 def test_dict_repeat_clear():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -212,7 +212,7 @@ def test_dict_repeat_clear():
         assert "<li" not in result.to_html()
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_initial_list():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -222,7 +222,7 @@ def test_nested_dynamic_initial_list():
         assert result.to_html().count("list-item") == 3
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_switch_to_grid():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -235,7 +235,7 @@ def test_nested_dynamic_switch_to_grid():
         assert result.to_html().count("grid-item") == 3
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_switch_back():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -253,7 +253,7 @@ def test_nested_dynamic_switch_back():
         assert result.to_html().count("list-item") == 3
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_add_item():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -266,7 +266,7 @@ def test_nested_dynamic_add_item():
         assert result.to_html().count("list-item") == 4
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_add_then_switch():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -282,7 +282,7 @@ def test_nested_dynamic_add_then_switch():
         assert result.to_html().count("grid-item") == 4
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 def test_nested_dynamic_remove_first():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 
@@ -307,7 +307,7 @@ def test_di_provide_inject_from_parent():
         assert child.textContent == "dark-theme"
 
 
-@pytest.mark.spec("TEST-COMP-008")
+@pytest.mark.spec("TEST-DI-001")
 def test_di_inject_from_app_level():
     from my_app.keys import AppThemeKey
     from my_app.pages.di_test import DiInjectPage
@@ -362,7 +362,7 @@ def test_reactive_dict_operations():
         assert dict_count.textContent == "2"
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-CSSSTYLE-007")
 def test_scoped_style_attribute_selector():
     from my_app.pages.component_styling import ScopedStylePage, ScopedStylePageStyles
 
@@ -383,7 +383,7 @@ def test_scoped_style_attribute_selector():
     assert "webcompy-cid" not in html_str
 
 
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-CSSSTYLE-003")
 def test_scoped_style_top_level_media_query():
     from my_app.pages.component_styling import ScopedStylePage
 

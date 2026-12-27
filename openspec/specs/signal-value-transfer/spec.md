@@ -8,7 +8,6 @@ Hydration data transfer includes source `Signal`, `ReactiveList`, and `ReactiveD
 
 ## Requirements
 
-
 ### Requirement: Signal values shall be collected during SSR [REQ-SIGXFER-001]
 
 - **Boundary**: `contract`
@@ -159,7 +158,7 @@ The transfer payload SHALL include a `signals` mapping from transfer id to `{key
 
 - **Boundary**: `contract`
 
-Each component instance SHALL be assigned a transfer id of the form `webcompy-cid-<md5(name)>#<ordinal>`, where `ordinal` is a per-render creation-order counter per component name starting at `0`, assigned before setup runs. Server collection and browser restoration SHALL both key by this id; matching creation order in both environments is required.
+Each component instance SHALL be assigned an internal hydration transfer id of the form `<component_hash>#<ordinal>`, where `<component_hash>` is the MD5 hex digest of the component name (replacement deferred) and `ordinal` is a per-render creation-order counter per component name starting at `0`, assigned before setup runs. Server collection and browser restoration SHALL both key by this internal id without stamping `webcompy-cid-*` DOM attributes.
 
 #### Scenario: [Contract] Two instances restore their own values
 
@@ -168,10 +167,10 @@ Each component instance SHALL be assigned a transfer id of the form `webcompy-ci
 
 #### Scenario: [Contract] Transfer identity does not alter scoped CSS attributes
 
-- **WHEN** a component with scoped styles is rendered
-- **THEN** its DOM node SHALL carry the definition-stable `webcompy-cid-<md5(name)>` attribute without any ordinal suffix
+- **WHEN** a component styled with `webcompy.css` is rendered
+- **THEN** its DOM node SHALL NOT carry any `webcompy-cid-*` attribute and its hashed `.wc-<hash8>` classes SHALL remain unaffected by transfer ordinals
 
 #### Scenario: [Contract] Fallback to the bare component id without a render context
 
 - **WHEN** a component is constructed without an active render context, as in a unit test constructing components directly
-- **THEN** its transfer id SHALL be `webcompy-cid-<md5(name)>` with no ordinal suffix
+- **THEN** its internal transfer id SHALL omit any ordinal suffix

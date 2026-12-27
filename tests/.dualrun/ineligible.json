@@ -1,4 +1,5 @@
 {
+  "tests/acceptance/api/test_component_styling.py": "top-level import of 'webcompy_testing.FakeHistoryPort' at line 19",
   "tests/acceptance/api/test_static_site_output.py": "module-scope side-effecting call at line 16",
   "tests/acceptance/api/test_tier1_component.py": "module-scope side-effecting call at line 6",
   "tests/acceptance/api/test_tier1_static.py": "module-scope side-effecting call at line 6",

@@ -22,25 +22,25 @@ Verification specification for `ui-primitives`: each requirement traces exactly 
 
 - **Traces**: `REQ-UIPRIM-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api; `class_name` on the root element, part-specific class props on multi-part components, user classes ordered last
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the root class list equals the framework classes followed by the user `class_name` value last, and each part element's class list equals its framework part classes followed by its part class prop value.
+- **Boundary-Classes**: `api`; root `cls` and part `cls_*`, static/`CssClass`/reactive `ClassValue`, user-last ordering, `RenderContext` collection, `class_name`/`class_*` `TypeError`
+- **Pass-Criteria**: SHALL hold: root and part class lists place framework classes first and user `cls`/`cls_*` last (reactive + `CssClass` registered); `class_name`/`class_*` raise `TypeError`.
 
 #### Scenario: Traced requirement 002 holds
 
-- **WHEN** single-part and multi-part headless components are rendered with root and part class props
-- **THEN** every stated pass criterion SHALL hold with exact value equality
+- **WHEN** single-part and multi-part headless components render with static, `CssClass`, and reactive `cls`/`cls_*` props and with legacy `class_name`/`class_*`
+- **THEN** every stated pass criterion SHALL hold with exact value equality and `TypeError` rejection
 
 ### Requirement: Themed composition verification [TEST-UIPRIM-003]
 
 - **Traces**: `REQ-UIPRIM-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: end-user; themed vs headless behavior, token default classes, forwarded `class_name`
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: themed role, `data-state`, and keyboard outcome equal the headless ones; the class list contains token-consuming themed defaults; a user `class_name` follows all themed defaults.
+- **Boundary-Classes**: `end-user`; themed vs headless parity, token defaults, static/`CssClass`/reactive `cls` and `cls_*` ordered last, `class_name`/`class_*` `TypeError`
+- **Pass-Criteria**: SHALL hold: themed role, `data-state`, and keyboard outcome equal headless; `cls`/`cls_*` follow themed defaults; `class_name`/`class_*` raise `TypeError`.
 
 #### Scenario: Traced requirement 003 holds
 
-- **WHEN** themed counterparts are rendered and interacted with in-process, with and without a user `class_name`
-- **THEN** every stated pass criterion SHALL hold with exact value equality
+- **WHEN** themed counterparts render and interact in-process with and without rich `cls`/`cls_*` props and with legacy `class_name`/`class_*`
+- **THEN** every stated pass criterion SHALL hold with exact value equality and `TypeError` rejection
 
 ### Requirement: Two-layer import path verification [TEST-UIPRIM-004]
 
@@ -82,10 +82,10 @@ Verification specification for `ui-primitives`: each requirement traces exactly 
 
 - **Traces**: `REQ-UIPRIM-007`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: api; import identity, element names, class order, CSS rules, AA pairs
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: headless ≠ themed, top-level = themed (both components/props); element names are `headless-file-input`/`-dropzone` and `webcompy-file-input`/`-dropzone`; user/part classes follow defaults; `@layer components` rules use tokens, suppress reduced-motion transitions, meet 4.5:1 contrast.
+- **Boundary-Classes**: `api`; 3-namespace identity, element names, `cls`/`cls_*` order, `class_name`/`class_*` `TypeError`, `@layer components` tokens, AA contrast, reduced motion
+- **Pass-Criteria**: SHALL hold: headless != themed, top-level == themed; element names match; `cls`/`cls_*` follow defaults; `class_name`/`class_*` raise `TypeError`; CSS meets AA and reduced motion.
 
 #### Scenario: Traced requirement 007 holds
 
-- **WHEN** both file controls and props types are imported from all three namespaces, rendered with user and part class props, and the primitives stylesheet text and token pairs are evaluated
+- **WHEN** both file controls and props types are imported from all three namespaces, rendered with `cls`/`cls_*` and legacy `class_name`, and stylesheet token pairs are evaluated
 - **THEN** every stated pass criterion SHALL hold with exact value equality

@@ -157,13 +157,13 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; forward reversed and subset route order byte identity, lazy-layout scoped styles across orders, per-route resource isolation
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: per-route HTML is byte-identical across forward, reversed, and subset generation orders, scoped styles from a lazy layout appear on its pages in every order, and no route payload contains another route's resource.
+- **Boundary-Classes**: `contract`; route order byte identity, lazy-layout `<style data-webcompy-css>` rules, per-route resource isolation
+- **Pass-Criteria**: SHALL hold: per-route HTML is byte-identical across forward, reversed, and subset orders, lazy-layout CSS rules appear in every order, and routes stay isolated.
 
 #### Scenario: Traced requirement 013 holds
 
 - **WHEN** the same multi-route fixture site is generated in opposite orders and the lazy-layout site is generated with its page in each position
-- **THEN** every per-route HTML value SHALL equal its counterpart byte-for-byte and payload resource keys SHALL equal exactly the owning route's resources
+- **THEN** every per-route HTML value SHALL equal its counterpart byte-for-byte, `<style data-webcompy-css>` rules from the lazy layout SHALL appear on its pages in every order, and payload resource keys SHALL equal exactly the owning route's resources
 
 ### Requirement: virtual static route export verification [TEST-SSG-014]
 
@@ -193,10 +193,10 @@ Verification specification for `ssg-via-ssr`: each requirement traces exactly on
 
 - **Traces**: `REQ-SSG-016`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; single-file scoped CSS generation succeeds, scoped markup placement after inline index stylesheet, no external stylesheet link for scoped CSS
-- **Pass-Criteria**: SHALL hold exactly: single-file generation of an app with scoped CSS completes without assertion error, and the scoped style markup occurs immediately after the inline index stylesheet element with no external stylesheet link for it.
+- **Boundary-Classes**: `contract`; single-file `webcompy.css` build succeeds, `<style data-webcompy-css>` placement, no external stylesheet link
+- **Pass-Criteria**: SHALL hold: single-file generation of a `webcompy.css`-styled app completes without error, placing `<style data-webcompy-css>` right after `<style data-webcompy-index-css>...</style>`.
 
 #### Scenario: Traced requirement 016 holds
 
-- **WHEN** an app with scoped-CSS components is generated in single-file mode
-- **THEN** the output SHALL contain the scoped markup at the exact position after `<style data-webcompy-index-css>...</style>` and SHALL NOT raise `AssertionError`
+- **WHEN** an app with `webcompy.css`-styled components is generated in single-file mode
+- **THEN** the output SHALL contain `<style data-webcompy-css>` at the exact position after `<style data-webcompy-index-css>...</style>`, SHALL NOT emit an external stylesheet link, and SHALL NOT raise `AssertionError`

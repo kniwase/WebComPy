@@ -369,7 +369,7 @@ def test_html_parsing_limitations_are_observable_in_rendered_output() -> None:
         assert comment_el is not None and comment_el.textContent == ""
 
 
-@pytest.mark.spec("TEST-TMPL-030")
+@pytest.mark.spec("TEST-CSSSTYLE-001")
 def test_css_authoring_emits_deterministic_rules_into_app_layer() -> None:
     rule = css(display="flex", gap="8px")
 
@@ -392,7 +392,7 @@ def test_css_authoring_emits_deterministic_rules_into_app_layer() -> None:
     assert "webcompy-cid" not in html_str
 
 
-@pytest.mark.spec("TEST-SCOPEDCSS-003")
+@pytest.mark.spec("TEST-CSSSTYLE-003")
 def test_stylesheet_compiles_multiple_nested_classes() -> None:
     class CardStyles(StyleSheet):
         card: ClassVar[dict[str, Any]] = {
@@ -422,7 +422,7 @@ def test_stylesheet_compiles_multiple_nested_classes() -> None:
     assert str(CardStyles.alt) not in critical
 
 
-@pytest.mark.spec("TEST-SCOPEDCSS-006")
+@pytest.mark.spec("TEST-CSSSTYLE-008")
 def test_reactive_custom_property_removal_keeps_stylesheet_unchanged() -> None:
     accent: Signal[Any] = Signal("#111")
 
@@ -440,7 +440,7 @@ def test_reactive_custom_property_removal_keeps_stylesheet_unchanged() -> None:
         assert "--accent:" not in (box.getAttribute("style") or "")
 
 
-@pytest.mark.spec("TEST-SCOPEDCSS-009")
+@pytest.mark.spec("TEST-CSSSTYLE-001")
 def test_identical_declarations_share_deterministic_class_tokens() -> None:
     first = css({"display": "flex", "gap": "8px"})
     second = css(gap="8px", display="flex")
@@ -448,7 +448,7 @@ def test_identical_declarations_share_deterministic_class_tokens() -> None:
     assert re.fullmatch(r"wc-[0-9a-f]{8}", str(first)) is not None
 
 
-@pytest.mark.spec("TEST-SCOPEDCSS-010")
+@pytest.mark.spec("TEST-CSSSTYLE-003")
 def test_stylesheet_preserves_attribute_selectors_with_brackets() -> None:
     class FormStyles(StyleSheet):
         input: ClassVar[dict[str, Any]] = {"input[type='text']": {"color": "red"}}

@@ -74,8 +74,8 @@ Verification specification for Markdown document requirements: each requirement 
 
 - **Traces**: `REQ-MDDOC-006`
 - **Tier**: tier-1
-- **Boundary-Classes**: `end-user`; prose stylesheet serving and SSG copy, default import absence, `.prose` scoping and layer order, typography margin and overflow declarations, code block layer membership
-- **Pass-Criteria**: SHALL hold: `prose.css` is served at `/_webcompy-ui/prose.css`, absent from default imports, and scoped under `.prose` in `@layer prose` with layer order `@layer reset, tokens, components, prose, webcompy-scope;`.
+- **Boundary-Classes**: `end-user`; prose stylesheet serving and SSG copy, default import absence, `.prose` scoping and six-layer order, typography margin and overflow declarations, code block layer membership
+- **Pass-Criteria**: SHALL hold: `prose.css` is served at `/_webcompy-ui/prose.css`, absent from default imports, and scoped under `.prose` in `@layer prose` with layer order `@layer reset, tokens, layout, components, prose, app;`.
 
 #### Scenario: Traced requirement 006 holds
 

@@ -10,20 +10,19 @@ WebComPy's document head management shall use a VDOM (Virtual DOM) approach inst
 
 - **Boundary**: `contract`
 
-HeadElement SHALL represent document head content declaratively from shared head state. Generated head HTML SHALL contain title, meta, the hidden-element style, dynamic styles, pre-paint items, and links in that order; scoped styles SHALL form a separate section after the framework stylesheet link. Live-client rendering SHALL insert the same styles into the document head without duplication.
+HeadElement SHALL represent document head content declaratively from shared head state. Generated head HTML SHALL contain title, meta, the hidden-element style, dynamic styles, pre-paint items, and links in that order; collected `<style data-webcompy-css>` Critical CSS SHALL appear after the framework stylesheet link. Live-client rendering SHALL adopt or insert styles without duplication.
 
 #### Scenario: [Contract] Initial live-client head rendering
 
 - **WHEN** the head renders for the first time in a live client
-- **THEN** the document head SHALL contain a style element with id `webcompy-scoped-styles` and text `*[hidden]{display: none;}`
-- **AND** it SHALL contain one style element with a `data-webcompy-cid` attribute per registered component with scoped CSS
+- **THEN** the document head SHALL preserve the hidden-element utility style and `<style data-webcompy-css>` for referenced `webcompy.css` rules
 - **AND** elements already present from server rendering SHALL NOT be duplicated
 
 #### Scenario: [Contract] Server-rendered head and scoped sections
 
 - **WHEN** a page is generated on the server with a non-empty title, meta entries, a dynamic style, a pre-paint script, and a link
 - **THEN** the head section SHALL contain the title, meta, hidden-element style, dynamic style, pre-paint script, and link in that order
-- **AND** the scoped section SHALL separately contain the component-default style and per-component styles
+- **AND** the layered style section SHALL separately contain the component-default style and `<style data-webcompy-css>`
 - **AND** the base element, framework stylesheet link, and runtime scripts SHALL appear outside the head-content section
 
 #### Scenario: [Contract] Pre-paint scripts precede link elements
@@ -63,14 +62,12 @@ App, render-context, and document-root head operations SHALL delegate to the sin
 
 - **Boundary**: `contract`
 
-Per-component scoped styles SHALL be owned by head rendering in both environments. Missing component style elements SHALL be added once, existing element text for reactive styles SHALL be updated in place, and removed reactive styles SHALL be omitted. Server-rendered scoped output SHALL start with the component-default style.
+Per-`RenderContext` Critical CSS (`<style data-webcompy-css>`) SHALL be owned by head rendering in both environments. Missing rule IDs SHALL be inserted once without duplication, pre-rendered SSR `<style data-webcompy-css>` elements SHALL be adopted on hydration, and server-rendered layered output SHALL start with the component-default style.
 
 #### Scenario: [Contract] Registered component styles appear once
 
-- **WHEN** a component with scoped CSS is registered and the head renders
-- **THEN** a missing style element for that component SHALL be added to the document head
-- **AND** existing scoped style elements SHALL NOT be duplicated on re-render
-- **AND** reactive scoped style text SHALL equal the current rendered CSS
+- **WHEN** components using `webcompy.css` render and the head updates repeatedly
+- **THEN** each referenced rule ID SHALL appear once inside `<style data-webcompy-css>` without duplicating SSR elements or rules
 
 ### Requirement: HeadElement SHALL handle plugin-provided head content [REQ-HEAD-004]
 
@@ -104,9 +101,9 @@ Live-client head rendering SHALL be verifiable without a real browser through `F
 
 #### Scenario: [Contract] Fake-port rendering injects head styles
 
-- **WHEN** a test registers a component with scoped CSS, installs the fake port, and renders the head
+- **WHEN** a test renders a component using `webcompy.css`, installs the fake port, and renders the head
 - **THEN** the fake head node SHALL contain the hidden-element style with text `*[hidden]{display: none;}`
-- **AND** it SHALL contain a style element for the component scoped CSS
+- **AND** it SHALL contain `<style data-webcompy-css>` holding the collected `webcompy.css` rule
 
 #### Scenario: [Contract] Fake-port rendering is idempotent
 

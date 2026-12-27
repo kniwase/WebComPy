@@ -54,13 +54,14 @@ Verification specification for `html-dsl`: traces every `REQ-HTMLDSL-*` requirem
 ### Requirement: Rich class composition verification [TEST-HTMLDSL-005]
 
 - **Traces**: `REQ-HTMLDSL-005`
-- **Tier**: `tier-2`
-- **Boundary-Classes**: static string, `Signal[str]`, static list with `None`/`False`/`""`/`"   "`, multi-token duplicates (`["card primary", "card"]`), list with `Signal[str]`, static/reactive dict
-- **Pass-Criteria**: Static collections SHALL fold without computed wrappers, whitespace-split duplicates SHALL appear once in first-seen order, and signal-backed `cls` SHALL track every DOM mutation.
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `end-user`; recursive `list`/`tuple`/`dict`, `CssClass` token merging, `None`/`False`/blank omission, empty `class` omission, deduplication, reactive DOM updates
+- **Pass-Criteria**: Static nested `ClassValue` SHALL fold once with zero signal edges, duplicates appear once first-seen, all-empty inputs omit `class`, and reactive `cls` tracks DOM mutations.
 
 #### Scenario: Traced requirement 005 holds
-- **WHEN** static and signal-backed list and dict `cls` definitions are mounted, hydrated, and their backing signals toggle true, false, and to an empty token set
-- **THEN** the rendered `class` attribute SHALL match the de-duplicated space-joined active tokens at every step with zero extra whitespace
+
+- **WHEN** static, `CssClass`, all-empty, and signal-backed nested `cls` trees mount, hydrate, and toggle
+- **THEN** static folding, deduplicated token order, empty `class` omission, and reactive DOM updates SHALL hold
 
 ### Requirement: Rich inline style dictionary verification [TEST-HTMLDSL-006]
 
