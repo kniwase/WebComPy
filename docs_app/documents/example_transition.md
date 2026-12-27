@@ -13,7 +13,7 @@ Use `Transition` whenever banners, drawers, modals, or status notices should ani
 
 - **Six-class Vue-compatible lifecycle**: `Transition({"name": "fade"}, ...)` applies `{name}-enter-from` on mount, swaps to `{name}-enter-active` and `{name}-enter-to` on the next animation frame, and reverses the sequence (`-leave-from` -> `-leave-active` / `-leave-to`) on hide before detaching the DOM node.
 - **Automatic CSS duration detection**: Because no explicit `"duration"` prop is passed, WebComPy inspects computed `transition-duration` and waits for `transitionend` (or its computed fallback timeout) automatically.
-- **Independent named transitions**: Notice the fade box (`name="fade"`) and slide box (`name="slide"`) animate independently through dedicated `.fade-*` and `.slide-*` selectors in `TransitionDemo.scoped_style`.
+- **Independent named transitions**: Notice the fade box (`name="fade"`) and slide box (`name="slide"`) animate independently through dedicated `.fade-*` and `.slide-*` selectors defined in `TransitionDemoStyles` (`webcompy.css` `StyleSheet`) and applied through `cls=`.
 
 ## Key mechanisms and how to adapt
 

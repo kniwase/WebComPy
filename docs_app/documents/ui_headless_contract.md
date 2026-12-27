@@ -1,6 +1,6 @@
 ---
 title: UI Headless Contract
-description: Understand WebComPy's two-layer UI architecture — zero-style webcompy.ui.headless behavior primitives, data-state vocabularies, class_name pass-through, DI-scoped FormField wiring, and custom theme authoring.
+description: Understand WebComPy's two-layer UI architecture — zero-style webcompy.ui.headless behavior primitives, data-state vocabularies, cls pass-through, DI-scoped FormField wiring, and custom theme authoring.
 ---
 
 # UI Headless Contract
@@ -27,58 +27,68 @@ Headless primitives render `<headless-*>` Light DOM wrappers with zero colors, b
 
 ### Data-state vocabulary and part-class hooks
 
-Style any state transition and inner part without JavaScript polling using `[data-state="..."]` attributes and `class_*` pass-through props:
+Style any state transition and inner part without JavaScript polling using `[data-state="..."]` attributes and `cls` / `cls_*` pass-through props:
 
 | Component(s) | `data-state` values | Class pass-through props | Key ARIA / behavior contract |
 |---|---|---|---|
-| `Spinner` | `"loading"` | `class_name` | `role="status"`, accessible label text / `aria-label` |
-| `Modal`, `Drawer` | `"open"` (when mounted) | `class_name`, `class_backdrop`, `class_panel` | `role="dialog"`, `aria-modal="true"`, focus trap + restore, Escape & backdrop close, `Teleport` + `Transition` |
-| `Dropdown` | `"open"` \| `"closed"` (root, trigger, menu) | `class_name`, `class_trigger`, `class_menu` | `aria-expanded`, `aria-haspopup="menu"`, `role="menu"` / `"menuitem"`, capture-phase outside click, trigger anchor positioning, optional `render_closed` |
-| `ToastHost` | `"visible"` \| `"hidden"` (per toast item) | `class_name`, `class_item`, `class_dismiss` | `aria-live="polite"` / alert semantics, auto-dismiss timers cancelled on dismiss/destroy |
-| `Tabs` | `"active"` \| `"inactive"` (tabs & panels) | `class_name`, `class_tablist`, `class_tab`, `class_panel` | `role="tablist"` / `"tab"` / `"tabpanel"`, hidden inactive panels preserve state, roving `tabindex` + Arrow/Home/End |
-| `Collapse`, `Accordion` | `"open"` \| `"closed"` (trigger), `"open"` (mounted content) | `class_name`, `class_trigger`, `class_content` | `aria-expanded`, `aria-controls`, `Transition`-animated panel, single-open or multi-open policy |
-| `Alert`, `Badge`, `Skeleton`, `Card`, `Progress` | `Progress`: `"determinate"` \| `"indeterminate"` | `class_name`, `class_dismiss` (`Alert`), `class_fill` (`Progress`), `class_header`/`class_body`/`class_footer` (`Card`) | `Alert`: `role="alert"` \| `"status"`; `Skeleton`: `aria-hidden="true"`; `Progress`: clamped `aria-valuenow` |
-| `FormField`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Radio`, `RadioGroup` | `"valid"` \| `"invalid"` (gated on `touched and invalid`) | `class_name`, `class_label` (`FormField`/`Checkbox`/`Switch`), `class_control`/`class_error` (`FormField`), `class_legend` (`RadioGroup`) | Native inputs (`<input>`, `<select>`, `<textarea>`), `Switch`: `role="switch"` + `aria-checked`, `aria-invalid="true"` + `aria-describedby` |
-| `FileInput`, `FileDropzone` | `"valid"` \| `"invalid"` (gated on `touched and invalid`), plus orthogonal `data-has-files="true"`, `data-disabled="true"`, `data-dragging="true"` (`FileDropzone`) | `class_name`, `class_file_list`, `class_clear_button`, `class_trigger`/`class_button` (`FileInput`), `class_dropzone`/`class_prompt`/`class_hint` (`FileDropzone`) | Native `<label for>` + sr-only `<input type="file">` (omits `for` + sets `aria-disabled="true"` when disabled), sibling Clear `<button>`, `aria-invalid="true"` + `aria-describedby` |
+| `Spinner` | `"loading"` | `cls` | `role="status"`, accessible label text / `aria-label` |
+| `Modal`, `Drawer` | `"open"` (when mounted) | `cls`, `cls_backdrop`, `cls_panel` | `role="dialog"`, `aria-modal="true"`, focus trap + restore, Escape & backdrop close, `Teleport` + `Transition` |
+| `Dropdown` | `"open"` \| `"closed"` (root, trigger, menu) | `cls`, `cls_trigger`, `cls_menu` | `aria-expanded`, `aria-haspopup="menu"`, `role="menu"` / `"menuitem"`, capture-phase outside click, trigger anchor positioning, optional `render_closed` |
+| `ToastHost` | `"visible"` \| `"hidden"` (per toast item) | `cls`, `cls_item`, `cls_dismiss` | `aria-live="polite"` / alert semantics, auto-dismiss timers cancelled on dismiss/destroy |
+| `Tabs` | `"active"` \| `"inactive"` (tabs & panels) | `cls`, `cls_tablist`, `cls_tab`, `cls_panel` | `role="tablist"` / `"tab"` / `"tabpanel"`, hidden inactive panels preserve state, roving `tabindex` + Arrow/Home/End |
+| `Collapse`, `Accordion` | `"open"` \| `"closed"` (trigger), `"open"` (mounted content) | `cls`, `cls_trigger`, `cls_content` | `aria-expanded`, `aria-controls`, `Transition`-animated panel, single-open or multi-open policy |
+| `Alert`, `Badge`, `Skeleton`, `Card`, `Progress` | `Progress`: `"determinate"` \| `"indeterminate"` | `cls`, `cls_dismiss` (`Alert`), `cls_fill` (`Progress`), `cls_header`/`cls_body`/`cls_footer` (`Card`) | `Alert`: `role="alert"` \| `"status"`; `Skeleton`: `aria-hidden="true"`; `Progress`: clamped `aria-valuenow` |
+| `FormField`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Radio`, `RadioGroup` | `"valid"` \| `"invalid"` (gated on `touched and invalid`) | `cls`, `cls_label` (`FormField`/`Checkbox`/`Switch`), `cls_control`/`cls_error` (`FormField`), `cls_legend` (`RadioGroup`) | Native inputs (`<input>`, `<select>`, `<textarea>`), `Switch`: `role="switch"` + `aria-checked`, `aria-invalid="true"` + `aria-describedby` |
+| `FileInput`, `FileDropzone` | `"valid"` \| `"invalid"` (gated on `touched and invalid`), plus orthogonal `data-has-files="true"`, `data-disabled="true"`, `data-dragging="true"` (`FileDropzone`) | `cls`, `cls_file_list`, `cls_clear_button`, `cls_trigger`/`cls_button` (`FileInput`), `cls_dropzone`/`cls_prompt`/`cls_hint` (`FileDropzone`) | Native `<label for>` + sr-only `<input type="file">` (omits `for` + sets `aria-disabled="true"` when disabled), sibling Clear `<button>`, `aria-invalid="true"` + `aria-describedby` |
+
+Every `cls` / `cls_<part>` prop accepts recursive `ClassValue` (`str`, `SignalBase`, nested sequences, and `{class_token: bool | SignalBase[bool]}` mappings). Framework classes come first, themed defaults second, and user classes last. Passing legacy `class_name` or `class_*` props raises `TypeError`.
 
 ## Recipes
 
 ### 1. Author a custom themed component pair over a headless core
 
-Wrap a `webcompy.ui.headless` primitive inside your own `@define_component(...)`, attach default design classes ahead of caller-supplied `class_name` / part classes, and forward slots and props cleanly:
+Wrap a `webcompy.ui.headless` primitive inside your own `@define_component(...)`, attach default design classes ahead of caller-supplied `cls` / part classes, and forward slots and props cleanly:
 
 ```python
 from typing import TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet, css
+from webcompy.elements import div
 from webcompy.ui.headless import Spinner as HeadlessSpinner
 
 
 class BrandSpinnerProps(TypedDict, total=False):
     label: str
-    class_name: str
+    cls: str
     size: str
 
 
-@define_component()
+class BrandSpinnerStyles(StyleSheet):
+    root = {
+        ".brand-spinner[data-state='loading']": {
+            "color": "var(--color-accent)",
+            "display": "inline-flex",
+            "align-items": "center",
+        },
+    }
+
+
+@define_component(cls=BrandSpinnerStyles.root)
 def BrandSpinner(context: ComponentContext[BrandSpinnerProps]):
     props = context.props or {}
-    user_class = props.get("class_name", "")
-    classes = " ".join(part for part in ("brand-spinner", f"brand-spinner--{props.get('size', 'md')}", user_class) if part)
-
-    return HeadlessSpinner(
-        label=props.get("label", "Loading"),
-        class_name=classes,
+    classes = " ".join(
+        part
+        for part in ("brand-spinner", f"brand-spinner--{props.get('size', 'md')}", props.get("cls", ""))
+        if part
     )
 
-
-BrandSpinner.scoped_style = {
-    " .brand-spinner[data-state='loading']": {
-        "color": "var(--color-accent)",
-        "display": "inline-flex",
-        "align-items": "center",
-    }
-}
+    return div[
+        HeadlessSpinner(
+            label=props.get("label", "Loading"),
+            cls=classes,
+        )
+    ]
 ```
 
 User classes are always appended **after** framework/default classes so consumer CSS rules win cleanly at equal specificity without `!important`.
@@ -89,12 +99,21 @@ User classes are always appended **after** framework/default classes so consumer
 
 ```python
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.forms import Field, required
 from webcompy.elements import div
 from webcompy.ui.headless import FormField, Input
 
 
-@define_component()
+class CustomEmailFieldStyles(StyleSheet):
+    root = {
+        ".field-input[data-state='invalid']": {
+            "border": "1px solid var(--color-error)",
+        },
+    }
+
+
+@define_component(cls=CustomEmailFieldStyles.root)
 def CustomEmailField(context: ComponentContext[None]):
     email = Field("", validators=[required()])
 
@@ -102,37 +121,32 @@ def CustomEmailField(context: ComponentContext[None]):
         FormField(
             field=email,
             label="Work Email",
-            class_name="field-row",
-            class_label="field-label",
-            class_error="field-error",
-        )[Input(field=email, class_name="field-input")],
+            cls="field-row",
+            cls_label="field-label",
+            cls_error="field-error",
+        )[Input(field=email, cls="field-input")],
         # Rendered outside FormField's slot: does NOT receive the email control_id or aria-describedby
-        Input(value="", aria_label="Standalone note", class_name="field-input"),
+        Input(value="", aria_label="Standalone note", cls="field-input"),
     ]
-
-
-CustomEmailField.scoped_style = {
-    " .field-input[data-state='invalid']": {
-        "border": "1px solid var(--color-error)",
-    }
-}
 ```
 
 Before blur (`email.touched.value == False`), both `FormField` and `Input` carry `data-state="valid"`, omitting error messages and `aria-invalid`. Once blurred while invalid, `data-state` switches to `"invalid"`, error text mounts, and `aria-describedby` links input and error cleanly across both SSR HTML and browser hydration.
 
-### 3. Override themed primitives cleanly via `class_name` and part hooks
+### 3. Override themed primitives cleanly via `cls` and part hooks
 
-Themed exports (`from webcompy.ui import ...`) delegate directly to the headless layer, so passing `class_name=` or part props (`class_panel`, `class_menu`, `class_tab`) appends your custom class last on top of the `@layer components` stylesheet:
+Themed exports (`from webcompy.ui import ...`) delegate directly to the headless layer, so passing `cls=` or part props (`cls_panel`, `cls_menu`, `cls_tab`) appends your custom classes last on top of the `@layer components` stylesheet:
 
 ```python
 from webcompy.elements import slot
 from webcompy.ui import Card
 
-Card(class_name="pricing-card", class_header="pricing-card-head")[
+Card(cls="pricing-card", cls_header="pricing-card-head")[
     slot("header", lambda: "Pro Plan"),
     slot(lambda: "$20 / month"),
 ]
 ```
+
+`webcompy.css` rules (`css()`, `StyleSheet`, `GlobalStyleSheet`) are emitted into `@layer app`, which follows `@layer components` in the six-layer order `reset, tokens, layout, components, prose, app`, so your component-layer overrides win over themed defaults cleanly.
 
 ## Behavior notes
 
@@ -145,9 +159,9 @@ Card(class_name="pricing-card", class_header="pricing-card-head")[
 
 - **Passing both `field=` and `value=` on a form control**: Supplying both props on `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`, `FileInput`, or `FileDropzone` raises an explicit conflict error. Choose either `field=` or raw controlled props.
 - **Expecting raw plain `value="abc"` strings to react externally**: Passing a non-`Signal` plain value seeds initial control state only; pass a `Signal[str]` / `Signal[bool]` / `Signal[list[LocalFile]]` as `value=` when programmatic updates must reflect inside the widget.
-- **Using `class` instead of `class_name` on components**: Because `class` is a reserved Python keyword in signatures and TypedDicts (though `"class"` works on raw HTML element attribute dicts), headless and themed primitives use `class_name` for the root class hook.
+- **Using legacy `class_name` or `class_*` props**: `webcompy.ui` components expose `cls` and part-specific `cls_*` props (`cls_panel`, `cls_menu`, `cls_tab`, ...). Passing `class_name` or any `class_*` prop raises `TypeError`.
 - **Placing an `Input` outside `FormField`'s slot**: `FormField` confines its `FormFieldContext` DI provision strictly to its own slot render pass, so inputs rendered outside `FormField(...)[...]` stay independent.
-- **Passing bare `class` or mutating `Tabs`/`Accordion` items in place**: Keep `Tabs` / `Accordion` definitions structural and put mutable per-panel signals inside each item's content generator.
+- **Mutating `Tabs`/`Accordion` items in place**: Keep `Tabs` / `Accordion` definitions structural and put mutable per-panel signals inside each item's content generator.
 
 ## Next steps
 

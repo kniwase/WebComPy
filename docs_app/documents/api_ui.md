@@ -27,7 +27,7 @@ Composes the headless `Accordion` and forwards the themed Collapse class hooks a
 
 **Args:**
 
-- `context`: Component context carrying the `items`, `single_open`, `on_toggle`, and `class_name` props.
+- `context`: Component context carrying the `items`, `single_open`, `on_toggle`, and `cls` props.
 
 **Returns:** The rendered themed accordion element.
 
@@ -63,7 +63,7 @@ Composes the headless `Badge` with the default `webcompy-badge` class plus a `we
 
 **Args:**
 
-- `context`: Component context carrying the `variant` and `class_name` props, plus the label in the `default` slot.
+- `context`: Component context carrying the `variant` and `cls` props, plus the label in the `default` slot.
 
 **Returns:** The rendered themed badge element.
 
@@ -239,7 +239,7 @@ Key: `webcompy.ui.components._input:Input` · Exports: `from webcompy.ui import 
 
 Render a themed text input.
 
-Composes the headless `Input` and supplies token-based default classes; all binding, state, and accessibility behavior is inherited from the headless component. The user `class_name` is appended after the themed default so user rules win at equal specificity.
+Composes the headless `Input` and supplies token-based default classes; all binding, state, and accessibility behavior is inherited from the headless component. The user `cls` is appended after the themed default so user rules win at equal specificity.
 
 **Args:**
 
@@ -347,7 +347,7 @@ Composes the headless `Skeleton` with the default `webcompy-skeleton` class plus
 
 **Args:**
 
-- `context`: Component context carrying the `shape`, `width`, `height`, and `class_name` props.
+- `context`: Component context carrying the `shape`, `width`, `height`, and `cls` props.
 
 **Returns:** The rendered themed skeleton element.
 
@@ -361,11 +361,11 @@ Key: `webcompy.ui.components._spinner:Spinner` · Exports: `from webcompy.ui imp
 
 Render a themed loading spinner with token-based animation.
 
-Composes the headless `Spinner` and supplies the default `webcompy-spinner` classes whose rules live in the shipped primitives stylesheet inside the `components` layer. The `size` prop selects the `sm`, `md` (default), or `lg` variant. The animation pauses under `prefers-reduced-motion`. Behavior, accessibility, and the `class_name` pass-through are inherited from the headless component; user classes are appended after the themed defaults so user rules win at equal specificity.
+Composes the headless `Spinner` and supplies the default `webcompy-spinner` classes whose rules live in the shipped primitives stylesheet inside the `components` layer. The `size` prop selects the `sm`, `md` (default), or `lg` variant. The animation pauses under `prefers-reduced-motion`. Behavior, accessibility, and the `cls` pass-through are inherited from the headless component; user classes are appended after the themed defaults so user rules win at equal specificity.
 
 **Args:**
 
-- `context`: Component context carrying the `label`, `aria_label`, `class_name`, and `size` props.
+- `context`: Component context carrying the `label`, `aria_label`, `cls`, and `size` props.
 
 **Returns:** The rendered themed spinner element.
 
@@ -455,7 +455,7 @@ Each item renders as a headless `Collapse` whose open flag is a view of the acco
 
 **Args:**
 
-- `context`: Component context carrying the `items`, `single_open`, `on_toggle`, `transition_name`, and class pass-through props. `transition_name`, `class_trigger`, and `class_content` are forwarded to every composed Collapse.
+- `context`: Component context carrying the `items`, `single_open`, `on_toggle`, `transition_name`, and class pass-through props. `transition_name`, `cls_trigger`, and `cls_content` are forwarded to every composed Collapse.
 
 **Returns:** The rendered headless accordion element.
 
@@ -491,7 +491,7 @@ The `data-variant` attribute carries the variant for styling hooks (unknown valu
 
 **Args:**
 
-- `context`: Component context carrying the `variant` and `class_name` props. The `default` slot supplies the label content.
+- `context`: Component context carrying the `variant` and `cls` props. The `default` slot supplies the label content.
 
 **Returns:** The rendered headless badge element.
 
@@ -505,7 +505,7 @@ Key: `webcompy.ui.headless._card:Card` · Exports: `from webcompy.ui.headless im
 
 Render a structural container with header, body, and footer regions.
 
-Card is behavior-free: it only wires named regions through so layout containers share class hooks instead of each application re-deriving them. A region element is rendered only when its slot is supplied (`header`, `default` for the body, `footer`). Part class props style individual regions; `class_name` targets the root. No visual styling is emitted.
+Card is behavior-free: it only wires named regions through so layout containers share class hooks instead of each application re-deriving them. A region element is rendered only when its slot is supplied (`header`, `default` for the body, `footer`). Part class props style individual regions; `cls` targets the root. No visual styling is emitted.
 
 **Args:**
 
@@ -527,7 +527,7 @@ The checkbox binds to either a forms-module `Field` carrying a `bool` value (`fi
 
 **Args:**
 
-- `context`: Component context with the checkbox props. `class_name` targets the root element (the wrapping label when present, otherwise the input), `class_input` the input element, and `class_label` the standalone label.
+- `context`: Component context with the checkbox props. `cls` targets the root element (the wrapping label when present, otherwise the input), `cls_input` the input element, and `cls_label` the standalone label.
 
 **Returns:** The rendered checkbox element.
 
@@ -657,7 +657,7 @@ The field's association ids are generated from the instance's hydration-stable t
 
 **Args:**
 
-- `context`: Component context with the field props and the control slot content. `class_name` targets the root, `class_label` the caption, `class_control` the control wrapper, and `class_error` the error region.
+- `context`: Component context with the field props and the control slot content. `cls` targets the root, `cls_label` the caption, `cls_control` the control wrapper, and `cls_error` the error region.
 
 **Returns:** The rendered wrapper element.
 
@@ -759,7 +759,7 @@ The group binds the selected item's string value to either a forms-module `Field
 
 **Args:**
 
-- `context`: Component context with the radio group props. `class_name` targets the fieldset root, `class_legend` the legend, `class_input` the radios, and `class_label` the option labels.
+- `context`: Component context with the radio group props. `cls` targets the fieldset root, `cls_legend` the legend, `cls_input` the radios, and `cls_label` the option labels.
 
 **Returns:** The rendered `<fieldset>` element.
 
@@ -803,7 +803,7 @@ The placeholder is marked `aria-hidden="true"`: skeletons are visual decoration 
 
 **Args:**
 
-- `context`: Component context carrying the `shape`, `width`, `height`, and `class_name` props.
+- `context`: Component context carrying the `shape`, `width`, `height`, and `cls` props.
 
 **Returns:** The rendered headless skeleton element.
 
@@ -817,11 +817,11 @@ Key: `webcompy.ui.headless._spinner:Spinner` · Exports: `from webcompy.ui.headl
 
 Render an accessible loading status region without visual styling.
 
-The root element carries `role="status"`, `data-state="loading"`, and the framework class followed by the user `class_name` classes. The accessible name comes from `label` rendered as visually hidden text; when `label` is empty, `aria_label` is applied as the `aria-label` attribute instead. Supplying neither leaves the status region unnamed. No colors, spacing, typography, or animation are emitted; style the component through `class_name` and the `data-state` attribute.
+The root element carries `role="status"`, `data-state="loading"`, and the framework class followed by the user `cls` classes. The accessible name comes from `label` rendered as visually hidden text; when `label` is empty, `aria_label` is applied as the `aria-label` attribute instead. Supplying neither leaves the status region unnamed. No colors, spacing, typography, or animation are emitted; style the component through `cls` and the `data-state` attribute.
 
 **Args:**
 
-- `context`: Component context carrying the `label`, `aria_label`, and `class_name` props.
+- `context`: Component context carrying the `label`, `aria_label`, and `cls` props.
 
 **Returns:** The rendered headless spinner element.
 
@@ -839,7 +839,7 @@ The switch binds like a `Checkbox` (`field` or `value` plus optional `on_change`
 
 **Args:**
 
-- `context`: Component context with the switch props. `class_name` targets the root (wrapping label or input), `class_input` the input, and `class_label` the standalone label.
+- `context`: Component context with the switch props. `cls` targets the root (wrapping label or input), `cls_input` the input, and `cls_label` the standalone label.
 
 **Returns:** The rendered switch element.
 
@@ -859,7 +859,7 @@ Render an accessible tablist whose panels all stay mounted.
 
 The root contains a `role="tablist"` bar of `role="tab"` buttons followed by every `role="tabpanel"`. Inactive panels are hidden with the boolean `hidden` attribute instead of being unmounted, so panel internal state (form input, scroll, component lifecycle) survives switches and switching is instant. Tab switching drives no animation: element replacement is outside the Transition capability's contract.
 
-The active tab resolves in three modes: an omitted `active` prop lets the component own internal state (uncontrolled); a `SignalBase` value is written through on activation; a plain string keeps the component parent-controlled, with changes delivered only to `on_select`. Each tab carries `aria-selected`, `aria-controls` and `data-state="active" | "inactive"` with roving focus semantics (active `tabindex="0"`, inactive `"-1"`); Left/Right arrows move focus with wrapping and activate automatically, Home/End jump to the first/last tab. Generated ids are per-instance and hydration-stable. The `tabs` list is read once at setup; a different tab set requires remounting. Style through `class_name` and the part class props and the `data-state` attributes.
+The active tab resolves in three modes: an omitted `active` prop lets the component own internal state (uncontrolled); a `SignalBase` value is written through on activation; a plain string keeps the component parent-controlled, with changes delivered only to `on_select`. Each tab carries `aria-selected`, `aria-controls` and `data-state="active" | "inactive"` with roving focus semantics (active `tabindex="0"`, inactive `"-1"`); Left/Right arrows move focus with wrapping and activate automatically, Home/End jump to the first/last tab. Generated ids are per-instance and hydration-stable. The `tabs` list is read once at setup; a different tab set requires remounting. Style through `cls` and the part class props and the `data-state` attributes.
 
 **Args:**
 
@@ -1180,7 +1180,7 @@ Tokenizes the code with the lexer registered for `lang` and renders one `<span>`
 
 **Args:**
 
-- `context`: Component context carrying the `code`, `lang`, and optional `copyable` props.
+- `context`: Component context carrying the `code`, `lang`, optional `copyable`, and `cls` / `cls_pre` / `cls_copy` styling props.
 
 **Returns:** The rendered element tree: a `pre.code-block` wrapping a `code.language-{lang}` element whose direct children are the token spans, or a `div.code-block-container` containing a copy button and `pre.code-block` when `copyable` is `True`.
 

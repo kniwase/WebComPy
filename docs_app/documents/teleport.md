@@ -32,7 +32,7 @@ At its logical position in the component tree, `Teleport` owns **exactly one pla
 
 Because relocation moves the actual DOM nodes rather than re-serializing HTML:
 
-- Component scoped-style `webcompy-cid-*` attributes travel with the relocated elements, so component CSS still matches under `<body>`.
+- Component `webcompy.css` class names (`.wc-<hash8>`) travel with the relocated elements, so `@layer app` rules from `css()`/`StyleSheet` still match under `<body>` without relying on legacy CID attributes.
 - Signal text interpolations, reactive attributes, and `on_click` / `on_keydown` event handlers keep working without re-binding.
 - Removing the `Teleport` cleanly removes **both** the relocated nodes under the target and the anchor comment at the logical site.
 

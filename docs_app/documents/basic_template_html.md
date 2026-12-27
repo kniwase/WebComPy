@@ -187,7 +187,7 @@ Note that `:`-prefixed prop names convert kebab-case to snake_case in `context.p
 ## Notes & caveats
 
 - **Single root element**: `render_template()` requires exactly one top-level root element (`<div>...</div>`). Return multiple roots at the component boundary with a Python `list` if needed.
-- **Rejected HTML tags**: `<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` raise `WebComPyException`. Use component `scoped_style` for CSS or `raw_html()` when explicitly rendering trusted markup.
+- **Rejected HTML tags**: `<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` raise `WebComPyException`. Use `webcompy.css` (`css()`, `css.raw()`, `StyleSheet`, `GlobalStyleSheet`) for CSS or `raw_html()` when explicitly rendering trusted markup.
 
 > **Not full Jinja2 — unsupported directives raise an error**: WebComPy's template engine uses Python components and slots for composition rather than Jinja2 template inheritance. The following Jinja2 directives are intentionally rejected at compile time with `WebComPyException` — use the Python alternative shown instead:
 >
@@ -203,6 +203,6 @@ Note that `:`-prefixed prop names convert kebab-case to snake_case in `context.p
 
 - Learn how `Signal`, `Computed`, `ReactiveList`, and `use_state` work in [Reactive State](/documents/basic/reactive-state).
 - Compare template directives with Python element helpers in [Elements & Events](/documents/basic/elements-and-events).
-- Review props, slots, and scoped CSS in [Components](/documents/basic/components).
+- Review props, slots, and `cls` / `webcompy.css` styling in [Components](/documents/basic/components).
 - Migrating existing Jinja2 templates? Check exact directive and filter differences in [Jinja2 Compatibility Notes](/documents/migration/compatibility-notes).
 - Full API: [Template & Markdown API](/documents/api/template-and-markdown).

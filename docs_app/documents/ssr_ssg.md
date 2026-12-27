@@ -21,7 +21,7 @@ Server (CPython)
     ├─► await ctx._root._render()        ──► sequential tree render + Suspense awaiting
     ├─► await scheduler.await_pending()  ──► drain all scheduled async tasks
     ├─► collect_transfer_data(root)      ──► snapshot fetches, signals, async_results, resources
-    ├─► generate_html(...)               ──► HTML + scoped CSS + <script id="__webcompy_data__">
+    ├─► generate_html(...)               ──► HTML + critical webcompy.css + <script id="__webcompy_data__">
     └─► finally: ctx.dispose()           ──► teardown DI scope, EffectScope, signal graph nodes
           │
           ▼  HTML shipped over HTTP / written to dist/{path}/index.html
@@ -32,7 +32,7 @@ Browser (Pyodide / Emscripten)
     └─► settle render tasks, close hydration window, remove loading screen ──► live SPA
 ```
 
-Because `generate_html()` runs after `await_pending()` finishes, async component setup, `Suspense` boundaries, reactive scoped styles, and initial `use_async_result` fetches all appear in the initial HTML rather than flashing empty placeholders.
+Because `generate_html()` runs after `await_pending()` finishes, async component setup, `Suspense` boundaries, collected `webcompy.css` critical rules, and initial `use_async_result` fetches all appear in the initial HTML rather than flashing empty placeholders.
 
 ## Dev, prod, and static generation modes
 
@@ -56,7 +56,7 @@ During static site generation, `generate_static_site()` resolves build artifacts
 `WebComPyApp` itself is an immutable definition holder: it stores configuration, component definitions, router configuration, and plugin classes, and holds **no** mutable per-request state. All mutable runtime state belongs to the active `RenderContext`:
 
 - **DI scope and port instances**: `ServerDOMPort`, `ServerFetchPort` (cloned per context), `ServerResourcePort` (fresh per context), `ServerCookiePort`, and `ServerAsyncSchedulerPort`.
-- **Router clone and head state**: each context clones the router definition for the requested `path`, plus its own `HeadPropsStore`, `HeadElement`, and scoped style collector.
+- **Router clone and head state**: each context clones the router definition for the requested `path`, plus its own `HeadPropsStore`, `HeadElement`, and per-`RenderContext` `webcompy.css` critical CSS collector.
 - **Signal graph tracking**: `_active_consumer` and notification state live in `ContextVar`s, keeping concurrent async SSR requests completely isolated.
 - **Lifecycle teardown**: `send_html()` wraps rendering in `try ... finally: ctx.dispose()`. Even if rendering fails halfway, DI child scopes, `EffectScope`s, and consumer subscriptions are always released.
 

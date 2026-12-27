@@ -1,13 +1,13 @@
 ---
 title: Components
-description: Define Light DOM components with @define_component(), zero-arg/keyword/positional props, slot() projection, lifecycle hooks, and scoped styles.
+description: Define Light DOM components with @define_component(), zero-arg/keyword/positional props, slot() projection, lifecycle hooks, and cls/webcompy.css styling.
 ---
 
 # Components
 
 Components are the building blocks of a WebComPy user interface. In WebComPy, every component is a Python function decorated with `@define_component()` that returns an element tree and renders in the browser as a **Light DOM custom element** (no Shadow DOM).
 
-Use components whenever you want a reusable piece of UI with its own props, slots, local reactive state, lifecycle hooks, or scoped CSS.
+Use components whenever you want a reusable piece of UI with its own props, slots, local reactive state, lifecycle hooks, or component-scoped styling with `webcompy.css`.
 
 ## At a glance
 
@@ -156,36 +156,34 @@ def StatusPanel(context: ComponentContext[None]):
 
 For document metadata inside page components, call `context.set_title("Page Title")` and `context.set_meta(key, {...})` during setup.
 
-## Scoped styles and host display
+## Component styling and host display
 
-Attach a static style dictionary to `<Component>.scoped_style` after defining the component. WebComPy scopes selectors to the component using its `webcompy-cid-*` attribute and outputs them in the `webcompy-scope` cascade layer:
+Pass a static `ClassValue` through `@define_component(cls=...)` to style the host wrapper, or use `cls=` on elements inside the returned tree. `webcompy.css` compiles `css()` utilities and `StyleSheet` declarations into deterministic `.wc-<hash8>` selectors collected per `RenderContext` in `@layer app`:
 
 ```python
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet, css
 from webcompy.elements import p
 
 
-@define_component(display="block")
-def InfoBanner(context: ComponentContext[None]):
-    return p(cls="message")["Heads up!"]
-
-
-InfoBanner.scoped_style = {
-    ":host": {
+class InfoBannerStyles(StyleSheet):
+    host = {
         "border": "1px solid var(--color-border)",
         "border-radius": "var(--radius-md)",
         "padding": "var(--space-3)",
-    },
-    ".message": {
-        "margin": "0",
-        "font-weight": "600",
-    },
-}
+    }
+
+
+@define_component(display="block", cls=InfoBannerStyles.host)
+def InfoBanner(context: ComponentContext[None]):
+    return p(cls=css(margin="0", font_weight="600"))["Heads up!"]
 ```
 
-### The `display` keyword argument and `:host`
+`ClassValue` accepts strings, signals, nested sequences, and `{class_token: bool | SignalBase[bool]}` mappings. Component-level `cls=` must be static; reactive `SignalBase` values raise `TypeError`.
 
-By default, custom element wrappers use `display: contents` so they remain layout-transparent inside flex/grid parents and do not create an extra CSS box. Pass `display="block"` (or another `ComponentDisplay` value: `"inline"`, `"inline-block"`, `"flex"`, `"inline-flex"`, `"grid"`, `"inline-grid"`, `"flow-root"`, `"contents"`) on `@define_component(...)` — or target `:host` in `scoped_style` — when the component wrapper itself needs a box, background, border, or transition animation.
+### The `display` keyword argument and host wrappers
+
+By default, custom element wrappers use `display: contents` (declared in `@layer components` via `[webcompy-component] { display: contents; }`) so they remain layout-transparent inside flex/grid parents and do not create an extra CSS box. Pass `display="block"` (or another `ComponentDisplay` value: `"inline"`, `"inline-block"`, `"flex"`, `"inline-flex"`, `"grid"`, `"inline-grid"`, `"flow-root"`, `"contents"`) on `@define_component(...)` to emit a zero-specificity `:where(.wc-<hash8>) { display: ...; }` rule in `@layer app`; author `cls` rules on the wrapper win regardless of first-seen order. `RouterLink(cls=...)`, `CodeBlock(cls, cls_pre, cls_copy)`, and `webcompy.ui` `cls`/`cls_<part>` hooks follow the same `ClassValue` model.
 
 ## Notes & caveats
 
@@ -198,7 +196,7 @@ By default, custom element wrappers use `display: contents` so they remain layou
 - See a minimal runnable component app in the [Hello World](/documents/examples/hello-world) example.
 - Learn reactive conditionals and comprehensions in [Reactive View](/documents/basic/reactive-view).
 - Learn how to write component views with HTML syntax in [HTML Templates](/documents/basic/template-html).
-- Explore [Styling & Themes](/documents/basic/styling-and-themes) for cascade layers, `css_text`, and theme tokens.
+- Explore [Styling & Themes](/documents/basic/styling-and-themes) for `webcompy.css`, cascade layers, and theme tokens.
 - For wrapper components forwarding dynamic slot mappings, see [Programmatic & Low-Level Elements](/documents/advanced/programmatic-elements).
 - When you need `observed_attributes`, browser/test lifecycle nuances, or custom-element JavaScript interop, continue to [Custom Elements](/documents/advanced/custom-elements).
 - Full API: [App & Components API](/documents/api/app-and-components).

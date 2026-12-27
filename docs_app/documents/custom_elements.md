@@ -1,19 +1,19 @@
 ---
 title: Custom Elements
-description: Author Light DOM custom-element components with @define_component() — multi-root wrappers, document connection hooks, observed attributes, registry reuse, hydration upgrade order, and :host styling.
+description: Author Light DOM custom-element components with @define_component() — multi-root wrappers, document connection hooks, observed attributes, registry reuse, hydration upgrade order, and host cls styling.
 ---
 
 # Custom Elements
 
-Every `@define_component()` component renders as a native **Light DOM custom element** (`<user-card>`, `<nav-bar>`) with no Shadow DOM encapsulation. This wrapper boundary lets components return multiple root nodes cleanly, exposes document-connection lifecycle hooks (`@on_mounted` / `@on_unmounted`), bridges external DOM attribute mutations into reactive props via `observed_attributes`, and lets `:host` scoped styles target the wrapper directly.
+Every `@define_component()` component renders as a native **Light DOM custom element** (`<user-card>`, `<nav-bar>`) with no Shadow DOM encapsulation. This wrapper boundary lets components return multiple root nodes cleanly, exposes document-connection lifecycle hooks (`@on_mounted` / `@on_unmounted`), bridges external DOM attribute mutations into reactive props via `observed_attributes`, and lets `@define_component(cls=...)` target the wrapper directly.
 
-For everyday component syntax, props, slots, static `scoped_style`, and custom-element name derivation rules, start with [Components](/documents/basic/components).
+For everyday component syntax, props, slots, `cls`/`webcompy.css` styling, and custom-element name derivation rules, start with [Components](/documents/basic/components).
 
 ## When to use
 
 - **Writing standard single-file components with props, slots, and element-name basics** — start with [Components](/documents/basic/components).
-- **Returning multiple root elements cleanly, controlling layout boxes via `display` / `:host`, or writing JavaScript attribute interop** — use the custom-element contracts below.
-- **Using reactive scoped CSS variables or full `@layer` cascade rules** — see [Styling Deep Dive](/documents/advanced/styling-deep-dive).
+- **Returning multiple root elements cleanly, controlling layout boxes via `display` / host `cls`, or writing JavaScript attribute interop** — use the custom-element contracts below.
+- **Using reactive CSS custom properties (`style={"--var": signal}`) or full `@layer` cascade rules** — see [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 - **Styling first-party headless components (`headless-*`) and themed pairs (`webcompy-*`)** — see [UI Headless Contract](/documents/advanced/ui-headless-contract).
 
 ## Setup
@@ -99,22 +99,24 @@ document.querySelector("theme-badge").setAttribute("theme-color", "dark");
 
 Attribute values stay strings (`""` for valueless present attributes, `None` when removed). Binding is strictly one-way (`attribute -> prop`); WebComPy never writes prop changes back via `setAttribute` or `removeAttribute`.
 
-### 4. Control wrapper layout boxes and `:host` cascade precedence
+### 4. Control wrapper layout boxes and host `cls` cascade precedence
 
-Because unknown custom elements default to `display: inline`, WebComPy emits `[webcompy-component] { display: contents; }` once per document in an early cascade layer (`components`, ordered before `webcompy-scope`) so wrappers generate no layout box by default. Override this per component with `display=` (`ComponentDisplay`: `"contents"`, `"block"`, `"inline"`, `"inline-block"`, `"flex"`, `"inline-flex"`, `"grid"`, `"inline-grid"`, `"flow-root"`) or via `:host` in scoped styles:
+Because unknown custom elements default to `display: inline`, WebComPy emits `[webcompy-component] { display: contents; }` once per document in the `components` layer so wrappers generate no layout box by default. Override this per component with `display=` (`ComponentDisplay`: `"contents"`, `"block"`, `"inline"`, `"inline-block"`, `"flex"`, `"inline-flex"`, `"grid"`, `"inline-grid"`, `"flow-root"`), which emits a zero-specificity `:where(.wc-<hash8>)` rule in `@layer app`, or with host `cls=` rules:
 
 ```python
-@define_component(display="block")
+from webcompy.css import StyleSheet, css
+
+
+class CardPanelStyles(StyleSheet):
+    compact = {"display": "flex", "gap": "var(--space-2)"}
+
+
+@define_component(display="block", cls=CardPanelStyles.compact)
 def CardPanel(context: ComponentContext[None]):
     return div(cls="body")["Box-generating wrapper"]
-
-
-CardPanel.scoped_style = {
-    ":host(.compact)": {"display": "flex", "gap": "var(--space-2)"},
-}
 ```
 
-Cascade precedence runs strictly: `[webcompy-component] { display: contents; }` < `display=` parameter < `:host` scoped styles (`@layer webcompy-scope`), regardless of whether the framework UI stylesheet is linked.
+Cascade precedence runs strictly: `[webcompy-component] { display: contents; }` (`components`) < `display=` `:where(.wc-<hash8>)` (`app`, zero specificity) < author host `cls` `.wc-<hash8>` rules (`app`, class specificity) < unlayered user CSS, regardless of whether the framework UI stylesheet is linked. Use `css(...)` or `StyleSheet` from `webcompy.css`; all referenced rules are collected into `<style data-webcompy-css>` for the active `RenderContext`.
 
 ## Behavior notes
 
@@ -125,16 +127,16 @@ Cascade precedence runs strictly: `[webcompy-component] { display: contents; }` 
 
 ## Pitfalls
 
-- **Structural CSS selectors across component wrappers**: Every component contributes one real DOM node (`<user-card>`), so sibling/child selectors like `.parent > div` or `:first-child` see the custom-element tag unless styled inside the template or via `:host`.
+- **Structural CSS selectors across component wrappers**: Every component contributes one real DOM node (`<user-card>`), so sibling/child selectors like `.parent > div` or `:first-child` see the custom-element tag unless styled inside the template or via host `cls` rules.
 - **Root attribute hoisting assumptions**: Placing `id`, `class`, or `on_click` on the outermost returned template element attaches them to that child, not `<my-component>`.
 - **Mutating caller prop dicts with `observed_attributes`**: When `observed_attributes` is set, `context.props` receives a copied snapshot merged with observed attribute state, so mutating the caller's original dict afterwards has no effect.
-- **Omitting `display="block"` inside `Transition`**: Components wrapped directly inside `Transition` require a real CSS box (`display="block"` or `:host { display: block; }`); layout-transparent (`display: contents`) wrappers cannot animate dimensions/transforms.
+- **Omitting `display="block"` inside `Transition`**: Components wrapped directly inside `Transition` require a real CSS box (`display="block"` or a host `cls` display rule); layout-transparent (`display: contents`) wrappers cannot animate dimensions/transforms.
 - **Legacy bare `@define_component` decorator**: The old un-parenthesized `@define_component` form is removed — always write `@define_component(...)` (and verify `lazy("mod:Attr", __file__)` strings after any component rename).
 
 ## Next steps
 
 - Review everyday component syntax, props, slots, and element-name derivation rules in [Components](/documents/basic/components).
-- Explore `:host` reactive variables and full `@layer` CSS precedence in [Styling Deep Dive](/documents/advanced/styling-deep-dive) and [Styling & Themes](/documents/basic/styling-and-themes).
+- Explore reactive CSS custom properties and full `@layer` CSS precedence in [Styling Deep Dive](/documents/advanced/styling-deep-dive) and [Styling & Themes](/documents/basic/styling-and-themes).
 - See how headless `headless-*` and themed `webcompy-*` wrappers layer behavior and styling in [UI Headless Contract](/documents/advanced/ui-headless-contract).
 - Animate box-generating custom elements in [Transition](/documents/advanced/transition) and review hydration adoption in [Hydration & Data Transfer](/documents/advanced/hydration-and-transfer).
 - Full API: [App & Components API](/documents/api/app-and-components).

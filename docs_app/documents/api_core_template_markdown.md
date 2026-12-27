@@ -1,12 +1,12 @@
 ---
 title: Template & Markdown API
-description: API reference for webcompy.template including HTML template rendering, AST nodes, CSS helpers, and Markdown parsing.
+description: API reference for webcompy.template including HTML template rendering, AST nodes, and Markdown parsing.
 ---
 
 # Template & Markdown API
 
 <!-- author:start:intro -->
-API reference for `webcompy.template`: template rendering, expressions and directive AST nodes, CSS block helpers, and Markdown document loading/parsing.
+API reference for `webcompy.template`: template rendering, expressions and directive AST nodes, and Markdown document loading/parsing.
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -69,7 +69,6 @@ Shared formatter for `{{ }}` hole interpolation results.
 
 Used by three consumers that must agree on edge-case rendering:
 
-* `resolve_holes` for CSS text (via `css_text_template`)
 * `resolve_attr` for static attribute values
 * `resolve_attr` for reactive attribute `Computed` closures
 
@@ -366,77 +365,6 @@ A text node holding literal text and interpolation-style holes.
 **Attributes:**
 
 - `parts`: Interleaved `LiteralText` and `Hole` parts making up the text content.
-
-## CSS Helpers
-
-### css_text
-
-```python
-def css_text(source: str) -> dict[str, StyleDict]
-```
-
-Key: `webcompy.template._css_template:css_text` · Exports: `from webcompy.template import css_text`
-
-Convert a CSS text string into a selector-keyed `dict[str, StyleDict]`.
-
-The returned dict matches the parameter type of `ComponentGenerator.scoped_style`, so it can be assigned directly:
-
-```python
-MyComp.scoped_style = css_text(".btn { color: red; }")
-```
-
-For file-based CSS, compose with `await load_text(path)` inside an async component setup:
-
-```python
-@define_component()
-async def CardPanel(ctx):
-    css_src = await load_text("styles/card.css")
-    CardPanel.scoped_style = css_text(css_src)
-    return div(cls="card")[...]
-```
-
-See `parse_css` for parsing details and limitations.
-
-**Args:**
-
-- `source`: CSS source string.
-
-**Returns:** Selector-keyed dict whose values are `StyleDict` blocks.
-
-### css_text_template
-
-```python
-def css_text_template(
-    source: str,
-    context: dict[str, Any],
-) -> Callable[[], dict[str, StyleDict]]
-```
-
-Key: `webcompy.template._css_template:css_text_template` · Exports: `from webcompy.template import css_text_template`
-
-Create a reactive CSS text factory supporting `{{ }}` interpolation.
-
-The returned factory resolves `{{ varname }}` / `{{ a.b.c }}` holes from `context` (via `resolve_holes`), then parses the resolved CSS text. It is a plain synchronous `Callable[[], dict[str, StyleDict]]` suitable for `reactive_scoped_style`:
-
-```python
-color = Signal("blue")
-context.use_reactive_scoped_style(
-    reactive_scoped_style(
-        css_text_template(".btn { color: {{ c }}; }", {"c": color})
-    )
-)
-```
-
-The factory MUST NOT create its own `Computed`. Dependency tracking is delegated to `ReactiveScopedStyle`, which wraps the factory in a `Computed`; `resolve_holes` reads `Signal.value` inside that closure, establishing the reactive graph.
-
-Because the factory is synchronous, file loading MUST happen outside it (`await load_text(path)` in an async component setup before calling `css_text_template`).
-
-**Args:**
-
-- `source`: CSS source string with optional `{{ }}` holes.
-- `context`: Mapping of variable names to values (strings, Signals, dataclasses, etc.). `Signal.value` is read at factory call time.
-
-**Returns:** A factory that resolves holes and parses CSS on each call.
 
 ## Markdown Documents
 

@@ -1,12 +1,12 @@
 ---
 title: App & Components API
-description: API reference for webcompy.app, webcompy.components, webcompy.plugin, webcompy.exception, and webcompy.utils.
+description: API reference for webcompy.app, webcompy.components, webcompy.css, webcompy.plugin, webcompy.exception, and webcompy.utils.
 ---
 
 # App & Components API
 
 <!-- author:start:intro -->
-API reference for application lifecycle (`webcompy.app`), component definitions and hooks (`webcompy.components`), plugin registration (`webcompy.plugin`), exceptions (`webcompy.exception`), and helpers (`webcompy.utils`, including `is_live_client()`).
+API reference for application lifecycle (`webcompy.app`), component definitions and hooks (`webcompy.components`), unified styling (`webcompy.css`), plugin registration (`webcompy.plugin`), exceptions (`webcompy.exception`), and helpers (`webcompy.utils`, including `is_live_client()`).
 <!-- author:end:intro -->
 
 <!-- generated:start -->
@@ -209,7 +209,6 @@ Owns the DI scope, component store, router clone, and document root used for a s
 - `routes`: Routes exposed by the context's router, or `None` when there is no router.
 - `router_mode`: Mode of the context's router, or `None` when there is no router.
 - `head`: Reactive head data aggregated for this context.
-- `scoped_styles`: Scoped styles registered through this context, keyed by component id.
 - `scripts`: Script tuples appended through this context.
 - `html_attrs`: Document-level attributes managed by this context.
 - `config`: The application configuration this context renders with.
@@ -253,14 +252,18 @@ Append a script element.
 **`append_style`** (method)
 
 ```python
-def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None
+def append_style(self, content: Any) -> None
 ```
 
 Inject an app-level style.
 
 **Args:**
 
-- `content`: CSS content, a reactive `Computed` producing it, or a declarative `PrePaintStyle` descriptor.
+- `content`: CSS content, a reactive `Computed` producing it, a declarative `PrePaintStyle` descriptor, or a `GlobalStyleSheet` subclass or instance.
+
+**Raises:**
+
+- `TypeError`: If `content` is not one of the accepted style types.
 
 **`config`** (property)
 
@@ -400,17 +403,6 @@ def routes(self)
 Return the routes of this context.
 
 **Returns:** The routes exposed by the context's router, or `None` when there is no router.
-
-**`scoped_styles`** (property)
-
-```python
-@property
-def scoped_styles(self)
-```
-
-Return the scoped styles registered through this context.
-
-**Returns:** Mapping of component ids to their scoped CSS rules.
 
 **`scripts`** (property)
 
@@ -560,7 +552,6 @@ See https://webcompy.net/llms.txt for LLM-readable API documentation.
 - `routes`: Routes of the active render context, falling back to the configured router's routes.
 - `router_mode`: Router mode of the active render context, falling back to the configured router's mode.
 - `head`: Reactive head data of the active render context.
-- `scoped_styles`: Scoped styles collected by the active render context, keyed by component id.
 - `scripts`: Script tuples appended through the active render context.
 - `html_attrs`: Attributes managed on the document element; raises `AttributeError` without an active `RenderContext`.
 
@@ -602,14 +593,21 @@ Append a script element, deferring the call until a render context exists.
 **`append_style`** (method)
 
 ```python
-def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None
+def append_style(
+    self,
+    content: str | Computed[str] | PrePaintStyle | type[GlobalStyleSheet] | GlobalStyleSheet,
+) -> None
 ```
 
 Inject an app-level style, deferring the call until a render context exists.
 
 **Args:**
 
-- `content`: CSS content, a reactive `Computed` producing it, or a declarative `PrePaintStyle` descriptor.
+- `content`: CSS content, a reactive `Computed` producing it, a declarative `PrePaintStyle` descriptor, or a `GlobalStyleSheet` subclass or instance.
+
+**Raises:**
+
+- `TypeError`: If `content` is not one of the accepted style types.
 
 **`config`** (property)
 
@@ -786,21 +784,6 @@ Mount and render the application in the browser.
 **Raises:**
 
 - `WebComPyException`: When called outside a browser main-thread environment.
-
-**`scoped_styles`** (property)
-
-```python
-@property
-def scoped_styles(self)
-```
-
-Return the scoped styles collected by the active render context.
-
-**Returns:** Mapping of component ids to their scoped CSS rules.
-
-**Raises:**
-
-- `AttributeError`: When no render context is active.
 
 **`scripts`** (property)
 
@@ -1028,7 +1011,7 @@ Key: `webcompy.components._libs:ComponentContext` · Exports: `from webcompy.com
 
 Interface the component setup function receives.
 
-The framework passes an implementation of this protocol as the setup function's argument: it exposes props, named slots, lifecycle hook registration, document head helpers, DI provisioning, and reactive scoped style registration.
+The framework passes an implementation of this protocol as the setup function's argument: it exposes props, named slots, lifecycle hook registration, document head helpers, and DI provisioning.
 
 **Attributes:**
 
@@ -1168,18 +1151,6 @@ Provide a dependency value in the component's DI scope.
 - `key`: Dependency key the value is registered under.
 - `value`: Value to provide.
 
-**`remove_reactive_scoped_style`** (method)
-
-```python
-def remove_reactive_scoped_style(self, style: ReactiveScopedStyle) -> None
-```
-
-Remove a previously registered reactive scoped style.
-
-**Args:**
-
-- `style`: Reactive scoped style previously registered via `use_reactive_scoped_style()`.
-
 **`set_meta`** (method)
 
 ```python
@@ -1231,18 +1202,6 @@ Return the hydration-stable per-instance transfer id.
 
 **Returns:** The per-instance stable id string.
 
-**`use_reactive_scoped_style`** (method)
-
-```python
-def use_reactive_scoped_style(self, style: ReactiveScopedStyle) -> None
-```
-
-Register a reactive scoped style for this component.
-
-**Args:**
-
-- `style`: Reactive scoped style created by `reactive_scoped_style()`.
-
 ### ComponentDisplay
 
 ```python
@@ -1265,6 +1224,7 @@ class ComponentGenerator(Generic[PropsType]):
         custom_element_name: str,
         observed_attributes: tuple[str, ...] = (),
         display: ComponentDisplay | None = None,
+        cls: ClassValue = None,
     ) -> None
 ```
 
@@ -1272,7 +1232,7 @@ Key: `webcompy.components._generator:ComponentGenerator` · Exports: `from webco
 
 Component instance factory created by `define_component`.
 
-Calling a generator (`MyComponent(prop=value)[...]`, zero-arg `MyComponent()`, or with named `slot(...)` entries) produces a `Component` element node. The generator also owns the component's scoped style declarations, custom element name, observed attribute list, and `display` mode, and registers itself in the active `ComponentStore`.
+Calling a generator (`MyComponent(prop=value)[...]`, zero-arg `MyComponent()`, or with named `slot(...)` entries) produces a `Component` element node. The generator also owns the component's custom element name, observed attribute list, `display` mode, static host `cls` styling hooks, and registers itself in the active `ComponentStore`.
 
 **Args:**
 
@@ -1281,6 +1241,7 @@ Calling a generator (`MyComponent(prop=value)[...]`, zero-arg `MyComponent()`, o
 - `custom_element_name`: Validated custom element tag name.
 - `observed_attributes`: Attribute names mirrored into props.
 - `display`: CSS `display` mode applied to the component element.
+- `cls`: Static host wrapper `ClassValue` styling classes.
 
 **Attributes:**
 
@@ -1289,7 +1250,6 @@ Calling a generator (`MyComponent(prop=value)[...]`, zero-arg `MyComponent()`, o
 - `observed_prop_keys`: Mapping of attribute names to prop keys.
 - `definition_key`: Key identifying this generator's custom element definition for registry compatibility checks.
 - `display`: CSS `display` mode applied to the component element.
-- `scoped_style`: Compiled scoped style declarations of the component.
 
 #### Members
 
@@ -1347,17 +1307,6 @@ def observed_prop_keys(self) -> dict[str, str]
 Return the mapping of attribute names to props keys.
 
 **Returns:** Mapping of observed attribute name to its props key.
-
-**`scoped_style`** (property)
-
-```python
-@property
-def scoped_style(self) -> str
-```
-
-Return the rendered component-scoped CSS.
-
-**Returns:** The rendered `@layer webcompy-scope` CSS text.
 
 ### ComponentProperty
 
@@ -1461,6 +1410,7 @@ def define_component(
     *,
     observed_attributes: Iterable[str] = (),
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
 ) -> Callable[[FuncComponentDef[PropsType]], ComponentGenerator[PropsType]]
 ```
 
@@ -1479,6 +1429,7 @@ See https://webcompy.net/llms.txt for LLM-readable component docs.
 - `custom_element_name`: Custom element tag name (lowercase, must contain a hyphen). Derived from the decorated function's name when omitted.
 - `observed_attributes`: Attribute names mirrored into the props mapping.
 - `display`: CSS `display` mode applied to the component element.
+- `cls`: Static host wrapper `ClassValue` styling classes.
 
 **Returns:** A decorator producing a `ComponentGenerator` for the component.
 
@@ -1616,176 +1567,6 @@ Register a hook invoked when the component's node leaves the DOM.
 
 - `LookupError`: If called outside a component setup function.
 
-### reactive_scoped_style
-
-```python
-def reactive_scoped_style(func: ReactiveScopedStyleFunc) -> ReactiveScopedStyle
-```
-
-Key: `webcompy.components._reactive_scoped_style:reactive_scoped_style` · Exports: `from webcompy.components import reactive_scoped_style`
-
-Create a reactive scoped style from a style callable.
-
-Register the returned style with `context.use_reactive_scoped_style(style)` inside a `@define_component` setup function.
-
-**Args:**
-
-- `func`: Zero-argument callable returning the style dictionary.
-
-**Returns:** A `ReactiveScopedStyle` wrapping `func` in a `Computed`.
-
-### ReactiveScopedStyle
-
-```python
-class ReactiveScopedStyle:
-    def __init__(self, func: ReactiveScopedStyleFunc) -> None
-```
-
-Key: `webcompy.components._reactive_scoped_style:ReactiveScopedStyle` · Exports: `from webcompy.components import ReactiveScopedStyle`
-
-Reactive per-component scoped style.
-
-Wraps a synchronous callable returning the scoped-style declaration shape (selector to declarations). The callable runs inside a `Computed`; register the instance with `context.use_reactive_scoped_style(style)` inside a `@define_component` setup function so the framework updates the emitted `<style>` element whenever a tracked signal changes.
-
-**Args:**
-
-- `func`: Zero-argument callable returning the style dictionary.
-
-**Raises:**
-
-- `TypeError`: If `func` is a coroutine function.
-
-**Attributes:**
-
-- `ref_count`: How many component instances use this style.
-- `subscription`: Consumer node updating the emitted style element, or `None` before registration.
-- `is_removed`: Whether the style was removed from its component.
-- `dict_computed`: The `Computed` holding the raw style dictionary.
-- `css_computed`: The `Computed` holding the rendered, scoped CSS.
-
-#### Members
-
-**`css_computed`** (property)
-
-```python
-@property
-def css_computed(self) -> Computed[str]
-```
-
-Return the computed holding the rendered, scoped CSS.
-
-**Returns:** The `Computed` wrapping `render_css()`.
-
-**Raises:**
-
-- `WebComPyComponentException`: If the style is not yet bound to a component.
-
-**`decrement_ref`** (method)
-
-```python
-def decrement_ref(self) -> int
-```
-
-Record that one component instance released this style.
-
-**Returns:** The new reference count.
-
-**`dict_computed`** (property)
-
-```python
-@property
-def dict_computed(self) -> Computed[Any]
-```
-
-Return the computed holding the raw style dictionary.
-
-**Returns:** The `Computed` wrapping the style callable.
-
-**Raises:**
-
-- `WebComPyComponentException`: If the style is not yet bound to a component.
-
-**`increment_ref`** (method)
-
-```python
-def increment_ref(self) -> int
-```
-
-Record one more component instance using this style.
-
-**Returns:** The new reference count.
-
-**`is_removed`** (property)
-
-```python
-@property
-def is_removed(self) -> bool
-```
-
-Return whether the style was removed from its component.
-
-**Returns:** `True` after `mark_removed()` was called.
-
-**`mark_removed`** (method)
-
-```python
-def mark_removed(self) -> None
-```
-
-Mark the style as removed from its component.
-
-**`ref_count`** (property)
-
-```python
-@property
-def ref_count(self) -> int
-```
-
-Return how many component instances use this style.
-
-**Returns:** The current reference count.
-
-**`render_css`** (method)
-
-```python
-def render_css(self, cid: str) -> str
-```
-
-Render the current style dictionary as scoped CSS text.
-
-**Args:**
-
-- `cid`: Component id used to scope the selectors.
-
-**Returns:** The rendered `@layer webcompy-scope` CSS text, or an empty string when the style dictionary is empty.
-
-**Raises:**
-
-- `WebComPyComponentException`: If the style is bound without a host tag.
-
-**`set_subscription`** (method)
-
-```python
-def set_subscription(self, subscription: Any) -> None
-```
-
-Store the consumer node updating the emitted style element.
-
-**Args:**
-
-- `subscription`: The consumer node to store.
-
-**`subscription`** (property)
-
-```python
-@property
-def subscription(self) -> Any | None
-```
-
-Return the consumer node updating the emitted style element.
-
-**Returns:** The subscription node, or `None` before registration.
-
 ### use_async
 
 ```python
@@ -1840,6 +1621,80 @@ class WebComPyComponentException(WebComPyException)
 Key: `webcompy.components._libs:WebComPyComponentException` · Exports: `from webcompy.components import WebComPyComponentException`
 
 Error raised for invalid component definitions or usage.
+
+## Component Styling (webcompy.css)
+
+### css
+
+```python
+css = _CssApi()
+```
+
+Key: `webcompy.css._compiler:css` · Exports: `from webcompy.css import css`
+
+Callable CSS authoring entry point with a `raw()` method for raw blocks.
+
+### CssClass
+
+```python
+class CssClass(str)
+```
+
+Key: `webcompy.css._class:CssClass` · Exports: `from webcompy.css import CssClass`
+
+Immutable content-hashed CSS class token with attached rule metadata.
+
+**Args:**
+
+- `value`: The `wc-<hash8>` class token (empty string for empty rules).
+- `rule_css`: Compiled CSS rule body emitted when referenced during render.
+
+### GlobalStyleSheet
+
+```python
+class GlobalStyleSheet
+```
+
+Key: `webcompy.css._stylesheet:GlobalStyleSheet` · Exports: `from webcompy.css import GlobalStyleSheet`
+
+Declarative application-wide stylesheet emitted verbatim in `@layer app`.
+
+Public mapping attributes are interpreted as either selector-to-declaration maps (for example `styles = {"body": {...}, "@font-face": {...}}`) or selector attributes whose value is a declaration mapping (for example `body = {...}`). Selectors are emitted verbatim without class hashing.
+
+### keyframes
+
+```python
+def keyframes(frames: Mapping[str, Mapping[str, Any]]) -> str
+```
+
+Key: `webcompy.css._keyframes:keyframes` · Exports: `from webcompy.css import keyframes`
+
+Register deterministic keyframe stops and return the animation name.
+
+May be called at module scope without an active render context. The compiled `@keyframes` rule is only emitted when a rendered rule references the returned name.
+
+**Args:**
+
+- `frames`: Mapping of keyframe stop selectors (for example `from`, `to`, or `50%`) to CSS declaration mappings.
+
+**Returns:** The deterministic `wc-kf-<hash8>` animation name.
+
+**Raises:**
+
+- `TypeError`: If `frames` or a stop declaration mapping is not a mapping, or if a declaration key/value has an invalid type.
+- `ValueError`: If `frames` is empty or a stop selector is blank.
+
+### StyleSheet
+
+```python
+class StyleSheet
+```
+
+Key: `webcompy.css._stylesheet:StyleSheet` · Exports: `from webcompy.css import StyleSheet`
+
+Declarative component stylesheet whose attributes compile to `CssClass`.
+
+Public class attributes whose values are declaration mappings compile to deterministic `wc-<hash8>` `CssClass` attributes. Nested `&:hover` / `:focus-visible` selectors, `&` parent references, and `@media` / `@container` / `@supports` blocks are supported. Methods, docstrings, and underscore-prefixed attributes are ignored.
 
 ## Plugins
 
