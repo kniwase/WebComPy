@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -26,8 +27,8 @@ def _make_build_config(tmp_path: Path, pwa: PWAConfig) -> WebComPyBuildConfig:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_pwa_dev", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     return WebComPyBuildConfig(app_module=mod, pwa=pwa)
 
@@ -47,7 +48,7 @@ def _create_serving(app, build_config, mode: str):
         patch("webcompy_cli._server.get_static_files", return_value=()),
     ):
         configure_server_context(app)
-        return create_asgi_app(app, build_config, mode=mode)
+        return create_asgi_app(app, build_config, mode=cast("Any", mode))
 
 
 def _app() -> WebComPyApp:

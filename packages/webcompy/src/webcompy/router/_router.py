@@ -260,7 +260,7 @@ class Router(_RouteCollector):
     def add_page(
         self,
         path: str,
-        component: RoutedComponentDef[RouterContextT],
+        component: RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -268,12 +268,12 @@ class Router(_RouteCollector):
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
-    ) -> ComponentGenerator[RouterContextT]: ...
+    ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     def add_page(
         self,
         path: str,
-        component: ComponentGenerator[RouterContextT] | RoutedComponentDef[RouterContextT],
+        component: ComponentGenerator[Any] | RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -281,7 +281,7 @@ class Router(_RouteCollector):
         meta: Any = None,
         resources: Sequence[str] | None = None,
         prerender: bool | None = None,
-    ) -> ComponentGenerator[RouterContextT]:
+    ) -> ComponentGenerator[Any]:
         """Register a route component imperatively on this router.
 
         Accepts either a raw sync/async setup function or an existing
@@ -400,11 +400,11 @@ class Router(_RouteCollector):
     @overload
     def not_found(
         self,
-        component: RoutedComponentDef[RouterContextT],
+        component: RoutedComponentDef,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-    ) -> ComponentGenerator[RouterContextT]: ...
+    ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
     def not_found(
@@ -417,7 +417,7 @@ class Router(_RouteCollector):
 
     def not_found(
         self,
-        component: ComponentGenerator[Any] | RoutedComponentDef[Any] | None = None,
+        component: ComponentGenerator[Any] | RoutedComponentDef | None = None,
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
@@ -441,7 +441,7 @@ class Router(_RouteCollector):
 
         """
 
-        def _register(target: ComponentGenerator[Any] | RoutedComponentDef[Any]) -> ComponentGenerator[Any]:
+        def _register(target: ComponentGenerator[Any] | RoutedComponentDef) -> ComponentGenerator[Any]:
             _check_candidate_tag_collision(
                 target,
                 derived_tag="not-found-page",

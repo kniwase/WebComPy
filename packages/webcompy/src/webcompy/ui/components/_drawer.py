@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._drawer import Drawer as HeadlessDrawer
 from webcompy.ui.headless._drawer import DrawerProps as HeadlessDrawerProps
 
@@ -13,7 +14,7 @@ from webcompy.ui.headless._drawer import DrawerProps as HeadlessDrawerProps
 class DrawerProps(TypedDict, total=False):
     """Props for the themed ``Drawer``."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     edge: Literal["left", "right", "top", "bottom"]
     aria_label: str
@@ -43,17 +44,18 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessDrawerProps = {
-        "open": props.get("open", False),  # type: ignore[typeddict-item]
-        "on_close": props.get("on_close"),  # type: ignore[typeddict-item]
-        "edge": props.get("edge", "right"),  # type: ignore[typeddict-item]
-        "aria_label": props.get("aria_label", ""),  # type: ignore[typeddict-item]
-        "aria_labelledby": props.get("aria_labelledby", ""),  # type: ignore[typeddict-item]
-        "close_on_backdrop": props.get("close_on_backdrop", True),  # type: ignore[typeddict-item]
-        "close_on_escape": props.get("close_on_escape", True),  # type: ignore[typeddict-item]
+        "open": props.get("open", False),
+        "edge": props.get("edge", "right"),
+        "aria_label": props.get("aria_label", ""),
+        "aria_labelledby": props.get("aria_labelledby", ""),
+        "close_on_backdrop": props.get("close_on_backdrop", True),
+        "close_on_escape": props.get("close_on_escape", True),
         "transition_name": props.get("transition_name", "webcompy-drawer"),
         "class_name": _compose_class("webcompy-drawer", props.get("class_name", "")),
         "class_backdrop": _compose_class("webcompy-drawer-backdrop", props.get("class_backdrop", "")),
         "class_panel": _compose_class("webcompy-drawer-panel", props.get("class_panel", "")),
     }
+    if (on_close := props.get("on_close")) is not None:
+        headless_props["on_close"] = on_close
     slots: dict[str, Any] = {"default": lambda: context.slots("default", fallback=lambda: None)}
     return HeadlessDrawer(headless_props, slots=slots)  # type: ignore[call-arg, arg-type]

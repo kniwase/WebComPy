@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import types
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 from webcompy_cli._build import BuildArtifacts
@@ -51,10 +52,10 @@ def _run_generate(tmp_path: Path, artifacts: BuildArtifacts, build_config) -> No
         from webcompy.app._config import WebComPyAppConfig
 
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             config=WebComPyAppConfig(base_url="/"),
         )
-        fake_mod.app = app
+        cast("Any", fake_mod).app = app
 
         async def _trivial_asgi(scope, receive, send):
             if scope["type"] != "http":

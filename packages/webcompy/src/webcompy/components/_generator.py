@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine, Iterable
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from re import compile as re_compile
 from types import CodeType, FunctionType
 from typing import (
@@ -107,8 +107,8 @@ FuncComponentDef: TypeAlias = (
     | Callable[[ComponentContext[PropsType]], Coroutine[Any, Any, ComponentTemplateResult]]
 )
 
-StyleDeclaration: TypeAlias = str | dict[str, "StyleDeclaration"]
-StyleDict: TypeAlias = dict[str, StyleDeclaration]
+StyleDeclaration: TypeAlias = str | Mapping[str, "StyleDeclaration"]
+StyleDict: TypeAlias = Mapping[str, StyleDeclaration]
 
 ComponentDisplay: TypeAlias = Literal[
     "contents",
@@ -146,10 +146,10 @@ def _format_properties(props: dict[str, str]) -> str:
     return " ".join(f"{name}: {value};" for name, value in props.items())
 
 
-def _process_style_declaration(declaration: dict[str, StyleDeclaration]) -> dict[str, StyleDeclaration]:
+def _process_style_declaration(declaration: Mapping[str, StyleDeclaration]) -> dict[str, StyleDeclaration]:
     result: dict[str, StyleDeclaration] = {}
     for key, value in declaration.items():
-        if isinstance(value, dict):
+        if isinstance(value, Mapping):
             result[key] = _process_style_declaration(value)
         elif isinstance(value, str):
             result[key] = value.strip().rstrip(";").rstrip()
@@ -160,12 +160,12 @@ def _process_style_declaration(declaration: dict[str, StyleDeclaration]) -> dict
     return result
 
 
-def _render_declaration_at_rule(selector: str, declaration: dict[str, StyleDeclaration]) -> str:
+def _render_declaration_at_rule(selector: str, declaration: Mapping[str, StyleDeclaration]) -> str:
     props: dict[str, str] = {}
-    nested: dict[str, dict[str, StyleDeclaration]] = {}
+    nested: dict[str, Mapping[str, StyleDeclaration]] = {}
     for key, value in declaration.items():
-        if isinstance(value, dict):
-            nested[key] = cast("dict[str, StyleDeclaration]", value)
+        if isinstance(value, Mapping):
+            nested[key] = value
         elif isinstance(value, str):
             props[key] = value
     parts: list[str] = []
@@ -182,12 +182,12 @@ def _render_at_rule_inner(style_dict: StyleDict, cid: str, host_tag: str) -> lis
         stripped_inner = inner_sel.strip()
         if _is_keyframes_rule(stripped_inner):
             key_parts: list[str] = []
-            for k, v in cast("dict[str, StyleDeclaration]", inner_styles).items():
-                key_parts.append(_generate_css_recursive(k.strip(), cast("dict[str, StyleDeclaration]", v)))
+            for k, v in cast("Mapping[str, StyleDeclaration]", inner_styles).items():
+                key_parts.append(_generate_css_recursive(k.strip(), cast("Mapping[str, StyleDeclaration]", v)))
             inner_parts.append(f"{stripped_inner} {{ {' '.join(key_parts)} }}")
         elif _is_declaration_body_at_rule(stripped_inner):
             inner_parts.append(
-                _render_declaration_at_rule(stripped_inner, cast("dict[str, StyleDeclaration]", inner_styles))
+                _render_declaration_at_rule(stripped_inner, cast("Mapping[str, StyleDeclaration]", inner_styles))
             )
         elif _classify_nested_key(stripped_inner) == "at-rule":
             nested_parts = _render_at_rule_inner(cast("StyleDict", inner_styles), cid, host_tag)
@@ -198,19 +198,21 @@ def _render_at_rule_inner(style_dict: StyleDict, cid: str, host_tag: str) -> lis
                 scoped = _insert_cid(resolved, cid)
             else:
                 scoped = f"*[webcompy-cid-{cid}]{stripped_inner}"
-            inner_parts.append(_generate_css_recursive(scoped, cast("dict[str, StyleDeclaration]", inner_styles)))
+            inner_parts.append(_generate_css_recursive(scoped, cast("Mapping[str, StyleDeclaration]", inner_styles)))
         elif _classify_nested_key(stripped_inner) == "combinator":
             scoped_inner = _scope_selector(stripped_inner, cid, host_tag=host_tag)
-            inner_parts.append(_generate_css_recursive(scoped_inner, cast("dict[str, StyleDeclaration]", inner_styles)))
+            inner_parts.append(
+                _generate_css_recursive(scoped_inner, cast("Mapping[str, StyleDeclaration]", inner_styles))
+            )
     return inner_parts
 
 
-def _generate_css_recursive(selector: str, style_dict: dict[str, StyleDeclaration]) -> str:
+def _generate_css_recursive(selector: str, style_dict: Mapping[str, StyleDeclaration]) -> str:
     result = ""
     props: dict[str, str] = {}
     nested: dict[str, StyleDeclaration] = {}
     for key, value in style_dict.items():
-        if isinstance(value, dict):
+        if isinstance(value, Mapping):
             nested[key] = value
         elif isinstance(value, str):
             props[key] = value
@@ -219,22 +221,22 @@ def _generate_css_recursive(selector: str, style_dict: dict[str, StyleDeclaratio
     for nested_selector, nested_styles in nested.items():
         key_type = _classify_nested_key(nested_selector)
         if key_type == "at-rule":
-            inner_css = _generate_css_recursive(selector, cast("dict[str, StyleDeclaration]", nested_styles))
+            inner_css = _generate_css_recursive(selector, cast("Mapping[str, StyleDeclaration]", nested_styles))
             result += f"{nested_selector} {{ {inner_css} }}"
         elif key_type == "pseudo":
             _reject_host_forms(nested_selector)
             combined = f"{selector}{nested_selector}"
-            result += _generate_css_recursive(combined, cast("dict[str, StyleDeclaration]", nested_styles))
+            result += _generate_css_recursive(combined, cast("Mapping[str, StyleDeclaration]", nested_styles))
         else:
             if _contains_top_level_ampersand(nested_selector):
                 _raise_nesting_unsupported(nested_selector)
             combined = f"{selector} {nested_selector}"
-            result += _generate_css_recursive(combined, cast("dict[str, StyleDeclaration]", nested_styles))
+            result += _generate_css_recursive(combined, cast("Mapping[str, StyleDeclaration]", nested_styles))
     return result
 
 
 def _render_scoped_style_css(
-    style: dict[str, StyleDict],
+    style: Mapping[str, StyleDict],
     cid: str,
     host_tag: str,
     *,
@@ -254,12 +256,12 @@ def _render_scoped_style_css(
                 )
             parts.append(f"{stripped} {{ {' '.join(inner_parts)} }}")
         elif _is_declaration_body_at_rule(stripped):
-            parts.append(_render_declaration_at_rule(stripped, cast("dict[str, StyleDeclaration]", style_dict)))
+            parts.append(_render_declaration_at_rule(stripped, style_dict))
         elif _classify_nested_key(stripped) == "at-rule":
             inner_parts = _render_at_rule_inner(style_dict, cid, host_tag)
             parts.append(f"{stripped} {{ {' '.join(inner_parts)} }}")
         else:
-            parts.append(_generate_css_recursive(selector, cast("dict[str, StyleDeclaration]", style_dict)))
+            parts.append(_generate_css_recursive(selector, style_dict))
     body = " ".join(parts)
     if not body.strip():
         return ""
@@ -555,7 +557,7 @@ class ComponentGenerator(Generic[PropsType]):
         )
 
     @scoped_style.setter
-    def scoped_style(self, style: dict[str, StyleDict]):
+    def scoped_style(self, style: Mapping[str, StyleDict]):
         cid = self._id
         host_tag = self._custom_element_name
         style_items: list[tuple[str, dict[str, StyleDeclaration]]] = []
@@ -631,9 +633,9 @@ def _create_generator(
     observed_attributes: tuple[str, ...],
     display: ComponentDisplay | None,
 ) -> ComponentGenerator[PropsType]:
-    setup.__webcompy_component_definition__ = True
+    cast("Any", setup).__webcompy_component_definition__ = True
     return ComponentGenerator(
-        setup.__name__,
+        cast("Any", setup).__name__,
         setup,
         custom_element_name=custom_element_name,
         observed_attributes=observed_attributes,
@@ -705,12 +707,12 @@ def define_component(
             )
         if custom_element_name is None:
             try:
-                resolved = pascal_to_kebab(component_def.__name__)
+                resolved = pascal_to_kebab(cast("Any", component_def).__name__)
                 _validate_custom_element_name(resolved)
             except WebComPyComponentException as exc:
                 raise WebComPyComponentException(
                     f"Cannot derive a valid custom element name from the component "
-                    f"definition name '{component_def.__name__}': {exc} "
+                    f"definition name '{cast('Any', component_def).__name__}': {exc} "
                     "Rename the function to a multi-word PascalCase name "
                     "(e.g., 'TodoApp'), or pass an explicit tag: "
                     '@define_component("<your-tag>").'

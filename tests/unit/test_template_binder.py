@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from tests.unit.conftest import FakeDOMNode
@@ -9,13 +11,18 @@ from webcompy.elements.types._switch import SwitchElement
 from webcompy.elements.types._text import NewLine, TextElement
 from webcompy.exception import WebComPyException
 from webcompy.signal import Computed, ReactiveDict, ReactiveList, Signal, SignalBase
-from webcompy.template._ast import AttrSpec
+from webcompy.template._ast import AttrSpec, TemplateElement
 from webcompy.template._binder import (
     bind_element,
     classify_attrs,
 )
 from webcompy.template._holes import LiteralText, resolve_var
 from webcompy.template._parser import parse_template
+
+
+def _bind_el(node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
+    assert isinstance(node, TemplateElement)
+    return bind_element(node, ctx, *args, **kwargs)
 
 
 class FakeRootElement(Element):
@@ -37,7 +44,7 @@ class TestTextInterpolation:
     def test_signal_in_text(self):
         sig = Signal("hello")
         roots = parse_template("<p>{{ value }}</p>")
-        result = bind_element(roots[0], {"value": sig})
+        result = _bind_el(roots[0], {"value": sig})
         assert isinstance(result, Element)
         assert len(result._children) == 1
         text_el = result._children[0]
@@ -46,19 +53,19 @@ class TestTextInterpolation:
 
     def test_string_in_text(self):
         roots = parse_template("<p>{{ value }}</p>")
-        result = bind_element(roots[0], {"value": "hello"})
+        result = _bind_el(roots[0], {"value": "hello"})
         assert isinstance(result._children[0], TextElement)
         assert result._children[0]._text == "hello"
 
     def test_int_in_text(self):
         roots = parse_template("<p>{{ value }}</p>")
-        result = bind_element(roots[0], {"value": 42})
+        result = _bind_el(roots[0], {"value": 42})
         assert isinstance(result._children[0], TextElement)
         assert result._children[0]._text == "42"
 
     def test_none_value_omitted(self):
         roots = parse_template("<p>before{{ value }}after</p>")
-        result = bind_element(roots[0], {"value": None})
+        result = _bind_el(roots[0], {"value": None})
         assert len(result._children) == 2
         assert result._children[0]._text == "before"
         assert result._children[1]._text == "after"
@@ -66,7 +73,7 @@ class TestTextInterpolation:
     def test_signal_with_none_value_renders_empty(self):
         sig = Signal(None)
         roots = parse_template("<p>before{{ value }}after</p>")
-        result = bind_element(roots[0], {"value": sig})
+        result = _bind_el(roots[0], {"value": sig})
         assert len(result._children) == 3
         text_el = result._children[1]
         assert isinstance(text_el, TextElement)
@@ -74,9 +81,9 @@ class TestTextInterpolation:
         assert text_el._get_text() == ""
 
     def test_element_as_variable(self):
-        child = Element("span", {}, [], None, ["x"])
+        child = Element("span", {}, {}, None, ["x"])
         roots = parse_template("<div>{{ card }}</div>")
-        result = bind_element(roots[0], {"card": child})
+        result = _bind_el(roots[0], {"card": child})
         assert isinstance(result, Element)
         assert len(result._children) == 1
         assert result._children[0] is child
@@ -84,7 +91,7 @@ class TestTextInterpolation:
     def test_mixed_literal_and_signal_text(self):
         sig = Signal("world")
         roots = parse_template("<p>Hello {{ name }}!</p>")
-        result = bind_element(roots[0], {"name": sig})
+        result = _bind_el(roots[0], {"name": sig})
         assert len(result._children) == 3
         assert result._children[0]._text == "Hello "
         assert result._children[1]._text is sig
@@ -99,7 +106,7 @@ class TestFunctionCallInterpolationTracking:
             return {"nav.home": {"en": "Home", "ja": "ホーム"}}[key][sig.value]
 
         roots = parse_template('<p>{{ t("nav.home") }}</p>')
-        result = bind_element(roots[0], {"t": translate})
+        result = _bind_el(roots[0], {"t": translate})
         text_el = result._children[0]
         assert isinstance(text_el, TextElement)
         assert isinstance(text_el._text, Computed)
@@ -109,7 +116,7 @@ class TestFunctionCallInterpolationTracking:
 
     def test_function_call_without_signal_is_static(self):
         roots = parse_template("<p>{{ compute() }}</p>")
-        result = bind_element(roots[0], {"compute": lambda: "static-value"})
+        result = _bind_el(roots[0], {"compute": lambda: "static-value"})
         text_el = result._children[0]
         assert isinstance(text_el, TextElement)
         assert text_el._text == "static-value"
@@ -118,7 +125,7 @@ class TestFunctionCallInterpolationTracking:
 class TestDotNotation:
     def test_dict_access(self):
         roots = parse_template("<p>{{ user.name }}</p>")
-        result = bind_element(roots[0], {"user": {"name": "Alice"}})
+        result = _bind_el(roots[0], {"user": {"name": "Alice"}})
         assert isinstance(result._children[0], TextElement)
         assert result._children[0]._text == "Alice"
 
@@ -127,38 +134,38 @@ class TestDotNotation:
             name = "Bob"
 
         roots = parse_template("<p>{{ user.name }}</p>")
-        result = bind_element(roots[0], {"user": User()})
+        result = _bind_el(roots[0], {"user": User()})
         assert result._children[0]._text == "Bob"
 
     def test_chained_access(self):
         roots = parse_template("<p>{{ outer.inner.value }}</p>")
-        result = bind_element(roots[0], {"outer": {"inner": {"value": 100}}})
+        result = _bind_el(roots[0], {"outer": {"inner": {"value": 100}}})
         assert result._children[0]._text == "100"
 
 
 class TestAttributeEvaluation:
     def test_none_in_attr_renders_empty(self):
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": None})
+        result = _bind_el(roots[0], {"cls": None})
         assert result._attrs["class"] == ""
 
     def test_signal_none_in_attr_renders_empty(self):
         sig = Signal(None)
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         attr_value = result._attrs["class"]
         assert isinstance(attr_value, Computed)
         assert attr_value.value == ""
 
     def test_mixed_literal_and_none_in_attr(self):
         roots = parse_template('<p class="card {{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": None})
+        result = _bind_el(roots[0], {"cls": None})
         assert result._attrs["class"] == "card "
 
     def test_mixed_literal_and_signal_none_in_attr(self):
         sig = Signal(None)
         roots = parse_template('<p class="card {{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         attr_value = result._attrs["class"]
         assert isinstance(attr_value, Computed)
         assert attr_value.value == "card "
@@ -166,7 +173,7 @@ class TestAttributeEvaluation:
     def test_single_signal_creates_computed(self):
         sig = Signal("active")
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         attr_value = result._attrs["class"]
         assert isinstance(attr_value, Computed)
         assert attr_value.value == "active"
@@ -174,7 +181,7 @@ class TestAttributeEvaluation:
     def test_mixed_literal_and_signal_creates_computed(self):
         sig = Signal("active")
         roots = parse_template('<p class="card {{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         attr_value = result._attrs["class"]
         assert isinstance(attr_value, Computed)
         assert attr_value.value == "card active"
@@ -183,42 +190,42 @@ class TestAttributeEvaluation:
         a = Signal("foo")
         b = Signal("bar")
         roots = parse_template('<p data-label="{{ a }} {{ b }}"></p>')
-        result = bind_element(roots[0], {"a": a, "b": b})
+        result = _bind_el(roots[0], {"a": a, "b": b})
         attr_value = result._attrs["data-label"]
         assert isinstance(attr_value, Computed)
         assert attr_value.value == "foo bar"
 
     def test_static_no_signal_returns_plain_string(self):
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": "static-string"})
+        result = _bind_el(roots[0], {"cls": "static-string"})
         attr_value = result._attrs["class"]
         assert attr_value == "static-string"
         assert not isinstance(attr_value, SignalBase)
 
     def test_int_static(self):
         roots = parse_template('<p data-index="{{ idx }}"></p>')
-        result = bind_element(roots[0], {"idx": 42})
+        result = _bind_el(roots[0], {"idx": 42})
         assert result._attrs["data-index"] == "42"
 
     def test_mixed_literal_and_non_signal(self):
         roots = parse_template('<p class="card {{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": "active"})
+        result = _bind_el(roots[0], {"cls": "active"})
         assert result._attrs["class"] == "card active"
 
     def test_boolean_attr(self):
         roots = parse_template("<input disabled>")
-        result = bind_element(roots[0], {})
+        result = _bind_el(roots[0], {})
         assert result._attrs["disabled"] is True
 
     def test_boolean_attr_with_explicit_value(self):
         roots = parse_template('<input disabled="disabled">')
-        result = bind_element(roots[0], {})
+        result = _bind_el(roots[0], {})
         assert result._attrs["disabled"] == "disabled"
 
     def test_computed_updates_on_signal_change(self, fake_browser_full):
         sig = Signal("a")
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         _mount_in_parent(result)
         result._init_node()
         node = result._get_node()
@@ -229,7 +236,7 @@ class TestAttributeEvaluation:
     def test_computed_cleanup_on_element_removal(self, fake_browser_full):
         sig = Signal("a")
         roots = parse_template('<p class="{{ cls }}"></p>')
-        result = bind_element(roots[0], {"cls": sig})
+        result = _bind_el(roots[0], {"cls": sig})
         attr_value = result._attrs["class"]
         assert isinstance(attr_value, Computed)
         _mount_in_parent(result)
@@ -249,7 +256,7 @@ class TestEventHandlerBinding:
             pass
 
         roots = parse_template('<button @click="on_click">Btn</button>')
-        result = bind_element(roots[0], {"on_click": handler})
+        result = _bind_el(roots[0], {"on_click": handler})
         assert result._event_handlers["click"] is handler
 
     def test_multiple_handlers(self):
@@ -260,14 +267,14 @@ class TestEventHandlerBinding:
             pass
 
         roots = parse_template('<button @click="h1" @mouseover="h2">Btn</button>')
-        result = bind_element(roots[0], {"h1": h1, "h2": h2})
+        result = _bind_el(roots[0], {"h1": h1, "h2": h2})
         assert result._event_handlers["click"] is h1
         assert result._event_handlers["mouseover"] is h2
 
     def test_missing_event_handler_raises_keyerror(self):
         roots = parse_template('<button @click="missing">Btn</button>')
         with pytest.raises(KeyError, match="missing"):
-            bind_element(roots[0], {})
+            _bind_el(roots[0], {})
 
 
 class TestDomNodeRefBinding:
@@ -276,13 +283,13 @@ class TestDomNodeRefBinding:
 
         ref = DomNodeRef()
         roots = parse_template('<input :ref="my_ref">')
-        result = bind_element(roots[0], {"my_ref": ref})
+        result = _bind_el(roots[0], {"my_ref": ref})
         assert result._ref is ref
 
     def test_ref_missing_raises(self):
         roots = parse_template('<input :ref="nonexistent">')
         with pytest.raises(KeyError):
-            bind_element(roots[0], {})
+            _bind_el(roots[0], {})
 
 
 class TestEventRefAttrValidation:
@@ -291,7 +298,7 @@ class TestEventRefAttrValidation:
 
         roots = parse_template('<button @click="{{ h }}">Btn</button>')
         with pytest.raises(WebComPyException, match=r"@click"):
-            bind_element(roots[0], {"h": lambda _: None})
+            _bind_el(roots[0], {"h": lambda _: None})
 
     def test_ref_attr_with_hole_raises(self):
         from webcompy.elements import DomNodeRef
@@ -299,21 +306,21 @@ class TestEventRefAttrValidation:
 
         roots = parse_template('<input :ref="{{ r }}">')
         with pytest.raises(WebComPyException, match=r":ref"):
-            bind_element(roots[0], {"r": DomNodeRef()})
+            _bind_el(roots[0], {"r": DomNodeRef()})
 
     def test_non_callable_event_handler_raises(self):
         from webcompy.exception import WebComPyException
 
         roots = parse_template('<button @click="x">Btn</button>')
         with pytest.raises(WebComPyException, match="not callable"):
-            bind_element(roots[0], {"x": 42})
+            _bind_el(roots[0], {"x": 42})
 
 
 class TestBindAttrBinding:
     def test_bind_binding(self):
         sig = Signal("hi")
         roots = parse_template('<input :bind="text">')
-        result = bind_element(roots[0], {"text": sig})
+        result = _bind_el(roots[0], {"text": sig})
         assert isinstance(result, Element)
         assert result._attrs.get("value") is sig
         assert ":bind" not in result._attrs
@@ -322,7 +329,7 @@ class TestBindAttrBinding:
     def test_bind_on_textarea(self):
         sig = Signal("hi")
         roots = parse_template('<textarea :bind="text"></textarea>')
-        result = bind_element(roots[0], {"text": sig})
+        result = _bind_el(roots[0], {"text": sig})
         assert "value" not in result._attrs
         assert len(result._children) == 1
         assert isinstance(result._children[0], TextElement)
@@ -332,30 +339,30 @@ class TestBindAttrBinding:
     def test_bind_non_signal_raises_naming_variable_and_type(self):
         roots = parse_template('<input :bind="text">')
         with pytest.raises(WebComPyException, match=r"text.*str"):
-            bind_element(roots[0], {"text": "literal"})
+            _bind_el(roots[0], {"text": "literal"})
 
     def test_bind_computed_raises(self):
         roots = parse_template('<input :bind="text">')
         with pytest.raises(WebComPyException, match="writable Signal"):
-            bind_element(roots[0], {"text": Computed(lambda: "x")})
+            _bind_el(roots[0], {"text": Computed(lambda: "x")})
 
     def test_bind_hole_raises(self):
         sig = Signal("hi")
         roots = parse_template('<input :bind="{{ text }}">')
         with pytest.raises(WebComPyException, match=r":bind"):
-            bind_element(roots[0], {"text": sig})
+            _bind_el(roots[0], {"text": sig})
 
     def test_other_colon_attr_rejected_with_updated_message(self):
         roots = parse_template('<div :class="cls"></div>')
         with pytest.raises(WebComPyException, match=r"':ref' and ':bind'"):
-            bind_element(roots[0], {"cls": "x"})
+            _bind_el(roots[0], {"cls": "x"})
 
 
 class TestRadioTemplateValueComparison:
     def test_template_string_value_never_matches_int_signal(self):
         choice = Signal(1)
         roots = parse_template('<input type="radio" value="1" :bind="choice">')
-        result = bind_element(roots[0], {"choice": choice})
+        result = _bind_el(roots[0], {"choice": choice})
         checked = result._attrs["checked"]
         assert isinstance(checked, Computed)
         assert checked.value is False
@@ -363,7 +370,7 @@ class TestRadioTemplateValueComparison:
     def test_template_string_value_matches_str_signal(self):
         choice = Signal("1")
         roots = parse_template('<input type="radio" value="1" :bind="choice">')
-        result = bind_element(roots[0], {"choice": choice})
+        result = _bind_el(roots[0], {"choice": choice})
         checked = result._attrs["checked"]
         assert isinstance(checked, Computed)
         assert checked.value is True
@@ -380,31 +387,31 @@ class TestMissingVariable:
     def test_missing_variable_raises_with_available_names(self):
         roots = parse_template("<p>{{ missing }}</p>")
         with pytest.raises(KeyError, match="missing"):
-            bind_element(roots[0], {"present": "x"})
+            _bind_el(roots[0], {"present": "x"})
 
     def test_missing_attr_variable_raises(self):
         roots = parse_template('<p class="{{ cls }}"></p>')
         with pytest.raises(KeyError, match="cls"):
-            bind_element(roots[0], {})
+            _bind_el(roots[0], {})
 
 
 class TestBrSpecialCasing:
     def test_br_becomes_newline(self):
         roots = parse_template("<div><br></div>")
-        result = bind_element(roots[0], {})
+        result = _bind_el(roots[0], {})
         assert len(result._children) == 1
         assert isinstance(result._children[0], NewLine)
 
     def test_self_closing_br(self):
         roots = parse_template("<div><br /></div>")
-        result = bind_element(roots[0], {})
+        result = _bind_el(roots[0], {})
         assert isinstance(result._children[0], NewLine)
 
     def test_br_with_bind_rejected(self):
         sig = Signal("x")
         roots = parse_template('<div><br :bind="sig"></div>')
         with pytest.raises(WebComPyException, match="not supported"):
-            bind_element(roots[0], {"sig": sig})
+            _bind_el(roots[0], {"sig": sig})
 
 
 class TestResolveVarDirect:
@@ -422,6 +429,7 @@ class TestClassifyAttrs:
 
         ref = DomNodeRef()
         roots = parse_template('<input id="myid" @click="on_click" :ref="my_ref">')
+        assert isinstance(roots[0], TemplateElement)
         events, ref_out, _bind_out, regular = classify_attrs(
             roots[0].attrs,
             {
@@ -451,6 +459,7 @@ class TestIfBindingReactive:
         assert len(result) == 1
         assert isinstance(result[0], SwitchElement)
         sw = result[0]
+        assert isinstance(sw._cases, list)
         assert len(sw._cases) == 1
         assert sw._cases[0][0] is sig
 
@@ -469,6 +478,7 @@ class TestIfBindingReactive:
         result = bind_children(roots, {"item": item})
         assert len(result) == 1
         assert isinstance(result[0], SwitchElement)
+        assert isinstance(result[0]._cases, list)
         assert result[0]._cases[0][0] is item.visible
 
     def test_multi_element_branch_uses_fragment(self):
@@ -556,6 +566,7 @@ class TestIfBindingStatic:
 
         roots = parse_template("<div>{% if flag %}<p>a</p><p>b</p>{% endif %}</div>")
         div = roots[0]
+        assert isinstance(div, TemplateElement)
         if_node = div.children[0]
         assert isinstance(if_node, IfNode)
         result = bind_children([if_node], {"flag": True})
@@ -722,7 +733,7 @@ class TestDictKeyValueMapping:
         assert len(result) == 2
         for el in result:
             assert isinstance(el, Element)
-            joined = "".join(c._text if isinstance(c, TextElement) else str(c) for c in el._children)
+            joined = "".join(str(c._text) if isinstance(c, TextElement) else str(c) for c in el._children)
             assert joined in ("a=1", "b=2")
 
 

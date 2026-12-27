@@ -179,7 +179,7 @@ def create_asgi_app(
     static_url_prefix = "/" + base_url.strip("/") if base_url.strip("/") else ""
 
     async def send_app_package_file(request: Request):
-        filename: str = request.path_params.get("filename", "")  # type: ignore
+        filename: str = request.path_params.get("filename", "")
         if artifacts.app_package_files and filename in artifacts.app_package_files:
             content, media_type = artifacts.app_package_files[filename]
             headers: dict[str, str] = {}
@@ -207,7 +207,7 @@ def create_asgi_app(
     if wasm_asset_files is not None:  # wasm_asset_files is set only when wasm_serving == "local"
 
         async def send_wasm_asset(request: Request):
-            filename: str = request.path_params.get("filename", "")  # type: ignore
+            filename: str = request.path_params.get("filename", "")
             if filename in wasm_asset_files:
                 asset_path = wasm_asset_files[filename]
                 headers = {
@@ -232,7 +232,7 @@ def create_asgi_app(
     if runtime_asset_files is not None:  # runtime_asset_files is set only when runtime_serving == "local"
 
         async def send_runtime_asset(request: Request):
-            filename: str = request.path_params.get("filename", "")  # type: ignore
+            filename: str = request.path_params.get("filename", "")
             if filename in runtime_asset_files:
                 asset_path = runtime_asset_files[filename]
                 media_type = mimetypes.guess_type(str(asset_path))[0] or "application/octet-stream"
@@ -287,7 +287,7 @@ def create_asgi_app(
         base_url_stripped = "/" + app.config.base_url.strip("/") if app.config.base_url.strip("/") else ""
 
         async def send_resource(request: Request):
-            path: str = request.path_params.get("path", "")  # type: ignore
+            path: str = request.path_params.get("path", "")
             if path not in resource_allow_list:  # type: ignore[operator]
                 raise HTTPException(404)
             try:
@@ -312,7 +312,7 @@ def create_asgi_app(
     from webcompy.ui._styles import get_styles_file
 
     async def send_framework_ui_css(request: Request):
-        filename: str = request.path_params.get("filename", "")  # type: ignore
+        filename: str = request.path_params.get("filename", "")
         if "/" in filename or "\\" in filename or filename.startswith("."):
             raise HTTPException(404)
         if filename == "index.css" and not artifacts.dev_mode and artifacts.framework_ui_index_css is not None:

@@ -5,6 +5,7 @@ import logging
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any, cast
 
 import pytest
 
@@ -89,9 +90,9 @@ def test_prebuild_manifest_roundtrip_and_immutability(tmp_path: Path):
     assert "embedded_resources" not in serialized
 
     with pytest.raises(FrozenInstanceError):
-        manifest.wheel_filename = "other.whl"  # type: ignore[misc]
+        cast("Any", manifest).wheel_filename = "other.whl"
     with pytest.raises(TypeError):
-        manifest.prerendered_routes["new"] = "new/index.html"  # type: ignore[index]
+        cast("Any", manifest.prerendered_routes)["new"] = "new/index.html"
 
 
 def test_load_prebuild_manifest_errors(tmp_path: Path):
@@ -195,7 +196,7 @@ def test_prebuild_manifest_worker_scripts_roundtrip_and_backward_compat(tmp_path
     assert dict(worker_manifest.worker_scripts) == {"math": "math-1234abcd.py"}
     assert worker_manifest.to_dict()["worker_scripts"] == {"math": "math-1234abcd.py"}
     with pytest.raises(TypeError):
-        worker_manifest.worker_scripts["x"] = "x.py"  # type: ignore[index]
+        cast("Any", worker_manifest.worker_scripts)["x"] = "x.py"
 
     pkg_dir = tmp_path / "public" / "_webcompy-app-package"
     pkg_dir.mkdir(parents=True)
@@ -248,7 +249,7 @@ def test_prebuild_manifest_worker_packages_and_archives_roundtrip(tmp_path: Path
     assert manifest.to_dict()["worker_packages"] == {"chart": ["numpy", "scipy"]}
     assert manifest.to_dict()["worker_dep_archives"] == {"chart": "worker_chart_deps-0+sha.1234abcd.zip"}
     with pytest.raises(TypeError):
-        manifest.worker_packages["x"] = ("y",)  # type: ignore[index]
+        cast("Any", manifest.worker_packages)["x"] = ("y",)
 
     pkg_dir = tmp_path / "public" / "_webcompy-app-package"
     pkg_dir.mkdir(parents=True)
@@ -294,7 +295,7 @@ def test_prebuild_manifest_worker_fw_archives_roundtrip_and_missing_check(tmp_pa
     assert dict(manifest.worker_fw_archives) == {"db": "webcompy_worker-0+sha.1234abcd.zip"}
     assert manifest.to_dict()["worker_fw_archives"] == {"db": "webcompy_worker-0+sha.1234abcd.zip"}
     with pytest.raises(TypeError):
-        manifest.worker_fw_archives["x"] = "y.zip"  # type: ignore[index]
+        cast("Any", manifest.worker_fw_archives)["x"] = "y.zip"
 
     pkg_dir = tmp_path / "public" / "_webcompy-app-package"
     pkg_dir.mkdir(parents=True)
@@ -398,7 +399,7 @@ def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp
     assert isinstance(manifest.js_runtime_files, MappingProxyType)
     assert manifest.to_dict()["js_runtime_files"] == mapping
     with pytest.raises(TypeError):
-        manifest.js_runtime_files["x.js"] = "x.11111111.js"  # type: ignore[index]
+        cast("Any", manifest.js_runtime_files)["x.js"] = "x.11111111.js"
 
     pkg_dir = tmp_path / "public" / "_webcompy-app-package"
     pkg_dir.mkdir(parents=True)

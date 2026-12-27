@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -43,7 +43,7 @@ StyledCard.scoped_style = {".card": {"color": "rgb(220, 38, 38)"}}
 def _make_module(app: WebComPyApp | None = None) -> ModuleType:
     mod = ModuleType("_fake_single_file_cfg_mod")
     mod.__file__ = __file__
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     return mod
 
 
@@ -123,7 +123,7 @@ class TestSingleFileGenerateCliWarningsAndOutput:
         app = WebComPyApp(root_component=StyledCard, router=router)
         mod = ModuleType("_fake_sf_gen_app")
         mod.__file__ = str(pkg / "app.py")
-        mod.app = app  # type: ignore[attr-defined]
+        cast("Any", mod).app = app
         cfg = WebComPyBuildConfig(app_module=mod, dependencies=[], serve_all_deps=False)
 
         dist_dir = tmp_path / "dist"
@@ -157,7 +157,7 @@ class TestSingleFileGenerateCliWarningsAndOutput:
         app = WebComPyApp(root_component=SimpleRoot, router=router)
         mod = ModuleType("_fake_clean_sf_gen_app")
         mod.__file__ = str(pkg / "app.py")
-        mod.app = app  # type: ignore[attr-defined]
+        cast("Any", mod).app = app
         cfg = WebComPyBuildConfig(app_module=mod, dependencies=[], serve_all_deps=False, resources=[])
 
         dist_dir = tmp_path / "dist_clean"

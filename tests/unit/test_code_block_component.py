@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html as html_module
 import re
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -66,7 +66,7 @@ def _render(props: dict):
     scope.provide(DOM_PORT_KEY, FakeBrowserDOMPort())
     token = _active_di_scope.set(scope)
     try:
-        return CodeBlock._component_def(_StubContext(props))
+        return CodeBlock._component_def(cast("Any", _StubContext(props)))
     finally:
         _active_di_scope.reset(token)
 
@@ -519,10 +519,10 @@ def test_codeblock_copyable_avoids_idle_signals_and_resets_dom_directly(monkeypa
 
         root_el = result._instance._children[0]._children[0]
         copy_btn_el = root_el._children[0]
-        assert copy_btn_el._tag_name == "button"
+        assert cast("Any", copy_btn_el)._tag_name == "button"
         assert copy_btn_el._callback_nodes == []
-        assert not any(isinstance(v, SignalBase) for v in copy_btn_el._attrs.values())
-        assert copy_btn_el._children_list == []
+        assert not any(isinstance(v, SignalBase) for v in cast("Any", copy_btn_el)._attrs.values())
+        assert cast("Any", copy_btn_el)._children_list == []
 
         btn = result.query_selector("button")
         assert btn is not None
@@ -563,8 +563,8 @@ def test_codeblock_copy_uses_current_target_fallback_and_flushes_dom_port(monkey
 
         root_el = result._instance._children[0]._children[0]
         copy_btn_el = root_el._children[0]
-        assert copy_btn_el._ref is not None
-        copy_btn_el._ref._node = None
+        assert cast("Any", copy_btn_el)._ref is not None
+        cast("Any", copy_btn_el)._ref._node = None
 
         btn = result.query_selector("button")
         assert btn is not None

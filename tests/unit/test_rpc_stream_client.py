@@ -207,7 +207,7 @@ class _RecordingPort(FetchPort):
     def __init__(self) -> None:
         self.bodies: list[str] = []
 
-    async def fetch(
+    async def fetch(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -217,7 +217,7 @@ class _RecordingPort(FetchPort):
     ) -> Response:
         raise AssertionError("fetch must not be used for streams")
 
-    async def stream(
+    async def stream(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -238,7 +238,7 @@ class _ControlledPort(FetchPort):
         self._release = release
         self.aborted = False
 
-    async def fetch(
+    async def fetch(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -248,7 +248,7 @@ class _ControlledPort(FetchPort):
     ) -> Response:
         raise AssertionError("fetch must not be used for streams")
 
-    async def stream(
+    async def stream(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,

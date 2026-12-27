@@ -1,9 +1,10 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 
 
 @define_component()
-def ScopedStylePage(context: ComponentContext[None]):
+def ScopedStylePage(context: ComponentContext[RouterContext]):
     context.set_title("Scoped Style - E2E")
 
     return html.DIV(

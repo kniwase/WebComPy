@@ -5,10 +5,10 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-  - repo: https://github.com/RobertCraigie/pyright-python
-    rev: v1.1.408
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.5.0
     hooks:
-      - id: pyright
+      - id: ty
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:

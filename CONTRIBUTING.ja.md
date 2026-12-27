@@ -53,7 +53,7 @@ uv run python -m webcompy start --dev --config docs_app.webcompy_config     # �
 uv run python -m webcompy generate --config docs_app.webcompy_config         # 静的サイト生成
 uv run ruff check .                                                   # リンター
 uv run ruff format .                                                   # フォーマッター
-uv run pyright                                                         # 型チェック
+uv run ty check                                                        # 型チェック
 uv run python -m pytest tests/ --tb=short                             # ユニットテストのみ
 scripts/run-e2e-tests.sh                                               # E2Eテスト (core + docs, prod + static)
 ```

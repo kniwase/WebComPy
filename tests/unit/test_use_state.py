@@ -1,6 +1,7 @@
 """Tests for use_state(), use_reactive_list(), use_reactive_dict() composables."""
 
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -29,7 +30,7 @@ class FakeCtx:
 
 def make_state(component_name: str = "TestComp") -> ComponentRenderState:
     return ComponentRenderState(
-        context=FakeCtx(component_name),
+        context=cast("Any", FakeCtx(component_name)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )
@@ -183,11 +184,11 @@ class TestUseStateOutsideComponent:
 
     def test_non_callable_first_arg_raises_type_error(self):
         with pytest.raises(TypeError, match="use_state"):
-            use_state(0)
+            use_state(cast("Any", 0))
 
     def test_str_without_factory_raises_type_error(self):
         with pytest.raises(TypeError, match="use_state"):
-            use_state("key")  # type: ignore[call-overload]
+            use_state(cast("Any", "key"))
 
 
 class TestUseStateInLifecycleHook:
@@ -604,7 +605,7 @@ class TestValidateFactory:
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            _validate_factory(factory)
+            _validate_factory(cast("Any", factory))
         assert any("arguments" in str(x.message).lower() for x in w)
 
     def test_positional_only_required_param_warns(self):
@@ -615,7 +616,7 @@ class TestValidateFactory:
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            _validate_factory(factory)
+            _validate_factory(cast("Any", factory))
         assert any("arguments" in str(x.message).lower() for x in w)
 
     def test_var_positional_does_not_warn(self):
@@ -626,7 +627,7 @@ class TestValidateFactory:
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            _validate_factory(factory)
+            _validate_factory(cast("Any", factory))
         factory_warnings = [x for x in w if "arguments" in str(x.message).lower()]
         assert len(factory_warnings) == 0
 

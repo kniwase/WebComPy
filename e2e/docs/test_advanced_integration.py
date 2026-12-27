@@ -13,7 +13,7 @@ _INTEGRATION_PAGES = [
     (
         "/documents/advanced/programmatic-elements",
         "Programmatic & Low-Level Elements",
-        "When to use low-level primitives",
+        "When to use webcompy.elements.raw and low-level primitives",
     ),
 ]
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any, cast
 
 from tests.unit.conftest import MockHistoryPort
 from webcompy.components import ComponentGenerator, define_component
@@ -89,7 +90,7 @@ class TestLazyComponentGenerator:
 
             comp = TestComp
             fake_module = types.ModuleType("fake_module")
-            fake_module.TestComp = comp
+            cast("Any", fake_module).TestComp = comp
             sys.modules["fake_module"] = fake_module
 
             gen = LazyComponentGenerator("fake_module:TestComp", __file__)
@@ -112,13 +113,13 @@ class TestLazyComponentGenerator:
 
             comp = DisplayComp
             fake_module = types.ModuleType("display_module")
-            fake_module.DisplayComp = comp
+            cast("Any", fake_module).DisplayComp = comp
             sys.modules["display_module"] = fake_module
 
             gen = LazyComponentGenerator("display_module:DisplayComp", __file__)
-            assert gen._resolved is None
+            assert cast("Any", gen)._resolved is None
             assert gen.display == "block"
-            assert gen._resolved is comp
+            assert cast("Any", gen)._resolved is comp
             assert gen.custom_element_name == "display-comp"
         finally:
             del sys.modules["display_module"]
@@ -130,7 +131,7 @@ class TestLazyComponentGenerator:
         try:
             fake_module = types.ModuleType("fake_module2")
             fake_module2_name = "fake_module2"
-            fake_module.SomeThing = _FakeComponent()
+            cast("Any", fake_module).SomeThing = _FakeComponent()
             sys.modules[fake_module2_name] = fake_module
 
             gen = LazyComponentGenerator(f"{fake_module2_name}:SomeThing", __file__)
@@ -157,14 +158,14 @@ class TestLazyComponentGenerator:
 
             comp = CachedComp
             fake_module = types.ModuleType("cached_module")
-            fake_module.CachedComp = comp
+            cast("Any", fake_module).CachedComp = comp
             sys.modules["cached_module"] = fake_module
 
             gen = LazyComponentGenerator("cached_module:CachedComp", __file__)
             r1 = gen._resolve()
             r2 = gen._resolve()
             assert r1 is r2
-            assert gen._resolved is comp
+            assert cast("Any", gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -184,7 +185,7 @@ class TestLazyComponentGenerator:
 
             comp = CallComp
             fake_module = types.ModuleType("call_module")
-            fake_module.CallComp = comp
+            cast("Any", fake_module).CallComp = comp
             sys.modules["call_module"] = fake_module
 
             gen = LazyComponentGenerator("call_module:CallComp", __file__)
@@ -207,12 +208,12 @@ class TestLazyComponentGenerator:
 
             comp = PreloadComp
             fake_module = types.ModuleType("preload_module")
-            fake_module.PreloadComp = comp
+            cast("Any", fake_module).PreloadComp = comp
             sys.modules["preload_module"] = fake_module
 
             gen = LazyComponentGenerator("preload_module:PreloadComp", __file__)
             gen._preload()
-            assert gen._resolved is comp
+            assert cast("Any", gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -231,7 +232,7 @@ class TestLazyComponentGenerator:
             comp = StyleComp
             comp.scoped_style = {".test": {"color": "red"}}
             fake_module = types.ModuleType("style_module")
-            fake_module.StyleComp = comp
+            cast("Any", fake_module).StyleComp = comp
             sys.modules["style_module"] = fake_module
 
             gen = LazyComponentGenerator("style_module:StyleComp", __file__)
@@ -255,7 +256,7 @@ class TestLazyComponentGenerator:
 
             comp = StyleSetComp
             fake_module = types.ModuleType("styleset_module")
-            fake_module.StyleSetComp = comp
+            cast("Any", fake_module).StyleSetComp = comp
             sys.modules["styleset_module"] = fake_module
 
             gen = LazyComponentGenerator("styleset_module:StyleSetComp", __file__)
@@ -324,7 +325,7 @@ class TestRouterPreload:
 
             comp = PreloadRoute
             fake_module = types.ModuleType("preload_route_module")
-            fake_module.PreloadRoute = comp
+            cast("Any", fake_module).PreloadRoute = comp
             sys.modules["preload_route_module"] = fake_module
 
             router = Router(
@@ -334,13 +335,13 @@ class TestRouterPreload:
             )
             gen = router._get_component_for_path("/")
             assert isinstance(gen, LazyComponentGenerator)
-            assert gen._resolved is None
+            assert cast("Any", gen)._resolved is None
 
             router._preload = True
             router.preload_lazy_routes()
 
             gen = router._get_component_for_path("/")
-            assert gen._resolved is comp
+            assert cast("Any", gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -355,7 +356,7 @@ class TestRouterPreload:
 
             comp = SkipPreload
             fake_module = types.ModuleType("skip_module")
-            fake_module.SkipPreload = comp
+            cast("Any", fake_module).SkipPreload = comp
             sys.modules["skip_module"] = fake_module
 
             router = Router(
@@ -364,7 +365,7 @@ class TestRouterPreload:
                 preload=False,
             )
             gen = router._get_component_for_path("/")
-            assert gen._resolved is None
+            assert cast("Any", gen)._resolved is None
         finally:
             scope.__exit__(None, None, None)
 
@@ -381,7 +382,7 @@ class TestRouterGetComponentForPath:
 
             comp = MatchComp
             fake_module = types.ModuleType("match_module")
-            fake_module.MatchComp = comp
+            cast("Any", fake_module).MatchComp = comp
             sys.modules["match_module"] = fake_module
 
             router = Router(
@@ -410,7 +411,7 @@ class TestRouterGetComponentForPath:
 
             comp = ParamComp
             fake_module = types.ModuleType("param_module")
-            fake_module.ParamComp = comp
+            cast("Any", fake_module).ParamComp = comp
             sys.modules["param_module"] = fake_module
 
             router = Router(
@@ -439,12 +440,12 @@ class TestLazyPreloadMethod:
 
             comp = PlMethod
             fake_module = types.ModuleType("pl_method")
-            fake_module.PlMethod = comp
+            cast("Any", fake_module).PlMethod = comp
             sys.modules["pl_method"] = fake_module
 
             gen = LazyComponentGenerator("pl_method:PlMethod", __file__)
             gen._preload()
-            assert gen._resolved is comp
+            assert cast("Any", gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -467,7 +468,7 @@ class TestRouterLinkMouseenter:
 
         comp = HoverComp
         fake_module = types.ModuleType("hover_module")
-        fake_module.HoverComp = comp
+        cast("Any", fake_module).HoverComp = comp
         sys.modules["hover_module"] = fake_module
 
         lazy_gen = LazyComponentGenerator("hover_module:HoverComp", __file__)
@@ -481,10 +482,10 @@ class TestRouterLinkMouseenter:
         scope.__enter__()
 
         try:
-            assert lazy_gen._resolved is None
+            assert cast("Any", lazy_gen)._resolved is None
             link = RouterLink(to="/target", text=["Go"])
             link._on_mouseenter()
-            assert lazy_gen._resolved is comp
+            assert cast("Any", lazy_gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -536,7 +537,7 @@ class TestRouterLinkMouseenter:
 
         comp = QueryComp
         fake_module = types.ModuleType("query_module")
-        fake_module.QueryComp = comp
+        cast("Any", fake_module).QueryComp = comp
         sys.modules["query_module"] = fake_module
 
         lazy_gen = LazyComponentGenerator("query_module:QueryComp", __file__)
@@ -552,7 +553,7 @@ class TestRouterLinkMouseenter:
         try:
             link = RouterLink(to="/page?x=1#sec", text=["Go"])
             link._on_mouseenter()
-            assert lazy_gen._resolved is comp
+            assert cast("Any", lazy_gen)._resolved is comp
         finally:
             scope.__exit__(None, None, None)
 
@@ -568,7 +569,7 @@ class TestRouterLinkMouseenter:
 
         comp = BaseComp
         fake_module = types.ModuleType("base_module")
-        fake_module.BaseComp = comp
+        cast("Any", fake_module).BaseComp = comp
         sys.modules["base_module"] = fake_module
 
         lazy_gen = LazyComponentGenerator("base_module:BaseComp", __file__)

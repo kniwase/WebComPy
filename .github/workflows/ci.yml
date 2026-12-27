@@ -3,23 +3,22 @@ run-name: "Review #${{ github.event.pull_request.number }}"
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, "support/*.x", release]
 
 jobs:
   detect-scope:
-    if: ${{ github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'approved-protected-test-edit' }}
     runs-on: ubuntu-latest
     outputs:
       has-code-changes: ${{ steps.check.outputs.has-code-changes }}
       has-script-test-changes: ${{ steps.check.outputs.has-script-test-changes }}
       has-generate-changes: ${{ steps.check.outputs.has-generate-changes }}
       has-e2e-changes: ${{ steps.check.outputs.has-e2e-changes }}
+      has-docs-e2e-changes: ${{ steps.check.outputs.has-docs-e2e-changes }}
       has-workflow-changes: ${{ steps.check.outputs.has-workflow-changes }}
       has-runtime-changes: ${{ steps.check.outputs.has-runtime-changes }}
       has-protected-test-changes: ${{ steps.check.outputs.has-protected-test-changes }}
       is-release-pr: ${{ steps.check.outputs.is-release-pr }}
-      is-label-only-reeval: ${{ steps.check.outputs.is-label-only-reeval }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,15 +28,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action }}
-          EVENT_LABEL: ${{ github.event.label.name }}
         run: |
-          IS_LABEL_REEVAL=false
-          if [ "$EVENT_NAME" = "pull_request" ] && { [ "$EVENT_ACTION" = "labeled" ] || [ "$EVENT_ACTION" = "unlabeled" ]; } && [ "$EVENT_LABEL" = "approved-protected-test-edit" ]; then
-            IS_LABEL_REEVAL=true
-          fi
-          echo "is-label-only-reeval=$IS_LABEL_REEVAL" >> "$GITHUB_OUTPUT"
           CHANGED=$(git diff --no-renames --name-only "$BASE_SHA" HEAD)
           CODE=$(echo "$CHANGED" | grep -E '^(packages/|pyproject\.toml|uv\.lock)' || true)
           echo "has-code-changes=$([ -n "$CODE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -47,6 +38,8 @@ jobs:
           echo "has-generate-changes=$([ -n "$GENERATE" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           E2E=$(echo "$CHANGED" | grep -E '^(e2e/|scripts/run-e2e-tests\.sh)' || true)
           echo "has-e2e-changes=$([ -n "$E2E" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          DOCS_E2E=$(echo "$CHANGED" | grep -E '^(e2e/docs/|scripts/run-e2e-tests\.sh)' || true)
+          echo "has-docs-e2e-changes=$([ -n "$DOCS_E2E" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           WORKFLOW=$(echo "$CHANGED" | grep -E '^\.github/workflows/' || true)
           echo "has-workflow-changes=$([ -n "$WORKFLOW" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           RUNTIME=$(echo "$CHANGED" | grep -E '^(runtime/|packages/webcompy-server/src/webcompy_server/_runtime/|package\.json$|package-lock\.json$)' || true)
@@ -64,7 +57,7 @@ jobs:
   release-guards:
     name: Release Guards
     needs: [detect-scope]
-    if: ${{ needs.detect-scope.outputs.is-release-pr == 'true' && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ needs.detect-scope.outputs.is-release-pr == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -140,8 +133,13 @@ jobs:
         if: github.event_name == 'pull_request' && needs.detect-scope.outputs.has-protected-test-changes == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PROTECTION_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: git diff --no-renames --name-only "$BASE_SHA" HEAD | python3 scripts/check_protected_tests.py --guard
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          LIVE_LABELS=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.labels[].name] | join(",")' 2>/dev/null || printf '%s' "$EVENT_LABELS")
+          git diff --no-renames --name-only "$BASE_SHA" HEAD | PROTECTION_LABELS="$LIVE_LABELS" python3 scripts/check_protected_tests.py --guard
       - name: Validate docstring coverage
         run: python3 scripts/check-docstrings.py
       - name: Validate API reference sync
@@ -155,7 +153,7 @@ jobs:
 
   openspec-check:
     needs: [detect-scope]
-    if: needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -197,7 +195,7 @@ jobs:
 
   lint:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -233,7 +231,7 @@ jobs:
 
   typecheck:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -241,19 +239,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-environment
-      - name: Run pyright
+      - name: Run ty
         run: |
-          uv run pyright 2>&1 | tee ci-typecheck-pyright.log
+          uv run ty check 2>&1 | tee ci-typecheck-ty.log
           exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ci-typecheck-logs
-          path: ci-typecheck-pyright.log
+          path: ci-typecheck-ty.log
 
   generate:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -269,7 +267,7 @@ jobs:
 
   test:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-script-test-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -296,7 +294,7 @@ jobs:
 
   runtime-check:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-runtime-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-runtime-changes == 'true' || needs.detect-scope.outputs.has-workflow-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -327,7 +325,7 @@ jobs:
 
   browser-tests:
     needs: [detect-scope, lint, typecheck, test]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -363,7 +361,7 @@ jobs:
 
   wheel-smoke:
     needs: [detect-scope]
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -386,7 +384,7 @@ jobs:
           path: ci-wheel-build.log
 
   e2e-matrix:
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, lint, typecheck, generate, test]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -537,16 +535,24 @@ jobs:
           playwright-install: "true"
       - name: Run E2E tests
         run: |
+          : > ci-e2e-results.log
           max_attempts=3
           result=1
           for i in $(seq 1 "$max_attempts"); do
+            extra_args=("--log-suffix=-attempt-$i")
+            if [ "$i" -gt 1 ]; then
+              extra_args+=("--last-failed")
+            fi
+            echo "=== Attempt $i/$max_attempts ===" | tee -a ci-e2e-results.log
             set +e
-            scripts/run-e2e-tests.sh ${{ matrix.group.name }} --serving-mode=${{ matrix.serving_mode }} 2>&1 | tee ci-e2e-results.log
+            scripts/run-e2e-tests.sh ${{ matrix.group.name }} --serving-mode=${{ matrix.serving_mode }} "${extra_args[@]}" 2>&1 | tee -a ci-e2e-results.log
             result=${PIPESTATUS[0]}
             set -e
             [ "$result" -eq 0 ] && break
-            echo "E2E tests failed (attempt $i/$max_attempts), retrying in 10s..."
-            sleep 10
+            if [ "$i" -lt "$max_attempts" ]; then
+              echo "E2E tests failed (attempt $i/$max_attempts), retrying in 10s..." | tee -a ci-e2e-results.log
+              sleep 10
+            fi
           done
           exit "$result"
       - uses: actions/upload-artifact@v4
@@ -564,7 +570,7 @@ jobs:
 
   e2e-cdn:
     # Non-blocking CDN-dependent E2E checks (excluded from review.needs so external CDN outages do not block PRs).
-    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, lint, typecheck, generate, test]
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -603,11 +609,11 @@ jobs:
 
   docs-e2e:
     # Docs E2E tests exercise the generated docs site, so they run only when the
-    # site was (re)generated (i.e. docs_app/ or the source packages changed).
-    if: ${{ (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && needs.detect-scope.outputs.is-label-only-reeval != 'true' && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    # site was (re)generated (i.e. docs_app/, docs E2E tests, or the source packages changed).
+    if: ${{ (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope, generate]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash -eo pipefail {0}
@@ -619,30 +625,56 @@ jobs:
               name: docs-home
               files: e2e/docs/test_home.py e2e/docs/test_examples_hello_world.py
             serving_mode: static
+            shard: ""
+            artifact_suffix: ""
           - group:
               name: docs-documents
-              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_reactive_view.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
             serving_mode: prod
+            shard: "1/2"
+            artifact_suffix: "-1of2"
           - group:
               name: docs-documents
-              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_reactive_view.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+            serving_mode: prod
+            shard: "2/2"
+            artifact_suffix: "-2of2"
+          - group:
+              name: docs-documents
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_reactive_view.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
             serving_mode: static
+            shard: "1/2"
+            artifact_suffix: "-1of2"
+          - group:
+              name: docs-documents
+              files: e2e/docs/test_documents.py e2e/docs/test_hydration_preservation.py e2e/docs/test_what_is_webcompy.py e2e/docs/test_why_webcompy.py e2e/docs/test_installation.py e2e/docs/test_quickstart.py e2e/docs/test_project_structure.py e2e/docs/test_guides_tutorial.py e2e/docs/test_basic_components.py e2e/docs/test_basic_template_html.py e2e/docs/test_basic_reactive_state.py e2e/docs/test_basic_elements_events.py e2e/docs/test_basic_reactive_view.py e2e/docs/test_basic_markdown_documents.py e2e/docs/test_basic_routing.py e2e/docs/test_basic_forms.py e2e/docs/test_basic_http_async.py e2e/docs/test_basic_styling.py e2e/docs/test_basic_storage.py e2e/docs/test_basic_files_and_blobs.py e2e/docs/test_basic_error_handling.py e2e/docs/test_readonly_signal.py e2e/docs/test_signal_stream.py e2e/docs/test_event_source.py e2e/docs/test_websocket.py e2e/docs/test_typed_realtime.py e2e/docs/test_rpc_contracts.py e2e/docs/test_rpc.py e2e/docs/test_rpc_websocket.py e2e/docs/test_rpc_streaming.py e2e/docs/test_advanced_rendering.py e2e/docs/test_advanced_integration.py e2e/docs/test_data_guides.py e2e/docs/test_resource_transfer.py e2e/docs/test_pwa.py e2e/docs/test_web_workers.py e2e/docs/test_docs_app_pyodide_smoke.py e2e/docs/test_i18n.py e2e/docs/test_server_tooling.py e2e/docs/test_disclosure.py e2e/docs/test_migration_guide.py e2e/docs/test_api_reference.py e2e/docs/test_llms_txt.py
+            serving_mode: static
+            shard: "2/2"
+            artifact_suffix: "-2of2"
           - group:
               name: docs-demos
               files: e2e/docs/test_examples_todo.py e2e/docs/test_examples_forms.py e2e/docs/test_examples_routing.py e2e/docs/test_examples_storage_sync.py e2e/docs/test_examples_transition.py e2e/docs/test_examples_teleport.py e2e/docs/test_examples_i18n_playground.py e2e/docs/test_demo_navigation.py
             serving_mode: static
+            shard: ""
+            artifact_suffix: ""
           - group:
               name: docs-matplotlib
               files: e2e/docs/test_examples_matplotlib.py e2e/docs/test_examples_worker_matplotlib.py
             serving_mode: static
+            shard: ""
+            artifact_suffix: ""
           - group:
               name: docs-fetch
               files: e2e/docs/test_examples_http_fetch.py e2e/docs/test_examples_fetch_middleware.py e2e/docs/test_examples_rpc_middleware.py e2e/docs/test_examples_web_workers.py
             serving_mode: static
+            shard: ""
+            artifact_suffix: ""
           - group:
               name: docs-data
               files: e2e/docs/test_examples_local_sqlite_analytics.py
             serving_mode: static
+            shard: ""
+            artifact_suffix: ""
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-environment
@@ -658,29 +690,41 @@ jobs:
         env:
           DOCS_DIST_DIR: ${{ github.workspace }}/docs_app/dist
         run: |
+          : > ci-e2e-results.log
           max_attempts=3
           result=1
+          shard_args=()
+          if [ -n "${{ matrix.shard }}" ]; then
+            shard_args+=("--shard=${{ matrix.shard }}")
+          fi
           for i in $(seq 1 "$max_attempts"); do
+            extra_args=("${shard_args[@]}" "--log-suffix=-attempt-$i")
+            if [ "$i" -gt 1 ]; then
+              extra_args+=("--last-failed")
+            fi
+            echo "=== Attempt $i/$max_attempts ===" | tee -a ci-e2e-results.log
             set +e
-            scripts/run-e2e-tests.sh ${{ matrix.group.name }} --serving-mode=${{ matrix.serving_mode }} 2>&1 | tee ci-e2e-results.log
+            scripts/run-e2e-tests.sh ${{ matrix.group.name }} --serving-mode=${{ matrix.serving_mode }} "${extra_args[@]}" 2>&1 | tee -a ci-e2e-results.log
             result=${PIPESTATUS[0]}
             set -e
             [ "$result" -eq 0 ] && break
-            echo "E2E tests failed (attempt $i/$max_attempts), retrying in 10s..."
-            sleep 10
+            if [ "$i" -lt "$max_attempts" ]; then
+              echo "E2E tests failed (attempt $i/$max_attempts), retrying in 10s..." | tee -a ci-e2e-results.log
+              sleep 10
+            fi
           done
           exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-server-log-${{ matrix.group.name }}-${{ matrix.serving_mode }}
+          name: e2e-server-log-${{ matrix.group.name }}-${{ matrix.serving_mode }}${{ matrix.artifact_suffix }}
           path: |
             e2e/docs/.e2e-docs-server.log
             .tmp/e2e-test-corpus/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ci-e2e-log-${{ matrix.group.name }}-${{ matrix.serving_mode }}
+          name: ci-e2e-log-${{ matrix.group.name }}-${{ matrix.serving_mode }}${{ matrix.artifact_suffix }}
           path: ci-e2e-results.log
 
   review:
@@ -737,7 +781,6 @@ jobs:
           E2E_STATUS="${{ needs.e2e-matrix.result }}"
           DOCS_E2E_STATUS="${{ needs.docs-e2e.result }}"
           GENERATE_STATUS="${{ needs.generate.result }}"
-          IS_LABEL_REEVAL="${{ needs.detect-scope.outputs.is-label-only-reeval }}"
 
           # Build summary table
           echo "## CI Results" > ci_summary_comment.md
@@ -756,11 +799,11 @@ jobs:
 
           # TypeCheck
           if [ "$TYPECHECK_STATUS" = "success" ]; then
-            echo "| TypeCheck (pyright) | ✅ Passed |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ✅ Passed |" >> ci_summary_comment.md
           elif [ "$TYPECHECK_STATUS" = "failure" ]; then
-            echo "| TypeCheck (pyright) | ❌ Failed |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ❌ Failed |" >> ci_summary_comment.md
           else
-            echo "| TypeCheck (pyright) | ⚠️ $TYPECHECK_STATUS |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ⚠️ $TYPECHECK_STATUS |" >> ci_summary_comment.md
           fi
 
           # Generate
@@ -867,12 +910,8 @@ jobs:
           echo "CI_RESULTS<<CI_RESULTS_EOF" >> "$GITHUB_ENV"
           echo "CI Results (already verified by CI pipeline — do NOT re-verify):" >> "$GITHUB_ENV"
           echo "" >> "$GITHUB_ENV"
-          if [ "$IS_LABEL_REEVAL" = "true" ]; then
-            echo "NOTE: This run is a label-only guard re-evaluation triggered by adding/removing 'approved-protected-test-edit'. Code, test, and E2E jobs were intentionally skipped for this event." >> "$GITHUB_ENV"
-            echo "" >> "$GITHUB_ENV"
-          fi
           echo "- Lint (ruff check + format): $LINT_STATUS" >> "$GITHUB_ENV"
-          echo "- TypeCheck (pyright): $TYPECHECK_STATUS" >> "$GITHUB_ENV"
+          echo "- TypeCheck (ty): $TYPECHECK_STATUS" >> "$GITHUB_ENV"
           echo "- Generate (SSG): $GENERATE_STATUS" >> "$GITHUB_ENV"
           echo "- Unit Tests (pytest): $TEST_STATUS" >> "$GITHUB_ENV"
           echo "- Runtime (TypeScript): $RUNTIME_STATUS" >> "$GITHUB_ENV"
@@ -937,7 +976,7 @@ jobs:
           cat ci_summary_comment.md
 
       - name: Post CI results summary comment
-        if: github.event_name == 'pull_request' && needs.detect-scope.outputs.is-label-only-reeval != 'true'
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
 from tests.unit.conftest import FakeDOMNode, MockHistoryPort
 from webcompy import use_computed, use_reactive_dict, use_reactive_list, use_state
@@ -225,20 +225,20 @@ class TestTextAndRawHtmlCallerSignalPreservation:
 
         res = TestRenderer.render(PatchedText)
         try:
-            assert res.query_selector("span").textContent == "ALPHA"
+            assert cast("Any", res.query_selector("span")).textContent == "ALPHA"
 
             refs["show"].value = False
-            assert res.query_selector("span").textContent == "static"
+            assert cast("Any", res.query_selector("span")).textContent == "static"
             assert refs["upper"].producers is not None
 
             refs["base"].value = "beta"
             assert refs["upper"].value == "BETA"
 
             refs["show"].value = True
-            assert res.query_selector("span").textContent == "BETA"
+            assert cast("Any", res.query_selector("span")).textContent == "BETA"
 
             refs["base"].value = "gamma"
-            assert res.query_selector("span").textContent == "GAMMA"
+            assert cast("Any", res.query_selector("span")).textContent == "GAMMA"
         finally:
             res.close()
 
@@ -264,7 +264,7 @@ class TestTextAndRawHtmlCallerSignalPreservation:
         res = TestRenderer.render(ConditionalRaw)
         try:
             assert res.query_selector("span") is not None
-            assert res.query_selector("span").innerHTML == "<b>one</b>"
+            assert cast("Any", res.query_selector("span")).innerHTML == "<b>one</b>"
 
             refs["show"].value = False
             assert refs["markup"].producers is not None
@@ -273,7 +273,7 @@ class TestTextAndRawHtmlCallerSignalPreservation:
             assert refs["markup"].value == "<b>two</b>"
 
             refs["show"].value = True
-            assert res.query_selector("span").innerHTML == "<b>two</b>"
+            assert cast("Any", res.query_selector("span")).innerHTML == "<b>two</b>"
         finally:
             res.close()
 
@@ -297,7 +297,7 @@ class TestSwitchElementCallerSignalPreservation:
                             lambda: FragmentElement(
                                 [
                                     SwitchElement([(cond, lambda: html.SPAN({}, "branch-cond"))], None),
-                                    SwitchElement(cases, None),
+                                    SwitchElement(cast("Any", cases), None),
                                 ]
                             ),
                         )
@@ -324,8 +324,8 @@ class TestRouterSignalOwnership:
     def test_router_link_preserves_caller_signals_across_refresh_and_unmount_and_cleans_internals(
         self, fake_browser_full
     ) -> None:
-        page = RouterPage(path="/home", component=lambda _ctx: html.DIV({}, "home"))
-        next_page = RouterPage(path="/next", component=lambda _ctx: html.DIV({}, "next"))
+        page = RouterPage(path="/home", component=cast("Any", lambda _ctx: html.DIV({}, "home")))
+        next_page = RouterPage(path="/next", component=cast("Any", lambda _ctx: html.DIV({}, "next")))
         router = Router(page, next_page, history=MockHistoryPort(mode="history"))
 
         to_sig = Signal("/home")
@@ -375,7 +375,7 @@ class TestRouterSignalOwnership:
             scope.dispose()
 
     def test_router_view_detaches_internal_level_match_on_unmount(self, fake_browser_full) -> None:
-        page = RouterPage(path="/", component=lambda _ctx: html.DIV({}, "root"))
+        page = RouterPage(path="/", component=cast("Any", lambda _ctx: html.DIV({}, "root")))
         router = Router(page, history=MockHistoryPort(mode="history"))
 
         with DIScope({_ROUTER_KEY: router}, parent=_active_di_scope.get(None)) as scope:
@@ -476,7 +476,7 @@ class TestComponentTagOwnedPropsIsolation:
         res = TestRenderer.render(ParentHost)
         try:
             assert res.query_selector("span.title") is None
-            assert res.query_selector("span").textContent == "Hi Alice"
+            assert cast("Any", res.query_selector("span")).textContent == "Hi Alice"
             assert [li.textContent for li in res.query_selector_all("li")] == ["a", "b"]
 
             state_holder["visible"].value = False
@@ -490,7 +490,7 @@ class TestComponentTagOwnedPropsIsolation:
             assert state_holder["child_props"]["items"].value == ["c"]
 
             state_holder["visible"].value = True
-            assert res.query_selector("span").textContent == "Hi Bob"
+            assert cast("Any", res.query_selector("span")).textContent == "Hi Bob"
             assert [li.textContent for li in res.query_selector_all("li")] == ["c"]
 
             state_holder["mount_child"].value = False
@@ -507,7 +507,7 @@ class TestFrameworkOwnedComputedCleanup:
         def root_def(_ctx: Any) -> Element:
             return render_template('<div class="theme-{{ cls }}"><span>ok</span></div>', {"cls": cls_sig})
 
-        root_def.__webcompy_component_definition__ = True  # type: ignore[attr-defined]
+        cast("Any", root_def).__webcompy_component_definition__ = True
         with DIScope({_HEAD_PROPS_KEY: HeadPropsStore()}, parent=_active_di_scope.get(None)) as scope:
             parent = _make_mounted_parent()
             comp = Component(root_def, None, {}, generator=None)

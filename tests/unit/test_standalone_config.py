@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from webcompy_cli.config._build_config import _UNSET, WebComPyBuildConfig
 
 
@@ -8,7 +10,7 @@ class _FakeModule:
 
 
 def _make_config(**kwargs):
-    return WebComPyBuildConfig(app_module=_FakeModule(), **kwargs)
+    return WebComPyBuildConfig(app_module=cast("Any", _FakeModule()), **kwargs)
 
 
 class TestWebComPyBuildConfigStandalone:

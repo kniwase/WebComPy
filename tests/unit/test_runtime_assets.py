@@ -5,6 +5,7 @@ import importlib
 import sys
 from pathlib import Path
 from types import MappingProxyType, ModuleType
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -51,7 +52,7 @@ def _make_sample_app(
         root_component=SampleView,
         config=WebComPyAppConfig(base_url=base_url),
     )
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     return app, mod, app_dir
 
 
@@ -91,7 +92,7 @@ async def test_dev_and_prod_server_serve_runtime_assets_immutable(
 ) -> None:
     app, mod, _app_dir = _make_sample_app(tmp_path, monkeypatch, base_url="/sub/", pkg_name=f"rt_srv_{mode}")
     build_config = WebComPyBuildConfig(mod, dependencies=[], serve_all_deps=False)
-    serving = create_asgi_app(app, build_config, mode=mode)  # type: ignore[arg-type]
+    serving = create_asgi_app(app, build_config, mode=cast("Any", mode))
     manifest = load_runtime_manifest()
     hashed = manifest["pre-paint.js"]
 

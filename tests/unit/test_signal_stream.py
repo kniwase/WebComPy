@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 
 import pytest
 
@@ -28,7 +29,7 @@ def _make_context() -> Context:
     )
 
 
-async def _counting() -> int:
+async def _counting() -> AsyncIterator[int]:
     n = 0
     while True:
         n += 1

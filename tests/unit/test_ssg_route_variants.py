@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import types
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 from webcompy.app._app import WebComPyApp
@@ -62,7 +63,7 @@ def _run_generate(
     sys.argv = ["webcompy", "generate"]
     fake_mod = types.ModuleType("fake_app_mod")
     fake_mod.__file__ = str(pkg / "_app_mod.py")
-    fake_mod.app = app
+    cast("Any", fake_mod).app = app
     sys.modules["fake_app_mod"] = fake_mod
 
     async def _recording_asgi(scope, receive, send):
@@ -125,7 +126,7 @@ class TestGenerateNestedRouteVariants:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
@@ -172,7 +173,7 @@ class TestGenerateNestedRouteVariants:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
@@ -201,7 +202,7 @@ class TestGenerateNestedRouteVariants:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )

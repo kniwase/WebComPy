@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.elements import DomNodeRef
@@ -27,19 +29,19 @@ class TestEndToEnd:
         p = result._children[0]
         assert isinstance(p, Element)
         assert p._tag_name == "p"
-        assert p._children[0]._text == "Hello"
+        assert cast("Any", p._children[0])._text == "Hello"
 
     def test_with_signal(self):
         sig = Signal("hello")
         result = render_template("<p>{{ value }}</p>", {"value": sig})
-        assert result._children[0]._text is sig
+        assert cast("Any", result._children[0])._text is sig
 
     def test_with_dot_notation(self):
         result = render_template(
             "<p>{{ user.name }}</p>",
             {"user": {"name": "Alice"}},
         )
-        assert result._children[0]._text == "Alice"
+        assert cast("Any", result._children[0])._text == "Alice"
 
 
 class TestLocalsUsage:
@@ -47,7 +49,7 @@ class TestLocalsUsage:
         name = "Alice"
         age = 30
         result = render_template("<p>{{ name }} is {{ age }}</p>", locals())
-        text = "".join(c._text for c in result._children if hasattr(c, "_text"))
+        text = "".join(str(cast("Any", c)._text) for c in result._children if hasattr(c, "_text"))
         assert "Alice is 30" in text
 
 
@@ -129,7 +131,7 @@ class TestCompileCache:
         assert call_count["n"] == max_size + 5
         first_again = get_or_compile('<div data-i="0"></div>', parse_fn=stub_parse)
         assert call_count["n"] == max_size + 6
-        assert isinstance(first_again[0].tag_name, str)
+        assert isinstance(cast("Any", first_again[0]).tag_name, str)
 
 
 class TestDedentBehavior:
@@ -143,7 +145,7 @@ class TestDedentBehavior:
         assert result._tag_name == "div"
         p = next(c for c in result._children if hasattr(c, "_tag_name"))
         assert p._tag_name == "p"
-        assert p._children[0]._text == "Alice"
+        assert cast("Any", p._children[0])._text == "Alice"
 
     def test_different_indentation_same_template(self):
         template_a = """
@@ -201,7 +203,7 @@ class TestLenientUnknownTags:
     def test_unknown_tag_accepted(self):
         result = render_template("<widget>text</widget>", {})
         assert result._tag_name == "widget"
-        assert result._children[0]._text == "text"
+        assert cast("Any", result._children[0])._text == "text"
 
     def test_kebab_case_tag_raises_when_component_missing(self):
         with pytest.raises(WebComPyException, match="MyComponent"):
@@ -384,7 +386,7 @@ class TestSwitchTruthinessSemantics:
         assert isinstance(result, Element)
         sw = result._children[0]
         assert isinstance(sw, SwitchElement)
-        idx, _ = sw._select_generator()
+        idx, _ = cast("Any", sw)._select_generator()
         assert idx == 0
 
     def test_signal_false_switches_to_else(self):
@@ -396,7 +398,7 @@ class TestSwitchTruthinessSemantics:
         )
         assert isinstance(result, Element)
         sw = result._children[0]
-        idx, _ = sw._select_generator()
+        idx, _ = cast("Any", sw)._select_generator()
         assert idx == -1
 
     def test_signal_with_falsy_string(self):
@@ -408,7 +410,7 @@ class TestSwitchTruthinessSemantics:
         )
         assert isinstance(result, Element)
         sw = result._children[0]
-        idx, _ = sw._select_generator()
+        idx, _ = cast("Any", sw)._select_generator()
         assert idx == -1
 
 
@@ -426,7 +428,7 @@ class TestComponentTagEndToEnd:
 
         def setup(ctx):
             captured["title"] = ctx.props.get("title")
-            return Element("section", {}, [], None, [TextElement("ok")])
+            return Element("section", {}, {}, None, [TextElement("ok")])
 
         store = ComponentStore()
         store.add_component("UserCard", ComponentGenerator("UserCard", setup, custom_element_name="user-card"))
@@ -440,8 +442,8 @@ class TestComponentTagEndToEnd:
         # The binder yields a Component which has been rendered to its template
         # Element; both share ElementBase so we assert behaviorally.
         first_child = result._children[0]
-        assert first_child._tag_name == "user-card"
-        assert first_child._children[0]._tag_name == "section"
+        assert cast("Any", first_child)._tag_name == "user-card"
+        assert cast("Any", first_child._children[0])._tag_name == "section"
 
 
 def _store_di_scope(store):
@@ -482,7 +484,7 @@ class TestNestedComponentTags:
             return Element(
                 "span",
                 {},
-                [],
+                {},
                 None,
                 [TextElement(ctx.props.get("label", ""))],
             )
@@ -496,10 +498,10 @@ class TestNestedComponentTags:
             )
         assert isinstance(result, Element)
         assert result._tag_name == "div"
-        inner = result._children[0]
-        assert inner._tag_name == "inner-card"
-        assert inner._children[0]._tag_name == "span"
-        assert inner._children[0]._children[0]._text == "hi"
+        inner_el = cast("Any", result._children[0])
+        assert inner_el._tag_name == "inner-card"
+        assert inner_el._children[0]._tag_name == "span"
+        assert inner_el._children[0]._children[0]._text == "hi"
 
 
 class TestReactivePropUpdates:
@@ -513,7 +515,7 @@ class TestReactivePropUpdates:
         def renderable(ctx):
             value = ctx.props.get("value")
             text = value.value if hasattr(value, "value") else str(value)
-            return Element("p", {}, [], None, [TextElement(text)])
+            return Element("p", {}, {}, None, [TextElement(text)])
 
         store = ComponentStore()
         store.add_component(
@@ -525,12 +527,12 @@ class TestReactivePropUpdates:
             first = render_template("<div><reactive-count :value='v' /></div>", {"v": sig})
         assert isinstance(first, Element)
         # The component tag renders to its template <p> inside the wrapper.
-        assert first._children[0]._tag_name == "reactive-count"
-        assert first._children[0]._children[0]._tag_name == "p"
-        assert first._children[0]._children[0]._children[0]._text == "a"
+        assert cast("Any", first._children[0])._tag_name == "reactive-count"
+        assert cast("Any", first._children[0]._children[0])._tag_name == "p"
+        assert cast("Any", first._children[0]._children[0]._children[0])._text == "a"
 
         sig.value = "b"
         with _store_di_scope(store):
             second = render_template("<div><reactive-count :value='v' /></div>", {"v": sig})
         assert isinstance(second, Element)
-        assert second._children[0]._children[0]._children[0]._text == "b"
+        assert cast("Any", second._children[0]._children[0]._children[0])._text == "b"

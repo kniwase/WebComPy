@@ -5,7 +5,7 @@ import importlib.util
 import json
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -53,7 +53,7 @@ def _make_package_module(root: Path, pkg_name: str = "demo_pkg") -> tuple[Path, 
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     return pkg_dir, mod, app
 
 
@@ -69,7 +69,7 @@ class TestBuildConfigPrebuildFieldsAndStaticRouteIdentity:
     def test_invalid_prerender_raises(self, tmp_path: Path, bad_prerender: str) -> None:
         _, mod, _ = _make_package_module(tmp_path)
         with pytest.raises(WebComPyException, match="Invalid prerender"):
-            WebComPyBuildConfig(mod, prerender=bad_prerender)  # type: ignore[arg-type]
+            WebComPyBuildConfig(mod, prerender=cast("Any", bad_prerender))
 
     @pytest.mark.parametrize("bad_dir", ["", "   "])
     def test_empty_prebuild_dir_raises(self, tmp_path: Path, bad_dir: str) -> None:

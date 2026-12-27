@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import pytest
 
 from webcompy.components._generator import (
@@ -142,7 +144,7 @@ class TestProcessStyleDeclaration:
             _process_style_declaration(
                 {
                     "color": "blue",
-                    ":hover": {"background": None},  # type: ignore
+                    ":hover": cast("Any", {"background": None}),
                 }
             )
         assert "Invalid style value type" in str(exc_info.value)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -17,7 +18,7 @@ def test_websocket_port_is_importable_from_webcompy_ports() -> None:
 
 def test_websocket_port_cannot_be_instantiated_directly() -> None:
     with pytest.raises(TypeError):
-        WebSocketPort()  # type: ignore[abstract]
+        cast("Any", WebSocketPort)()
 
 
 def test_websocket_port_module_does_not_import_component_modules() -> None:

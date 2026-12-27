@@ -5,7 +5,7 @@ import contextlib
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -383,7 +383,7 @@ async def test_ssr_self_site_header_forwarding_and_external_isolation() -> None:
 
     @define_component()
     def TestRoot(_ctx):
-        res = use_async_result(lambda: whoami(client_rpc, _Empty()))
+        res = use_async_result(cast("Any", lambda: whoami(client_rpc, _Empty())))
         label = Computed(lambda: res.data.value.v if res.data.value is not None else "loading")
         return html.DIV({"id": "user"}, label)
 
@@ -442,7 +442,7 @@ async def test_ssr_rpc_set_cookie_does_not_leak_across_requests() -> None:
 
     @define_component()
     def TestCookieRoot(_ctx):
-        res = use_async_result(lambda: issue_or_read(client_rpc, _Empty()))
+        res = use_async_result(cast("Any", lambda: issue_or_read(client_rpc, _Empty())))
         label = Computed(lambda: res.data.value.v if res.data.value is not None else "loading")
         return html.DIV({"id": "cookie-check"}, label)
 

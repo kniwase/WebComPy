@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
-from webcompy.components._generator import ComponentGenerator
+from webcompy.components._generator import _UNSET, ComponentGenerator
 from webcompy.components._libs import generate_id
 from webcompy.router._pages import WebComPyRouterException
 from webcompy.utils._environment import is_live_client
@@ -75,9 +76,11 @@ class LazyComponentGenerator(ComponentGenerator):
 
                 warn(f"[WebComPy] Failed to preload lazy route '{self._import_path}'")
 
-    def __call__(self, props, *, slots=None):
+    def __call__(self, props: Any = _UNSET, /, *, slots=None, key=None, **kw_props):
         resolved = self._resolve()
-        return resolved(props, slots=slots)
+        if props is _UNSET:
+            return resolved(slots=slots, key=key, **kw_props)
+        return resolved(props, slots=slots, key=key, **kw_props)
 
     def __getattr__(self, name: str):
         return getattr(self._resolve(), name)

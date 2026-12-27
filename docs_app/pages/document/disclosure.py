@@ -20,7 +20,7 @@ def DisclosureDemo(context: ComponentContext[None]):
         collapse_open.value = is_open
 
     def _bump_progress(_e):
-        progress_value.value = min(100.0, float(progress_value.value) + 15)
+        progress_value.value = min(100, progress_value.value + 15)
 
     tabs = [
         {

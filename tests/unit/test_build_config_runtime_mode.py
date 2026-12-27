@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -23,7 +24,7 @@ def DummyRootApp(_ctx: ComponentContext[None]):
 def _make_dummy_app_module(tmp_path: Path) -> ModuleType:
     mod = ModuleType("dummy_runtime_mode_app")
     mod.__file__ = str(tmp_path / "app.py")
-    mod.app = WebComPyApp(root_component=DummyRootApp)  # type: ignore[attr-defined]
+    cast("Any", mod).app = WebComPyApp(root_component=DummyRootApp)
     return mod
 
 
@@ -34,7 +35,7 @@ def test_build_config_rejects_retired_runtime_mode_kwarg(tmp_path: Path) -> None
     assert not hasattr(WebComPyAppConfig(), "runtime_mode")
 
     with pytest.raises(TypeError, match="runtime_mode"):
-        WebComPyBuildConfig(app_module=mod, runtime_mode="micropython-worker")  # type: ignore[call-arg]
+        cast("Any", WebComPyBuildConfig)(app_module=mod, runtime_mode="micropython-worker")
 
 
 @pytest.mark.parametrize("subcommand", ["start", "generate", "prebuild"])

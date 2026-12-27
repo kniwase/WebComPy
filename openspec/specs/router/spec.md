@@ -613,7 +613,7 @@ Route decorators SHALL statically require setup functions taking one `ComponentC
 
 #### Scenario: [API] Static type contract accepts valid signatures and rejects invalid signatures
 
-- **WHEN** `pyright` checks `ComponentContext[RouterContext]` functions, `create_typed_route()` components, and invalid functions (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg `def bad()`) passed to `@router.page`, `@sub.layout`, or `@router.not_found`
+- **WHEN** a static type checker evaluates `ComponentContext[RouterContext]` functions, `create_typed_route()` components, and invalid functions (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg `def bad()`) passed to `@router.page`, `@sub.layout`, or `@router.not_found`
 - **THEN** valid signatures SHALL produce 0 type errors and each invalid signature SHALL produce at least 1 type error
 
 ### Requirement: Path-Derived Custom Element Naming and Cross-Module Function Name Isolation [REQ-ROUTER-032]

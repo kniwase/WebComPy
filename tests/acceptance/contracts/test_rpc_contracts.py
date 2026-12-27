@@ -56,7 +56,9 @@ class FakeTransport:
         class FakeClient:
             _registry = ProcedureRegistry()
 
-        return RpcSubscription(FakeClient(), method, params, event_type, closed=True)  # pyright: ignore[reportArgumentType]
+        from typing import cast
+
+        return RpcSubscription(cast("Any", FakeClient()), method, params, event_type, closed=True)
 
 
 @pytest.mark.spec("TEST-RPCCON-001")

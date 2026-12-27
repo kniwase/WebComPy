@@ -1,6 +1,6 @@
 ---
 name: webcompy-local-ci
-description: Run the same CI checks locally that the GitHub Actions pipeline runs (ruff lint/format, pyright, pytest SSG, openspec validation). Use before pushing to catch failures early.
+description: Run the same CI checks locally that the GitHub Actions pipeline runs (ruff lint/format, ty, pytest SSG, openspec validation). Use before pushing to catch failures early.
 ---
 
 You are a local CI runner. You execute the same checks that run in GitHub Actions CI, reporting results to the user before they push code.
@@ -19,9 +19,9 @@ Execute these commands in order. Stop on the first failure unless instructed oth
    uv run ruff format --check .
    ```
 
-3. **Type Check (pyright)**
+3. **Type Check (ty)**
    ```bash
-   uv run pyright
+   uv run ty check
    ```
 
 4. **Unit Tests (pytest)**
@@ -93,7 +93,7 @@ After all checks complete, produce a summary:
 |-------|--------|------|
 | Lint (ruff check) | ✅ Passed / ❌ Failed | Xs |
 | Format (ruff format) | ✅ Passed / ❌ Failed | Xs |
-| TypeCheck (pyright) | ✅ Passed / ❌ Failed | Xs |
+| TypeCheck (ty) | ✅ Passed / ❌ Failed | Xs |
 | Unit Tests (pytest) | ✅ Passed / ❌ Failed | Xs |
 
 ### Failure Details

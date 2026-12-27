@@ -8,13 +8,14 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.files import LocalFile
 from webcompy.forms import min_length, use_field, use_form
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 from webcompy.ui import FileDropzone, FileInput, FormField
 from webcompy.ui.theme import use_theme
 
 
 @define_component()
-def UiFileControlsPage(context: ComponentContext[None]) -> Any:
+def UiFileControlsPage(context: ComponentContext[RouterContext]) -> Any:
     """E2E page for FileInput and FileDropzone."""
 
     context.set_title("UI File Controls - E2E")

@@ -7,7 +7,7 @@ import contextlib
 import itertools
 import sys
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.di._keys import _WORKER_PEER_POOL_KEY
@@ -675,9 +675,9 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
         active_port = control_port
         port_proxy = create_proxy(_on_port_message)
         proxies.append(port_proxy)
-        active_port.onmessage = port_proxy
-        active_port.start()
-        active_port.postMessage(
+        control_port.onmessage = port_proxy
+        control_port.start()
+        control_port.postMessage(
             to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
         )
         return server
@@ -690,5 +690,5 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
     xworker.onmessage = init_proxy
     main_mod = sys.modules.get("__main__")
     if main_mod is not None and getattr(main_mod, "xworker", None) is None:
-        main_mod.xworker = xworker  # type: ignore[attr-defined]
+        cast("Any", main_mod).xworker = xworker
     return server

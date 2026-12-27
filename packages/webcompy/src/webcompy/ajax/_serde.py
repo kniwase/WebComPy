@@ -134,7 +134,7 @@ def _convert(tp: Any, value: Any, *, path: str, strict: bool) -> Any:
     return _convert_leaf(tp, value, path=path)
 
 
-def _convert_dataclass(tp: type, value: Any, *, path: str, strict: bool) -> Any:
+def _convert_dataclass(tp: Any, value: Any, *, path: str, strict: bool) -> Any:
     if not isinstance(value, dict):
         raise TypeError(f"{path}: expected {_expected_type_name(tp)}, got {type(value).__name__}")
 

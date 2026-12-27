@@ -55,7 +55,6 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
     ):
         slot_content = context.slots("default", fallback=lambda: None)
         headless_props: HeadlessFormFieldProps = {
-            "field": props.get("field"),  # type: ignore[typeddict-item]
             "label": props.get("label", ""),
             "control_id": control_id,
             "error_id": error_id,
@@ -64,6 +63,8 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
             "class_control": join_classes("webcompy-form-field-control", props.get("class_control", "")),
             "class_error": join_classes("webcompy-form-field-error", props.get("class_error", "")),
         }
+        if (field := props.get("field")) is not None:
+            headless_props["field"] = field
         slots: dict[str, Any] = {}
         if slot_content is not None:
             slots["default"] = lambda: slot_content

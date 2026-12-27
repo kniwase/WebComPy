@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import switch
@@ -5,7 +7,7 @@ from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def SwitchPage(context: ComponentContext[None]):
+def SwitchPage(context: ComponentContext[Any]):
     context.set_title("Switch - E2E")
 
     flag = use_state(lambda: True)

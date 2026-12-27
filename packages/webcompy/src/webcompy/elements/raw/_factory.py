@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import NewType
+from typing import NewType, cast
 
 from webcompy.elements.typealias._element_property import (
     AttrValue,
@@ -82,7 +82,7 @@ def create_element(
         elif name.startswith("@") and callable(value):
             events[name[1:]] = value
         else:
-            attrs[name] = value  # type: ignore[assignment]
+            attrs[name] = cast("AttrValue", value)
     return Element(tag_name, attrs, events, ref, children, preserve_children=preserve)
 
 

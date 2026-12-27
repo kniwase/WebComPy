@@ -183,7 +183,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         await self._render()
 
     def _generate_children(self) -> list[ElementChildren]:
-        return cast("list[ElementChildren]", self._text)
+        return self._text
 
     def _route_event_error(self, err: Exception) -> None:
         from webcompy.elements.types._error_boundary import route_error_sync
@@ -200,16 +200,16 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
                 if iscoroutine(result):
                     resolve_async(result, on_error=self._route_event_error)
         if self._query is not None:
-            if not isinstance(self._query, SignalBase) or not isinstance(self._query.value, dict):  # type: ignore
+            if not isinstance(self._query, SignalBase) or not isinstance(self._query.value, dict):
                 raise WebComPyRouterException("Argument 'query' of RouterLink must be Signal Object of Dict.")
-            if any(not isinstance(k, str) for k in self._query.value):  # type: ignore
+            if any(not isinstance(k, str) for k in self._query.value):
                 raise WebComPyRouterException("Keys of Argument 'query' of RouterLink must be str.")
-            if any(not isinstance(v, str) for v in self._query.value.values()):  # type: ignore
+            if any(not isinstance(v, str) for v in self._query.value.values()):
                 raise WebComPyRouterException("Values of Argument 'query' of RouterLink must be str.")
         if self._params is not None:
-            if not isinstance(self._params, SignalBase) or not isinstance(self._params.value, dict):  # type: ignore
+            if not isinstance(self._params, SignalBase) or not isinstance(self._params.value, dict):
                 raise WebComPyRouterException("Argument 'params' of RouterLink must be Signal Object of Dict.")
-            if any(not isinstance(k, str) for k in self._params.value):  # type: ignore
+            if any(not isinstance(k, str) for k in self._params.value):
                 raise WebComPyRouterException("Keys of Argument 'params' of RouterLink must be str.")
         href = self._href.value if isinstance(self._href, SignalBase) else self._href
         params = None if self._params is None else dict(self._params.value.items())

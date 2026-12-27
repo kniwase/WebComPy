@@ -9,7 +9,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -124,7 +124,7 @@ def _build_demo_app(*, base_url: str = "/", mode: str = "history") -> WebComPyAp
     router = Router(
         {"path": "/", "component": HomePage},
         {"path": "/dynamic", "component": DynamicPage},
-        mode=mode,
+        mode=cast("Any", mode),
         preload=False,
     )
     return WebComPyApp(

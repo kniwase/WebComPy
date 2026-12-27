@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from webcompy.app._app import WebComPyApp
 
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def mock_app_run() -> Iterator[None]:
+def mock_app_run() -> Generator[None]:
     """Suppress ``WebComPyApp.run`` inside the context.
 
     Yields:
@@ -24,11 +24,12 @@ def mock_app_run() -> Iterator[None]:
     """
     original: Callable[..., Any] = WebComPyApp.run
 
-    def _noop(self: object) -> None:
+    def _noop(self: object, selector: str | None = None) -> None:
         pass
 
-    WebComPyApp.run = _noop  # type: ignore[method-assign]
+    app_cls = cast("Any", WebComPyApp)
+    app_cls.run = _noop
     try:
         yield
     finally:
-        WebComPyApp.run = original  # type: ignore[method-assign]
+        app_cls.run = original

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -82,7 +83,7 @@ class TestLoadTextSourceNormalization:
     @pytest.mark.asyncio
     async def test_invalid_type_raises(self, port_scope) -> None:
         with pytest.raises(WebComPyException, match="Invalid source type"):
-            await load_text(123)  # type: ignore[arg-type]
+            await load_text(cast("Any", 123))
 
 
 class TestLoadBytesSourceNormalization:

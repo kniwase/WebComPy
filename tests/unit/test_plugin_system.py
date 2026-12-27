@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from tests.unit.conftest import MockHistoryPort
@@ -61,12 +63,12 @@ class TestWebComPyPlugin:
     def test_on_app_init_is_noop_by_default(self):
         plugin = WebComPyPlugin()
         obj = object()
-        plugin.on_app_init(obj)  # should not raise
+        plugin.on_app_init(cast("Any", obj))  # should not raise
 
     def test_on_app_ready_is_noop_by_default(self):
         plugin = WebComPyPlugin()
         obj = object()
-        plugin.on_app_ready(obj)  # should not raise
+        plugin.on_app_ready(cast("Any", obj))  # should not raise
 
 
 class TestPluginManager:
@@ -74,7 +76,7 @@ class TestPluginManager:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.TestPluginForDiscovery = type("TestPluginForDiscovery", (WebComPyPlugin,), {})
+        cast("Any", test_module).TestPluginForDiscovery = type("TestPluginForDiscovery", (WebComPyPlugin,), {})
         try:
             test_app = _TestApp()
             pm = PluginManager(test_app.app)
@@ -108,7 +110,7 @@ class TestPluginManager:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.NotAPlugin = NotAPlugin
+        cast("Any", test_module).NotAPlugin = NotAPlugin
         try:
             test_app = _TestApp()
             pm = PluginManager(test_app.app)
@@ -131,7 +133,7 @@ class TestPluginManager:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.ProviderPlugin = ProviderPlugin
+        cast("Any", test_module).ProviderPlugin = ProviderPlugin
         try:
             pm.discover(["tests.unit.test_plugin_system:ProviderPlugin"])
             pm.init_all()
@@ -158,7 +160,7 @@ class TestPluginManager:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.InitPlugin = InitPlugin
+        cast("Any", test_module).InitPlugin = InitPlugin
         try:
             pm.discover(["tests.unit.test_plugin_system:InitPlugin"])
             pm.init_all()
@@ -178,7 +180,7 @@ class TestPluginManager:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.ScriptedPlugin = ScriptedPlugin
+        cast("Any", test_module).ScriptedPlugin = ScriptedPlugin
         try:
             pm.discover(["tests.unit.test_plugin_system:ScriptedPlugin"])
             scripts = pm.scripts
@@ -211,7 +213,7 @@ class TestGenerateHtmlWithPluginScripts:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.PluginForHtml = PluginForHtml
+        cast("Any", test_module).PluginForHtml = PluginForHtml
         try:
             test_app = _TestApp(plugins=["tests.unit.test_plugin_system:PluginForHtml"])
             ctx = test_app.app.create_render_context()
@@ -244,7 +246,7 @@ class TestGenerateHtmlWithPluginScripts:
         import sys
 
         test_module = sys.modules[__name__]
-        test_module.PrePaintPlugin = PrePaintPlugin
+        cast("Any", test_module).PrePaintPlugin = PrePaintPlugin
         try:
             test_app = _TestApp(plugins=["tests.unit.test_plugin_system:PrePaintPlugin"])
             test_app.app.append_style(":root { --x: 1; }")
@@ -316,7 +318,7 @@ class TestRouterHooks:
     def test_on_route_error_suppress(self):
         class BadRouter(Router):
             def __init__(self):
-                self._history = type("Hist", (), {"_value": "/", "value": "/", "state": None})()
+                self._history = cast("Any", type("Hist", (), {"_value": "/", "value": "/", "state": None})())
                 self.__routes__ = []
                 self.before_route_change = []
                 self.after_route_change = []
@@ -341,7 +343,7 @@ class TestRouterHooks:
     def test_on_route_error_propagate(self):
         class BadRouter(Router):
             def __init__(self):
-                self._history = type("Hist", (), {"_value": "/", "value": "/", "state": None})()
+                self._history = cast("Any", type("Hist", (), {"_value": "/", "value": "/", "state": None})())
                 self.__routes__ = []
                 self.before_route_change = []
                 self.after_route_change = []

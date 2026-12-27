@@ -694,5 +694,5 @@ The public type signature of `ComponentGenerator` calls SHALL keep the positiona
 
 #### Scenario: [API] Positional TypedDict props keep their static checks
 
-- **WHEN** `pyright` checks `Card({"title": "A"})` and `Card({"title": 1})` for a component declared with a `TypedDict` props type requiring `title: str`
-- **THEN** `pyright` SHALL accept the first call and report a type error on the second
+- **WHEN** a static type checker evaluates `Card({"title": "A"})` and `Card({"title": 1})` for a component declared with a `TypedDict` props type requiring `title: str`
+- **THEN** the static type checker SHALL accept the first call and report a type error on the second

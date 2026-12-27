@@ -5,7 +5,7 @@ import asyncio
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
-from webcompy.router import Router, RouterView
+from webcompy.router import Router, RouterContext, RouterView
 from webcompy.rpc import batch, notify
 from webcompy.signal import use_state
 from webcompy.worker import WorkerExecutionError, use_worker, use_worker_executor
@@ -33,7 +33,7 @@ from worker_app.workers import worker
 
 
 @define_component()
-def WorkerHomePage(context: ComponentContext[None]):
+def WorkerHomePage(context: ComponentContext[RouterContext]):
     context.set_title("Web Worker CLI E2E")
     client = use_worker(worker)
     executor = use_worker_executor(max_workers=2, min_workers=0, idle_timeout=2.0, serializer="codec")

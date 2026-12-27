@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.app._app import WebComPyApp
@@ -11,7 +13,7 @@ from webcompy_server.ports._cookie import ServerCookiePort
 
 @pytest.fixture
 def app() -> WebComPyApp:
-    app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+    app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
     configure_server_context(app)
     return app
 

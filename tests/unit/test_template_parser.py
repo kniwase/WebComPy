@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.exception import WebComPyException
@@ -32,7 +34,7 @@ class TestBasicStructure:
         roots = _parse("<div></div>")
         assert len(roots) == 1
         assert isinstance(roots[0], TemplateElement)
-        assert roots[0].tag_name == "div"
+        assert cast("Any", roots[0]).tag_name == "div"
         assert roots[0].children == []
 
     def test_nested_elements(self):
@@ -52,7 +54,7 @@ class TestBasicStructure:
     def test_multiple_root_elements(self):
         roots = _parse("<div></div><span></span>")
         assert len(roots) == 2
-        assert roots[0].tag_name == "div"
+        assert cast("Any", roots[0]).tag_name == "div"
         assert roots[1].tag_name == "span"
 
     def test_text_with_inline_element(self):
@@ -172,7 +174,7 @@ class TestComments:
     def test_comment_is_skipped(self):
         roots = _parse("<!-- this is a comment --><div></div>")
         assert len(roots) == 1
-        assert roots[0].tag_name == "div"
+        assert cast("Any", roots[0]).tag_name == "div"
 
     def test_comment_inside_element(self):
         roots = _parse("<div><!-- comment --><span>x</span></div>")
@@ -257,7 +259,7 @@ class TestLenientUnknownTags:
 
     def test_case_normalized_to_lower(self):
         roots = _parse("<DIV></DIV>")
-        assert roots[0].tag_name == "div"
+        assert cast("Any", roots[0]).tag_name == "div"
 
     def test_uppercase_void(self):
         roots = _parse("<BR>")
@@ -614,7 +616,7 @@ class TestMalformedHtmlErrors:
     def test_well_formed_template_passes(self):
         roots = parse_template("<div><p>hi</p></div>")
         assert len(roots) == 1
-        assert roots[0].tag_name == "div"
+        assert cast("Any", roots[0]).tag_name == "div"
 
 
 class TestDirectiveParagraphStripping:
@@ -681,21 +683,21 @@ class TestRcdataPinning:
     def test_textarea_markup_parsed_as_text(self):
         roots = parse_template("<div><textarea><b>x</b></textarea></div>")
         div = roots[0]
-        textarea = div.children[0]
+        textarea = cast("Any", div).children[0]
         assert textarea.tag_name == "textarea"
         assert len(textarea.children) == 1
         text_node = textarea.children[0]
         assert isinstance(text_node, TemplateText)
-        assert text_node.parts[0].text == "<b>x</b>"
+        assert cast("Any", text_node.parts[0]).text == "<b>x</b>"
 
     def test_title_markup_parsed_as_text(self):
         roots = parse_template("<div><title><b>y</b></title></div>")
-        title = roots[0].children[0]
+        title = cast("Any", roots[0]).children[0]
         assert title.tag_name == "title"
         assert len(title.children) == 1
         text_node = title.children[0]
         assert isinstance(text_node, TemplateText)
-        assert text_node.parts[0].text == "<b>y</b>"
+        assert cast("Any", text_node.parts[0]).text == "<b>y</b>"
 
 
 class TestRawBlock:

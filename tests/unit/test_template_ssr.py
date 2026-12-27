@@ -3,6 +3,7 @@ from __future__ import annotations
 import html as html_module
 import json
 import re
+from typing import Any, cast
 
 from webcompy.components import define_component
 from webcompy.signal import ReactiveList, Signal, use_reactive_dict, use_state
@@ -139,7 +140,7 @@ class TestTemplateHydrationAdoption:
 
         sig = Signal("hello")
         template_roots = parse_template("<p>{{ v }}</p>")
-        element = bind_element(template_roots[0], {"v": sig})
+        element = cast("Any", bind_element)(template_roots[0], {"v": sig})
         text_el = element._children[0]
 
         parent = _FakeRootElement("div", {}, {}, None, None)

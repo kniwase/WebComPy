@@ -1,3 +1,4 @@
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -189,13 +190,13 @@ class TestDeferredComponentRegistration:
         app1 = WebComPyApp(root_component=DeferredPage, config=WebComPyAppConfig())
         configure_server_context(app1)
         ctx1 = app1.create_render_context()
-        assert "DeferredPage" in ctx1._component_store.components
+        assert "DeferredPage" in cast("Any", ctx1._component_store).components
         ctx1.dispose()
 
         app2 = WebComPyApp(root_component=DeferredPage, config=WebComPyAppConfig())
         configure_server_context(app2)
         ctx2 = app2.create_render_context()
-        assert "DeferredPage" not in ctx2._component_store.components
+        assert "DeferredPage" not in cast("Any", ctx2._component_store).components
         ctx2.dispose()
 
     def test_same_app_later_contexts_receive_import_time_components(self):
@@ -208,11 +209,11 @@ class TestDeferredComponentRegistration:
         app = WebComPyApp(root_component=DeferredPage, config=WebComPyAppConfig())
         configure_server_context(app)
         ctx1 = app.create_render_context()
-        assert "DeferredPage" in ctx1._component_store.components
+        assert "DeferredPage" in cast("Any", ctx1._component_store).components
         ctx1.dispose()
 
         ctx2 = app.create_render_context()
-        assert "DeferredPage" in ctx2._component_store.components
+        assert "DeferredPage" in cast("Any", ctx2._component_store).components
         ctx2.dispose()
 
     def test_registered_flag_set_after_registration(self):
@@ -242,7 +243,7 @@ class TestDeferredComponentRegistration:
         app1 = WebComPyApp(root_component=DeferredPage, config=WebComPyAppConfig())
         configure_server_context(app1)
         ctx1 = app1.create_render_context()
-        assert "DeferredPage" in ctx1._component_store.components
+        assert "DeferredPage" in cast("Any", ctx1._component_store).components
         ctx1.dispose()
 
         manual_scope = DIScope()
@@ -257,7 +258,7 @@ class TestDeferredComponentRegistration:
         app2 = WebComPyApp(root_component=DeferredPage, config=WebComPyAppConfig())
         configure_server_context(app2)
         ctx2 = app2.create_render_context()
-        assert "DeferredPage" not in ctx2._component_store.components
+        assert "DeferredPage" not in cast("Any", ctx2._component_store).components
         ctx2.dispose()
 
 
@@ -349,7 +350,7 @@ class TestHtmlAttrs:
 
             def _register_ports(self) -> None:
                 super()._register_ports()
-                self._di_scope.provide(DOM_PORT_KEY, mock_dom)
+                cast("Any", self._di_scope).provide(DOM_PORT_KEY, mock_dom)
 
         app = _make_app()
         app._render_context_class = _LiveClientCtx

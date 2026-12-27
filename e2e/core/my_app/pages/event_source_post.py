@@ -3,11 +3,12 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat
 from webcompy.realtime import use_event_source
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed
 
 
 @define_component()
-def EventSourcePostPage(context: ComponentContext[None]):
+def EventSourcePostPage(context: ComponentContext[RouterContext]):
     context.set_title("EventSource POST - E2E")
 
     es = use_event_source(

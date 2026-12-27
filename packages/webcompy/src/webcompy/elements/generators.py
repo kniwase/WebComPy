@@ -8,6 +8,7 @@ from typing import (
     TypeAlias,
     TypedDict,
     TypeVar,
+    cast,
     overload,
 )
 
@@ -71,7 +72,7 @@ def repeat(
         A ``RepeatElement`` that re-renders as the sequence changes.
 
     """
-    return RepeatElement(sequence, template, key)  # type: ignore[arg-type]
+    return RepeatElement(cast("Any", sequence), cast("Any", template), cast("Any", key))
 
 
 class SwitchCase(TypedDict):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any, cast
 
 import e2e.core.conftest as core_conftest
 import e2e.docs.conftest as docs_conftest
@@ -46,7 +47,7 @@ def test_e2e_guard_message_mentions_script_and_env_var(monkeypatch) -> None:
 
     monkeypatch.delenv("WEBCOMPY_RUN_E2E", raising=False)
     with pytest.raises(pytest.UsageError) as exc_info:
-        pytest_configure(SimpleNamespace())  # type: ignore[arg-type]
+        pytest_configure(cast("Any", SimpleNamespace()))
     message = str(exc_info.value)
     assert "scripts/run-e2e-tests.sh" in message
     assert "WEBCOMPY_RUN_E2E=1" in message

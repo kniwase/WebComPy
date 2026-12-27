@@ -11,7 +11,7 @@ import types
 import warnings
 from collections.abc import Coroutine
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 
@@ -186,7 +186,7 @@ def pyscript_window_trap(monkeypatch: pytest.MonkeyPatch) -> None:
             raise AssertionError("pyscript.context.window must not be accessed")
 
     trap_mod = types.ModuleType("pyscript")
-    trap_mod.context = _ContextTrap()  # type: ignore[attr-defined]
+    cast("Any", trap_mod).context = _ContextTrap()
     monkeypatch.setitem(sys.modules, "pyscript", trap_mod)
 
 
@@ -273,7 +273,7 @@ class TestLiveClientContextCPython:
             config=WebComPyAppConfig(hydrate=True),
             _render_context_class=_LiveClientRenderContext,
         )
-        app._test_dom_port = dom_port  # type: ignore[attr-defined]
+        cast("Any", app)._test_dom_port = dom_port
         assert app._hydrate is False
 
         theme_sig = Signal("light")
@@ -287,7 +287,7 @@ class TestLiveClientContextCPython:
             ctx.set_title("Live Title")
 
             await ctx._root._render()
-            scheduler = ctx._di_scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            scheduler = cast("Any", ctx._di_scope).inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.drain()
 
             assert client_only_calls == ["client"]
@@ -364,7 +364,7 @@ class TestLiveClientContextCPython:
             _render_context_class=_LiveClientRenderContext,
         )
         resource_port = _RecordingResourcePort()
-        app._test_resource_port = resource_port  # type: ignore[attr-defined]
+        cast("Any", app)._test_resource_port = resource_port
 
         caplog.set_level(logging.INFO, logger="uvicorn")
         ctx = app.create_render_context("/")
@@ -383,7 +383,7 @@ class TestLiveClientContextCPython:
 
             assert ctx._router is not None
             ctx._router.preload_route("/")
-            scheduler = ctx._di_scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            scheduler = cast("Any", ctx._di_scope).inject(ASYNC_SCHEDULER_PORT_KEY)
             asyncio.run(scheduler.drain())
             assert resource_port.preloaded == [("docs/intro.md",)]
         finally:
@@ -420,11 +420,11 @@ class TestLiveClientContextCPython:
             config=WebComPyAppConfig(hydrate=False),
             _render_context_class=_LiveClientRenderContext,
         )
-        app._test_worker_port = worker_port  # type: ignore[attr-defined]
-        app._test_event_source_port = es_port  # type: ignore[attr-defined]
-        app._test_websocket_port = ws_port  # type: ignore[attr-defined]
-        app._test_fetch_port = fetch_port  # type: ignore[attr-defined]
-        app._test_scheduler_port = live_scheduler  # type: ignore[attr-defined]
+        cast("Any", app)._test_worker_port = worker_port
+        cast("Any", app)._test_event_source_port = es_port
+        cast("Any", app)._test_websocket_port = ws_port
+        cast("Any", app)._test_fetch_port = fetch_port
+        cast("Any", app)._test_scheduler_port = live_scheduler
 
         ctx = app.create_render_context("/")
         try:
@@ -499,7 +499,7 @@ class TestLiveClientContextCPython:
             config=WebComPyAppConfig(hydrate=False),
             _render_context_class=_LiveClientRenderContext,
         )
-        app._test_scheduler_port = _LiveLoopSchedulerPort()  # type: ignore[attr-defined]
+        cast("Any", app)._test_scheduler_port = _LiveLoopSchedulerPort()
         ctx = app.create_render_context("/")
         try:
             noop_worker = ServerWorkerPort()
@@ -515,12 +515,12 @@ class TestLiveClientContextCPython:
             assert noop_ws.noop is True
             assert noop_fetch.noop is True
 
-            ctx._di_scope.provide(WORKER_PORT_KEY, noop_worker)
-            ctx._di_scope.provide(EVENT_SOURCE_PORT_KEY, noop_es)
-            ctx._di_scope.provide(WEBSOCKET_PORT_KEY, noop_ws)
-            ctx._di_scope.provide(FETCH_PORT_KEY, noop_fetch)
-            ctx._di_scope.provide(RPC_REGISTRY_KEY, ProcedureRegistry())
-            assert isinstance(ctx._di_scope.inject(_COMPONENT_STORE_KEY), object)
+            cast("Any", ctx._di_scope).provide(WORKER_PORT_KEY, noop_worker)
+            cast("Any", ctx._di_scope).provide(EVENT_SOURCE_PORT_KEY, noop_es)
+            cast("Any", ctx._di_scope).provide(WEBSOCKET_PORT_KEY, noop_ws)
+            cast("Any", ctx._di_scope).provide(FETCH_PORT_KEY, noop_fetch)
+            cast("Any", ctx._di_scope).provide(RPC_REGISTRY_KEY, ProcedureRegistry())
+            assert isinstance(cast("Any", ctx._di_scope).inject(_COMPONENT_STORE_KEY), object)
 
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")

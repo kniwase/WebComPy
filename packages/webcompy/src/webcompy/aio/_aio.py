@@ -7,7 +7,7 @@ from collections.abc import Callable, Coroutine
 from re import compile as re_compile
 from re import escape as re_escape
 from traceback import TracebackException
-from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar
+from typing import Any, Generic, ParamSpec, TypeAlias, TypeVar, cast
 
 from webcompy import logging
 from webcompy.utils._environment import IS_BROWSER_MAIN, IS_EMSCRIPTEN, IS_WORKER, is_live_client
@@ -218,5 +218,5 @@ def _resolve_async_callback(callback: Callable[..., Any], value: Any) -> None:
 
             if not getattr(loop, "_nest_asyncio_patched", False):
                 nest_asyncio2.apply(loop)
-                loop._nest_asyncio_patched = True  # type: ignore[attr-defined]
+                cast("Any", loop)._nest_asyncio_patched = True
             loop.run_until_complete(_safe())

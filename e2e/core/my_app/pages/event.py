@@ -1,11 +1,12 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import DomNodeRef
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def EventPage(context: ComponentContext[None]):
+def EventPage(context: ComponentContext[RouterContext]):
     context.set_title("Event - E2E")
 
     click_count = use_state(lambda: 0)

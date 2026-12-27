@@ -5,6 +5,7 @@ import asyncio
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements.generators import suspense
+from webcompy.router import RouterContext
 
 
 @define_component()
@@ -14,7 +15,7 @@ async def AsyncGreeting(context: ComponentContext[None]):
 
 
 @define_component()
-def SuspensePage(context: ComponentContext[None]):
+def SuspensePage(context: ComponentContext[RouterContext]):
     context.set_title("Suspense - E2E")
 
     return html.DIV(

@@ -5,6 +5,7 @@ import importlib.util
 import sys
 import types
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -48,7 +49,7 @@ def _make_app(router=None, base_url: str = "/"):
     from webcompy.app._config import WebComPyAppConfig
 
     return WebComPyApp(
-        root_component=lambda _: None,
+        root_component=cast("Any", lambda _: None),
         router=router,
         config=WebComPyAppConfig(base_url=base_url),
     )
@@ -63,7 +64,7 @@ def _make_router(paths: list[str], mode: str = "history"):
 
     setup.__name__ = "Page"
     pages = [{"path": path, "component": setup} for path in paths]
-    return Router(*pages, mode=mode, preload=False)
+    return Router(*cast("Any", pages), mode=cast("Any", mode), preload=False)
 
 
 def _create_serving(app, build_config, *, mode: str = "prod", static_files: tuple[str, ...] = ()):
@@ -78,7 +79,7 @@ def _create_serving(app, build_config, *, mode: str = "prod", static_files: tupl
         patch("webcompy_cli._server.get_static_files", return_value=static_files),
     ):
         configure_server_context(app)
-        return create_asgi_app(app, build_config, mode=mode)
+        return create_asgi_app(app, build_config, mode=cast("Any", mode))
 
 
 class TestStaticRoutesAsgi:
@@ -326,7 +327,7 @@ class TestStaticRoutesSsg:
 
         fake_mod = types.ModuleType("fake_static_routes_ssg_mod")
         fake_mod.__file__ = str(mod_path)
-        fake_mod.app = app  # type: ignore[attr-defined]
+        cast("Any", fake_mod).app = app
         sys.modules["fake_static_routes_ssg_mod"] = fake_mod
 
         build_config = WebComPyBuildConfig(

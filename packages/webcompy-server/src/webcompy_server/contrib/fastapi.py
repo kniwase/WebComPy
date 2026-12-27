@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager
 from json import dumps as json_dumps
 from typing import TYPE_CHECKING, Any, Literal
@@ -63,7 +63,7 @@ class _FastAPILifespanCallable:
         return self.runner.server_scope
 
     @contextlib.asynccontextmanager
-    async def __call__(self, app: Any) -> AsyncIterator[Any]:
+    async def __call__(self, app: Any) -> AsyncGenerator[Any]:
         await self.runner.startup()
         try:
             if self._host_lifespan is not None:

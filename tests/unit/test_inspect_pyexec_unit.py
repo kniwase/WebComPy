@@ -1,5 +1,7 @@
 """Unit tests for the ``webcompy inspect pyexec`` CLI wiring."""
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy_cli._inspect import get_inspect_parser
@@ -117,11 +119,11 @@ def test_cmd_query_count_and_property_validation(monkeypatch, capsys):
     monkeypatch.setattr(inspect_module, "_close_browser", lambda _pw, _b, _p: closed.append(True))
 
     args = SimpleNamespace(url="http://localhost/", selector=".missing", property="count", wait_for=None)
-    inspect_module.cmd_query(args)
+    inspect_module.cmd_query(cast("Any", args))
     assert json.loads(capsys.readouterr().out) == {"results": [0]}
 
     elements.extend([_FakeElement("a"), _FakeElement("b")])
-    inspect_module.cmd_query(args)
+    inspect_module.cmd_query(cast("Any", args))
     assert json.loads(capsys.readouterr().out) == {"results": [2]}
 
     for prop, expected in (
@@ -131,7 +133,7 @@ def test_cmd_query_count_and_property_validation(monkeypatch, capsys):
         ("visible", [True, True]),
     ):
         inspect_module.cmd_query(
-            SimpleNamespace(url="http://localhost/", selector=".item", property=prop, wait_for=None)
+            cast("Any", SimpleNamespace(url="http://localhost/", selector=".item", property=prop, wait_for=None))
         )
         assert json.loads(capsys.readouterr().out) == {"results": expected}
 
@@ -140,7 +142,10 @@ def test_cmd_query_count_and_property_validation(monkeypatch, capsys):
     for bad_prop in ("bogus", "attr:"):
         with pytest.raises(SystemExit) as exc_info:
             inspect_module.cmd_query(
-                SimpleNamespace(url="http://localhost/", selector=".missing", property=bad_prop, wait_for=None)
+                cast(
+                    "Any",
+                    SimpleNamespace(url="http://localhost/", selector=".missing", property=bad_prop, wait_for=None),
+                )
             )
         assert exc_info.value.code == 1
         err_payload = json.loads(capsys.readouterr().out)

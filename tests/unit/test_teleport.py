@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from html.parser import HTMLParser
+from typing import Any, cast
 
 import pytest
 
@@ -285,6 +286,7 @@ class TestTeleportSharedTargetReindex:
 
         dom_port, _, _ = fake_browser_full
         scope = _active_di_scope.get()
+        assert scope is not None
         scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
         scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
         scope.provide(CUSTOM_ELEMENT_PORT_KEY, FakeCustomElementPort())
@@ -310,7 +312,7 @@ class TestTeleportSharedTargetReindex:
             def _get_belonging_components(self):
                 return ()
 
-        parent._parent = _Root()
+        parent._parent = cast("Any", _Root())
         for idx, teleport in enumerate((teleport_a, teleport_b)):
             teleport._parent = parent
             teleport._node_idx = idx
@@ -354,6 +356,7 @@ class TestTeleportSharedTargetReindex:
 
         dom_port, _, _ = fake_browser_full
         scope = _active_di_scope.get()
+        assert scope is not None
         scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
         scope.provide(_HEAD_PROPS_KEY, HeadPropsStore())
 
@@ -382,7 +385,7 @@ class TestTeleportSharedTargetReindex:
             def _get_belonging_components(self):
                 return ()
 
-        parent._parent = _Root()
+        parent._parent = cast("Any", _Root())
         for idx, teleport in enumerate((teleport_a, teleport_c)):
             teleport._parent = parent
             teleport._node_idx = idx
@@ -1000,7 +1003,7 @@ class _FakeDOMParser(HTMLParser):
             self._stack[-1].appendChild(FakeDOMNode("#text", text_content=data))
 
 
-def _find_by_id(node: FakeDOMNode, element_id: str) -> FakeDOMNode | None:
+def _find_by_id(node: Any, element_id: str) -> FakeDOMNode | None:
     if node.getAttribute("id") == element_id:
         return node
     for i in range(node.childNodes.length):
@@ -1010,7 +1013,7 @@ def _find_by_id(node: FakeDOMNode, element_id: str) -> FakeDOMNode | None:
     return None
 
 
-def _mark_prerendered(node: FakeDOMNode) -> None:
+def _mark_prerendered(node: Any) -> None:
     node.__webcompy_prerendered_node__ = True
     for i in range(node.childNodes.length):
         _mark_prerendered(node.childNodes[i])
@@ -1073,7 +1076,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        div._parent = _PageRoot()
+        div._parent = cast("Any", _PageRoot())
 
         for child in div._children:
             child._hydrate_node()
@@ -1157,7 +1160,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        div._parent = _PageRoot()
+        div._parent = cast("Any", _PageRoot())
 
         for child in div._children:
             child._hydrate_node()
@@ -1241,7 +1244,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        div._parent = _PageRoot()
+        div._parent = cast("Any", _PageRoot())
 
         for child in div._children:
             child._hydrate_node()
@@ -1325,7 +1328,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        div._parent = _PageRoot()
+        div._parent = cast("Any", _PageRoot())
 
         for child in div._children:
             child._hydrate_node()
@@ -1380,7 +1383,7 @@ class TestTeleportSSRHydrationRoundTrip:
 
     def _build_hydration_pair(self, monkeypatch, dom_port, page_div, props: dict, child_id: str, text: str):
         monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
-        teleport = Teleport(props, Element("div", {"id": child_id}, {}, None, [TextElement(text)]))
+        teleport = Teleport(cast("Any", props), Element("div", {"id": child_id}, {}, None, [TextElement(text)]))
         wrapper = Element("div", {}, {}, None, None)
         wrapper._node_cache = page_div
         wrapper._mounted = True
@@ -1435,7 +1438,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        page_root._parent = _PageRoot()
+        page_root._parent = cast("Any", _PageRoot())
 
         teleport_a = Teleport({"to": "body"}, Element("div", {"id": "modal-a"}, {}, None, [TextElement("CONTENT-A")]))
         teleport_a._parent = page_root
@@ -1486,7 +1489,7 @@ class TestTeleportSSRHydrationRoundTrip:
             def _get_belonging_components(self):
                 return ()
 
-        page_root._parent = _PageRoot()
+        page_root._parent = cast("Any", _PageRoot())
 
         teleport_a = Teleport({"to": "body"}, Element("div", {"id": "modal-a"}, {}, None, [TextElement("CONTENT-A")]))
         teleport_a._parent = page_root
@@ -1746,20 +1749,20 @@ class TestTeleportLiveDOMAnchoring:
         dom_port._body.appendChild(page_div)
 
         proxy_port = _ProxyWrappedDOMPort(dom_port)
-        _active_di_scope.get().provide(DOM_PORT_KEY, proxy_port)
+        cast("Any", _active_di_scope.get()).provide(DOM_PORT_KEY, proxy_port)
         monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
 
         root = Element("div", {}, {}, None, None)
-        root._node_cache = _DistinctProxyDOMNode(page_div)
+        root._node_cache = cast("Any", _DistinctProxyDOMNode(page_div))
         root._mounted = True
 
         a_items = ReactiveList(["A1"])
         b_items = ReactiveList(["B1"])
         tp_a = Teleport({"to": "body"}, repeat(a_items, lambda x: html.DIV({"data-p": "a"}, x)))
         tp_b = Teleport({"to": "body"}, repeat(b_items, lambda x: html.DIV({"data-p": "b"}, x)))
-        tp_a._parent = root
+        tp_a._parent = cast("Any", root)
         tp_a._node_idx = 0
-        tp_b._parent = root
+        tp_b._parent = cast("Any", root)
         tp_b._node_idx = 1
 
         tp_a._hydrate_node()
@@ -1771,8 +1774,8 @@ class TestTeleportLiveDOMAnchoring:
         registry = inject(_TELEPORT_REGISTRY_KEY)
         shared = registry.shared_target_teleports(_DistinctProxyDOMNode(dom_port._body))
         assert shared == [tp_a, tp_b]
-        assert _mounted_direct_count(_DistinctProxyDOMNode(dom_port._body), tp_a) == 1
-        assert _mounted_direct_count(_DistinctProxyDOMNode(dom_port._body), tp_b) == 1
+        assert _mounted_direct_count(cast("Any", _DistinctProxyDOMNode(dom_port._body)), tp_a) == 1
+        assert _mounted_direct_count(cast("Any", _DistinctProxyDOMNode(dom_port._body)), tp_b) == 1
 
         a_items.append("A2")
         b_items.append("B2")
@@ -1829,9 +1832,9 @@ class TestTeleportLiveDOMAnchoring:
         b_items = ReactiveList(["B1"])
         tp_a = Teleport({"to": "body"}, repeat(a_items, lambda x: html.DIV({"data-tag": "a"}, x)))
         tp_b = Teleport({"to": "body"}, repeat(b_items, lambda x: html.DIV({"data-tag": "b"}, x)))
-        tp_a._parent = root
+        tp_a._parent = cast("Any", root)
         tp_a._node_idx = 0
-        tp_b._parent = root
+        tp_b._parent = cast("Any", root)
         tp_b._node_idx = 1
 
         tp_a._hydrate_node()
@@ -1932,9 +1935,9 @@ class TestTeleportLiveDOMAnchoring:
                 lambda: html.DIV({"id": "search-modal"}, "Search") if modal_open.value else None,
             ),
         )
-        tp_nav._parent = root
+        tp_nav._parent = cast("Any", root)
         tp_nav._node_idx = 0
-        tp_modal._parent = root
+        tp_modal._parent = cast("Any", root)
         tp_modal._node_idx = 1
 
         tp_nav._hydrate_node()
@@ -2019,7 +2022,7 @@ class TestTeleportLiveDOMAnchoring:
             ]
         )
         tp = Teleport({"to": "body"}, frag)
-        tp._parent = root
+        tp._parent = cast("Any", root)
         tp._node_idx = 0
 
         await tp._render()
@@ -2033,7 +2036,7 @@ class TestTeleportLiveDOMAnchoring:
         assert foreign_br.parentNode is body
 
         ctx = _FakeHydrationCtx()
-        token = _active_app_context.set(ctx)  # type: ignore[arg-type]
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             assert isinstance(frag, DynamicElement)
             frag._node_idx = 0
@@ -2048,7 +2051,7 @@ class TestTeleportLiveDOMAnchoring:
 
         inline_child = FragmentElement([TextElement("inline")])
         inline_tp = Teleport({"to": "#does-not-exist"}, inline_child)
-        inline_tp._parent = root
+        inline_tp._parent = cast("Any", root)
         inline_tp._node_idx = 0
         await inline_tp._render()
         assert inline_tp._inline is True
@@ -2069,8 +2072,8 @@ class TestTeleportLiveDOMAnchoring:
         n2 = _FakeJsNull()
         real_node = FakeDOMNode("div")
         assert n1 == n2
-        assert _same_dom_node(n1, n2) is False  # type: ignore[arg-type]
-        assert _same_dom_node(n1, real_node) is False  # type: ignore[arg-type]
+        assert _same_dom_node(cast("Any", n1), cast("Any", n2)) is False
+        assert _same_dom_node(cast("Any", n1), real_node) is False
         assert _same_dom_node(None, None) is False
         assert _same_dom_node(real_node, real_node) is True
 
@@ -2132,7 +2135,7 @@ class TestTeleportLiveDOMAnchoring:
         )
         tp2 = Teleport({"to": "body"}, html.DIV({"id": "tp2-el"}, "third"))
         for idx, tp in enumerate((tp0, tp1, tp2)):
-            tp._parent = root
+            tp._parent = cast("Any", root)
             tp._node_idx = idx
             tp._hydrate_node()
 
@@ -2168,7 +2171,7 @@ class TestTeleportLiveDOMAnchoring:
         falsy_live.setAttribute("id", "falsy-form")
 
         assert _is_null_dom_node(None) is True
-        assert _is_null_dom_node(_FakeJsNull()) is True  # type: ignore[arg-type]
+        assert _is_null_dom_node(cast("Any", _FakeJsNull())) is True
         assert _is_null_dom_node(falsy_live) is False
         assert _same_dom_node(falsy_live, falsy_live) is True
 
@@ -2181,9 +2184,9 @@ class TestTeleportLiveDOMAnchoring:
         form_el._node_cache = falsy_live
         tp0 = Teleport({"to": "body"}, form_el)
         tp1 = Teleport({"to": "body"}, html.DIV({"id": "after-form"}, "after"))
-        tp0._parent = root
+        tp0._parent = cast("Any", root)
         tp0._node_idx = 0
-        tp1._parent = root
+        tp1._parent = cast("Any", root)
         tp1._node_idx = 1
 
         await tp0._render()
@@ -2213,7 +2216,7 @@ class TestTeleportAsyncAnchorAdoption:
             def _get_belonging_components(self):
                 return ()
 
-        parent._parent = _Root()
+        parent._parent = cast("Any", _Root())
         return parent
 
     def test_init_node_returns_fresh_anchor_when_not_live(self, monkeypatch, fake_browser_full):

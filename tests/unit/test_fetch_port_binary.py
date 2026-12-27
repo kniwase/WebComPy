@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -214,7 +214,7 @@ async def test_browser_websocket_port_binary_type_and_payload(monkeypatch: pytes
         on_error=lambda: None,
         on_close=lambda _c, _r, _w: None,
     )
-    assert conn._ws.binaryType == "arraybuffer"  # type: ignore[attr-defined]
+    assert cast("Any", conn)._ws.binaryType == "arraybuffer"
     listeners["message"](SimpleNamespace(data=b"\x00\xffWCPB"))
     assert received_bin == [b"\x00\xffWCPB"]
     conn.send(b"\x01\x02")
@@ -260,7 +260,7 @@ async def test_server_fetch_port_stream_bytes_and_hydration_exclusion() -> None:
             return
 
     port = ServerFetchPort()
-    port.configure(asgi_app)
+    port.configure(cast("Any", asgi_app))
     try:
         json_res = await port.fetch("/json")
         assert json_res.text == '{"ok":true}'
@@ -345,7 +345,7 @@ async def test_server_byte_fetch_stream_sync_close_releases_and_stops_pending_an
             await gate.wait()
             yield b"never"
 
-    stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), _FakeResponse())  # type: ignore[arg-type]
+    stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), cast("Any", _FakeResponse()))
     assert await stream.__anext__() == b"first"
 
     pending = asyncio.create_task(stream.__anext__())
@@ -369,7 +369,7 @@ async def test_server_byte_fetch_stream_sync_close_releases_and_stops_pending_an
         await send({"type": "http.response.body", "body": b"\x03\x04", "more_body": False})
 
     port = ServerFetchPort()
-    port.configure(blocking_asgi)
+    port.configure(cast("Any", blocking_asgi))
     try:
         byte_stream = await port.stream_bytes("/s", method="POST", body=b"req")
         byte_stream.close()
@@ -404,7 +404,7 @@ def test_fake_websocket_port_emit_binary_legacy_positional_protocols() -> None:
         on_close=lambda _c, _r, _w: None,
     )
 
-    ws_port.emit_binary("/ws", ("v1",))  # type: ignore[arg-type]
+    ws_port.emit_binary("/ws", cast("Any", ("v1",)))
     assert got_v1 == [b""]
     assert got_v2 == []
 
@@ -454,7 +454,7 @@ async def test_textual_media_types_preserve_response_text_and_transfer_eligibili
         await send({"type": "http.response.body", "body": body})
 
     port = ServerFetchPort()
-    port.configure(app)
+    port.configure(cast("Any", app))
     try:
         ndjson_res = await port.fetch("/events.ndjson")
         yaml_res = await port.fetch("/config.yaml")
@@ -503,7 +503,7 @@ async def test_server_fetch_cache_isolates_accept_headers_under_content_negotiat
         await send({"type": "http.response.body", "body": b'{"format":"json"}'})
 
     port_a = ServerFetchPort()
-    port_a.configure(negotiated_app)
+    port_a.configure(cast("Any", negotiated_app))
     try:
         r_wcpb = await port_a.fetch(
             "/rpc",
@@ -540,7 +540,7 @@ async def test_server_fetch_cache_isolates_accept_headers_under_content_negotiat
 
     calls.clear()
     port_b = ServerFetchPort()
-    port_b.configure(negotiated_app)
+    port_b.configure(cast("Any", negotiated_app))
     try:
         r_json_first = await port_b.fetch(
             "/rpc",
@@ -604,7 +604,7 @@ async def test_server_byte_fetch_stream_avoids_bare_task_scheduling_and_routes_v
     scope.provide(ASYNC_SCHEDULER_PORT_KEY, scheduler)
     token = _active_di_scope.set(scope)
     try:
-        stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), _FakeResponse())  # type: ignore[arg-type]
+        stream = _ServerByteFetchStream(200, {}, True, _FakeCM(), cast("Any", _FakeResponse()))
         stream.close()
         assert not released.is_set()
         await scheduler.await_pending()

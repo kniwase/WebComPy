@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -33,7 +33,7 @@ class _RecordingPort(FetchPort):
         self.calls: list[dict[str, Any]] = []
         self._text = text
 
-    async def fetch(
+    async def fetch(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -50,7 +50,7 @@ class _StreamRecordingPort(_RecordingPort):
         super().__init__(text)
         self.stream_calls: list[dict[str, Any]] = []
 
-    async def stream(
+    async def stream(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -196,7 +196,7 @@ def test_stream_metadata_available_before_consumption() -> None:
         stream = await next(request)
         observed.append((stream.status_code, stream.ok))
         chunks = [chunk async for chunk in stream]
-        observed.append((len(chunks), -1))
+        observed.append((len(chunks), cast("Any", -1)))
         return stream
 
     registry.use(inspect)
@@ -263,7 +263,7 @@ def test_delegation_populate_from_transfer_and_noop() -> None:
         def populate_from_transfer(self, data: dict[str, Any]) -> None:
             seeded.append(data)
 
-        async def fetch(
+        async def fetch(  # ty: ignore[incompatible-method-override]
             self,
             url: str,
             *,

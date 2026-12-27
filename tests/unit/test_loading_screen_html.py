@@ -1,4 +1,5 @@
 import logging
+from typing import Any, cast
 
 import pytest
 
@@ -416,46 +417,46 @@ class TestLoadingFadeResolution:
 
         node = _FakeNode({"data-wc-fade": "500"})
         app = self._app_with_loading(250)
-        assert _loading_fade_ms(node, app) == 500
+        assert _loading_fade_ms(cast("Any", node), app) == 500
 
     def test_config_fallback_when_attr_missing(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({})
         app = self._app_with_loading(400)
-        assert _loading_fade_ms(node, app) == 400
+        assert _loading_fade_ms(cast("Any", node), app) == 400
 
     def test_default_when_no_config(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({})
         app = _make_app()
-        assert _loading_fade_ms(node, app) == 250
+        assert _loading_fade_ms(cast("Any", node), app) == 250
 
     def test_default_when_no_app(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({})
-        assert _loading_fade_ms(node, None) == 250
+        assert _loading_fade_ms(cast("Any", node), None) == 250
 
     def test_invalid_attr_falls_back(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({"data-wc-fade": "abc"})
         app = self._app_with_loading(300)
-        assert _loading_fade_ms(node, app) == 300
+        assert _loading_fade_ms(cast("Any", node), app) == 300
 
     def test_attr_clamped_to_max(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({"data-wc-fade": "999999"})
-        assert _loading_fade_ms(node, None) == 10000
+        assert _loading_fade_ms(cast("Any", node), None) == 10000
 
     def test_negative_attr_clamped_to_zero(self):
         from webcompy.app._root_component import _loading_fade_ms
 
         node = _FakeNode({"data-wc-fade": "-5"})
-        assert _loading_fade_ms(node, None) == 0
+        assert _loading_fade_ms(cast("Any", node), None) == 0
 
 
 class TestLoadingWakeTiming:

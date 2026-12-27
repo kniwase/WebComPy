@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -14,6 +14,7 @@ from webcompy.elements.types._transition import TransitionElement
 from webcompy.exception import WebComPyException
 from webcompy.signal import Signal
 from webcompy_testing import TestRenderer, create_test_app, render_app_html
+from webcompy_testing._ports import FakeTransitionPort
 
 
 class _FakeRootElement(Element):
@@ -21,11 +22,17 @@ class _FakeRootElement(Element):
     _get_belonging_components = lambda self: ()
 
 
+def _tp(result: Any) -> FakeTransitionPort:
+    port = result.transition_port
+    assert port is not None
+    return port
+
+
 def _box_classes(result, testid: str) -> list[str]:
     node = result.find_by_attribute("data-testid", testid)
     if node is None:
         return []
-    return (node.getAttribute("class") or "").split()
+    return list((node.getAttribute("class") or "").split())
 
 
 def _wrapper_box_classes(result, testid: str) -> list[str]:
@@ -33,7 +40,7 @@ def _wrapper_box_classes(result, testid: str) -> list[str]:
     if node is None:
         return []
     wrapper = node.parentNode
-    return (wrapper.getAttribute("class") or "").split()
+    return list((wrapper.getAttribute("class") or "").split())
 
 
 def _toggle_root(show: Signal[bool], name: str = "fade", duration: int | None = 100):
@@ -63,14 +70,14 @@ class TestEnterSequence:
             assert box is not None
             assert _box_classes(result, "box") == ["fade-enter-from"]
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             classes = _box_classes(result, "box")
             assert "fade-enter-from" not in classes
             assert "fade-enter-active" in classes
             assert "fade-enter-to" in classes
             assert result.find_by_attribute("data-testid", "box") is box
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert _box_classes(result, "box") == []
             assert result.find_by_attribute("data-testid", "box") is box
 
@@ -80,8 +87,8 @@ class TestEnterSequence:
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
             assert _box_classes(result, "box") == []
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(1000)
+            _tp(result).flush_frame()
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box") == []
 
     def test_same_tag_update_patches_without_classes(self) -> None:
@@ -102,8 +109,8 @@ class TestEnterSequence:
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
             text.value = "b"
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(1000)
+            _tp(result).flush_frame()
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box") == []
             assert result.find_by_attribute("data-testid", "box") is box
             assert box.textContent == "b"
@@ -133,8 +140,8 @@ class TestEnterSequence:
             assert box is not None
             assert result.find_by_attribute("data-testid", "inner-a") is not None
             flag.value = False
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(1000)
+            _tp(result).flush_frame()
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box") == []
             assert result.find_by_attribute("data-testid", "box") is box
             assert result.find_by_attribute("data-testid", "inner-a") is None
@@ -177,8 +184,8 @@ class TestEnterSequence:
             assert events == ["before-a", "after-a"]
             events.clear()
             flag.value = False
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(1000)
+            _tp(result).flush_frame()
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box-b") == []
             assert result.find_by_attribute("data-testid", "box-a") is None
             assert result.find_by_attribute("data-testid", "box-b") is not None
@@ -214,14 +221,14 @@ class TestLeaveSequence:
             assert _box_classes(result, "box") == ["fade-leave-from"]
             assert result.find_by_attribute("data-testid", "box") is not None
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             classes = _box_classes(result, "box")
             assert "fade-leave-from" not in classes
             assert "fade-leave-active" in classes
             assert "fade-leave-to" in classes
             assert result.find_by_attribute("data-testid", "box") is not None
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def test_leave_destroys_child_consumers_and_no_orphans(self) -> None:
@@ -250,8 +257,8 @@ class TestLeaveSequence:
         with TestRenderer.render(TestRoot) as result:
             assert counter.consumers is not None
             show.value = False
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(100)
+            _tp(result).flush_frame()
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
             assert counter.consumers is None
             assert destroyed == [1]
@@ -264,10 +271,11 @@ class TestDurationResolution:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show, duration=50)) as result:
             show.value = True
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             box = result.find_by_attribute("data-testid", "box")
-            result.transition_port.set_style(box, "transition-duration", "10000ms")
-            result.transition_port.advance_time(50)
+            assert box is not None
+            _tp(result).set_style(box, "transition-duration", "10000ms")
+            _tp(result).advance_time(50)
             assert _box_classes(result, "box") == []
 
     def test_computed_style_duration_used_when_no_prop(self) -> None:
@@ -275,10 +283,11 @@ class TestDurationResolution:
         with TestRenderer.render(_toggle_root(show, duration=None)) as result:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
-            result.transition_port.set_style(box, "transition-duration", "150ms")
-            result.transition_port.flush_frame()
+            assert box is not None
+            _tp(result).set_style(box, "transition-duration", "150ms")
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(150)
+            _tp(result).advance_time(150)
             assert _box_classes(result, "box") == []
 
     def test_animation_duration_plus_delay_used(self) -> None:
@@ -286,12 +295,13 @@ class TestDurationResolution:
         with TestRenderer.render(_toggle_root(show, duration=None)) as result:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
-            result.transition_port.set_style(box, "animation-duration", "1s")
-            result.transition_port.set_style(box, "animation-delay", "250ms")
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(1249)
+            assert box is not None
+            _tp(result).set_style(box, "animation-duration", "1s")
+            _tp(result).set_style(box, "animation-delay", "250ms")
+            _tp(result).flush_frame()
+            _tp(result).advance_time(1249)
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(1)
+            _tp(result).advance_time(1)
             assert _box_classes(result, "box") == []
 
     def test_multi_property_duration_repeats_last_delay(self) -> None:
@@ -299,12 +309,13 @@ class TestDurationResolution:
         with TestRenderer.render(_toggle_root(show, duration=None)) as result:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
-            result.transition_port.set_style(box, "transition-duration", "1s, 2s")
-            result.transition_port.set_style(box, "transition-delay", "500ms")
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(2499)
+            assert box is not None
+            _tp(result).set_style(box, "transition-duration", "1s, 2s")
+            _tp(result).set_style(box, "transition-delay", "500ms")
+            _tp(result).flush_frame()
+            _tp(result).advance_time(2499)
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(1)
+            _tp(result).advance_time(1)
             assert _box_classes(result, "box") == []
 
     def test_animation_multi_property_duration_repeats_last_delay(self) -> None:
@@ -312,12 +323,13 @@ class TestDurationResolution:
         with TestRenderer.render(_toggle_root(show, duration=None)) as result:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
-            result.transition_port.set_style(box, "animation-duration", "1s, 2s")
-            result.transition_port.set_style(box, "animation-delay", "500ms")
-            result.transition_port.flush_frame()
-            result.transition_port.advance_time(2499)
+            assert box is not None
+            _tp(result).set_style(box, "animation-duration", "1s, 2s")
+            _tp(result).set_style(box, "animation-delay", "500ms")
+            _tp(result).flush_frame()
+            _tp(result).advance_time(2499)
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(1)
+            _tp(result).advance_time(1)
             assert _box_classes(result, "box") == []
 
     def test_no_duration_finalizes_immediately_with_warning(self, monkeypatch) -> None:
@@ -332,7 +344,7 @@ class TestDurationResolution:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show, duration=None)) as result:
             show.value = True
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert _box_classes(result, "box") == []
             assert len(warnings) == 1
             assert "no transition or animation duration" in str(warnings[0])
@@ -351,14 +363,14 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "transition-duration", "1s")
-            result.transition_port.set_style(box, "display", "contents")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "transition-duration", "1s")
+            _tp(result).set_style(box, "display", "contents")
+            _tp(result).flush_frame()
             assert len(warnings) == 1
             assert "display" in str(warnings[0])
             assert "contents" in str(warnings[0])
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(1000)
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box") == []
 
     def test_box_generating_child_does_not_warn(self, monkeypatch) -> None:
@@ -375,11 +387,11 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "transition-duration", "1s")
-            result.transition_port.set_style(box, "display", "block")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "transition-duration", "1s")
+            _tp(result).set_style(box, "display", "block")
+            _tp(result).flush_frame()
             assert warnings == []
-            result.transition_port.advance_time(1000)
+            _tp(result).advance_time(1000)
             assert _box_classes(result, "box") == []
 
     def _component_toggle_root(self, show: Signal[bool]):
@@ -415,15 +427,16 @@ class TestDurationResolution:
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
             wrapper = box.parentNode
+            assert wrapper is not None
             assert wrapper.nodeName.lower() == "box-child"
-            result.transition_port.set_style(wrapper, "transition-duration", "1s")
-            result.transition_port.set_style(wrapper, "display", "contents")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(wrapper, "transition-duration", "1s")
+            _tp(result).set_style(wrapper, "display", "contents")
+            _tp(result).flush_frame()
             assert len(warnings) == 1
             assert "display" in str(warnings[0])
             assert "contents" in str(warnings[0])
             assert "fade-enter-active" in _wrapper_box_classes(result, "box")
-            result.transition_port.advance_time(1000)
+            _tp(result).advance_time(1000)
             assert _wrapper_box_classes(result, "box") == []
 
     def test_component_child_with_box_display_does_not_warn(self, monkeypatch) -> None:
@@ -442,11 +455,12 @@ class TestDurationResolution:
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
             wrapper = box.parentNode
-            result.transition_port.set_style(wrapper, "transition-duration", "1s")
-            result.transition_port.set_style(wrapper, "display", "block")
-            result.transition_port.flush_frame()
+            assert wrapper is not None
+            _tp(result).set_style(wrapper, "transition-duration", "1s")
+            _tp(result).set_style(wrapper, "display", "block")
+            _tp(result).flush_frame()
             assert warnings == []
-            result.transition_port.advance_time(1000)
+            _tp(result).advance_time(1000)
             assert _wrapper_box_classes(result, "box") == []
 
     def test_explicit_zero_finalizes_without_warning(self, monkeypatch) -> None:
@@ -461,7 +475,7 @@ class TestDurationResolution:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show, duration=0)) as result:
             show.value = True
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert _box_classes(result, "box") == []
             assert warnings == []
 
@@ -469,9 +483,9 @@ class TestDurationResolution:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show)) as result:
             show.value = True
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert _box_classes(result, "box") == []
 
     def test_end_event_on_node_finalizes_early(self) -> None:
@@ -480,7 +494,7 @@ class TestDurationResolution:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show)) as result:
             show.value = True
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
@@ -511,13 +525,13 @@ class TestDurationResolution:
 
         with TestRenderer.render(TestRoot) as result:
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             inner = result.find_by_attribute("data-testid", "inner")
             box = result.find_by_attribute("data-testid", "box")
             assert inner is not None and box is not None
             inner.dispatchEvent(VirtualDOMEvent("transitionend", bubbles=True))
             assert "fade-leave-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def test_multi_layer_end_events_finalize_only_after_last_layer(self) -> None:
@@ -528,12 +542,12 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "transition-duration", "400ms, 1000ms")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "transition-duration", "400ms, 1000ms")
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
             box.dispatchEvent(VirtualDOMEvent("transitionend", bubbles=True))
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(400)
+            _tp(result).advance_time(400)
             assert "fade-enter-active" in _box_classes(result, "box")
             box.dispatchEvent(VirtualDOMEvent("transitionend", bubbles=True))
             assert _box_classes(result, "box") == []
@@ -546,9 +560,9 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "transition-duration", "0s, 1s")
-            result.transition_port.set_style(box, "transition-delay", "500ms, 0ms")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "transition-duration", "0s, 1s")
+            _tp(result).set_style(box, "transition-delay", "500ms, 0ms")
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
             box.dispatchEvent(VirtualDOMEvent("transitionend", bubbles=True))
             assert "fade-enter-active" in _box_classes(result, "box")
@@ -563,10 +577,10 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "transition-duration", "400ms")
-            result.transition_port.set_style(box, "animation-duration", "1s")
-            result.transition_port.set_style(box, "animation-iteration-count", "infinite")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "transition-duration", "400ms")
+            _tp(result).set_style(box, "animation-duration", "1s")
+            _tp(result).set_style(box, "animation-iteration-count", "infinite")
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
             box.dispatchEvent(VirtualDOMEvent("transitionend", bubbles=True))
             assert _box_classes(result, "box") == []
@@ -577,13 +591,13 @@ class TestDurationResolution:
             show.value = True
             box = result.find_by_attribute("data-testid", "box")
             assert box is not None
-            result.transition_port.set_style(box, "animation-duration", "1s")
-            result.transition_port.set_style(box, "animation-iteration-count", "infinite")
-            result.transition_port.flush_frame()
+            _tp(result).set_style(box, "animation-duration", "1s")
+            _tp(result).set_style(box, "animation-iteration-count", "infinite")
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(999)
+            _tp(result).advance_time(999)
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(1)
+            _tp(result).advance_time(1)
             assert _box_classes(result, "box") == []
 
 
@@ -594,7 +608,7 @@ class TestNodeAccounting:
             before, transition, after = result._instance._children[0]._children
 
             reindex_calls: list[int] = []
-            root = transition._parent
+            root = cast("Any", transition._parent)
             original_reindex = root._re_index_children
 
             def counting_reindex(recursive: bool = False) -> None:
@@ -612,11 +626,11 @@ class TestNodeAccounting:
             assert after._node_idx == 2
             assert reindex_calls == []
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert after._node_idx == 2
             assert reindex_calls == []
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert reindex_calls == [1]
             assert transition._node_count == 0
             assert after._node_idx == 1
@@ -637,10 +651,10 @@ class TestNodeAccounting:
             monkeypatch.setattr(TransitionElement, "_refresh", counting_refresh)
 
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             refresh_calls.clear()
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert refresh_calls == []
             assert transition._node_count == 0
             assert result.find_by_attribute("data-testid", "box") is None
@@ -674,25 +688,25 @@ class TestReplacementAndInterruption:
             assert result.find_by_attribute("data-testid", "b") is None
             assert "fade-leave-from" in _box_classes(result, "a")
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert result.find_by_attribute("data-testid", "a") is not None
             assert result.find_by_attribute("data-testid", "b") is None
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "a") is None
             assert result.find_by_attribute("data-testid", "b") is not None
             assert "fade-enter-from" in _box_classes(result, "b")
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "b")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert _box_classes(result, "b") == []
 
     def test_new_child_during_leave_finalizes_leaving_node_first(self) -> None:
         a_show, b_show = Signal(True), Signal(False)
         with TestRenderer.render(self._replacement_root(a_show, b_show)) as result:
             a_show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-leave-active" in _box_classes(result, "a")
 
             b_show.value = True
@@ -705,7 +719,7 @@ class TestReplacementAndInterruption:
         a_show, b_show = Signal(True), Signal(False)
         with TestRenderer.render(self._replacement_root(a_show, b_show)) as result:
             transition = result._instance._children[0]._children[0]
-            root = transition._parent
+            root = cast("Any", transition._parent)
             original_reindex = root._re_index_children
             reindex_calls: list[int] = []
 
@@ -717,7 +731,7 @@ class TestReplacementAndInterruption:
             reindex_calls.clear()
 
             a_show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert reindex_calls == []
 
             b_show.value = True
@@ -737,17 +751,17 @@ class TestReplacementAndInterruption:
             assert "fade-leave-from" in _box_classes(result, "a")
             assert result.find_by_attribute("data-testid", "b") is None
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-leave-active" in _box_classes(result, "a")
             assert result.find_by_attribute("data-testid", "b") is None
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "a") is None
             assert "fade-enter-from" in _box_classes(result, "b")
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "b")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert _box_classes(result, "b") == []
 
     def test_none_during_enter_applies_leave_then_removes(self) -> None:
@@ -759,19 +773,19 @@ class TestReplacementAndInterruption:
             show.value = False
             assert "fade-leave-from" in _box_classes(result, "box")
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-leave-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def test_leave_while_leaving_is_noop(self) -> None:
         show = Signal(True)
         with TestRenderer.render(_toggle_root(show)) as result:
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             show.value = False
             assert "fade-leave-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def _two_signal_root(self, show: Signal[bool], extra: Signal[bool]):
@@ -791,20 +805,20 @@ class TestReplacementAndInterruption:
         show, extra = Signal(True), Signal(False)
         with TestRenderer.render(self._two_signal_root(show, extra)) as result:
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-leave-active" in _box_classes(result, "box")
 
             extra.value = True
             assert result.find_by_attribute("data-testid", "box") is not None
             assert "fade-leave-active" in _box_classes(result, "box")
 
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is not None
             assert "fade-enter-from" in _box_classes(result, "box")
 
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-enter-active" in _box_classes(result, "box")
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert _box_classes(result, "box") == []
 
     def _switch_root(self, show: Signal[bool], wrap: Signal[bool]):
@@ -834,22 +848,22 @@ class TestReplacementAndInterruption:
     def test_staged_pending_child_discarded_when_generator_returns_none(self) -> None:
         show, extra = Signal(True), Signal(False)
         with TestRenderer.render(self._two_signal_root(show, extra)) as result:
-            transition = result._instance._children[0]._children[0]
+            transition = cast("TransitionElement", result._instance._children[0]._children[0])
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             extra.value = True
             assert transition._pending_child is not None
             extra.value = False
             assert transition._pending_child is None
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def test_revert_during_leave_completion_discards_staged_child(self, monkeypatch) -> None:
         show, extra = Signal(True), Signal(False)
         with TestRenderer.render(self._two_signal_root(show, extra)) as result:
-            transition = result._instance._children[0]._children[0]
+            transition = cast("TransitionElement", result._instance._children[0]._children[0])
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             extra.value = True
             assert transition._pending_child is not None
 
@@ -864,7 +878,7 @@ class TestReplacementAndInterruption:
             monkeypatch.setattr(TransitionElement, "_refresh", gated_refresh)
             extra.value = False
             gated = False
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
             assert transition._pending_child is None
 
@@ -884,12 +898,12 @@ class TestReplacementAndInterruption:
         show, extra = Signal(True), Signal(False)
         with TestRenderer.render(self._two_signal_root(show, extra)) as result:
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             before = len(created)
             extra.value = True
             extra.value = False
             assert len(created) == before
-            result.transition_port.advance_time(100)
+            _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
 
     def test_invalid_shape_during_leave_completion_restores_consistency(self, monkeypatch) -> None:
@@ -916,9 +930,9 @@ class TestReplacementAndInterruption:
             )
 
         with TestRenderer.render(TestRoot) as result:
-            transition = result._instance._children[0]._children[0]
+            transition = cast("TransitionElement", result._instance._children[0]._children[0])
             reindex_calls: list[int] = []
-            root = transition._parent
+            root = cast("Any", transition._parent)
             original_reindex = root._re_index_children
 
             def counting_reindex(recursive: bool = False) -> None:
@@ -929,7 +943,7 @@ class TestReplacementAndInterruption:
             reindex_calls.clear()
 
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             extra.value = True
             assert transition._pending_child is not None
 
@@ -945,7 +959,7 @@ class TestReplacementAndInterruption:
             invalid.value = True
             gated = False
             with pytest.raises(WebComPyException):
-                result.transition_port.advance_time(100)
+                _tp(result).advance_time(100)
             assert result.find_by_attribute("data-testid", "box") is None
             assert transition._children == []
             assert transition._sequence is None
@@ -969,7 +983,7 @@ class TestReplacementAndInterruption:
 
         monkeypatch.setattr(TransitionElement, "_refresh_pass", stubbed_pass)
         with TestRenderer.render(_toggle_root(show)) as result:
-            transition = result._instance._children[0]._children[1]
+            transition = cast("TransitionElement", result._instance._children[0]._children[1])
             transition._refresh_sync()
             assert entries == [1, -1, 2, -2]
 
@@ -992,11 +1006,12 @@ class TestReplacementAndInterruption:
             )
 
         with TestRenderer.render(TestRoot) as result:
-            transition = result._instance._children[0]._children[0]
+            transition = cast("TransitionElement", result._instance._children[0]._children[0])
             box_node = result.find_by_attribute("data-testid", "box")
             assert box_node is not None
             transition._refresh_sync()
             transition._refresh_sync()
+            assert result._instance._node_cache is not None
             parent_node = result._instance._node_cache.childNodes[0]
             box_count = sum(1 for c in parent_node.childNodes if c.getAttribute("data-testid") == "box")
             assert box_count == 1
@@ -1019,7 +1034,7 @@ class TestReplacementAndInterruption:
         show, wrap = Signal(True), Signal(True)
         with TestRenderer.render(self._switch_root(show, wrap)) as result:
             show.value = False
-            result.transition_port.flush_frame()
+            _tp(result).flush_frame()
             assert "fade-leave-active" in _box_classes(result, "box")
             wrap.value = False
             assert result.find_by_attribute("data-testid", "box") is None
@@ -1075,7 +1090,9 @@ class TestSsrAndHydration:
         assert "fade-enter-from" not in classes
         assert "fade-enter-active" not in classes
         assert "fade-enter-to" not in classes
-        port = _active_di_scope.get().inject(TRANSITION_PORT_KEY)
+        active_scope = _active_di_scope.get()
+        assert active_scope is not None
+        port = active_scope.inject(TRANSITION_PORT_KEY)
         port.flush_frame()
         port.advance_time(1000)
         classes = (node.getAttribute("class") or "").split()
@@ -1162,10 +1179,11 @@ class TestValidation:
             )
 
         with TestRenderer.render(TestRoot) as result:
-            transition = result._instance._children[0]._children[0]
+            transition = cast("TransitionElement", result._instance._children[0]._children[0])
             invalid.value = True
-            assert result.find_by_attribute("data-testid", "box") is not None
-            assert result.find_by_attribute("data-testid", "box").textContent == "box"
+            box_node = result.find_by_attribute("data-testid", "box")
+            assert box_node is not None
+            assert box_node.textContent == "box"
             assert len(transition._children) == 1
             assert transition._sequence is None
             assert transition._pending_child is None
@@ -1175,6 +1193,7 @@ class TestReducedMotion:
     def test_reduced_motion_skips_sequences(self) -> None:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show)) as result:
+            assert result.media_query_port is not None
             result.media_query_port.set_prefers_reduced_motion(True)
 
             show.value = True
@@ -1187,7 +1206,7 @@ class TestReducedMotion:
     def test_disabled_port_skips_sequences(self) -> None:
         show = Signal(False)
         with TestRenderer.render(_toggle_root(show)) as result:
-            result.transition_port.set_enabled(False)
+            _tp(result).set_enabled(False)
 
             show.value = True
             assert result.find_by_attribute("data-testid", "box") is not None
@@ -1243,7 +1262,7 @@ class TestBrowserTransitionPortProxies:
 
         pyodide_mod = ModuleType("pyodide")
         ffi_mod = ModuleType("pyodide.ffi")
-        ffi_mod.create_proxy = _create_proxy  # type: ignore[attr-defined]
+        cast("Any", ffi_mod).create_proxy = _create_proxy
         monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
         monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.components import define_component
@@ -21,7 +23,7 @@ def _find_all(node, predicate):
     from webcompy_server.ports import VirtualDOMNode
 
     found = []
-    stack = [node]
+    stack: list[Any] = [node]
     while stack:
         current = stack.pop()
         if predicate(current):
@@ -67,7 +69,7 @@ class TestModal:
             assert body is not None
             # Find dialog via role
             found = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "dialog":
@@ -93,10 +95,10 @@ class TestModal:
             assert body is not None
             # Find panel
             panel = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
-                if node.getAttribute("class") and "webcompy-headless-modal-panel" in node.getAttribute("class"):
+                if (cls := node.getAttribute("class")) and "webcompy-headless-modal-panel" in cls:
                     panel = node
                     break
                 for i in range(node.childNodes.length - 1, -1, -1):
@@ -153,7 +155,7 @@ class TestModal:
             body = result.body_node
             assert body is not None
             backdrop = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 cls = node.getAttribute("class") or ""
@@ -188,7 +190,7 @@ class TestModal:
             body = result.body_node
             assert body is not None
             backdrop = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 cls = node.getAttribute("class") or ""
@@ -244,7 +246,7 @@ class TestModal:
                 Modal({"open": True, "aria_label": "Second", "transition_name": "webcompy-modal"}),
             )
 
-        token = _active_app_context.set(app_ctx)
+        token = _active_app_context.set(cast("Any", app_ctx))
         try:
             with TestRenderer.render(Page) as result:
                 panels = _find_all(
@@ -287,7 +289,7 @@ class TestModal:
 
             open_sig.value = True
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             inputs = _find_all(result.body_node, lambda n: n.getAttribute("id") == "modal-reopen-input")
             assert len(inputs) == 1
             assert renders[0] == 1
@@ -298,13 +300,13 @@ class TestModal:
 
             open_sig.value = False
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             assert _find_all(result.body_node, lambda n: n.getAttribute("id") == "modal-reopen-input") == []
 
             query_sig.value = ""
             open_sig.value = True
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             inputs2 = _find_all(result.body_node, lambda n: n.getAttribute("id") == "modal-reopen-input")
             assert len(inputs2) == 1
             assert renders[0] == 2
@@ -348,7 +350,7 @@ class TestModal:
             try:
                 while queued:
                     cb = queued.pop(0)
-                    cb()  # type: ignore[operator]
+                    cast("Any", cb)()
             finally:
                 _active_di_scope.reset(token)
 
@@ -406,20 +408,20 @@ class TestModal:
         disabled_input = _JsNullNode("INPUT", {"disabled": ""})
         disabled_button = _JsNullNode("BUTTON", {"disabled": ""})
 
-        assert not _node_is_focusable(div_node)  # type: ignore[arg-type]
-        assert not _node_is_focusable(anchor_no_href)  # type: ignore[arg-type]
-        assert _node_is_focusable(input_node)  # type: ignore[arg-type]
-        assert _node_is_focusable(button_node)  # type: ignore[arg-type]
-        assert not _node_is_focusable(disabled_input)  # type: ignore[arg-type]
-        assert not _node_is_focusable(disabled_button)  # type: ignore[arg-type]
+        assert not _node_is_focusable(cast("Any", div_node))
+        assert not _node_is_focusable(cast("Any", anchor_no_href))
+        assert _node_is_focusable(cast("Any", input_node))
+        assert _node_is_focusable(cast("Any", button_node))
+        assert not _node_is_focusable(cast("Any", disabled_input))
+        assert not _node_is_focusable(cast("Any", disabled_button))
 
         panel = _JsNullNode("DIV", children=[div_node, input_node])
-        focus_initial(panel)  # type: ignore[arg-type]
+        focus_initial(cast("Any", panel))
         assert input_node.focused
         assert not panel.focused
 
         empty_panel = _JsNullNode("DIV")
-        focus_initial(empty_panel)  # type: ignore[arg-type]
+        focus_initial(cast("Any", empty_panel))
         assert empty_panel.getAttribute("tabindex") == "-1"
         assert empty_panel.focused
 
@@ -442,7 +444,7 @@ class TestDrawer:
                 body = result.body_node
                 assert body is not None
                 found = None
-                stack = [body]
+                stack: list[Any] = [body]
                 while stack:
                     node = stack.pop()
                     if node.getAttribute("data-edge") == edge:
@@ -558,17 +560,17 @@ class TestDrawer:
             sched = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             open_sig.value = True
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             assert renders[0] == 1
 
             open_sig.value = False
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             assert _find_all(result.body_node, lambda n: n.getAttribute("id") == "drawer-reopen-input") == []
 
             open_sig.value = True
             run_sync(sched.drain())
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).flush_frame()
             inputs = _find_all(result.body_node, lambda n: n.getAttribute("id") == "drawer-reopen-input")
             assert len(inputs) == 1
             assert renders[0] == 2
@@ -596,7 +598,7 @@ class TestDropdown:
         with TestRenderer.render(Page) as result:
             # Find trigger button
             found = None
-            stack = [result._root_node]
+            stack: list[Any] = [result._root_node]
             while stack:
                 node = stack.pop()
                 if node.nodeName == "BUTTON" and node.getAttribute("aria-haspopup") == "menu":
@@ -657,7 +659,7 @@ class TestDropdown:
             dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
             # Find trigger
             trigger = None
-            stack = [result._root_node]
+            stack: list[Any] = [result._root_node]
             while stack:
                 node = stack.pop()
                 if node.nodeName == "BUTTON":
@@ -729,7 +731,7 @@ class TestDropdown:
                 ),
             )
 
-        token = _active_app_context.set(app_ctx)
+        token = _active_app_context.set(cast("Any", app_ctx))
         try:
             with TestRenderer.render(Page) as result:
                 triggers = _find_all(
@@ -764,19 +766,22 @@ class TestDropdown:
             sig = use_state(lambda: True)
             return Dropdown(
                 {"open": sig, "on_close": lambda: closed.append("close"), "transition_name": "webcompy-dropdown"},
-                slots={
-                    "trigger": lambda: "Trigger",
-                    "default": lambda: html.LI(
-                        {"role": "menuitem", "@click": lambda _e: activated.append("item1")}, "Item 1"
-                    ),
-                },
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: html.LI(
+                            {"role": "menuitem", "@click": lambda _e: activated.append("item1")}, "Item 1"
+                        ),
+                    },
+                ),
             )
 
         with TestRenderer.render(Page) as result:
             body = result.body_node
             assert body is not None
             menu = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "menu":
@@ -809,7 +814,7 @@ class TestDropdown:
 
             for key in ("Enter", " "):
                 event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-                event.key = key  # type: ignore[attr-defined]
+                cast("Any", event).key = key
                 menu.dispatchEvent(event)
 
             assert activated.count("item1") >= 2
@@ -827,14 +832,17 @@ class TestDropdown:
             sig = use_state(lambda: True)
             return Dropdown(
                 {"open": sig, "transition_name": "webcompy-dropdown"},
-                slots={
-                    "trigger": lambda: "Trigger",
-                    "default": lambda: [
-                        html.LI({"role": "menuitem"}, "A"),
-                        html.LI({"role": "menuitem"}, "B"),
-                        html.LI({"role": "menuitem"}, "C"),
-                    ],
-                },
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
             )
 
         with TestRenderer.render(Page) as result:
@@ -843,7 +851,7 @@ class TestDropdown:
             body = result.body_node
             assert body is not None
             menu = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "menu":
@@ -879,7 +887,7 @@ class TestDropdown:
                 items[0].focus()
             assert active() is items[0]
             event_down = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-            event_down.key = "ArrowDown"  # type: ignore[attr-defined]
+            cast("Any", event_down).key = "ArrowDown"
             menu.dispatchEvent(event_down)
             assert active() is items[1]
             menu.dispatchEvent(event_down)
@@ -888,22 +896,22 @@ class TestDropdown:
             assert active() is items[0]
             # ArrowUp wrap
             event_up = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-            event_up.key = "ArrowUp"  # type: ignore[attr-defined]
+            cast("Any", event_up).key = "ArrowUp"
             menu.dispatchEvent(event_up)
             assert active() is items[2]
             # Home / End
             event_home = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-            event_home.key = "Home"  # type: ignore[attr-defined]
+            cast("Any", event_home).key = "Home"
             menu.dispatchEvent(event_home)
             assert active() is items[0]
             event_end = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-            event_end.key = "End"  # type: ignore[attr-defined]
+            cast("Any", event_end).key = "End"
             menu.dispatchEvent(event_end)
             assert active() is items[2]
 
     @staticmethod
     def _find_trigger(root):
-        stack = [root]
+        stack: list[Any] = [root]
         while stack:
             node = stack.pop()
             if node.nodeName == "BUTTON" and node.getAttribute("aria-haspopup") == "menu":
@@ -914,7 +922,7 @@ class TestDropdown:
 
     @staticmethod
     def _find_menu(body):
-        stack = [body]
+        stack: list[Any] = [body]
         while stack:
             node = stack.pop()
             if node.getAttribute("role") == "menu":
@@ -1191,7 +1199,7 @@ class TestToast:
             assert body is not None
             # Find alert role
             found = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "alert":
@@ -1219,7 +1227,7 @@ class TestToast:
             body = result.body_node
             assert body is not None
             has_hello = False
-            stack2 = [body]
+            stack2: list[Any] = [body]
             while stack2:
                 n = stack2.pop()
                 if n.textContent and "Hello" in n.textContent:
@@ -1251,12 +1259,12 @@ class TestToast:
             )
 
         with TestRenderer.render(Page) as result:
-            push = holder["push"]  # type: ignore[assignment]
-            state = holder["state"]  # type: ignore[assignment]
+            push = cast("Any", holder["push"])
+            state = cast("Any", holder["state"])
             port = result._scope.inject(TRANSITION_PORT_KEY, default=None)
             assert port is not None
             # Push with short duration (50ms)
-            rid = push("auto", "info", 0.05)  # type: ignore[operator]
+            rid = push("auto", "info", 0.05)
             assert len(state.toasts.value) == 1  # type: ignore[attr-defined]
             # Advance fake clock to fire auto-dismiss timer
             port.advance_time(60)
@@ -1282,9 +1290,9 @@ class TestToast:
         with TestRenderer.render(Page) as result:
             port = result._scope.inject(TRANSITION_PORT_KEY, default=None)
             assert port is not None
-            push = holder["push"]  # type: ignore[assignment]
-            state = holder["state"]  # type: ignore[assignment]
-            rid = push("pending", "info", 0.5)  # type: ignore[operator]
+            push = cast("Any", holder["push"])
+            state = cast("Any", holder["state"])
+            rid = push("pending", "info", 0.5)
             assert len(state.toasts.value) == 1  # type: ignore[attr-defined]
             # Timer scheduled
             assert len(port._timeouts) == 1  # type: ignore[attr-defined]
@@ -1333,7 +1341,7 @@ class TestIntegration:
             # Body should have only the root div, no modal container
             # Check that no element with role dialog exists
             found = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "dialog":
@@ -1354,7 +1362,7 @@ class TestIntegration:
             body = result.body_node
             assert body is not None
             found = None
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 if node.getAttribute("role") == "dialog":
@@ -1391,7 +1399,7 @@ class TestIntegration:
             assert body is not None
             # Check data-state values
             states: list[str] = []
-            stack = [body]
+            stack: list[Any] = [body]
             while stack:
                 node = stack.pop()
                 ds = node.getAttribute("data-state")

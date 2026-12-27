@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -190,9 +191,9 @@ class TestPluralization:
                 return cls(ru_plural_rule)
 
         babel_mod = types.ModuleType("babel")
-        babel_mod.Locale = _Locale
+        cast("Any", babel_mod).Locale = _Locale
         localedata_mod = types.ModuleType("babel.localedata")
-        localedata_mod.locale_identifiers = lambda: ["ru"]
+        cast("Any", localedata_mod).locale_identifiers = lambda: ["ru"]
         monkeypatch.setitem(sys.modules, "babel", babel_mod)
         monkeypatch.setitem(sys.modules, "babel.localedata", localedata_mod)
 

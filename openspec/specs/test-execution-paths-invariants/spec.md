@@ -160,14 +160,14 @@ Async Python tests SHALL use `pytest-asyncio` strict mode: async tests SHALL be 
 ### Requirement: Protected test layers enforce public-API isolation and spec tagging [INV-TESTPATH-011]
 
 - **Boundary**: `contract`
-- **Scope**: `tests/acceptance/`, `tests/invariants/`, `tests/conformance/`, `tests/conftest.py`, `runtime/tests/`, `pyproject.toml`
+- **Scope**: `tests/`, `docs_app/`, `e2e/`, `scripts/`, `templates/`, `runtime/tests/`, `pyproject.toml`
 
-Protected test suites SHALL forbid skips, xfails, `.todo`, `.only`, `# type: ignore`, `@ts-ignore`, `@ts-expect-error`. Acceptance tests SHALL use public APIs, avoid `.assert_called*`, `unittest.mock`, `sleep(`, private literal `getattr`/`setattr`, carry `@pytest.mark.spec`, and pass pyright; runtime tests SHALL carry `TEST-*` tags.
+Protected suites SHALL forbid skips, xfails, `.todo`, `.only`, `# type: ignore`, `# ty: ignore`, `# pyright: ignore`, `@ts-ignore`, `@ts-expect-error`. Acceptance SHALL avoid mocks, `sleep(`, private `getattr`/`setattr`, and carry `@pytest.mark.spec`; runtime SHALL carry `TEST-*`; all Python SHALL pass `uv run ty check`.
 
 #### Scenario: [Contract] Protected test layers pass type checking and marker resolution
 
-- **WHEN** pyright and protected-test validation run over the test layers
-- **THEN** acceptance, invariant, conformance, and root conftest files SHALL type-check with zero errors and every acceptance, invariant, and runtime test SHALL resolve to a valid registered spec ID
+- **WHEN** `uv run ty check` and protected-test validation run over the repository
+- **THEN** all repository Python code (packages, every test layer, documentation app, E2E suites, scripts, and templates) SHALL type-check with zero errors and zero warnings, protected Python tests SHALL contain no `# type: ignore`, `# ty: ignore`, or `# pyright: ignore` comments, and every acceptance, invariant, and runtime test SHALL resolve to a valid registered spec ID
 
 ### Requirement: Property, oracle, and scoped mutation suites verify core invariants [INV-TESTPATH-012]
 

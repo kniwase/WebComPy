@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
@@ -82,7 +82,7 @@ def form_field_context() -> FormFieldContext | None:
 
 
 @contextmanager
-def providing_form_field_context(context: ComponentContext[Any], ctx: FormFieldContext) -> Iterator[None]:
+def providing_form_field_context(context: ComponentContext[Any], ctx: FormFieldContext) -> Generator[None]:
     """Provide a ``FormFieldContext`` for the duration of the provider's render pass.
 
     Registers ``ctx`` in the provider's component-scoped DI context and

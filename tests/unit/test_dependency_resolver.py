@@ -163,6 +163,7 @@ class TestFindPackageDir:
 
         found = _find_package_dir("solo_pure_test_mod")
         assert found == mod_file
+        assert found is not None
         assert _is_pure_python_package(found) is True
 
         classified, errors, _warnings = classify_dependencies(["solo_pure_test_mod"], {"packages": {}})

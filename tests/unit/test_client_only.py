@@ -126,6 +126,7 @@ class TestClientOnlyHydration:
         ssr_el._node_idx = 0
         await ssr_el._render()
         assert len(ssr_el._children) == 1
+        assert parent_node._node_cache is not None
         assert parent_node._node_cache.childNodes.length >= 1
 
         el = ClientOnlyElement(

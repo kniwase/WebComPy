@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from tests.unit.conftest import MockHistoryPort
@@ -28,8 +30,8 @@ async def AsyncHydrationPage(context: ComponentContext[None]):
 def _make_router(path: str) -> Router:
     hist = MockHistoryPort(mode="history")
     router = Router(
-        {"path": "/sync", "component": SyncHydrationPage},
-        {"path": "/async", "component": AsyncHydrationPage},
+        {"path": "/sync", "component": cast("Any", SyncHydrationPage)},
+        {"path": "/async", "component": cast("Any", AsyncHydrationPage)},
         history=hist,
         preload=False,
     )
@@ -55,7 +57,7 @@ def _hydrate_router_view(path: str):
     scope.provide(CUSTOM_ELEMENT_PORT_KEY, FakeCustomElementPort())
 
     view = RouterView()
-    view._parent = None  # set below
+    view._parent = cast("Any", None)  # set below
     return view
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -240,7 +240,7 @@ class TestReplaceCodeBlocks:
             for n in _find_all(result, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
         components = _find_all(
-            result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+            result, lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock"
         )
         assert len(components) == 1
         assert components[0]._render_state.context.props["lang"] == "python"
@@ -252,7 +252,7 @@ class TestReplaceCodeBlocks:
             for n in _find_all(result, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
         components = _find_all(
-            result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+            result, lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock"
         )
         assert len(components) == 1
         assert components[0]._render_state.context.props["code"] == "x = 1\n"
@@ -267,7 +267,7 @@ class TestReplaceCodeBlocks:
             for n in _find_all(result, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
         components = _find_all(
-            result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+            result, lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock"
         )
         assert len(components) == 1
         assert components[0]._render_state.context.props["code"] == "{{ name }} {{ other }}\n"
@@ -294,7 +294,8 @@ class TestReplaceCodeBlocks:
             for n in _find_all(plain, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
             plain_comp = _find_all(
-                plain, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+                plain,
+                lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock",
             )[0]
             assert "copyable" not in plain_comp._render_state.context.props
 
@@ -303,7 +304,8 @@ class TestReplaceCodeBlocks:
             for n in _find_all(copyable, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
             copyable_comp = _find_all(
-                copyable, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+                copyable,
+                lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock",
             )[0]
             assert copyable_comp._render_state.context.props.get("copyable") is True
 
@@ -389,7 +391,7 @@ class TestRenderMarkdownOptions:
             for n in _find_all(result, lambda x: isinstance(x, Component)):
                 n._ensure_setup()
         components = _find_all(
-            result, lambda n: isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+            result, lambda n: isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock"
         )
         assert len(components) == 1
 
@@ -430,7 +432,7 @@ class TestRenderMarkdownOptions:
                 n._ensure_setup()
         assert _heading_elements(result)[0]._attrs.get("id") == "title"
         assert any(
-            isinstance(n, Component) and n._property.get("component_name") == "CodeBlock"
+            isinstance(n, Component) and cast("Any", n)._property.get("component_name") == "CodeBlock"
             for n in _find_all(result, lambda n: True)
         )
 
@@ -652,7 +654,7 @@ class TestMarkdownTransformsStaticSubtreePreservation:
                 wrap_tables=True,
                 collect_toc=True,
             )
-            roots[3]._ensure_setup()
+            cast("Any", roots[3])._ensure_setup()
         assert [(h.level, h.text, h.id) for h in toc] == [(1, "Title", "title")]
         paragraph = roots[1]
         assert isinstance(paragraph, Element)
@@ -669,7 +671,7 @@ class TestMarkdownTransformsStaticSubtreePreservation:
         assert table._static_children is not None
         assert table._children_list == []
 
-        assert roots[3]._property["component_name"] == "CodeBlock"
+        assert cast("Any", roots[3])._property["component_name"] == "CodeBlock"
 
     def test_document_transforms_descend_into_static_subtree_when_classes_target_descendants(self) -> None:
         md = "| H |\n|---|\n| `cell` |\n\nParagraph with `code`.\n"

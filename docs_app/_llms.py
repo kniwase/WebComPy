@@ -40,7 +40,9 @@ class LlmsPageDoc:
 
 
 def _page_module_path(entry: dict) -> Path:
-    ref = page_component_ref(entry)  # type: ignore[arg-type]
+    from typing import Any, cast
+
+    ref = page_component_ref(cast("Any", entry))
     module_name = ref.split(":", 1)[0]
     parts = module_name.split(".")
     if parts[0] == "docs_app":

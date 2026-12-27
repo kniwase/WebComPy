@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 from collections.abc import Coroutine
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from webcompy import logging
 from webcompy.di._keys import _WORKER_CLIENT_POOL_KEY
@@ -50,6 +50,7 @@ from webcompy_testing._utils import run_sync
 from webcompy_testing._worker import InProcessWorkerPort
 
 if TYPE_CHECKING:
+    from webcompy.components._component import Component
     from webcompy.components._generator import ComponentGenerator
 
 
@@ -113,7 +114,7 @@ class TestRendererResult:
     def __init__(
         self,
         component: ComponentGenerator,
-        instance: object,
+        instance: Component,
         parent_node: VirtualDOMNode,
         scope: DIScope,
         di_token: contextvars.Token | None = None,
@@ -126,7 +127,11 @@ class TestRendererResult:
 
     @property
     def _root_node(self) -> VirtualDOMNode:
-        return self._parent_node.childNodes[0] if self._parent_node.childNodes.length > 0 else self._parent_node  # type: ignore[return-value]
+        return (
+            cast("VirtualDOMNode", self._parent_node.childNodes[0])
+            if self._parent_node.childNodes.length > 0
+            else self._parent_node
+        )
 
     def query_selector(self, tag: str) -> VirtualDOMNode | None:
         """Return the first node with the given tag.
@@ -326,7 +331,7 @@ class TestRenderer:
 
         """
 
-        async def _render_async() -> tuple[object, VirtualDOMNode, DIScope]:
+        async def _render_async() -> tuple[Component, VirtualDOMNode, DIScope]:
             from webcompy.components._component import HeadPropsStore
             from webcompy.components._generator import (
                 ComponentStore,
