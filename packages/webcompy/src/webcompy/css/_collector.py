@@ -27,7 +27,6 @@ class CriticalCssCollector:
 
     def __init__(self) -> None:
         self._rules: dict[str, str] = {}
-        self._keyframes: dict[str, str] = {}
         self._listeners: list[Callable[[], None]] = []
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:

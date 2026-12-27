@@ -82,7 +82,10 @@ def _compile_global_selector_map(entries: Mapping[str, Any]) -> list[str]:
                 if inner:
                     blocks.append(f"{stripped} {{ {' '.join(inner)} }}")
                 continue
-            raise TypeError(f"global stylesheet rule for {stripped!r} mixes declarations and nested selectors")
+            raise TypeError(
+                f"global stylesheet rule for {stripped!r} does not support nested selectors "
+                "(only @media, @supports, @container, and @layer may nest rules)"
+            )
         blocks.append(_compile_global_declaration_block(stripped, value))
     return blocks
 

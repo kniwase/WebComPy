@@ -452,7 +452,7 @@ def test_router_link_cls_precedes_active_class_collects_rules_and_rejects_attrs_
     )
     style_text = _critical_css(html_str)
     assert f".{base_cls} {{ text-decoration: none; }}" in style_text
-    assert f'class="{base_cls} is-active"' in html_str or f'class="{base_cls} is-active"' in html_str
+    assert f'class="{base_cls} is-active"' in html_str
 
     ctx = app.create_render_context("/docs")
     try:
