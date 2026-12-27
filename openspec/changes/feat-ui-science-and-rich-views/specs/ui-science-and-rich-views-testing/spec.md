@@ -46,12 +46,12 @@ Verification specification for `ui-science-and-rich-views`: maps `REQ-UISCI-001`
 
 - **Traces**: `REQ-UISCI-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `str`/`Signal`/`Computed`, pre-sanitization, `REJECTED_TAGS`, `on*`, dangerous schemes, `{{ }}`/`{% %}`/hyphenated tags, malformed HTML, code spans
-- **Pass-Criteria**: SHALL hold: reactive updates render without `WebComPyException`, neutralize unsafe tags/attrs/schemes/templates outside code, and preserve literal code `<script>`.
+- **Boundary-Classes**: `api`; `str`/`Signal`/`Computed`, `REJECTED_TAGS`, `on*`, normalized dangerous schemes, `{{ }}`/`{% %}`/hyphenated tags, malformed HTML, code spans
+- **Pass-Criteria**: SHALL render reactively without `WebComPyException`, neutralize unsafe tags/attrs/obfuscated schemes/templates outside code, and keep literal code `<script>`.
 
 #### Scenario: Traced requirement 004 holds
 
-- **WHEN** `ui.Markdown` mutates across headings, all `REJECTED_TAGS`, `img`/`a` dangerous schemes, `on*` attrs, template syntax, malformed HTML, and code-span `<script>`
+- **WHEN** `ui.Markdown` mutates across headings, all `REJECTED_TAGS`, `img`/`a` dangerous and obfuscated schemes (`JaVaScRiPt:`, `java\tscript:`), `on*` attrs, template syntax, malformed HTML, and code-span `<script>`
 - **THEN** reactive updates, sanitization, zero exceptions, and code literal preservation SHALL hold
 
 ### Requirement: JsonViewer collapsible tree verification [TEST-UISCI-005]

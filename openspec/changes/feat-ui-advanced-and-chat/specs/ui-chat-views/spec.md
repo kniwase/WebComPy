@@ -10,12 +10,12 @@ Streaming conversational UI components (`ChatMessage`, `ChatInput`, `ChatThread`
 
 - **Boundary**: `end-user`
 
-`ChatMessage` SHALL accept `role` (`"user"`, `"assistant"`, `"system"`), optional `avatar` (rejecting `javascript:`, `data:`, and `vbscript:` URL schemes), `timestamp`, and `streaming` flag, exposing `data-role` and `data-streaming`, strictly escaping raw string content as text nodes and delegating Markdown content to pre-sanitized `ui.Markdown` (`REQ-UISCI-004`) alongside rich child slots.
+`ChatMessage` SHALL accept `role` (`"user"`, `"assistant"`, `"system"`), optional `avatar` (rejecting `javascript:`, `data:`, and `vbscript:` case-insensitively after stripping leading/embedded ASCII whitespace and control chars), `timestamp`, and `streaming`, exposing `data-role`/`data-streaming`, escaping raw text, and delegating Markdown to pre-sanitized `ui.Markdown` (`REQ-UISCI-004`).
 
 #### Scenario: [EndUser] Streaming assistant ChatMessage escapes payloads and validates avatar URL
 
-- **WHEN** `ChatMessage({"role": "assistant", "streaming": True, "avatar": "javascript:alert(1)"})` renders raw `<script>alert(1)</script>` or pre-sanitized `ui.Markdown` children
-- **THEN** it SHALL expose `data-role="assistant"` and `data-streaming="true"`, emit zero unescaped `<script>` elements, and omit/neutralize unsafe `avatar` URLs
+- **WHEN** `ChatMessage({"role": "assistant", "streaming": True, "avatar": " JaVa\tScRiPt:alert(1)"})` renders raw `<script>alert(1)</script>` or pre-sanitized `ui.Markdown` children
+- **THEN** it SHALL expose `data-role="assistant"` and `data-streaming="true"`, emit zero unescaped `<script>` elements, and omit/neutralize obfuscated unsafe `avatar` URLs
 
 ### Requirement: ChatInput SHALL guard Enter-to-send against IME composition, auto-grow, and toggle Stop [REQ-UICHAT-002]
 

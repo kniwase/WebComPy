@@ -10,12 +10,12 @@ Verification specification for `ui-chat-views`: maps `REQ-UICHAT-001` through `R
 
 - **Traces**: `REQ-UICHAT-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`; `role` (`"user"`/`"assistant"`/`"system"`), unsafe `avatar` scheme neutralization, `data-streaming`, raw text escaping, pre-sanitized `ui.Markdown` delegation
-- **Pass-Criteria**: SHALL hold: `data-role`/`data-streaming` match props; raw `<script>` emits zero unescaped elements; `javascript:`/`data:`/`vbscript:` `avatar` URLs are omitted or neutralized.
+- **Boundary-Classes**: `end-user`; `role`, normalized unsafe `avatar` scheme neutralization, `data-streaming`, raw text escaping, pre-sanitized `ui.Markdown` delegation
+- **Pass-Criteria**: SHALL hold: `data-role`/`data-streaming` match props; raw `<script>` emits zero unescaped elements; `javascript:`/`data:`/`vbscript:` `avatar` URLs (incl. obfuscated) are omitted or neutralized.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** `ChatMessage` renders across roles with streaming, unsafe `avatar` URLs, raw `<script>`, and `ui.Markdown` children
+- **WHEN** `ChatMessage` renders across roles with streaming, unsafe/obfuscated `avatar` URLs (`" JaVa\tScRiPt:alert(1)"`), raw `<script>`, and `ui.Markdown` children
 - **THEN** attributes, escaping, and safe avatar handling SHALL hold
 
 ### Requirement: ChatInput IME safety, auto-grow, and Stop verification [TEST-UICHAT-002]

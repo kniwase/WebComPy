@@ -43,12 +43,12 @@ Scientific and rich-content UI components (`Figure`, `Math` with pure-Python Mat
 
 - **Boundary**: `api`
 
-`ui.Markdown` SHALL accept `str`, `Signal[str]`, or `Computed[str]`, pre-sanitize raw HTML outside inline/fenced code blocks before calling `webcompy.template.render_markdown`—stripping `script`/`style`/`iframe`/`noembed`/`noframes`/`xmp`, raw `on*` attributes, and `javascript:`/`data:`/`vbscript:` `href`/`src` schemes, neutralizing `{{ }}`/`{% %}` and unknown hyphenated tags, escaping malformed raw HTML—apply prose classes in themed mode, and reactively update.
+`ui.Markdown` SHALL accept `str`/`Signal[str]`/`Computed[str]` and pre-sanitize outside code blocks before `webcompy.template.render_markdown`—stripping `script`/`style`/`iframe`/`noembed`/`noframes`/`xmp`, `on*`, and `javascript:`/`data:`/`vbscript:` `href`/`src` (case-insensitive after stripping ASCII whitespace/controls), neutralizing `{{ }}`/`{% %}`/unknown hyphenated tags, escaping malformed HTML—with prose classes and reactive updates.
 
 #### Scenario: [API] Reactive Markdown pre-sanitizes XSS and template hazards while keeping code literals
 
-- **WHEN** `ui.Markdown(content_signal)` updates to include `## Two`, `<script>alert(1)</script>`, `<img src="javascript:alert(1)" onerror="x">`, `[x](javascript:alert(1))`, `{{ expr }}`, `<unknown-el>`, and `` `<script>` ``
-- **THEN** it SHALL render `<h2>Two</h2>` without raising, strip/neutralize unsafe HTML/schemes/syntax, preserve literal `` `<script>` `` inside code spans, and update reactively on mutation
+- **WHEN** `ui.Markdown(content_signal)` updates to include `## Two`, `<script>alert(1)</script>`, `<img src="java\tscript:alert(1)" onerror="x">`, `[x](JaVaScRiPt:alert(1))`, `{{ expr }}`, `<unknown-el>`, and `` `<script>` ``
+- **THEN** it SHALL render `<h2>Two</h2>` without raising, strip/neutralize unsafe HTML/obfuscated schemes/syntax, preserve literal `` `<script>` `` inside code spans, and update reactively on mutation
 
 ### Requirement: JsonViewer SHALL render a collapsible JSON tree with depth control and copy actions [REQ-UISCI-005]
 
