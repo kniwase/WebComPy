@@ -61,9 +61,9 @@ def test_required_files_exist() -> None:
 def test_index_css_declares_layer_order() -> None:
     css = _css_text("index.css")
     assert re.search(
-        r"@layer\s+reset,\s*tokens,\s*components,\s*prose,\s*webcompy-scope\s*;",
+        r"@layer\s+reset,\s*tokens,\s*layout,\s*components,\s*prose,\s*app\s*;",
         css,
-    ), "index.css must declare '@layer reset, tokens, components, prose, webcompy-scope;' once"
+    ), "index.css must declare '@layer reset, tokens, layout, components, prose, app;' once"
 
 
 def test_index_css_does_not_import_tokens_dark() -> None:
@@ -210,8 +210,8 @@ def test_prose_css_code_block_margin() -> None:
 
 def test_prose_css_declares_layer_order() -> None:
     css = _css_text("prose.css")
-    assert re.search(r"@layer\s+reset,\s*tokens,\s*components,\s*prose,", css), (
-        "prose.css must declare the layer order with prose after components"
+    assert re.search(r"@layer\s+reset,\s*tokens,\s*layout,\s*components,\s*prose,\s*app\s*;", css), (
+        "prose.css must declare the fixed six-layer order"
     )
 
 
