@@ -8,7 +8,7 @@ import typing as _typing
 from webcompy.elements.types._refference import DomNodeRef  # isort: skip
 from webcompy.elements import typealias, types
 from webcompy.elements._dom_objs import BoundingClientRect, DOMEvent, DOMNode
-from webcompy.elements._dsl import ElementFactory, SlotEntry, slot
+from webcompy.elements._dsl import ClassValue, ElementFactory, SlotEntry, slot
 from webcompy.elements._head import HeadElement
 from webcompy.elements._tags import (
     a,
@@ -155,6 +155,7 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "BoundingClientRect",
+    "ClassValue",
     "ClientOnly",
     "DOMEvent",
     "DOMNode",

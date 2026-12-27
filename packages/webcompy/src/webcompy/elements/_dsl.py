@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast, overload
 
 from webcompy.elements.typealias._element_property import (
     AttrValue,
@@ -21,6 +21,11 @@ if TYPE_CHECKING:
     from webcompy.signal._computed import _OwnedComputed
 
 NodeGenerator = Callable[[], ElementChildren]
+
+ClassValue: TypeAlias = (
+    str | SignalBase[Any] | Sequence["ClassValue"] | Mapping[str, bool | SignalBase[bool]] | Literal[False] | None
+)
+"""Recursive class attribute value accepted by ``cls`` attributes and styling hooks."""
 
 VOID_TAG_NAMES: frozenset[str] = frozenset(
     {
@@ -726,6 +731,7 @@ def slot(
 
 __all__ = [
     "VOID_TAG_NAMES",
+    "ClassValue",
     "ElementFactory",
     "SlotEntry",
     "slot",
