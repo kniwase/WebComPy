@@ -4,12 +4,13 @@ from typing import Any, cast
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.ui import Accordion, Alert, Badge, Card, Collapse, Progress, Tabs
 
 
 @define_component()
-def DisclosurePage(context: ComponentContext[Any]):
+def DisclosurePage(context: ComponentContext[RouterContext]):
     """E2E page for disclosure and feedback components."""
 
     context.set_title("Disclosure - E2E")

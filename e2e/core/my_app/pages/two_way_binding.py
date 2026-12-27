@@ -1,12 +1,11 @@
-from typing import Any
-
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def TwoWayBindingPage(context: ComponentContext[Any]):
+def TwoWayBindingPage(context: ComponentContext[RouterContext]):
     context.set_title("Two-Way Binding - E2E")
 
     text = use_state(lambda: "hello")

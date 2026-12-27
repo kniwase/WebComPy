@@ -3,11 +3,12 @@ from typing import Any, cast
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.forms import email, min_length, required, use_field, use_form
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def FormFieldsPage(context: ComponentContext[Any]):
+def FormFieldsPage(context: ComponentContext[RouterContext]):
     context.set_title("Form Fields - E2E")
 
     email_field = use_field(

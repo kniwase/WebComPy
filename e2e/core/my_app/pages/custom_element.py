@@ -1,5 +1,3 @@
-from typing import Any
-
 from webcompy.components import (
     ComponentContext,
     define_component,
@@ -9,6 +7,7 @@ from webcompy.components import (
 )
 from webcompy.elements import raw as html
 from webcompy.elements import repeat, switch
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_reactive_list, use_state
 
 
@@ -34,7 +33,7 @@ def E2eCard(context: ComponentContext[dict]):
 
 
 @define_component()
-def CustomElementPage(context: ComponentContext[Any]):
+def CustomElementPage(context: ComponentContext[RouterContext]):
     context.set_title("Custom Elements - E2E")
 
     mounted_total = use_state(lambda: 0)

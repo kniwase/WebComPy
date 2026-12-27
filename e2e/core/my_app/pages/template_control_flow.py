@@ -3,12 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.router import RouterContext
 from webcompy.signal import ReactiveList, use_reactive_dict, use_state
 from webcompy.template import render_template
 
 
 @define_component()
-def TemplateControlFlowPage(context: ComponentContext[Any]):
+def TemplateControlFlowPage(context: ComponentContext[RouterContext]):
     context.set_title("Template Control Flow - E2E")
 
     show = use_state(lambda: True)

@@ -1,16 +1,16 @@
 from collections.abc import AsyncIterator
-from typing import Any
 
 from my_app.rpc_schema import CountUpParams, count_up, count_up_sync, fail_midway
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat
+from webcompy.router import RouterContext
 from webcompy.rpc import RpcHttpClient, RpcWsClient
 from webcompy.signal import use_state
 
 
 @define_component()
-def RpcStreamPage(context: ComponentContext[Any]):
+def RpcStreamPage(context: ComponentContext[RouterContext]):
     context.set_title("RPC Streaming - E2E")
 
     client = RpcWsClient(reconnect_base_delay=0.2)

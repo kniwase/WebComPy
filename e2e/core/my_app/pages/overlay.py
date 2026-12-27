@@ -4,13 +4,14 @@ from typing import Any, cast
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
 from webcompy.ui.composables import use_toast
 
 
 @define_component()
-def OverlayPage(context: ComponentContext[Any]):
+def OverlayPage(context: ComponentContext[RouterContext]):
     """E2E page for overlay components."""
 
     context.set_title("Overlay - E2E")

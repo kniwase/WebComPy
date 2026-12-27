@@ -3,12 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.router import RouterContext
 from webcompy.signal import use_reactive_list, use_state
 from webcompy.template import render_template
 
 
 @define_component()
-def TemplateExpressionsPage(context: ComponentContext[Any]):
+def TemplateExpressionsPage(context: ComponentContext[RouterContext]):
     context.set_title("Template Expressions - E2E")
 
     count = use_state(lambda: 5)

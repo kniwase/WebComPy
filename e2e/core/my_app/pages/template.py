@@ -1,12 +1,11 @@
-from typing import Any
-
 from webcompy.components import ComponentContext, define_component
+from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.template import render_template
 
 
 @define_component()
-def TemplatePage(context: ComponentContext[Any]):
+def TemplatePage(context: ComponentContext[RouterContext]):
     context.set_title("Template - E2E")
 
     count = use_state(lambda: 0)

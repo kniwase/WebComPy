@@ -1,8 +1,7 @@
-from typing import Any
-
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import Teleport, switch
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_state
 
 
@@ -15,7 +14,7 @@ def _modal():
 
 
 @define_component()
-def TeleportPage(context: ComponentContext[Any]):
+def TeleportPage(context: ComponentContext[RouterContext]):
     context.set_title("Teleport - E2E")
     open_state = use_state(lambda: False)
 

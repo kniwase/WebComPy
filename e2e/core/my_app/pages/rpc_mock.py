@@ -1,15 +1,14 @@
-from typing import Any
-
 from my_app.rpc_schema import MockAddParams, mock_add
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.rpc import RpcHttpClient
 from webcompy.signal import use_state
 
 
 @define_component()
-def RpcMockPage(context: ComponentContext[Any]):
+def RpcMockPage(context: ComponentContext[RouterContext]):
     """Page demonstrating browser-side mock of fetch and RPC via middleware."""
 
     context.set_title("RPC Mock - E2E")
