@@ -90,6 +90,7 @@
   "tests/unit/test_docs_migration_guide.py": "module-scope side-effecting call at line 13",
   "tests/unit/test_dynamic_child_node_index.py": "top-level import of unmounted module 'tests.unit.conftest' at line 9",
   "tests/unit/test_e2e_log_filename.py": "top-level import of 'e2e.core.conftest' at line 5",
+  "tests/unit/test_e2e_runner_and_ci.py": "pragma 'browser-dualrun: skip'",
   "tests/unit/test_element_signal_ownership.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 38",
   "tests/unit/test_elements_browser.py": "top-level import of unmounted module 'tests.unit.conftest' at line 3",
   "tests/unit/test_ensure_modules_dir.py": "top-level import from 'webcompy_cli._utils' at line 3",

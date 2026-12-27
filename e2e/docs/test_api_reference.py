@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -76,6 +78,8 @@ def test_api_reference_toc_anchor_and_pager_boundaries(docs_page_on, assert_no_c
 def test_api_elements_routing_includes_html_dsl_and_reactive_view(docs_page_on, assert_no_console_errors) -> None:
     page = docs_page_on("/documents/api/elements-and-routing")
     expect(page.locator(".docs-toc-list a", has_text="Reactive View")).to_be_visible()
-    expect(page.locator(".docs-toc-list a", has_text="HTML Tag Factories")).to_be_visible()
+    expect(page.locator(".docs-toc-list a", has_text=re.compile(r"^HTML Tag Factories$"))).to_be_visible()
+    expect(page.locator(".docs-toc-list a", has_text=re.compile(r"^Raw Element Helpers$"))).to_be_visible()
+    expect(page.locator(".docs-toc-list a", has_text=re.compile(r"^Raw HTML Tag Factories$"))).to_be_visible()
     expect(page.locator("article.prose a[href='/documents/basic/reactive-view']").first).to_be_visible()
     expect(page.locator("article.prose a[href='/documents/advanced/programmatic-elements']").first).to_be_visible()
