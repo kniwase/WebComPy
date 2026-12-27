@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.ui.code_block._tokens import Token, TokenType
@@ -383,7 +385,7 @@ def test_registry_register_builtin_idempotent() -> None:
 
 def test_registry_register_non_lexer_raises() -> None:
     with pytest.raises(TypeError):
-        register_lexer("not a lexer")  # type: ignore[arg-type]
+        register_lexer(cast("Any", "not a lexer"))
 
 
 def test_registry_register_duplicate_raises_value_error() -> None:
@@ -443,4 +445,4 @@ def test_registry_unknown_error_message_lists_available_lexers() -> None:
 def test_registry_rejects_invalid_source_kwarg() -> None:
     """register_lexer must accept ``source`` only as a keyword argument."""
     with pytest.raises(TypeError):
-        register_lexer(PythonLexer(), "pygments:python")  # type: ignore[misc]
+        cast("Any", register_lexer)(PythonLexer(), "pygments:python")

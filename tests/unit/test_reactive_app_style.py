@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.app.styles import reactive_block, reactive_style
@@ -477,9 +479,9 @@ class TestPrePaintStyleDefinition:
         assert spec.variants["compact"] == ":root {\n  --row-py: 0.35rem;\n}"
 
         with pytest.raises(FrozenInstanceError):
-            spec.key = "other"  # type: ignore[misc]
+            cast("Any", spec).key = "other"
         with pytest.raises(TypeError):
-            spec.variants["compact"] = "mutated"  # type: ignore[index]
+            cast("Any", spec.variants)["compact"] = "mutated"
 
         other = pre_paint_vars(
             key="ui-density",
@@ -498,7 +500,7 @@ class TestPrePaintStyleDefinition:
         from webcompy.app import PrePaintStyle, pre_paint_vars
 
         with pytest.raises(ValueError, match="storage"):
-            PrePaintStyle(key="k", variants={"a": ""}, default="a", storage="indexeddb")  # type: ignore[arg-type]
+            PrePaintStyle(key="k", variants={"a": ""}, default="a", storage=cast("Any", "indexeddb"))
 
         with pytest.raises(ValueError, match="default"):
             PrePaintStyle(key="k", variants={"a": ""}, default="missing")
@@ -816,7 +818,7 @@ class TestPrePaintStyleRuntime:
         from webcompy_testing import create_test_app
 
         with pytest.raises(TypeError, match="PrePaintStyle"):
-            use_pre_paint_style("not-a-spec")  # type: ignore[arg-type]
+            use_pre_paint_style(cast("Any", "not-a-spec"))
 
         registered = pre_paint_vars("theme", {"light": {"--bg": "#fff"}, "dark": {"--bg": "#000"}}, default="light")
         unregistered = PrePaintStyle(key="other", variants={"a": ""}, default="a")

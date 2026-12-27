@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
@@ -51,18 +52,18 @@ def test_rpc_request_context_immutability_and_header_normalization() -> None:
     assert ctx.asgi_state["user_id"] == "u-1"
 
     with pytest.raises(TypeError):
-        ctx.headers["x"] = "y"  # type: ignore[index]
+        cast("Any", ctx.headers)["x"] = "y"
     with pytest.raises(TypeError):
-        ctx.cookies["sid"] = "new"  # type: ignore[index]
+        cast("Any", ctx.cookies)["sid"] = "new"
     with pytest.raises(TypeError):
-        ctx.query_params["tag"] = ("c",)  # type: ignore[index]
+        cast("Any", ctx.query_params)["tag"] = ("c",)
     with pytest.raises(TypeError):
-        ctx.asgi_state["user_id"] = "u-2"  # type: ignore[index]
+        cast("Any", ctx.asgi_state)["user_id"] = "u-2"
 
 
 def test_rpc_request_context_invalid_transport() -> None:
     with pytest.raises(ValueError, match="Invalid RPC transport"):
-        RpcRequestContext(transport="grpc")  # type: ignore[arg-type]
+        RpcRequestContext(transport=cast("Any", "grpc"))
 
 
 def test_rpc_response_meta_headers_cookies_and_guards() -> None:
@@ -108,7 +109,7 @@ def test_rpc_response_meta_headers_cookies_and_guards() -> None:
 
 @pytest.mark.parametrize("transport", ["ws", "sse"])
 def test_rpc_response_meta_locked_on_ws_and_sse(transport: str) -> None:
-    meta = RpcResponseMeta(transport)  # type: ignore[arg-type]
+    meta = RpcResponseMeta(cast("Any", transport))
     assert meta.is_mutable is False
     with pytest.raises(RpcResponseMetaError):
         meta.set_header("X-Test", "1")
@@ -137,9 +138,9 @@ def test_subscription_scope_and_partition_key_validation() -> None:
     assert part_sub.partition_key is get_tenant
 
     with pytest.raises(ValueError, match="scope"):
-        Subscription("bad_scope", _EmptyParams, _Msg, scope="per-user")  # type: ignore[arg-type]
+        Subscription("bad_scope", _EmptyParams, _Msg, scope=cast("Any", "per-user"))
     with pytest.raises(TypeError, match="partition_key"):
-        Subscription("bad_pk", _EmptyParams, _Msg, partition_key="not-callable")  # type: ignore[arg-type]
+        Subscription("bad_pk", _EmptyParams, _Msg, partition_key=cast("Any", "not-callable"))
     with pytest.raises(ValueError, match="cannot be combined"):
         Subscription("bad_combo", _EmptyParams, _Msg, scope="connection", partition_key=get_tenant)
 

@@ -40,11 +40,13 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
     props = context.props or {}
     headless_props: HeadlessToastHostProps = {  # type: ignore[typeddict-item]
         "toasts": props.get("toasts"),
-        "on_dismiss": props.get("on_dismiss"),
-        "on_remove": props.get("on_remove"),
         "transition_name": props.get("transition_name", "webcompy-toast"),
         "class_name": _compose_class("webcompy-toast-host", props.get("class_name", "")),
         "class_item": _compose_class("webcompy-toast", props.get("class_item", "")),
         "class_dismiss": _compose_class("webcompy-toast-dismiss", props.get("class_dismiss", "")),
-    }  # type: ignore[typeddict-item]
+    }
+    if (on_dismiss := props.get("on_dismiss")) is not None:
+        headless_props["on_dismiss"] = on_dismiss
+    if (on_remove := props.get("on_remove")) is not None:
+        headless_props["on_remove"] = on_remove
     return HeadlessToastHost(headless_props)  # type: ignore[arg-type]

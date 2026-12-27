@@ -5,7 +5,7 @@ description: Primary entry point for typed WebComPy RPC — transport routing gu
 
 # RPC Contracts
 
-Declarative RPC contracts are the primary way to build typed client-server APIs in WebComPy. You declare `Procedure`, `StreamingProcedure`, and `Subscription` objects once in a shared module, bind implementations on the server with `@app.rpc.bind(...)`, and invoke them from browser or SSR code through `RpcHttpClient` or `RpcWsClient` with end-to-end `pyright` type checking and zero code generation.
+Declarative RPC contracts are the primary way to build typed client-server APIs in WebComPy. You declare `Procedure`, `StreamingProcedure`, and `Subscription` objects once in a shared module, bind implementations on the server with `@app.rpc.bind(...)`, and invoke them from browser or SSR code through `RpcHttpClient` or `RpcWsClient` with end-to-end `ty` type checking and zero code generation.
 
 ## Choosing the right transport
 

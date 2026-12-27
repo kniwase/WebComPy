@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -33,6 +34,7 @@ def _make_minimal_app_module(pkg_dir: Path, name: str = "app_mod.py") -> object:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -41,7 +43,7 @@ def _make_minimal_app_module(pkg_dir: Path, name: str = "app_mod.py") -> object:
 def _setup_app_in_pkg(tmp_path: Path, resources: dict[str, str]):
     pkg = _make_app_pkg(tmp_path, resources)
     app_module = _make_minimal_app_module(pkg)
-    build_config = WebComPyBuildConfig(app_module=app_module)
+    build_config = WebComPyBuildConfig(app_module=cast("Any", app_module))
     return pkg, app_module, build_config
 
 
@@ -67,7 +69,7 @@ class TestResourceEndpoint:
         from webcompy.app._config import WebComPyAppConfig
 
         app = WebComPyApp(
-            root_component=lambda _: None,
+            root_component=cast("Any", lambda _: None),
             config=WebComPyAppConfig(base_url="/"),
         )
 
@@ -174,7 +176,7 @@ class TestResourceEndpoint:
         from webcompy.app._config import WebComPyAppConfig
 
         app = WebComPyApp(
-            root_component=lambda _: None,
+            root_component=cast("Any", lambda _: None),
             config=WebComPyAppConfig(base_url="/"),
         )
 
@@ -306,9 +308,10 @@ class TestResourceEndpointDisabled:
         import importlib.util
 
         spec = importlib.util.spec_from_file_location("_ephemeral_app_dummy", dummy)
+        assert spec is not None and spec.loader is not None
         app_module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(app_module)
-        build_config = WebComPyBuildConfig(app_module=app_module)
+        build_config = WebComPyBuildConfig(app_module=cast("Any", app_module))
         artifacts = BuildArtifacts(
             app_version="test-version",
             wheel_filename="test.whl",
@@ -317,7 +320,7 @@ class TestResourceEndpointDisabled:
         )
 
         app = WebComPyApp(
-            root_component=lambda _: None,
+            root_component=cast("Any", lambda _: None),
             config=WebComPyAppConfig(base_url="/"),
         )
 
@@ -360,7 +363,7 @@ class TestRuntimeAssetEndpoint:
         from webcompy.app._config import WebComPyAppConfig
 
         app = WebComPyApp(
-            root_component=lambda _: None,
+            root_component=cast("Any", lambda _: None),
             config=WebComPyAppConfig(base_url="/"),
         )
         return app, build_config, artifacts

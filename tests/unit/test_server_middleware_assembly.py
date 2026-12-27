@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
@@ -21,7 +23,7 @@ def _make_starlette_app() -> Starlette:
 
 
 def _make_server_app() -> WebComPyApp:
-    app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())
+    app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
     configure_server_context(app)
     app._server_fetch_port.configure(_make_starlette_app(), [])
     return app

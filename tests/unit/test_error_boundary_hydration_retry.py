@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.di._scope import DIScope, _active_di_scope
@@ -63,7 +65,7 @@ class TestHydrationRetry:
             children=lambda: html.DIV({"data-testid": "hydrated-child"}),
             fallback=lambda e, r: html.DIV({"data-testid": "ssr-fallback"}),
         )
-        boundary._parent = parent
+        boundary._parent = cast("Any", parent)
         boundary._node_idx = 0
         boundary._hydrate_node()
 
@@ -100,7 +102,7 @@ class TestHydrationRetry:
             children=crashing_children,
             fallback=lambda e, r: html.DIV({"data-testid": "ssr-fallback"}),
         )
-        boundary._parent = parent
+        boundary._parent = cast("Any", parent)
         boundary._node_idx = 0
         boundary._hydrate_node()
 
@@ -127,7 +129,7 @@ class TestHydrationRetry:
             children=lambda: html.DIV({"data-testid": "hydrated-child"}),
             fallback=lambda e, r: html.DIV({"data-testid": "ssr-fallback"}),
         )
-        boundary._parent = parent
+        boundary._parent = cast("Any", parent)
         boundary._node_idx = 0
         boundary._hydrate_node()
 
@@ -144,10 +146,11 @@ class TestHydrationRetry:
             children=lambda: html.DIV({}, "content"),
             fallback=lambda e, r: html.DIV({"data-testid": "marked-fallback"}),
         )
-        boundary._parent = parent
+        boundary._parent = cast("Any", parent)
         boundary._node_idx = 0
         await boundary._engage(RuntimeError("ssr error"))
 
         assert boundary._in_fallback
         node = boundary._children[0]._node_cache
+        assert node is not None
         assert node.getAttribute("data-webcompy-error-fallback") == ""

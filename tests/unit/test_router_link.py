@@ -1,3 +1,4 @@
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -113,10 +114,10 @@ class TestRouterLinkOnClickValidation:
         r = _make_router(mode="hash")
         with DIScope({_ROUTER_KEY: r}):
             link = TypedRouterLink(to="/home", text=["Home"])
-            link._query = Signal("not-a-dict")
+            link._query = cast("Any", Signal("not-a-dict"))
             ev = FakeDOMEvent(href="/home")
             try:
-                link._on_click(ev)
+                link._on_click(cast("Any", ev))
                 raise AssertionError("Should have raised")
             except (WebComPyRouterException, TypeError):
                 pass
@@ -125,10 +126,10 @@ class TestRouterLinkOnClickValidation:
         r = _make_router(mode="hash")
         with DIScope({_ROUTER_KEY: r}):
             link = TypedRouterLink(to="/home", text=["Home"])
-            link._params = Signal("not-a-dict")
+            link._params = cast("Any", Signal("not-a-dict"))
             ev = FakeDOMEvent(href="/home")
             try:
-                link._on_click(ev)
+                link._on_click(cast("Any", ev))
                 raise AssertionError("Should have raised")
             except WebComPyRouterException:
                 pass
@@ -138,7 +139,7 @@ class TestRouterLinkOnClickValidation:
         with DIScope({_ROUTER_KEY: r}):
             link = TypedRouterLink(to="/home", text=["Home"])
             ev = FakeDOMEvent(href="/home")
-            link._on_click(ev)
+            link._on_click(cast("Any", ev))
             ev.preventDefault.assert_called_once()
 
 
@@ -157,7 +158,7 @@ class TestRouterLinkPreload:
             preload=False,
         )
         called_paths: list[str] = []
-        r.preload_route = called_paths.append  # type: ignore[method-assign]
+        cast("Any", r).preload_route = called_paths.append
         to_sig = Signal("/home")
 
         @define_component()
@@ -183,7 +184,7 @@ class TestRouterLinkPreload:
     def test_mouseenter_and_focus_call_preload_route_with_resolved_params(self):
         r = _make_router(mode="history")
         called_paths: list[str] = []
-        r.preload_route = called_paths.append  # type: ignore[method-assign]
+        cast("Any", r).preload_route = called_paths.append
         with DIScope({_ROUTER_KEY: r}):
             params = Signal({"id": "42"})
             link = TypedRouterLink(
@@ -191,8 +192,8 @@ class TestRouterLinkPreload:
                 text=["User"],
                 path_params=params,
             )
-            link._event_handlers["mouseenter"](FakeDOMEvent())
-            link._event_handlers["focus"](FakeDOMEvent())
+            cast("Any", link._event_handlers["mouseenter"])(FakeDOMEvent())
+            cast("Any", link._event_handlers["focus"])(FakeDOMEvent())
         assert called_paths == ["/users/42", "/users/42"]
 
 
@@ -200,7 +201,7 @@ class TestRouterLinkOnClick:
     def test_on_click_non_callable_raises_type_error(self):
         r = _make_router(mode="history")
         with DIScope({_ROUTER_KEY: r}), pytest.raises(TypeError, match="on_click"):
-            TypedRouterLink(to="/home", text=["Home"], on_click=123)  # type: ignore[arg-type]
+            TypedRouterLink(to="/home", text=["Home"], on_click=cast("Any", 123))
 
     def test_on_click_runs_before_set_path_and_forwards_across_subscript(self):
         r = _make_router(mode="history")
@@ -220,7 +221,7 @@ class TestRouterLinkOnClick:
         with DIScope({_ROUTER_KEY: r}):
             link = TypedRouterLink(to="/home", on_click=_hook)["Home"]
             ev = FakeDOMEvent(href="/home/")
-            link._on_click(ev)
+            link._on_click(cast("Any", ev))
         assert events == ["hook:True", "nav:/home/"]
 
     def test_on_click_preserved_across_refresh(self):
@@ -262,7 +263,7 @@ class TestRouterLinkOnClick:
         with DIScope({_ROUTER_KEY: r}):
             link = TypedRouterLink(to="/home", text=["Home"], on_click=_boom)
             with pytest.raises(RuntimeError, match="sync boom"):
-                link._on_click(FakeDOMEvent(href="/home/"))
+                link._on_click(cast("Any", FakeDOMEvent(href="/home/")))
         assert navigated == []
 
     def test_on_click_coroutine_returning_callable_scheduled_and_navigates(self):

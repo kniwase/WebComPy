@@ -516,7 +516,9 @@ class TestServerFetchPortLazyExternalClient:
         creations: list[str] = []
         monkeypatch.setattr("httpx.AsyncClient", lambda *args, **kwargs: creations.append("client") or object())
 
-        app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())  # pyright: ignore[reportArgumentType]
+        from typing import cast
+
+        app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
         configure_server_context(app)
 
         ctx = app.create_render_context("/")

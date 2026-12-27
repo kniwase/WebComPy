@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -82,7 +82,7 @@ class _StreamingFetchPort(FakeFetchPort):
         self.open_calls: list[tuple[str, str, dict[str, str] | None, str | None]] = []
         self.streams: list[FetchStream] = []
 
-    async def stream(
+    async def stream(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -255,7 +255,7 @@ class TestFetchSsr:
         opened: list[str] = []
 
         class _TrackingNoopFetchPort(ServerFetchPort):
-            async def stream(
+            async def stream(  # ty: ignore[incompatible-method-override]
                 self,
                 url: str,
                 *,
@@ -312,12 +312,12 @@ class TestFetchValidation:
 
     def test_none_method_is_rejected_before_any_open(self, rt_env) -> None:
         with pytest.raises(TypeError, match="non-empty string"):
-            use_event_source("/events", method=None)  # type: ignore[arg-type]
+            use_event_source("/events", method=cast("Any", None))
         assert rt_env.port.open_calls == []
 
     def test_non_string_method_is_rejected_before_any_open(self, rt_env) -> None:
         with pytest.raises(TypeError, match="non-empty string"):
-            use_event_source("/events", method=123)  # type: ignore[arg-type]
+            use_event_source("/events", method=cast("Any", 123))
         assert rt_env.port.open_calls == []
 
     def test_get_path_still_uses_the_event_source_port(self, rt_env) -> None:

@@ -44,9 +44,7 @@ def Checkbox(context: ComponentContext[CheckboxProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessCheckboxProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
         "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
         "id": props.get("id", ""),
         "aria_label": props.get("aria_label", ""),
         "label": props.get("label", ""),
@@ -56,4 +54,8 @@ def Checkbox(context: ComponentContext[CheckboxProps]) -> Any:
         "class_input": join_classes("webcompy-checkbox-input", props.get("class_input", "")),
         "class_label": join_classes("webcompy-checkbox-label", props.get("class_label", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
     return HeadlessCheckbox(headless_props)  # type: ignore[call-arg]

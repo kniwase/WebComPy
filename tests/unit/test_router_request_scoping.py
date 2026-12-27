@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any, cast
 
 import pytest
 
@@ -43,7 +44,7 @@ class TestHooksAcrossRenderContexts:
 
         ctx = app.create_render_context()
         try:
-            ctx._router.__set_path__("/docs", None)
+            cast("Any", ctx._router).__set_path__("/docs", None)
         finally:
             ctx.dispose()
 
@@ -72,7 +73,7 @@ class TestLazyRegistrationAcrossRenderContexts:
         assert "LazyPage" in store0.components, "generator must be registered at definition time (not deferred)"
 
         fake_module = types.ModuleType("req_scope_module")
-        fake_module.LazyPage = LazyPage
+        cast("Any", fake_module).LazyPage = LazyPage
         sys.modules["req_scope_module"] = fake_module
 
         lazy_gen = LazyComponentGenerator("req_scope_module:LazyPage", __file__)
@@ -87,13 +88,13 @@ class TestLazyRegistrationAcrossRenderContexts:
         ctx1 = app.create_render_context("/docs")
         try:
             assert lazy_gen._resolved is LazyPage, "the automatic RouterView preload must resolve the lazy route"
-            assert "LazyPage" in ctx1._component_store.components
+            assert "LazyPage" in cast("Any", ctx1._component_store).components
         finally:
             ctx1.dispose()
 
         ctx2 = app.create_render_context("/docs")
         try:
-            assert "LazyPage" in ctx2._component_store.components, (
+            assert "LazyPage" in cast("Any", ctx2._component_store).components, (
                 "a generator created in an earlier context must still register into the "
                 "fresh store of a later render context (all generators are re-registered "
                 "per context via the global generator registry)"

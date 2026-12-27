@@ -2,7 +2,7 @@ import asyncio
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
-from webcompy.router import use_router
+from webcompy.router import RouterContext, use_router
 
 _auth_state = {"authenticated": False}
 
@@ -16,7 +16,7 @@ async def auth_guard(from_path: str, to_path: str):
 
 
 @define_component()
-def GuardLoginPage(context: ComponentContext[None]):
+def GuardLoginPage(context: ComponentContext[RouterContext]):
     context.set_title("Login - E2E")
     router = use_router()
 
@@ -32,6 +32,6 @@ def GuardLoginPage(context: ComponentContext[None]):
 
 
 @define_component()
-def GuardAdminPage(context: ComponentContext[None]):
+def GuardAdminPage(context: ComponentContext[RouterContext]):
     context.set_title("Admin - E2E")
     return html.DIV({"data-testid": "admin-page"}, html.H2({}, "Protected Admin"))

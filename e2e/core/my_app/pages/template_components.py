@@ -1,4 +1,5 @@
 from webcompy.components import ComponentContext, define_component
+from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_state
 from webcompy.template import render_template
 
@@ -42,7 +43,7 @@ def NestedCount(context):
 
 
 @define_component()
-def TemplateComponentsPage(context: ComponentContext[None]):
+def TemplateComponentsPage(context: ComponentContext[RouterContext]):
     context.set_title("Template Components - E2E")
 
     outer_count = use_state(lambda: 5)

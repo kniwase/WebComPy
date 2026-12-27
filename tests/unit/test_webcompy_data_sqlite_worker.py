@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -123,7 +123,7 @@ def _make_scope_and_worker(
         worker,
         storage_key=f"{worker_name}.db",
         schema_sql=_SCHEMA,
-        durability=durability,  # type: ignore[arg-type]
+        durability=cast("Any", durability),
         debounce_ms=debounce_ms,
     )
     port.register(worker)

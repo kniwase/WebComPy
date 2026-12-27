@@ -398,8 +398,10 @@ class TestApplyTransferMeta:
 
     @pytest.mark.spec("TEST-HYDRATE-008")
     def test_non_mapping_meta_raises(self):
+        from typing import Any, cast
+
         with pytest.raises(ValueError, match="must be a mapping"):
-            apply_transfer_meta({"a": 1}, ["/a"])  # pyright: ignore[reportArgumentType]
+            apply_transfer_meta({"a": 1}, cast("Any", ["/a"]))
 
     @pytest.mark.spec("TEST-CODEC-004")
     def test_set_tag_with_non_array_raises(self):

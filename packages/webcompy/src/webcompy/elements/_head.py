@@ -101,6 +101,12 @@ class HeadElement(ElementWithChildren):
             consumer = head_props.title.on_after_updating(updte_title)
             self._callback_consumers["__title__"] = consumer
 
+    def _init_node(self) -> DOMNode:
+        raise NotImplementedError("HeadElement manages <head> directly and has no single DOM node")
+
+    def _create_node(self) -> DOMNode:
+        raise NotImplementedError("HeadElement manages <head> directly and has no single DOM node")
+
     @property
     def _node_count(self) -> int:
         return 0

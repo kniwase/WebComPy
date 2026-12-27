@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy.components._generator import ComponentGenerator, ComponentStore
@@ -25,7 +27,7 @@ class TestReactiveScopedStyleBasics:
             return {".x": {"color": "red"}}
 
         with pytest.raises(TypeError, match="synchronous"):
-            reactive_scoped_style(f)
+            reactive_scoped_style(cast("Any", f))
 
     def test_dict_computed_returns_dict(self):
         style = reactive_scoped_style(lambda: {".x": {"color": "red"}})
@@ -294,17 +296,17 @@ class TestGeneratorReactiveStylesTracking:
         di_scope_token = _active_di_scope.set(scope)
         try:
             ctx_a = _make_context()
-            token_a = _active_component_context.set(ctx_a)  # type: ignore[arg-type]
+            token_a = _active_component_context.set(cast("Any", ctx_a))
             try:
-                ctx_a.use_reactive_scoped_style(style)  # type: ignore[attr-defined]
+                cast("Any", ctx_a).use_reactive_scoped_style(style)
                 assert style.ref_count == 1
             finally:
                 _active_component_context.reset(token_a)
 
             ctx_b = _make_context()
-            token_b = _active_component_context.set(ctx_b)  # type: ignore[arg-type]
+            token_b = _active_component_context.set(cast("Any", ctx_b))
             try:
-                ctx_b.use_reactive_scoped_style(style)  # type: ignore[attr-defined]
+                cast("Any", ctx_b).use_reactive_scoped_style(style)
                 assert style.ref_count == 2
             finally:
                 _active_component_context.reset(token_b)
@@ -360,7 +362,7 @@ class TestGeneratorReactiveStylesTracking:
             generator=gen,
         )
         with pytest.raises(WebComPyException, match="ReactiveScopedStyle"):
-            context.use_reactive_scoped_style("not a style")  # type: ignore[arg-type]
+            context.use_reactive_scoped_style(cast("Any", "not a style"))
 
     def test_remove_reactive_scoped_style(self, monkeypatch):
         """``remove_reactive_scoped_style`` MUST drop the style from the
@@ -464,7 +466,7 @@ class TestGeneratorReactiveStylesTracking:
             generator=gen,
         )
         with pytest.raises(WebComPyException, match="ReactiveScopedStyle"):
-            context.remove_reactive_scoped_style("not a style")  # type: ignore[misc]
+            context.remove_reactive_scoped_style(cast("Any", "not a style"))
 
 
 class TestGeneratorReactiveStylesIntegration:

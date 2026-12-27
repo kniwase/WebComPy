@@ -143,7 +143,7 @@ def test_component_invocation_overloads_preserve_static_typing(tmp_path: Path) -
         encoding="utf-8",
     )
     proc = subprocess.run(
-        [sys.executable, "-m", "pyright", "--outputjson", str(fixture)],
+        [sys.executable, "-m", "ty", "check", "--output-format", "gitlab", str(fixture)],
         capture_output=True,
         text=True,
         check=False,
@@ -151,9 +151,8 @@ def test_component_invocation_overloads_preserve_static_typing(tmp_path: Path) -
     assert proc.stdout, proc.stderr
     import json
 
-    data = json.loads(proc.stdout)
-    diags = data.get("generalDiagnostics", [])
-    error_lines = {d["range"]["start"]["line"] + 1 for d in diags if d.get("severity") == "error"}
+    diags = json.loads(proc.stdout)
+    error_lines = {d["location"]["positions"]["begin"]["line"] for d in diags}
     lines = fixture.read_text(encoding="utf-8").splitlines()
     valid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("ok_")}
     invalid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("bad_")}

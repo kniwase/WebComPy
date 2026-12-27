@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -26,13 +27,13 @@ class _FakeCtx:
         callbacks = list(self._post_hydration_callbacks)
         self._post_hydration_callbacks.clear()
         for callback in callbacks:
-            callback()  # type: ignore[operator]
+            cast("Any", callback)()
 
 
 @pytest.fixture
 def hydration_window():
     ctx = _FakeCtx()
-    token = _active_app_context.set(ctx)
+    token = _active_app_context.set(cast("Any", ctx))
     yield ctx
     _active_app_context.reset(token)
 
@@ -155,10 +156,13 @@ class TestHydrationWindowClose:
         root._children = []
         root._router = None
         root._selector = None
-        root._property = {
-            "on_before_rendering": lambda: None,
-            "on_after_rendering": on_after or (lambda: None),
-        }
+        root._property = cast(
+            "Any",
+            {
+                "on_before_rendering": lambda: None,
+                "on_after_rendering": on_after or (lambda: None),
+            },
+        )
         root._head_element = MagicMock()
         root._head_element._render = _noop_async
         return root
@@ -167,7 +171,7 @@ class TestHydrationWindowClose:
     async def test_window_closed_after_successful_render(self, monkeypatch):
         ctx = _FakeCtx()
         ctx._hydration_in_progress = False
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             root = self._make_root(monkeypatch, ctx)
             await root._render()
@@ -178,7 +182,7 @@ class TestHydrationWindowClose:
     @pytest.mark.asyncio
     async def test_window_closed_when_root_render_raises(self, monkeypatch):
         ctx = _FakeCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
 
             def _boom():
@@ -197,7 +201,7 @@ class TestHydrationWindowClose:
         from webcompy.app import _root_component as rc
 
         ctx = _FakeCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             captured = {}
             original = rc.emit_report_summary
@@ -220,7 +224,7 @@ class TestHydrationWindowClose:
         from webcompy.ports._keys import DOM_PORT_KEY
 
         ctx = _FakeCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             observed: dict[str, bool] = {}
 
@@ -243,7 +247,7 @@ class TestHydrationWindowClose:
     @pytest.mark.asyncio
     async def test_records_after_render_are_not_captured(self, monkeypatch):
         ctx = _FakeCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             root = self._make_root(monkeypatch, ctx)
             await root._render()
@@ -270,13 +274,13 @@ class TestHydrationWindowClose:
                 cookie_writes.append((name, ""))
 
         root = self._make_root(monkeypatch, ctx)
-        ctx.di_scope = root._di_scope
+        cast("Any", ctx).di_scope = root._di_scope
         manager = ThemeManager(root._app, ctx, Theme.SYSTEM)
         root._di_scope.provide(THEME_KEY, manager)
         root._di_scope.provide(COOKIE_PORT_KEY, _CookieSpy())
         ctx._add_post_hydration_callback(lambda: manager._apply_without_persist(Theme.DARK))
 
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             await root._render()
         finally:
@@ -304,7 +308,7 @@ class TestHydrationWindowClose:
         ctx._add_post_hydration_callback(_cb)
         root._head_element._render = _head_render  # type: ignore[method-assign]
 
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             await root._render()
         finally:

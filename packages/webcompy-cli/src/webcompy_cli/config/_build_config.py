@@ -206,7 +206,12 @@ class WebComPyBuildConfig:
                 raise WebComPyException("Invalid allow_secret_like_files entry: each pattern must be a non-empty str")
             normalized_allow.append(item)
         self.allow_secret_like_files = tuple(normalized_allow)
-        self.app_package_path = Path(self.app_module.__file__).parent  # type: ignore[arg-type]
+        module_file = self.app_module.__file__
+        if module_file is None:
+            from webcompy.exception import WebComPyException
+
+            raise WebComPyException(f"App module {self.app_module.__name__!r} has no __file__ attribute")
+        self.app_package_path = Path(module_file).parent
         self.app = getattr(self.app_module, self.app_var)
         self._explicit_wasm_serving: Literal["cdn", "local"] | _Sentinel = (
             self.wasm_serving if self.wasm_serving is not None else _UNSET

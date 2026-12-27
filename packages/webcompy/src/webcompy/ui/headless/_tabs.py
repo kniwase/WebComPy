@@ -27,7 +27,7 @@ class TabsProps(TypedDict, total=False):
     """Props accepted by the headless ``Tabs`` component."""
 
     tabs: list[TabItem]
-    active: str
+    active: str | SignalBase[str]
     on_select: Callable[[str], None]
     aria_label: str
     class_name: str

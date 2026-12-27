@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from tests.unit.conftest import FakeDOMNode
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._repeat import RepeatElement
@@ -20,7 +22,7 @@ def _make_parent():
 class TestRepeatElementValidation:
     def test_non_reactive_sequence_raises(self):
         try:
-            RepeatElement([1, 2, 3], lambda x: TextElement(str(x)))
+            RepeatElement(cast("Any", [1, 2, 3]), lambda x: TextElement(str(x)))
             raise AssertionError("Should have raised ValueError")
         except ValueError as e:
             assert "Signal" in str(e)

@@ -120,7 +120,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
             drag_depth.value = 0
 
     if is_disabled_signal:
-        disabled_sig = cast("Signal[bool]", disabled_raw)
+        disabled_sig = disabled_raw
         disabled_consumer = disabled_sig.on_after_updating(lambda val: _reset_drag_depth() if val else None)
         cleanups.append(lambda: consumer_destroy(disabled_consumer))
 

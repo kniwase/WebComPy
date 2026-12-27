@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -28,7 +29,7 @@ def _find_boundary(root) -> ErrorBoundaryElement | None:
 
 class TestReactiveRerenderErrors:
     def test_repeat_refresh_error_engages_boundary_and_app_stays_reactive(self):
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         def render_item(v: str):
             if v == "bad":
@@ -65,7 +66,7 @@ class TestReactiveRerenderErrors:
             assert result.find_by_text("5") is not None
 
     def test_switch_refresh_error_engages_boundary(self):
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         def bad_branch():
             raise RuntimeError("switch refresh boom")
@@ -98,7 +99,7 @@ class TestReactiveRerenderErrors:
             assert result.find_by_text("switch refresh boom") is not None
 
     def test_transition_refresh_error_engages_boundary(self):
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         def bad_generator():
             raise RuntimeError("transition refresh boom")
@@ -136,7 +137,7 @@ class TestReactiveRerenderErrors:
 
 class TestLifecycleHookErrors:
     def test_on_before_rendering_error_engages_boundary(self):
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         @define_component()
         def HookCrashing(context):

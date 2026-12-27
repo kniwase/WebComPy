@@ -1,10 +1,11 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClientOnly
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 
 
 @define_component()
-def ClientOnlyPage(context: ComponentContext[None]):
+def ClientOnlyPage(context: ComponentContext[RouterContext]):
     context.set_title("ClientOnly - E2E")
 
     return html.DIV(

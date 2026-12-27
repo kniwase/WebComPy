@@ -9,7 +9,7 @@ Python (AST-based):
 
 - ``pytest.mark.skip`` / ``skipif`` / ``xfail`` decorators and
   ``pytest.skip(...)`` / ``pytest.xfail(...)`` calls.
-- ``# type: ignore`` comments.
+- ``# type: ignore``, ``# ty: ignore``, and ``# pyright: ignore`` comments.
 - Imports of private (``_``-prefixed) module segments or names from the
   framework packages (webcompy, webcompy_server, webcompy_cli,
   webcompy_testing).
@@ -102,7 +102,7 @@ GUARDED_CONFIG_PATHS = frozenset({TRACE_BASELINE_PATH, MUTATION_FLOORS_PATH, PYP
 TEST_ID_RE = re.compile(r"^TEST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 INV_ID_RE = re.compile(r"^INV-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
 TEST_ID_IN_TEXT_RE = re.compile(r"TEST-[A-Za-z0-9-]+")
-TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
+TYPE_IGNORE_RE = re.compile(r"#\s*(?:type|ty|pyright):\s*ignore\b")
 PYTEST_DIRECT_SKIP_NAMES = frozenset({"skip", "skipif", "xfail", "importorskip"})
 PYTEST_MARK_SKIP_NAMES = frozenset({"skip", "skipif", "xfail"})
 PYTEST_MOD_CALL_SKIP_NAMES = frozenset({"skip", "xfail", "importorskip"})
@@ -328,8 +328,8 @@ def _check_python_file(path: Path, display: str, *, is_acceptance: bool = False)
     try:
         tokens = tokenize.generate_tokens(iter(source.splitlines(keepends=True)).__next__)
         for tok in tokens:
-            if tok.type == tokenize.COMMENT and TYPE_IGNORE_RE.search(tok.string):
-                findings.append(f"{display}:{tok.start[0]}: forbidden '# type: ignore' comment")
+            if tok.type == tokenize.COMMENT and (m := TYPE_IGNORE_RE.search(tok.string)):
+                findings.append(f"{display}:{tok.start[0]}: forbidden '# {m.group(0).lstrip('# ').strip()}' comment")
     except tokenize.TokenError:
         pass
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -24,6 +25,7 @@ def _make_build_config(tmp_path: Path) -> WebComPyBuildConfig:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return WebComPyBuildConfig(app_module=mod)
@@ -79,7 +81,7 @@ def _make_cookie_setting_page():
 def _make_router(pages: list[dict], mode: str = "history"):
     from webcompy.router._router import Router
 
-    return Router(*pages, mode=mode, preload=False)
+    return Router(*cast("Any", pages), mode=cast("Any", mode), preload=False)
 
 
 def _make_app(router=None):
@@ -181,7 +183,7 @@ class TestSsgCookieWrites:
 
         fake_mod = types.ModuleType("fake_app_mod")
         fake_mod.__file__ = str(mod_path)
-        fake_mod.app = app
+        cast("Any", fake_mod).app = app
         sys.modules["fake_app_mod"] = fake_mod
         build_config = WebComPyBuildConfig(fake_mod)
 

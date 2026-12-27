@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -134,7 +134,7 @@ class _FakeRootElement(Element):
 class TestMarkdownForFragmentChildren:
     @pytest.mark.asyncio
     async def test_render_assigns_cumulative_node_index(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": ["a"]})
         parent = _FakeRootElement("div", {}, {}, None, None)
         parent._node_cache = FakeDOMNode("div")
@@ -319,13 +319,13 @@ class TestRepeatRefreshWithFollowingSibling:
             )
 
         with TestRenderer.render(SiblingPage) as result:
-            assert result.query_selector("p").textContent == "head"
+            assert cast("Any", result.query_selector("p")).textContent == "head"
             assert [b.textContent for b in result.query_selector_all("b")] == ["x", "y"]
-            assert result.query_selector("span").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "tail"
             items.pop(0)
-            assert result.query_selector("p").textContent == "head"
+            assert cast("Any", result.query_selector("p")).textContent == "head"
             assert [b.textContent for b in result.query_selector_all("b")] == ["y"]
-            assert result.query_selector("span").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "tail"
             assert len(result.query_selector_all("b")) == 1
 
 
@@ -394,7 +394,7 @@ class TestReindexWithoutNodeIdx:
 class TestMarkdownForRenderReindexesFollowingSibling:
     @pytest.mark.asyncio
     async def test_render_reindexes_following_sibling(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": ["a", "b"]})
         parent = _FakeRootElement("div", {}, {}, None, None)
         parent._node_cache = FakeDOMNode("div")
@@ -440,7 +440,7 @@ class _EagerScheduler(AsyncSchedulerPort):
 class TestStaleHydrationRenderTasks:
     @pytest.mark.asyncio
     async def test_repeat_refresh_cancels_stale_hydration_render_tasks(self, fake_browser_full):
-        _active_di_scope.get().provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
+        cast("Any", _active_di_scope.get()).provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
         rl = ReactiveList(["a", "b"])
         rep = RepeatElement(rl, lambda x: TextElement(x))
         parent = _FakeRootElement("div", {}, {}, None, None)
@@ -475,7 +475,7 @@ class TestKeyedHydrationTaskOwnership:
 
     @pytest.mark.asyncio
     async def test_reused_fragment_child_render_task_survives_keyed_refresh(self, fake_browser_full):
-        _active_di_scope.get().provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
+        cast("Any", _active_di_scope.get()).provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
         rl, rep, parent = self._setup_keyed_fragment_repeat()
         rep._hydrate_node()
         assert len(rep._pending_render_tasks) == 2
@@ -496,7 +496,7 @@ class TestKeyedHydrationTaskOwnership:
 
     @pytest.mark.asyncio
     async def test_discarded_fragment_child_render_tasks_cancelled(self, fake_browser_full):
-        _active_di_scope.get().provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
+        cast("Any", _active_di_scope.get()).provide(ASYNC_SCHEDULER_PORT_KEY, _EagerScheduler())
         rl, rep, parent = self._setup_keyed_fragment_repeat()
         rep._hydrate_node()
         assert len(rep._pending_render_tasks) == 2

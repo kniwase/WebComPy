@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -116,7 +117,7 @@ async def test_ssr_path_mounted_fastapi_endpoint():
 async def test_browser_path_canned_header_mode_response():
     typed_response = TypedJSONResponse(_record())
     port_response = PortResponse(
-        text=typed_response.body.decode("utf-8"),
+        text=cast("Any", typed_response.body).decode("utf-8"),
         headers=dict(typed_response.headers),
         status_code=200,
         status_text="OK",

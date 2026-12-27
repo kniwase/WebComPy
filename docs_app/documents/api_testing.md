@@ -320,7 +320,7 @@ Find the first node matching a simple selector.
 **`query_selector_all`** (method)
 
 ```python
-def query_selector_all(self, selector: str, *, root: Any | None = None) -> list[FakeDOMNode]
+def query_selector_all(self, selector: str, *, root: Any | None = None) -> list[DOMNode]
 ```
 
 Find all nodes matching `selector` within `root` or document.
@@ -373,14 +373,14 @@ Merge `source` into `target`.
 **`create_proxy`** (method)
 
 ```python
-def create_proxy(self, func: Any) -> Any
+def create_proxy(self, obj: Any) -> Any
 ```
 
-Create a mock proxy that forwards calls to `func`.
+Create a mock proxy that forwards calls to `obj`.
 
 **Args:**
 
-- `func`: Callable to wrap.
+- `obj`: Callable to wrap.
 
 **Returns:** A `MagicMock` proxy with a `destroy` method.
 
@@ -399,31 +399,31 @@ Destroy a proxy created by `create_proxy`.
 **`is_none`** (method)
 
 ```python
-def is_none(self, value: Any) -> bool
+def is_none(self, obj: Any) -> bool
 ```
 
 Check whether a value is `None`.
 
 **Args:**
 
-- `value`: Value to test.
+- `obj`: Value to test.
 
-**Returns:** `True` when `value` is `None`.
+**Returns:** `True` when `obj` is `None`.
 
 **`to_js`** (method)
 
 ```python
-def to_js(self, value: Any, **kwargs: Any) -> Any
+def to_js(self, obj: Any, **kwargs: Any) -> Any
 ```
 
 Return the value unchanged as a JS equivalent.
 
 **Args:**
 
-- `value`: Value to convert.
+- `obj`: Value to convert.
 - `**kwargs`: Additional conversion options.
 
-**Returns:** `value` unchanged.
+**Returns:** `obj` unchanged.
 
 ### FakeBrowserHostPort
 
@@ -1493,7 +1493,7 @@ Enable or disable transition callbacks.
 **`set_style`** (method)
 
 ```python
-def set_style(self, node: FakeDOMNode, name: str, value: str) -> None
+def set_style(self, node: DOMNode, name: str, value: str) -> None
 ```
 
 Set a CSS property in the fake computed-style table.
@@ -1985,7 +1985,7 @@ Spawn or share an in-process connection to `worker`.
 ### mock_app_run
 
 ```python
-def mock_app_run() -> Iterator[None]
+def mock_app_run() -> Generator[None]
 ```
 
 Key: `webcompy_testing._app:mock_app_run` · Exports: `from webcompy_testing import mock_app_run`
@@ -2174,7 +2174,7 @@ class TestRendererResult:
     def __init__(
         self,
         component: ComponentGenerator,
-        instance: object,
+        instance: Component,
         parent_node: VirtualDOMNode,
         scope: DIScope,
         di_token: contextvars.Token | None = None,

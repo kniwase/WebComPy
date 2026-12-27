@@ -7,7 +7,7 @@ import importlib
 import math
 import sys
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Generator, Iterable, Iterator
+from collections.abc import AsyncIterator, Callable, Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
@@ -41,7 +41,7 @@ _leaf_worker_guard_cv: ContextVar[str | None] = ContextVar("_leaf_worker_guard_c
 
 
 @contextmanager
-def leaf_worker_guard(reason: str = "leaf worker") -> Iterator[None]:
+def leaf_worker_guard(reason: str = "leaf worker") -> Generator[None]:
     """Mark the active execution context as a terminal leaf worker.
 
     While this context manager is active, instantiating or submitting work to

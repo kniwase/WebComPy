@@ -7,7 +7,7 @@ from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
-from webcompy.router import Router, RouterLink, RouterView
+from webcompy.router import Router, RouterContext, RouterLink, RouterView
 from webcompy.rpc import Procedure, RpcHttpClient
 from webcompy.signal import use_state
 
@@ -25,7 +25,7 @@ def _greet_impl(params: GreetParams) -> str:
 
 
 @define_component()
-def PrebuildHomePage(context: ComponentContext[None]):
+def PrebuildHomePage(context: ComponentContext[RouterContext]):
     context.set_title("Prebuild Home")
     count = use_state(lambda: 0)
     rpc_result = use_state(lambda: "pending")
@@ -55,7 +55,7 @@ def PrebuildHomePage(context: ComponentContext[None]):
 
 
 @define_component()
-async def PrebuildDynamicPage(context: ComponentContext[None]):
+async def PrebuildDynamicPage(context: ComponentContext[RouterContext]):
     context.set_title("Prebuild Dynamic")
     msg = await load_text("assets/msg.txt")
     dyn_count = use_state(lambda: 10)
@@ -73,7 +73,7 @@ async def PrebuildDynamicPage(context: ComponentContext[None]):
 
 
 @define_component()
-def PrebuildNotFoundPage(_context: ComponentContext[None]):
+def PrebuildNotFoundPage(_context: ComponentContext[RouterContext]):
     return html.DIV({"data-testid": "not-found-page"}, "404 Not Found")
 
 

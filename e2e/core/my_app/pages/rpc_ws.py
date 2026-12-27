@@ -5,12 +5,13 @@ from webcompy.aio import to_reactive_list
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat
+from webcompy.router import RouterContext
 from webcompy.rpc import RpcWsClient
 from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def RpcWsPage(context: ComponentContext[None]):
+def RpcWsPage(context: ComponentContext[RouterContext]):
     context.set_title("RPC WebSocket - E2E")
 
     client = RpcWsClient(reconnect_base_delay=0.2)

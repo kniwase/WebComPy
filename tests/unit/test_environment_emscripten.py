@@ -7,6 +7,7 @@ import importlib.util
 import platform
 import sys
 import types
+from typing import Any, cast
 
 import pytest
 
@@ -46,8 +47,8 @@ def _reload_env(
 def test_environment_detection_three_runtime_modes(monkeypatch: pytest.MonkeyPatch):
     try:
         main_js = types.ModuleType("js")
-        main_js.window = object()  # type: ignore[attr-defined]
-        main_js.document = object()  # type: ignore[attr-defined]
+        cast("Any", main_js).window = object()
+        cast("Any", main_js).document = object()
         assert _reload_env(monkeypatch, "Emscripten", main_js) == (
             True,
             True,
@@ -58,7 +59,7 @@ def test_environment_detection_three_runtime_modes(monkeypatch: pytest.MonkeyPat
         )
 
         worker_host_js = types.ModuleType("js")
-        worker_host_js.__webcompy_worker_host__ = object()  # type: ignore[attr-defined]
+        cast("Any", worker_host_js).__webcompy_worker_host__ = object()
         assert _reload_env(monkeypatch, "Emscripten", worker_host_js) == (
             True,
             True,
@@ -72,8 +73,8 @@ def test_environment_detection_three_runtime_modes(monkeypatch: pytest.MonkeyPat
             pass
 
         worker_scope_js = types.ModuleType("js")
-        worker_scope_js.WorkerGlobalScope = _FakeWorkerGlobalScope  # type: ignore[attr-defined]
-        worker_scope_js.globalThis = _FakeWorkerGlobalScope()  # type: ignore[attr-defined]
+        cast("Any", worker_scope_js).WorkerGlobalScope = _FakeWorkerGlobalScope
+        cast("Any", worker_scope_js).globalThis = _FakeWorkerGlobalScope()
         assert _reload_env(monkeypatch, "Emscripten", worker_scope_js) == (
             True,
             True,
@@ -120,9 +121,9 @@ def test_utils_reexports_environment_flags():
 def test_detect_environment_worker_without_window(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(platform, "system", lambda: "Emscripten")
     fake_js = types.ModuleType("js")
-    fake_js.WorkerGlobalScope = type("WorkerGlobalScope", (), {})  # type: ignore[attr-defined]
-    fake_js.globalThis = object()  # type: ignore[attr-defined]
-    fake_js.window = None  # type: ignore[attr-defined]
+    cast("Any", fake_js).WorkerGlobalScope = type("WorkerGlobalScope", (), {})
+    cast("Any", fake_js).globalThis = object()
+    cast("Any", fake_js).window = None
     monkeypatch.setitem(sys.modules, "js", fake_js)
     assert env_mod._detect_environment() == "browser-worker"
 
@@ -197,7 +198,7 @@ def test_worker_logging_uses_js_console_without_touching_window(monkeypatch: pyt
             recorded.append(("error", msg))
 
     fake_js = types.ModuleType("js")
-    fake_js.console = _FakeConsole()  # type: ignore[attr-defined]
+    cast("Any", fake_js).console = _FakeConsole()
 
     monkeypatch.setattr(env_mod, "ENVIRONMENT", "browser-worker")
     monkeypatch.setattr(env_mod, "IS_WORKER", True)

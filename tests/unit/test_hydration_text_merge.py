@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -273,7 +273,7 @@ class TestHydrationTextRunNormalization:
             _get_belonging_component = lambda self: "my-comp"
 
         ctx = _Ctx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             parent = _CidRootElement("div", {}, {}, None, None)
             parent._node_cache = FakeDOMNode("div")
@@ -309,7 +309,7 @@ class TestHydrationTextRunNormalization:
             _get_belonging_component = lambda self: "my-comp"
 
         ctx = _Ctx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             parent = _CidRootElement("div", {}, {}, None, None)
             parent._node_cache = FakeDOMNode("div")
@@ -344,7 +344,7 @@ class TestHydrationTextRunNormalization:
             _get_belonging_component = lambda self: "my-comp"
 
         ctx = _Ctx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             parent = _CidRootElement("div", {}, {}, None, None)
             parent._node_cache = FakeDOMNode("div")
@@ -427,7 +427,7 @@ class _FakeHydrationCtx:
 
 def _hydrate_with_reporter(children: list[Any], dom_children: list[FakeDOMNode]):
     ctx = _FakeHydrationCtx()
-    token = _active_app_context.set(ctx)
+    token = _active_app_context.set(cast("Any", ctx))
     try:
         parent = FakeRootElement("div", {}, {}, None, None)
         parent._node_cache = FakeDOMNode("div")
@@ -593,7 +593,7 @@ class TestHydrationSplitTextCoalescing:
     @pytest.mark.asyncio
     async def test_dynamic_fragment_coalesces_split_text_at_nonzero_start_idx(self, fake_browser_full):
         ctx = _FakeHydrationCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             parent = FakeRootElement("div", {}, {}, None, None)
             parent._node_cache = FakeDOMNode("div")
@@ -679,7 +679,7 @@ class TestHydrationSplitTextCoalescing:
     @pytest.mark.asyncio
     async def test_single_aligned_text_does_not_absorb_sibling_fragment_empty_text(self, fake_browser_full):
         ctx = _FakeHydrationCtx()
-        token = _active_app_context.set(ctx)
+        token = _active_app_context.set(cast("Any", ctx))
         try:
             parent = FakeRootElement("div", {}, {}, None, None)
             parent._node_cache = FakeDOMNode("div")
@@ -724,6 +724,7 @@ class TestHydrationSplitTextCoalescing:
 
         assert getattr(p1, "__webcompy_prerendered_node__", False) is False
         assert child._node_cache is not p1
+        assert child._node_cache is not None
         assert child._node_cache.textContent == '"you@example.com"'
         assert dom.childNodes.length == 0
         assert [r.kind for r in records] == ["tag"]

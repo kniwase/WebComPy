@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from typing import Any, cast
 
 import pytest
 
@@ -62,12 +63,12 @@ def _attach(mfe: MarkdownForElement, parent: ElementBase | None = None) -> Eleme
 def _find_ul(mfe: MarkdownForElement, tag: str = "ul") -> Element:
     for c in mfe._children:
         if isinstance(c, ElementBase) and c._tag_name == tag:
-            return c  # type: ignore[return-value]
+            return cast("Any", c)
     raise StopIteration(f"No <{tag}> found in children")
 
 
 def _find_lis(ul: Element) -> list[Element]:
-    return [c for c in ul._children if isinstance(c, ElementBase) and c._tag_name == "li"]  # type: ignore[misc]
+    return [cast("Any", c) for c in ul._children if isinstance(c, ElementBase) and c._tag_name == "li"]
 
 
 class TestMarkdownForBasic:
@@ -113,9 +114,9 @@ class TestMarkdownForFieldReactivity:
         ul = _find_ul(mfe)
         lis = _find_lis(ul)
         text_el = lis[0]._children[0]
-        assert isinstance(text_el._text, Signal)
-        assert text_el._text is name_sig
-        assert text_el._text.value == "alice"
+        assert isinstance(cast("Any", text_el)._text, Signal)
+        assert cast("Any", text_el)._text is name_sig
+        assert cast("Any", text_el)._text.value == "alice"
 
 
 class TestMarkdownForCollectionReactivity:
@@ -146,7 +147,7 @@ class TestMarkdownForCollectionReactivity:
 
     @pytest.mark.asyncio
     async def test_reactive_list_pop_decreases_li(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         items = ReactiveList(["a", "b", "c"])
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": items})
         parent = _make_render_parent()
@@ -405,7 +406,7 @@ class TestRenaming:
         assert "{{ item }}" in result
 
     def test_rendered_code_span_keeps_template_text_literal(self):
-        def _collect_text(nodes: list[object]) -> str:
+        def _collect_text(nodes: Any) -> str:
             parts: list[str] = []
             for c in nodes:
                 if isinstance(c, str):
@@ -436,7 +437,7 @@ class TestRenaming:
             _attach(mfe)
         ul = _find_ul(mfe)
         lis = _find_lis(ul)
-        texts = [li._children[0]._text for li in lis]
+        texts = [cast("Any", li._children[0])._text for li in lis]
         assert "a" in texts
         assert "b" in texts
 
@@ -689,7 +690,7 @@ class TestLifecycle:
 
     @pytest.mark.asyncio
     async def test_callback_registered_after_render(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         items = ReactiveList(["a", "b"])
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": items})
         parent = _make_render_parent()
@@ -706,7 +707,7 @@ class TestLifecycle:
 
     @pytest.mark.asyncio
     async def test_static_iterable_no_callback_after_render(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": ["a", "b"]})
         parent = _make_render_parent()
         mfe._parent = parent
@@ -718,7 +719,7 @@ class TestLifecycle:
 
     @pytest.mark.asyncio
     async def test_callback_destroyed_on_remove_element(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         items = ReactiveList(["a", "b"])
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": items})
         parent = _make_render_parent()
@@ -976,7 +977,7 @@ class TestExpressionIterables:
 
     @pytest.mark.asyncio
     async def test_reactive_expression_iterable_rerenders_on_change(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         items = ReactiveList(["a", "b", "c", "d"])
         mfe = MarkdownForElement(["item"], "items[:3]", "- {{ item }}", {"items": items})
         parent = _make_render_parent()
@@ -1003,7 +1004,7 @@ class TestExpressionIterables:
         assert len(lis) == 1
         nested_ul = [c for c in lis[0]._children if isinstance(c, ElementBase) and c._tag_name == "ul"]
         assert len(nested_ul) == 1
-        assert len(_find_lis(nested_ul[0])) == 2
+        assert len(_find_lis(cast("Any", nested_ul[0]))) == 2
 
 
 class TestConditionCompilationErrors:
@@ -1013,7 +1014,7 @@ class TestConditionCompilationErrors:
 
     @pytest.mark.asyncio
     async def test_malformed_condition_in_unselected_branch_raises_on_render(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         mfe = MarkdownForElement(
             ["item"],
             "items",

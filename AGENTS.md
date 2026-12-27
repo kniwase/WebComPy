@@ -62,7 +62,7 @@ uv build                                   # Build package
 uv run ruff check .                        # Lint
 uv run ruff format .                       # Format
 uv run ruff format --check .               # Format check
-uv run pyright                             # Type check
+uv run ty check                            # Type check
 uv run python -m pytest tests/ --tb=short  # Unit tests only (E2E tests live in e2e/, see below)
 uv run python -m pytest tests/ --tb=short --cov=webcompy --cov-report=term-missing  # With coverage
 scripts/run-e2e-tests.sh                   # All E2E tests (core + docs, prod + static)
@@ -111,7 +111,7 @@ python3 scripts/verify_built_distributions.py --version <v> --dist-dir <dir>   #
 | OpenSpec check | Detects completed-but-unarchived changes; validates naming conventions |
 | Release Guards | Release/hotfix PRs only: branch prefix (`chore/release-<version>` / `hotfix/*`), PEP 440 version & pin increase, `uv lock --check`, tag uniqueness, strict `CHANGELOG.md` section, and 4-package build + smoke test |
 | Lint | `ruff check` + `ruff format --check` + `pydoclint` + browser import-invariant checker |
-| TypeCheck | `pyright` |
+| TypeCheck | `ty` |
 | Generate | `webcompy generate` on docs_app |
 | LLM docs sync | `python3 scripts/check_llms_docs.py` validates `docs_app/llms_preamble.md` and `llms*.txt` budgets |
 | Test | `pytest` with coverage |

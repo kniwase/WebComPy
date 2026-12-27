@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -123,7 +123,7 @@ class TestIncrementalDecoding:
                 recorded.append((data, stream))
                 return "decoded" if data is fake_js_uint8array else ""
 
-        reader = _ScriptedReader([_Chunk(False, fake_js_uint8array), _Chunk(True)])  # type: ignore[arg-type]
+        reader = _ScriptedReader([_Chunk(False, cast("Any", fake_js_uint8array)), _Chunk(True)])
         stream = _make_stream(reader, _RecordingDecoder())
         assert await stream.__anext__() == "decoded"
         with pytest.raises(StopAsyncIteration):

@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import InjectKey, inject, provide
 from webcompy.elements import raw as html
@@ -8,7 +10,7 @@ ThemeKey = InjectKey[str]("e2e-theme")
 
 
 @define_component()
-def DiProviderWrapper(context: ComponentContext[None]):
+def DiProviderWrapper(context: ComponentContext[Any]):
     context.set_title("DI - E2E")
     provide(ThemeKey, "dark-theme")
     return html.DIV(
@@ -25,7 +27,7 @@ def DiChildComponent(context: ComponentContext[None]):
 
 
 @define_component()
-def DiInjectPage(context: ComponentContext[None]):
+def DiInjectPage(context: ComponentContext[Any]):
     context.set_title("DI Inject - E2E")
     app_theme = inject(AppThemeKey)
     return html.DIV(

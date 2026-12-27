@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import types
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -99,7 +100,7 @@ def test_build_config_allow_secret_like_files_normalizes_and_rejects_bare_str(tm
 
     app_mod = types.ModuleType("dummy_secret_app")
     app_mod.__file__ = str(tmp_path / "dummy_secret_app" / "app.py")
-    app_mod.app = WebComPyApp(root_component=TestApp, config=WebComPyAppConfig())  # type: ignore[attr-defined]
+    cast("Any", app_mod).app = WebComPyApp(root_component=TestApp, config=WebComPyAppConfig())
 
     cfg = WebComPyBuildConfig(app_mod, allow_secret_like_files=["fixtures/mock_credentials.json"])
     assert cfg.allow_secret_like_files == ("fixtures/mock_credentials.json",)
@@ -183,7 +184,7 @@ def test_resolve_build_artifacts_fails_closed_for_app_and_external_worker(
 
     app_mod = types.ModuleType("my_web_app.app")
     app_mod.__file__ = str(pkg / "app.py")
-    app_mod.app = app  # type: ignore[attr-defined]
+    cast("Any", app_mod).app = app
 
     cfg = WebComPyBuildConfig(
         app_mod,

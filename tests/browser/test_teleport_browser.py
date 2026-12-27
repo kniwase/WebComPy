@@ -127,11 +127,13 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
         assert dom_port.get_element_by_id("wc-browser-modal") is not None
         assert py_script.parentNode == body
     finally:
+        from typing import Any, cast
+
         for tp in teleports:
-            tp._remove_element(True, True)  # type: ignore[attr-defined]
+            cast("Any", tp)._remove_element(True, True)
         for node in created_nodes:
             if getattr(node, "parentNode", None):
-                node.remove()  # type: ignore[attr-defined]
+                cast("Any", node).remove()
 
 
 async def test_teleport_remote_target_preserves_host_nodes_across_elements(app, dom_root):
@@ -236,5 +238,7 @@ async def test_teleport_falsy_live_form_element_preserves_order_and_cleanup(app,
         tp_form._remove_element(True, True)
         assert _is_null_dom_node(js.document.getElementById("wc-browser-empty-form")) is True
     finally:
+        from typing import Any, cast
+
         for tp in teleports:
-            tp._remove_element(True, True)  # type: ignore[attr-defined]
+            cast("Any", tp)._remove_element(True, True)

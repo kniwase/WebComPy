@@ -11,7 +11,7 @@ import re
 import threading
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from typing import Any, ClassVar, Protocol, runtime_checkable
+from typing import Any, ClassVar, Protocol, cast, runtime_checkable
 
 from webcompy.data.types import ArrowTableBytes
 from webcompy.di import InjectionError, inject
@@ -258,7 +258,7 @@ class DBAPIConnection(BaseConnection[DBAPIConnectionProto]):
     """
 
     connector_type: ClassVar[str] = "dbapi"
-    config_schema: ClassVar[dict[str, type[Any]]] = {
+    config_schema: ClassVar[Mapping[str, type[Any]]] = {
         "max_workers": int,
         "chunk_size": int,
     }
@@ -797,7 +797,7 @@ class SQLiteConnection(DBAPIConnection):
     """
 
     connector_type: ClassVar[str] = "sqlite"
-    config_schema: ClassVar[dict[str, type[Any]]] = {
+    config_schema: ClassVar[Mapping[str, type[Any]]] = {
         "path": str,
         "read_only": bool,
         "pragmas": dict,
@@ -846,7 +846,7 @@ class SQLiteConnection(DBAPIConnection):
             except BaseException:
                 conn.close()
                 raise
-            return conn  # type: ignore[return-value]
+            return cast("DBAPIConnectionProto", conn)
 
         super().__init__(
             name=name,

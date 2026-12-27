@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Coroutine
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
@@ -26,5 +26,5 @@ def run_sync(coro: Coroutine[Any, Any, T]) -> T:
 
         if not getattr(loop, "_nest_asyncio_patched", False):
             nest_asyncio2.apply(loop)
-            loop._nest_asyncio_patched = True  # type: ignore[attr-defined]
+            cast("Any", loop)._nest_asyncio_patched = True
         return loop.run_until_complete(coro)

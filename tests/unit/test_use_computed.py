@@ -1,6 +1,7 @@
 """Tests for use_computed() composable."""
 
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -17,7 +18,7 @@ class FakeCtx:
 
 def make_state(component_name: str = "TestComp") -> ComponentRenderState:
     return ComponentRenderState(
-        context=FakeCtx(component_name),
+        context=cast("Any", FakeCtx(component_name)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )
@@ -36,7 +37,7 @@ class TestUseComputedImports:
 
     def test_old_computed_is_removed(self):
         with pytest.raises(ImportError):
-            from webcompy.signal import computed  # type: ignore[import-not-found]  # noqa: F401
+            from webcompy.signal import computed  # ty: ignore[missing-module-member]  # noqa: F401
 
 
 class TestUseComputedFactory:
@@ -72,7 +73,7 @@ class TestUseComputedBehavior:
 
     def test_non_callable_first_arg_raises_type_error(self):
         with pytest.raises(TypeError, match="use_computed"):
-            use_computed(0)  # type: ignore[arg-type]
+            use_computed(cast("Any", 0))
 
 
 class TestUseComputedTypeAnnotation:

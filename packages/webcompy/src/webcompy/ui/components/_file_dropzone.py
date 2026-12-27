@@ -61,10 +61,6 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
     props = context.props or {}
     slot_content = context.slots("default", fallback=lambda: None)
     headless_props: HeadlessFileDropzoneProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
-        "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
-        "on_reject": props.get("on_reject"),  # type: ignore[typeddict-item]
         "accept": props.get("accept", ""),
         "multiple": props.get("multiple", False),
         "disabled": props.get("disabled", False),
@@ -83,6 +79,14 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         "class_file_list": join_classes("webcompy-file-dropzone-files", props.get("class_file_list", "")),
         "class_clear_button": join_classes("webcompy-file-dropzone-clear", props.get("class_clear_button", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (value := props.get("value")) is not None:
+        headless_props["value"] = value
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
+    if (on_reject := props.get("on_reject")) is not None:
+        headless_props["on_reject"] = on_reject
     slots: dict[str, Any] = {}
     if slot_content is not None:
         slots["default"] = lambda: slot_content

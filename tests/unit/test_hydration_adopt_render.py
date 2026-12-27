@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -19,6 +20,11 @@ from webcompy.elements.types._transition import TransitionElement
 from webcompy.signal import ReactiveList, Signal
 
 pytestmark = pytest.mark.usefixtures("fake_browser_full")
+
+
+def _nc(parent: Any) -> Any:
+    assert parent._node_cache is not None
+    return parent._node_cache
 
 
 @pytest.mark.asyncio
@@ -73,13 +79,13 @@ async def test_suspense_resolved_repeat_is_wired_after_hydration(eager_scheduler
     await suspense._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0] is content_ssr
-    assert parent._node_cache.childNodes[0].childNodes.length == 2
+    assert _nc(parent).childNodes[0] is content_ssr
+    assert _nc(parent).childNodes[0].childNodes.length == 2
     assert rep._signal_activated is True
 
     rl.append("c")
     await asyncio.sleep(0)
-    assert parent._node_cache.childNodes[0].childNodes.length == 3
+    assert _nc(parent).childNodes[0].childNodes.length == 3
 
 
 @pytest.mark.asyncio
@@ -111,8 +117,8 @@ async def test_transition_repeat_is_wired_after_hydration(eager_scheduler):
     await transition._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0] is content_ssr
-    assert parent._node_cache.childNodes[0].childNodes.length == 2
+    assert _nc(parent).childNodes[0] is content_ssr
+    assert _nc(parent).childNodes[0].childNodes.length == 2
     assert rep._signal_activated is True
 
 
@@ -133,14 +139,14 @@ async def test_repeat_first_refresh_preserves_adopted_ssr_children(eager_schedul
     await rep._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0] is it_a
-    assert parent._node_cache.childNodes[1] is it_b
+    assert _nc(parent).childNodes[0] is it_a
+    assert _nc(parent).childNodes[1] is it_b
     assert rep._signal_activated is True
 
     rl.append("c")
     await asyncio.sleep(0)
-    assert parent._node_cache.childNodes.length == 3
-    assert parent._node_cache.childNodes[2].textContent == "c"
+    assert _nc(parent).childNodes.length == 3
+    assert _nc(parent).childNodes[2].textContent == "c"
 
 
 @pytest.mark.asyncio
@@ -162,10 +168,10 @@ async def test_repeat_len_mismatch_preserves_adopted_nodes(eager_scheduler):
 
     await rep._render()
     await eager_scheduler.await_pending()
-    assert parent._node_cache.childNodes.length == 3
-    assert parent._node_cache.childNodes[0] is it_a
-    assert parent._node_cache.childNodes[1] is it_b
-    assert parent._node_cache.childNodes[2].textContent == "c"
+    assert _nc(parent).childNodes.length == 3
+    assert _nc(parent).childNodes[0] is it_a
+    assert _nc(parent).childNodes[1] is it_b
+    assert _nc(parent).childNodes[2].textContent == "c"
 
 
 @pytest.mark.asyncio
@@ -188,9 +194,9 @@ async def test_repeat_partial_adoption_preserves_matched_nodes(eager_scheduler):
 
     await rep._render()
     await eager_scheduler.await_pending()
-    assert parent._node_cache.childNodes.length == 2
-    assert parent._node_cache.childNodes[0] is it_a
-    assert parent._node_cache.childNodes[1].textContent == "b"
+    assert _nc(parent).childNodes.length == 2
+    assert _nc(parent).childNodes[0] is it_a
+    assert _nc(parent).childNodes[1].textContent == "b"
 
 
 @pytest.mark.asyncio
@@ -213,8 +219,8 @@ async def test_switch_first_refresh_preserves_adopted_ssr_branch(eager_scheduler
     await sw._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0] is on_ssr
-    assert parent._node_cache.childNodes[0].getAttribute("class") == "on"
+    assert _nc(parent).childNodes[0] is on_ssr
+    assert _nc(parent).childNodes[0].getAttribute("class") == "on"
 
 
 @pytest.mark.asyncio
@@ -239,8 +245,8 @@ async def test_switch_condition_change_after_hydration_patches(eager_scheduler):
     await sw._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0].getAttribute("class") == "on"
-    assert parent._node_cache.childNodes[0].textContent == "on-content"
+    assert _nc(parent).childNodes[0].getAttribute("class") == "on"
+    assert _nc(parent).childNodes[0].textContent == "on-content"
 
 
 @pytest.mark.asyncio
@@ -263,11 +269,11 @@ async def test_switch_toggle_after_hydration_patches_branch(eager_scheduler):
     sw._hydrate_node()
     await sw._render()
     await eager_scheduler.await_pending()
-    assert parent._node_cache.childNodes[0] is on_ssr
+    assert _nc(parent).childNodes[0] is on_ssr
 
     enabled.value = False
     await asyncio.sleep(0)
-    assert parent._node_cache.childNodes[0].getAttribute("class") == "off"
+    assert _nc(parent).childNodes[0].getAttribute("class") == "off"
 
 
 @pytest.mark.asyncio
@@ -297,12 +303,12 @@ async def test_switch_adopted_branch_nested_repeat_stays_wired(eager_scheduler):
     never_awaited = [w for w in caught if "was never awaited" in str(w.message)]
     assert never_awaited == [], f"hydration-render wrapper coroutine dropped: {never_awaited!r}"
 
-    assert parent._node_cache.childNodes[0] is content_ssr
+    assert _nc(parent).childNodes[0] is content_ssr
     assert rep._signal_activated is True
 
     rl.append("c")
     await asyncio.sleep(0)
-    assert parent._node_cache.childNodes[0].childNodes.length == 3
+    assert _nc(parent).childNodes[0].childNodes.length == 3
 
 
 @pytest.mark.asyncio
@@ -328,14 +334,14 @@ async def test_keyed_repeat_reconciles_after_hydration(eager_scheduler):
     await rep._render()
     await eager_scheduler.await_pending()
 
-    assert parent._node_cache.childNodes[0] is it_a
-    assert parent._node_cache.childNodes[1] is it_b
+    assert _nc(parent).childNodes[0] is it_a
+    assert _nc(parent).childNodes[1] is it_b
     assert rep._signal_activated is True
 
     rl.pop(0)
     await asyncio.sleep(0)
-    assert parent._node_cache.childNodes.length == 1
-    assert parent._node_cache.childNodes[0] is it_b
+    assert _nc(parent).childNodes.length == 1
+    assert _nc(parent).childNodes[0] is it_b
 
 
 @pytest.mark.asyncio
@@ -358,7 +364,7 @@ async def test_hydration_fallback_creates_single_node(eager_scheduler):
         created.append(name)
         original_init(self, name, **kwargs)
 
-    FakeDOMNode.__init__ = counted_init
+    FakeDOMNode.__init__ = cast("Any", counted_init)
     try:
         rep._hydrate_node()
     finally:
@@ -389,7 +395,7 @@ def test_fallback_element_reuses_created_node():
 
     def counted_create():
         node = original_create()
-        created.append(node)
+        created.append(cast("FakeDOMNode", node))
         return node
 
     el._create_node = counted_create

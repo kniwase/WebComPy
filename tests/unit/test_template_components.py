@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -55,14 +55,14 @@ def _make_recorder(name: str, captured: dict[str, Any]) -> ComponentGenerator[An
     def setup(ctx: Any) -> Element:
         captured["props"] = ctx.props
         captured["slots"] = ctx._Context__slots
-        return Element("span", {}, [], None, ["ok"])
+        return Element("span", {}, {}, None, ["ok"])
 
     return ComponentGenerator(name, setup, custom_element_name=f"x-{name.lower()}")
 
 
 def _bind(source: str, ctx: dict[str, Any] | None = None) -> Any:
     roots = parse_template(source)
-    el = bind_element(roots[0], ctx or {})
+    el = cast("Any", bind_element)(roots[0], ctx or {})
     if isinstance(el, Component):
         el._ensure_setup()
     return el
@@ -246,7 +246,7 @@ class TestRealComponentEndToEnd:
         @define_component()
         def UserCard(context):
             title = context.props.get("title", "")
-            return Element("section", {}, [], None, [f"Card:{title}"])
+            return Element("section", {}, {}, None, [f"Card:{title}"])
 
         with _component_di_scope():
             UserCard._try_register()

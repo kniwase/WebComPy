@@ -4,6 +4,7 @@ import asyncio
 import subprocess
 import sys
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
@@ -143,7 +144,7 @@ class TestLazyImportAndContracts:
         assert "tok" not in rendered
         assert ticket.headers == (("Authorization", "Bearer tok"),)
         with pytest.raises(ValueError, match=r"Unsupported DatasetTicket\.format"):
-            DatasetTicket(url="https://example.test/x", format="invalid")  # type: ignore[arg-type]
+            DatasetTicket(url="https://example.test/x", format=cast("Any", "invalid"))
 
     def test_binary_wrappers_reject_negative_row_count(self) -> None:
         assert ArrowTableBytes(data=b"", row_count=0).row_count == 0
@@ -181,7 +182,7 @@ class TestDataSourceDIAndPinning:
 
     def test_worker_datasource_rejects_non_webworker(self) -> None:
         with pytest.raises(TypeError, match="WebWorker"):
-            WorkerDataSource("not-a-worker")  # type: ignore[arg-type]
+            WorkerDataSource(cast("Any", "not-a-worker"))
 
     @pytest.mark.asyncio
     async def test_root_worker_datasource_pinning_survives_executor_idle_shutdown_and_force_cancel(self) -> None:
@@ -237,7 +238,9 @@ class TestDataSourceDIAndPinning:
         with pytest.raises(ValueError, match="non-negative"):
             DatasetTicket(url="https://example.com/a.parquet", format="parquet", byte_size=-5)
         with pytest.raises(TypeError, match="headers"):
-            DatasetTicket(url="https://example.com/a.parquet", format="parquet", headers="Authorization: x")  # type: ignore[arg-type]
+            DatasetTicket(
+                url="https://example.com/a.parquet", format="parquet", headers=cast("Any", "Authorization: x")
+            )
 
         ticket = DatasetTicket(
             url="https://example.com/a.parquet",
@@ -369,7 +372,6 @@ class TestDataSourceDIAndPinning:
         assert len(source._pinned_registries) == 0
 
     def test_app_level_provide_data_source_and_persistence_across_contexts(self) -> None:
-        from typing import Any
 
         from webcompy.app import WebComPyApp
         from webcompy.components import define_component
@@ -441,7 +443,7 @@ class TestDataSourceDIAndPinning:
         with TestRenderer.render(AsyncRootView) as r:
             scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
-            assert seen["q"].data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert cast("Any", seen["q"]).data.value == PingResult(doubled=111)
             assert len(root_fake.calls) == 1
 
     @pytest.mark.asyncio
@@ -480,7 +482,7 @@ class TestDataSourceDIAndPinning:
         with TestRenderer.render(AsyncShadowRootView) as r:
             scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
-            assert seen["child_q"].data.value == PingResult(doubled=222)  # type: ignore[attr-defined]
-            assert seen["sibling_q"].data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert cast("Any", seen["child_q"]).data.value == PingResult(doubled=222)
+            assert cast("Any", seen["sibling_q"]).data.value == PingResult(doubled=111)
             assert len(child_fake.calls) == 1
             assert len(root_fake.calls) == 1

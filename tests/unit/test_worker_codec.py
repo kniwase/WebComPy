@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -47,7 +47,7 @@ def test_roundtrip_nested_bytes_bytearray_memoryview_with_post_init_dataclass() 
         tag="frame/a~b",
         raw=b"\x00\x01\xffhello",
         mutable=bytearray(b"mut-data"),
-        nested_mv=(memoryview(b"view-1"), b"bytes-2"),  # pyright: ignore[reportArgumentType]
+        nested_mv=cast("Any", (memoryview(b"view-1"), b"bytes-2")),
     )
     builder = _FrameBuilder()
     encoded, meta = builder.encode_value({"params": src}, {})
@@ -61,7 +61,8 @@ def test_roundtrip_nested_bytes_bytearray_memoryview_with_post_init_dataclass() 
     assert len(buffers) == 4
     assert buffers == (b"\x00\x01\xffhello", b"mut-data", b"view-1", b"bytes-2")
     assert '"bin"' in raw_frame
-    assert "bytes" not in (envelope.get("meta") or {}).values()
+    meta = envelope.get("meta")
+    assert "bytes" not in (meta.values() if isinstance(meta, dict) else ())
 
     unpacked = unpack_frame(raw_frame, buffers)
     assert isinstance(unpacked["params"]["raw"], bytes)

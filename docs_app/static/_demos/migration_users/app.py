@@ -7,6 +7,7 @@ from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.elements import button, div, h1, header, input_, main, p, span
 from webcompy.ports import (
+    ByteFetchStream,
     FetchMiddleware,
     FetchNext,
     FetchRequest,
@@ -49,7 +50,7 @@ def _json_response(payload: Any, status_code: int = 200, status_text: str = "OK"
 
 
 def create_users_mock() -> FetchMiddleware:
-    async def users_mock(request: FetchRequest, next: FetchNext) -> Response | FetchStream:
+    async def users_mock(request: FetchRequest, next: FetchNext) -> Response | FetchStream | ByteFetchStream:
         path = request.url.split("?", 1)[0]
         if path == "/api/users" and request.method == "GET":
             return _json_response(list(_SEEDED_USERS))

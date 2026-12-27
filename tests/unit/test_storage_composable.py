@@ -2,7 +2,7 @@
 
 import logging as std_logging
 import warnings
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -40,7 +40,7 @@ class FakeCtx:
 
 def make_state(component_name: str = "TestComp") -> ComponentRenderState:
     return ComponentRenderState(
-        context=FakeCtx(component_name),
+        context=cast("Any", FakeCtx(component_name)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )
@@ -111,7 +111,7 @@ class TestReadWriteHelpers:
         fake = FakeStorage()
         sig = storage_composable._make("data", None, fake)
         with caplog.at_level(std_logging.WARNING, logger="uvicorn"):
-            sig.value = object()
+            cast("Any", sig).value = object()
         assert any("not JSON-serializable" in r.message for r in caplog.records)
         assert fake.set_calls == []
         assert isinstance(sig.value, object)
@@ -122,7 +122,7 @@ class TestReadWriteHelpers:
         circular: list[Any] = []
         circular.append(circular)
         with caplog.at_level(std_logging.WARNING, logger="uvicorn"):
-            sig.value = circular
+            cast("Any", sig).value = circular
         assert any("not JSON-serializable" in r.message for r in caplog.records)
         assert fake.set_calls == []
         assert sig.value is circular

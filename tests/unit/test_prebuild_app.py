@@ -5,7 +5,7 @@ import json
 import types
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -59,7 +59,7 @@ def _make_project(
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     return pkg_dir, mod
 
 
@@ -287,7 +287,7 @@ class TestPrebuildAppLayoutsAndModes:
             router=Router({"path": "/", "component": HashShell}, mode="hash", preload=False),
         )
         _, mod = _make_project(tmp_path, app, with_static=False, with_resource=False)
-        cfg = WebComPyBuildConfig(mod, dependencies=[], serve_all_deps=False, prerender=mode)  # type: ignore[arg-type]
+        cfg = WebComPyBuildConfig(mod, dependencies=[], serve_all_deps=False, prerender=cast("Any", mode))
 
         prebuilt = prebuild_app(app, cfg)
         manifest = load_prebuild_manifest(prebuilt)

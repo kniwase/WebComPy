@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Declarative, statically typed RPC contracts shared between server and browser: `Procedure`, `StreamingProcedure`, and `Subscription` objects defined in dependency-neutral schema modules, bound to implementations at app startup with registration-time signature validation, and invoked from client code through a `RpcTransport`. Contracts make RPC calls fully type-checked with pyright (contract-name existence, parameter types, result and event inference) without code generation, and turn the schema module into the single source of RPC type truth.
+Declarative, statically typed RPC contracts shared between server and browser: `Procedure`, `StreamingProcedure`, and `Subscription` objects defined in dependency-neutral schema modules, bound to implementations at app startup with registration-time signature validation, and invoked from client code through a `RpcTransport`. Contracts make RPC calls fully type-checked with static type checking (contract-name existence, parameter types, result and event inference) without code generation, and turn the schema module into the single source of RPC type truth.
 
 ## Requirements
 

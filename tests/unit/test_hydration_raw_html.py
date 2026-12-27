@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any, cast
 
 import pytest
 
@@ -26,7 +27,7 @@ class _FakeCtx:
 @pytest.fixture
 def hydration_window():
     ctx = _FakeCtx()
-    token = _active_app_context.set(ctx)
+    token = _active_app_context.set(cast("Any", ctx))
     yield ctx
     _active_app_context.reset(token)
 

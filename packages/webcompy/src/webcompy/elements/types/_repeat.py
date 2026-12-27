@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 from itertools import chain
-from typing import Any, TypeVar, overload
+from typing import Any, TypeVar, cast, overload
 
 from webcompy.elements._dom_objs import DOMNode
 from webcompy.elements.typealias._element_property import ElementChildren
@@ -91,11 +91,13 @@ class RepeatElement(DynamicElement):
         self._key_fn: Callable[[Any], str | int] | None = key if not is_dict else None
 
         if is_dict or key is not None:
-            self._two_arg_template: Callable[[Any, str | int], ElementChildren] | None = template  # type: ignore[assignment]
+            self._two_arg_template: Callable[[Any, str | int], ElementChildren] | None = cast(
+                "Callable[[Any, str | int], ElementChildren]", template
+            )
             self._single_arg_template: Callable[[Any], ElementChildren] | None = None
         else:
             self._two_arg_template = None
-            self._single_arg_template = template  # type: ignore[assignment]
+            self._single_arg_template = cast("Callable[[Any], ElementChildren]", template)
 
         self._key_to_child = {}
         self._children_keys = []
@@ -107,7 +109,8 @@ class RepeatElement(DynamicElement):
     def _call_template(self, v: Any, k: str | int) -> ElementChildren:
         if self._two_arg_template is not None:
             return self._two_arg_template(v, k)
-        return self._single_arg_template(v)  # type: ignore[misc]
+        assert self._single_arg_template is not None
+        return self._single_arg_template(v)
 
     def _on_set_parent(self):
         if self._children:

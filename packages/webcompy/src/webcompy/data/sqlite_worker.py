@@ -13,7 +13,7 @@ import warnings
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.data.contracts import INTERNAL_CONTROL_PREFIX, MutationContract, QueryContract
@@ -847,7 +847,7 @@ class SqliteWorkerConnection:
             elif isinstance(params, (list, tuple)):
                 rows = params
             elif hasattr(params, "rows"):
-                rows = params.rows  # type: ignore[attr-defined]
+                rows = cast("Any", params).rows
             else:
                 raise TypeError(
                     f"bind_table_sync({contract.name!r}) requires list/tuple params, a 'rows' attribute on "

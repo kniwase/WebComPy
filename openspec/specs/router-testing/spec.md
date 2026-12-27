@@ -334,12 +334,12 @@ Verification specification covering `router` requirements (decorator/imperative 
 
 - **Traces**: `REQ-ROUTER-031`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; valid sync/async signatures, typed-route generators, `None`/`int` context, zero-argument function
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `pyright` reports 0 errors for every valid fixture and at least 1 error for each invalid fixture (`ComponentContext[None]`, `ComponentContext[int]`, zero-arg).
+- **Boundary-Classes**: valid sync/async signatures, typed-route generators, `ComponentContext[None]`, `ComponentContext[int]`, zero-arg function
+- **Pass-Criteria**: `ty` SHALL report 0 errors on valid fixtures (ignoring `invalid-type-form` only on `create_typed_route()`) and >=1 error on each invalid fixture.
 
 #### Scenario: Traced requirement 031 holds
 
-- **WHEN** `pyright` checks the valid and invalid decorator fixtures
+- **WHEN** `ty` checks the valid and invalid decorator fixtures
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: path-derived element naming verification [TEST-ROUTER-032]

@@ -28,7 +28,7 @@ from webcompy.ui.headless._overlay_utils import (
 class DrawerProps(TypedDict, total=False):
     """Props for the headless ``Drawer`` component."""
 
-    open: bool
+    open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     edge: Literal["left", "right", "top", "bottom"]
     aria_label: str
@@ -81,8 +81,9 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
 
     is_signal = isinstance(open_raw, SignalBase)
     if is_signal:
-        is_open_computed = use_computed(lambda: bool(open_raw.value))  # type: ignore[union-attr]
-        is_open = lambda: bool(is_open_computed.value)
+        open_computed = use_computed(lambda: bool(open_raw.value))  # type: ignore[union-attr]
+        is_open_computed = open_computed
+        is_open = lambda: bool(open_computed.value)
     else:
         is_open_computed = None
         is_open = lambda: bool(open_raw)

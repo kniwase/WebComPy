@@ -1,11 +1,12 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_reactive_list
 from webcompy.template import render_markdown
 
 
 @define_component()
-def MarkdownForPage(context: ComponentContext[None]):
+def MarkdownForPage(context: ComponentContext[RouterContext]):
     context.set_title("Markdown For - E2E")
 
     items = use_reactive_list(lambda: ["alpha", "beta"])

@@ -7,7 +7,7 @@ description: Write reactive conditionals, list and dict comprehensions, and deri
 
 `reactive_view` lets you write reactive conditionals (`if`/`elif`/`else`), list comprehensions, `ReactiveDict.items()` comprehensions, and derived f-strings or attributes using standard Python syntax inside a scoped block. At decoration time, WebComPy compiles only the `with reactive_view:` block into fine-grained reactive nodes while leaving all setup code outside the block run-once and untouched.
 
-Use `with reactive_view:` (or `@reactive_view` on standalone view helpers) whenever a component view contains branching, filtered lists, or derived expressions and you want standard Python readability with full `pyright` and `ruff` checking.
+Use `with reactive_view:` (or `@reactive_view` on standalone view helpers) whenever a component view contains branching, filtered lists, or derived expressions and you want standard Python readability with full `ty` and `ruff` checking.
 
 ## At a glance
 

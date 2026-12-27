@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from webcompy.signal._base import Signal, SignalBase
 
@@ -60,13 +60,13 @@ class ReactiveDict(Signal[dict[K, V]]):
     @SignalBase._change_event
     def __setitem__(self, key: K, value: V):
         self._value.__setitem__(key, value)
-        self._last_mutation = DictMutation(op="set", key=key, value=value)  # type: ignore[arg-type]
+        self._last_mutation = DictMutation(op="set", key=cast("str | int | None", key), value=value)
 
     @SignalBase._change_event
     def __delitem__(self, key: K):
         val = self._value[key]
         self._value.__delitem__(key)
-        self._last_mutation = DictMutation(op="delete", key=key, value=val)  # type: ignore[arg-type]
+        self._last_mutation = DictMutation(op="delete", key=cast("str | int | None", key), value=val)
 
     @SignalBase._change_event
     def pop(self, key: K):
@@ -80,7 +80,7 @@ class ReactiveDict(Signal[dict[K, V]]):
 
         """
         val = self._value.pop(key)
-        self._last_mutation = DictMutation(op="pop", key=key, value=val)  # type: ignore[arg-type]
+        self._last_mutation = DictMutation(op="pop", key=cast("str | int | None", key), value=val)
         return val
 
     @SignalBase._change_event

@@ -6,6 +6,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat
 from webcompy.realtime import use_websocket
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed
 
 
@@ -30,7 +31,7 @@ def _messages(stream) -> list[str]:
 
 
 @define_component()
-def WebSocketPage(context: ComponentContext[None]):
+def WebSocketPage(context: ComponentContext[RouterContext]):
     context.set_title("WebSocket - E2E")
 
     ws_a = use_websocket("/ws/echo", reconnect_base_delay=0.2)

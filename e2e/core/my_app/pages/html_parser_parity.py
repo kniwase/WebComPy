@@ -5,6 +5,7 @@ import platform
 from typing import Any
 
 from webcompy.components import ComponentContext, define_component, on_after_rendering
+from webcompy.router import RouterContext
 from webcompy.signal import Signal
 from webcompy.template import render_template
 
@@ -20,6 +21,7 @@ def _serialize_parsed_dom(node: Any) -> str:
 def compute_parsed_dom_results() -> dict[str, str]:
     from webcompy.ports._browser._raw import browser
 
+    assert browser is not None
     results: dict[str, str] = {}
     for name, source in PARITY_TEMPLATES.items():
         container = browser.document.createElement("div")
@@ -31,7 +33,7 @@ def compute_parsed_dom_results() -> dict[str, str]:
 
 
 @define_component()
-def HtmlParserParityPage(context: ComponentContext[None]):
+def HtmlParserParityPage(context: ComponentContext[RouterContext]):
     context.set_title("HTML Parser Parity - E2E")
 
     result = Signal("")

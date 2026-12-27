@@ -56,7 +56,9 @@ def _make_isolation_app() -> WebComPyApp:
     IsoSidebar.scoped_style = {".iso-sidebar": {"color": "red"}}
 
     sidebar_mod = types.ModuleType("iso_sidebar_mod")
-    sidebar_mod.IsoSidebar = IsoSidebar
+    from typing import Any, cast
+
+    cast("Any", sidebar_mod).IsoSidebar = IsoSidebar
     sys.modules["iso_sidebar_mod"] = sidebar_mod
 
     layout_mod = types.ModuleType("iso_layout_mod")

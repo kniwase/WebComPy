@@ -6,7 +6,7 @@ import sys
 import types
 import warnings
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -181,7 +181,8 @@ class TestPublicExportsAndDefaults:
         monkeypatch.setitem(sys.modules, "js", fake_js)
         assert _default_max_workers() == expected
 
-        worker_js = types.SimpleNamespace(self=types.SimpleNamespace(navigator=nav))
+        worker_js = types.SimpleNamespace()
+        cast("Any", worker_js).self = types.SimpleNamespace(navigator=nav)
         monkeypatch.setitem(sys.modules, "js", worker_js)
         assert _default_max_workers() == expected
 
@@ -270,7 +271,7 @@ class TestWorkerPoolExecutorCore:
             assert extra_len == 4
 
         with pytest.raises(ValueError, match="Unsupported serializer"):
-            WorkerPoolExecutor(serializer="msgpack", port=port)  # type: ignore[arg-type]
+            WorkerPoolExecutor(serializer=cast("Any", "msgpack"), port=port)
 
     @pytest.mark.asyncio
     async def test_remote_exception_metadata_and_slot_reuse(self) -> None:
@@ -298,7 +299,7 @@ class TestWorkerPoolExecutorCore:
         async with WorkerPoolExecutor(max_workers=1, port=port) as ex:
             fut = ex.submit(_sleep_and_return, "slow-ok", 0.08)
             with pytest.raises(TimeoutError):
-                await fut.result(timeout=0.01)
+                await cast("Any", fut.result(timeout=0.01))
             assert not fut.cancelled()
             assert await fut.result() == "slow-ok"
 
@@ -321,7 +322,7 @@ class TestWorkerPoolExecutorCore:
             callback_seen: list[WorkerFuture[str]] = []
             f_fast = ex.submit(_sleep_and_return, "fast", 0.01)
             f_med = ex.submit(_sleep_and_return, "med", 0.05)
-            f_fast.add_done_callback(callback_seen.append)
+            f_fast.add_done_callback(cast("Any", callback_seen.append))
 
             completed_order = [await f async for f in ex.as_completed([f_med, f_fast, f_fast])]
             assert completed_order == ["fast", "med"]
@@ -651,7 +652,7 @@ class TestWorkerExecutorCompositionAndPeers:
             assert len(port.active_connections) == 1
 
             with pytest.raises(TimeoutError):
-                await asyncio.wait_for(fut, timeout=0.02)
+                await asyncio.wait_for(cast("Any", fut), timeout=0.02)
 
             assert fut.cancelled() is False
             assert fut.done() is False
@@ -670,7 +671,7 @@ class TestWorkerExecutorCompositionAndPeers:
 
             waiter1.cancel()
             with pytest.raises(asyncio.CancelledError):
-                await waiter1
+                await cast("Any", waiter1)
 
             assert shared_fut.cancelled() is False
             assert await waiter2 is None
