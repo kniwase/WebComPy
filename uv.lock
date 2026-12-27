@@ -1846,7 +1846,7 @@ wheels = [
 
 [[package]]
 name = "webcompy"
-version = "0.0.21"
+version = "0.0.22"
 source = { editable = "packages/webcompy" }
 
 [package.optional-dependencies]
@@ -1882,7 +1882,7 @@ provides-extras = ["server", "cli", "testing", "arrow", "all"]
 
 [[package]]
 name = "webcompy-cli"
-version = "0.0.21"
+version = "0.0.22"
 source = { editable = "packages/webcompy-cli" }
 dependencies = [
     { name = "aiofiles" },
@@ -1916,7 +1916,7 @@ provides-extras = ["inspect", "lock"]
 
 [[package]]
 name = "webcompy-server"
-version = "0.0.21"
+version = "0.0.22"
 source = { editable = "packages/webcompy-server" }
 dependencies = [
     { name = "httpx" },
@@ -1942,7 +1942,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "webcompy-testing"
-version = "0.0.21"
+version = "0.0.22"
 source = { editable = "packages/webcompy-testing" }
 dependencies = [
     { name = "beautifulsoup4" },
