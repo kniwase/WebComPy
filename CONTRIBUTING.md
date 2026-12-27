@@ -54,7 +54,7 @@ uv run python -m webcompy start --dev --config docs_app.webcompy_config     # De
 uv run python -m webcompy generate --config docs_app.webcompy_config         # Static site
 uv run ruff check .                                                   # Lint
 uv run ruff format .                                                   # Format
-uv run pyright                                                         # Type check
+uv run ty check                                                        # Type check
 uv run python -m pytest tests/ --tb=short                             # Unit tests only
 scripts/run-e2e-tests.sh                                               # E2E tests (core + docs, prod + static)
 ```

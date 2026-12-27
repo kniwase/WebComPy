@@ -241,15 +241,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-environment
-      - name: Run pyright
+      - name: Run ty
         run: |
-          uv run pyright 2>&1 | tee ci-typecheck-pyright.log
+          uv run ty check 2>&1 | tee ci-typecheck-ty.log
           exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ci-typecheck-logs
-          path: ci-typecheck-pyright.log
+          path: ci-typecheck-ty.log
 
   generate:
     needs: [detect-scope]
@@ -756,11 +756,11 @@ jobs:
 
           # TypeCheck
           if [ "$TYPECHECK_STATUS" = "success" ]; then
-            echo "| TypeCheck (pyright) | ✅ Passed |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ✅ Passed |" >> ci_summary_comment.md
           elif [ "$TYPECHECK_STATUS" = "failure" ]; then
-            echo "| TypeCheck (pyright) | ❌ Failed |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ❌ Failed |" >> ci_summary_comment.md
           else
-            echo "| TypeCheck (pyright) | ⚠️ $TYPECHECK_STATUS |" >> ci_summary_comment.md
+            echo "| TypeCheck (ty) | ⚠️ $TYPECHECK_STATUS |" >> ci_summary_comment.md
           fi
 
           # Generate
@@ -872,7 +872,7 @@ jobs:
             echo "" >> "$GITHUB_ENV"
           fi
           echo "- Lint (ruff check + format): $LINT_STATUS" >> "$GITHUB_ENV"
-          echo "- TypeCheck (pyright): $TYPECHECK_STATUS" >> "$GITHUB_ENV"
+          echo "- TypeCheck (ty): $TYPECHECK_STATUS" >> "$GITHUB_ENV"
           echo "- Generate (SSG): $GENERATE_STATUS" >> "$GITHUB_ENV"
           echo "- Unit Tests (pytest): $TEST_STATUS" >> "$GITHUB_ENV"
           echo "- Runtime (TypeScript): $RUNTIME_STATUS" >> "$GITHUB_ENV"
