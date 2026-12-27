@@ -58,7 +58,7 @@ rules:
 operations:
   apply:
     guidance:
-      - 'NEVER weaken, skip, xfail, add `# type: ignore`, or alter assertions in protected tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during implementation; update specs first if a contract must change'
+      - 'NEVER weaken, skip, xfail, add `# type: ignore` / `# ty: ignore` / `# pyright: ignore`, or alter assertions in protected tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during implementation; update specs first if a contract must change'
       - 'Execute Commit 1 (Interface + Meaningful Red) and verify expected failure before writing implementation for Commit 2 (Implementation + Green)'
       - 'Run `python3 scripts/audit_specs.py` alongside `uv run ty check`, `uv run ruff check .`, and (when `runtime/` is touched) `npm -w runtime run test` before marking tasks complete'
   archive:
