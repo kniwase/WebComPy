@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import types
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import Mock, patch
 
 import httpx
@@ -24,6 +25,7 @@ def _make_app_pkg(tmp_path: Path) -> Path:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return pkg
@@ -35,11 +37,12 @@ def _make_build_config(tmp_path: Path, mounts: object | None = None) -> WebComPy
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_app", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     config = WebComPyBuildConfig(app_module=mod)
     if mounts is not None:
-        config.server.mounts = mounts
+        config.server.mounts = cast("Any", mounts)
     return config
 
 
@@ -57,7 +60,7 @@ def _make_app(router=None, base_url: str = "/"):
     from webcompy.app._config import WebComPyAppConfig
 
     return WebComPyApp(
-        root_component=lambda _: None,
+        root_component=cast("Any", lambda _: None),
         router=router,
         config=WebComPyAppConfig(base_url=base_url),
     )
@@ -71,7 +74,7 @@ def _make_router(pages: list[dict], mode: str = "history"):
         return html.DIV({})
 
     setup.__name__ = "Page"
-    return Router(*pages, mode=mode, preload=False)
+    return Router(*cast("Any", pages), mode=cast("Any", mode), preload=False)
 
 
 def _make_api_app() -> Starlette:
@@ -493,7 +496,7 @@ class TestMountSsg:
 
         fake_mod = types.ModuleType("fake_app_mod")
         fake_mod.__file__ = str(mod_path)
-        fake_mod.app = app
+        cast("Any", fake_mod).app = app
         sys.modules["fake_app_mod"] = fake_mod
         build_config = WebComPyBuildConfig(fake_mod)
         build_config.server.mounts = lambda: {"/api": api_app}

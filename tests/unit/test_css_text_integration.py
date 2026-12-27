@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -305,7 +306,7 @@ class TestDictScopedStyleRegression:
     def test_dict_scoped_style_setter_rejects_string_assignment(self):
         gen = ComponentGenerator("DictRejected", _noop_setup, custom_element_name="dict-rejected")
         with pytest.raises(AttributeError):
-            gen.scoped_style = ".btn { color: red; }"  # type: ignore[assignment]
+            gen.scoped_style = cast("Any", ".btn { color: red; }")
 
 
 class TestDictFactoryReactiveRegression:

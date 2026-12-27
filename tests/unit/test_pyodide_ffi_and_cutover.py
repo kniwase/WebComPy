@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -56,16 +56,16 @@ def _install_fake_js_and_pyodide(
 
     js_mod = ModuleType("js")
     object_from_entries = from_entries or (lambda items: {"__plain_js_object__": dict(items)})
-    js_mod.Object = SimpleNamespace(  # type: ignore[attr-defined]
+    cast("Any", js_mod).Object = SimpleNamespace(
         fromEntries=object_from_entries,
         assign=lambda target, src: target.update(src),
     )
 
     pyodide_mod = ModuleType("pyodide")
     ffi_mod = ModuleType("pyodide.ffi")
-    ffi_mod.create_proxy = create_proxy or _default_create_proxy  # type: ignore[attr-defined]
-    ffi_mod.to_js = to_js or _default_to_js  # type: ignore[attr-defined]
-    ffi_mod.jsnull = jsnull  # type: ignore[attr-defined]
+    cast("Any", ffi_mod).create_proxy = create_proxy or _default_create_proxy
+    cast("Any", ffi_mod).to_js = to_js or _default_to_js
+    cast("Any", ffi_mod).jsnull = jsnull
 
     monkeypatch.setitem(sys.modules, "js", js_mod)
     monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
@@ -101,7 +101,7 @@ def test_trap_focus_retains_proxy_and_destroys_on_cleanup() -> None:
 
     scope = DIScope({FFI_PORT_KEY: _FakeFFI()})
     with scope:
-        cleanup = trap_focus(_FakeRoot())  # type: ignore[arg-type]
+        cleanup = trap_focus(cast("Any", _FakeRoot()))
 
     assert len(created) == 1
     assert added == [("keydown", created[0])]
@@ -173,7 +173,7 @@ def test_browser_ffi_and_custom_element_use_plain_js_object_conversion(monkeypat
     ce_port = ce_mod.BrowserCustomElementPort()
     node = SimpleNamespace()
     binding = ce_port.bind(
-        node,  # type: ignore[arg-type]
+        cast("Any", node),
         observed_attributes=("data-x",),
         on_connected=lambda: None,
         on_disconnected=lambda: None,
@@ -233,7 +233,7 @@ async def test_ajax_fetch_form_element_uses_to_js_for_headers(monkeypatch: pytes
             "POST",
             "/submit",
             headers={"X-Custom": "1"},
-            form_element=form_ref,  # type: ignore[arg-type]
+            form_element=cast("Any", form_ref),
         )
 
     assert res.text == "ok"

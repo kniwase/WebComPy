@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from webcompy_server.ports import VirtualDOMNode
@@ -250,7 +252,7 @@ class TestServerDOMPortQuerySelector:
         container.appendChild(link)
         body.appendChild(container)
         html_node.appendChild(body)
-        return html_node
+        return cast("Any", html_node)
 
     def test_returns_none_before_attachment(self):
         port = ServerDOMPort()
@@ -377,7 +379,7 @@ class TestDOMPortStaticElementHook:
                     def cloneNode(self, deep: bool):
                         cloned_count["n"] += 1
                         cloned = VirtualDOMNode("div")
-                        cloned._lazy_inner_html = first._lazy_inner_html  # type: ignore[union-attr]
+                        cast("Any", cloned)._lazy_inner_html = cast("Any", first)._lazy_inner_html
                         return cloned
 
                 return SimpleNamespace(firstChild=_Cloneable())

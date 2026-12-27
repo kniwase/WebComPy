@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import contextlib
 import zipfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -40,7 +41,7 @@ class _Empty:
 def _make_simple_app() -> WebComPyApp:
     @define_component()
     def TestRoot(_ctx):
-        return html.DIV({}, ["ok"])
+        return html.DIV({}, *["ok"])
 
     return WebComPyApp(root_component=TestRoot, config=WebComPyAppConfig())
 
@@ -142,7 +143,7 @@ async def test_create_webcompy_lifespan_composes_with_host_lifespan() -> None:
             events.append("plugin:stop")
 
     @contextlib.asynccontextmanager
-    async def host_lifespan(_app) -> AsyncIterator[None]:
+    async def host_lifespan(_app) -> AsyncGenerator[None]:
         events.append("host:enter")
         try:
             yield
@@ -207,7 +208,7 @@ def test_server_config_plugins_and_zero_presence_in_browser_wheel(tmp_path: Path
 
     cfg = WebComPyServerConfig(plugins=lambda: [ServerPlugin()])
     assert callable(cfg.plugins)
-    assert len(cfg.plugins()) == 1
+    assert len(list(cast("Any", cfg.plugins()))) == 1
 
     wheel_path = make_browser_webcompy_wheel(get_webcompy_packge_dir(), tmp_path, "0.0.1")
     with zipfile.ZipFile(wheel_path) as zf:

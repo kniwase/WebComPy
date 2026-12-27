@@ -1,5 +1,6 @@
 import sys
 import types
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -200,7 +201,7 @@ class TestBootstrapCompatibility:
 class TestLazyPreloadPhaseRecordedOnServer:
     def test_lazy_preloaded_recorded_during_context_creation(self):
         fake_module = types.ModuleType("profile_lazy_module")
-        fake_module.ProfileLazyPage = ProfileLazyPage
+        cast("Any", fake_module).ProfileLazyPage = ProfileLazyPage
         sys.modules["profile_lazy_module"] = fake_module
         try:
             lazy_gen = lazy("profile_lazy_module:ProfileLazyPage", __file__)
@@ -218,7 +219,7 @@ class TestLazyPreloadPhaseRecordedOnServer:
             configure_server_context(app)
             ctx = app.create_render_context("/docs")
             try:
-                assert lazy_gen._resolved is ProfileLazyPage
+                assert cast("Any", lazy_gen)._resolved is ProfileLazyPage
                 assert "lazy_preload_start" in app._profile_data
                 assert "lazy_preloaded" in app._profile_data
                 elapsed = app._profile_data["lazy_preloaded"] - app._profile_data["lazy_preload_start"]
@@ -231,7 +232,7 @@ class TestLazyPreloadPhaseRecordedOnServer:
 
     def test_lazy_preloaded_recorded_at_most_once_across_requests(self):
         fake_module = types.ModuleType("profile_lazy_module_once")
-        fake_module.ProfileLazyPage = ProfileLazyPage
+        cast("Any", fake_module).ProfileLazyPage = ProfileLazyPage
         sys.modules["profile_lazy_module_once"] = fake_module
         try:
             lazy_gen = lazy("profile_lazy_module_once:ProfileLazyPage", __file__)
@@ -287,7 +288,7 @@ class TestDeferredSummaryOrdering:
         monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         fake_module = types.ModuleType("profile_lazy_module_ordering")
-        fake_module.ProfileLazyPage = ProfileLazyPage
+        cast("Any", fake_module).ProfileLazyPage = ProfileLazyPage
         sys.modules["profile_lazy_module_ordering"] = fake_module
         try:
             lazy_gen = lazy("profile_lazy_module_ordering:ProfileLazyPage", __file__)
@@ -324,10 +325,13 @@ class TestDeferredSummaryOrdering:
             root._children = []
             root._router = router
             root._selector = "#profile-ordering"
-            root._property = {
-                "on_before_rendering": lambda: None,
-                "on_after_rendering": lambda: None,
-            }
+            root._property = cast(
+                "Any",
+                {
+                    "on_before_rendering": lambda: None,
+                    "on_after_rendering": lambda: None,
+                },
+            )
             root._head_element = MagicMock()
             root._head_element._render = _noop_head_render
 

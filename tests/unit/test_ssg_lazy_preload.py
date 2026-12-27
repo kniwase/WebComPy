@@ -4,6 +4,7 @@ import sys
 import types
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 from webcompy.app._app import WebComPyApp
@@ -64,7 +65,7 @@ def _run_generate(
     sys.argv = ["webcompy", "generate"]
     fake_mod = types.ModuleType("fake_app_mod")
     fake_mod.__file__ = str(pkg / "_app_mod.py")
-    fake_mod.app = app
+    cast("Any", fake_mod).app = app
     sys.modules["fake_app_mod"] = fake_mod
 
     first_request_seen = None
@@ -130,7 +131,7 @@ class TestGenerateLazyRoutePreload:
         comp = LazyPage
         comp.scoped_style = {".lazy-page": {"color": "red"}}
         fake_module = types.ModuleType("lazy_page_module")
-        fake_module.LazyPage = comp
+        cast("Any", fake_module).LazyPage = comp
         sys.modules["lazy_page_module"] = fake_module
 
         lazy_gen = lazy("lazy_page_module:LazyPage", __file__)
@@ -140,21 +141,21 @@ class TestGenerateLazyRoutePreload:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
 
-        assert lazy_gen._resolved is None
+        assert cast("Any", lazy_gen)._resolved is None
 
         first_request_seen_resolved = _run_generate(
             build_config,
             app,
             artifacts,
-            check_first_request=lambda: lazy_gen._resolved is not None,
+            check_first_request=lambda: cast("Any", lazy_gen)._resolved is not None,
         )
 
-        assert lazy_gen._resolved is comp
+        assert cast("Any", lazy_gen)._resolved is comp
         assert first_request_seen_resolved is True
         assert "color" in lazy_gen.scoped_style
         assert "webcompy-cid" in lazy_gen.scoped_style
@@ -176,7 +177,7 @@ class TestGenerateLazyRoutePreload:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
@@ -199,7 +200,7 @@ class TestGenerateLazyRoutePreload:
             return html.DIV({}, "sidebar")
 
         NestedSidebar.scoped_style = {".nested-sidebar": {"color": "red"}}
-        sidebar_mod.NestedSidebar = NestedSidebar
+        cast("Any", sidebar_mod).NestedSidebar = NestedSidebar
         sys.modules["nested_sidebar_mod"] = sidebar_mod
 
         layout_mod = types.ModuleType("nested_layout_mod")
@@ -229,21 +230,21 @@ class TestGenerateLazyRoutePreload:
             mode="history",
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
 
-        assert layout_lazy._resolved is None
+        assert cast("Any", layout_lazy)._resolved is None
 
         first_request_seen_resolved = _run_generate(
             build_config,
             app,
             artifacts,
-            check_first_request=lambda: layout_lazy._resolved is not None,
+            check_first_request=lambda: cast("Any", layout_lazy)._resolved is not None,
         )
 
-        assert layout_lazy._resolved is layout_mod.NestedLayout
+        assert cast("Any", layout_lazy)._resolved is layout_mod.NestedLayout
         assert first_request_seen_resolved is True
 
     def test_preload_disabled_router_still_preloads_nested_lazy_layout(self, tmp_path: Path) -> None:
@@ -261,7 +262,7 @@ class TestGenerateLazyRoutePreload:
             return html.DIV({}, "sidebar")
 
         PdSidebar.scoped_style = {".pd-sidebar": {"color": "red"}}
-        sidebar_mod.PdSidebar = PdSidebar
+        cast("Any", sidebar_mod).PdSidebar = PdSidebar
         sys.modules["pd_sidebar_mod"] = sidebar_mod
 
         layout_mod = types.ModuleType("pd_layout_mod")
@@ -292,19 +293,19 @@ class TestGenerateLazyRoutePreload:
             preload=False,
         )
         app = WebComPyApp(
-            root_component=lambda _: None,  # pyright: ignore[reportArgumentType]
+            root_component=cast("Any", lambda _: None),
             router=router,
             config=WebComPyAppConfig(base_url="/"),
         )
 
-        assert layout_lazy._resolved is None
+        assert cast("Any", layout_lazy)._resolved is None
 
         first_request_seen_resolved = _run_generate(
             build_config,
             app,
             artifacts,
-            check_first_request=lambda: layout_lazy._resolved is not None,
+            check_first_request=lambda: cast("Any", layout_lazy)._resolved is not None,
         )
 
-        assert layout_lazy._resolved is layout_mod.PdLayout
+        assert cast("Any", layout_lazy)._resolved is layout_mod.PdLayout
         assert first_request_seen_resolved is True

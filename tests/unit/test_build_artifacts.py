@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pathlib
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from webcompy.app._app import WebComPyApp
@@ -46,9 +47,9 @@ class TestBuildArtifactsDataclass:
             lockfile_url="https://cdn/pyodide-lock.json",
             runtime_serving="local",
             app_package_files={"app.whl": (b"content", "application/zip")},
-            wasm_asset_files={"numpy.whl": "/tmp/numpy.whl"},
-            runtime_asset_files={"core.js": "/tmp/core.js"},
-            dist_dir="/dist",
+            wasm_asset_files=cast("Any", {"numpy.whl": "/tmp/numpy.whl"}),
+            runtime_asset_files=cast("Any", {"core.js": "/tmp/core.js"}),
+            dist_dir=cast("Any", "/dist"),
             dev_mode=True,
         )
         assert artifacts.app_version == "25.100.1"
@@ -104,7 +105,7 @@ class TestCreateAsgiAppMode:
 
             serving = create_asgi_app(app, build_config, mode="prod")
 
-        route_paths = [r.path for r in serving.asgi.routes]
+        route_paths = [r.path for r in cast("Any", serving.asgi).routes]
         assert "/_webcompy_reload" not in route_paths, "SSE route should be excluded in prod mode"
 
     def test_prod_mode_sets_dev_false(self):
@@ -143,7 +144,7 @@ class TestCreateAsgiAppMode:
 
             serving = create_asgi_app(app, build_config, mode="dev")
 
-        route_paths = [r.path for r in serving.asgi.routes]
+        route_paths = [r.path for r in cast("Any", serving.asgi).routes]
         assert "/_webcompy_reload" in route_paths, "SSE route should be included in dev mode"
 
     def test_dev_mode_sets_dev_true(self):
@@ -183,7 +184,7 @@ class TestCreateAsgiAppMode:
 
             serving = create_asgi_app(app, build_config)
 
-        route_paths = [r.path for r in serving.asgi.routes]
+        route_paths = [r.path for r in cast("Any", serving.asgi).routes]
         assert "/_webcompy_reload" not in route_paths, "default mode should exclude SSE (prod)"
 
 
