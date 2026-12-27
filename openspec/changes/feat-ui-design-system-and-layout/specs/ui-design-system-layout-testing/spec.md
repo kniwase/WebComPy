@@ -22,12 +22,12 @@ Verification specification for `ui-design-system-layout`: maps `REQ-UILAYOUT-001
 
 - **Traces**: `REQ-UILAYOUT-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`; optional header/sidebar/main slot omission, controlled/uncontrolled collapse, `aria-expanded`/`aria-controls`, narrow-viewport drawer `Escape` close and focus restore
-- **Pass-Criteria**: SHALL hold: absent slots emit no empty region; toggling `Sidebar` flips collapsed state and `aria-expanded` with `aria-controls` matching sidebar ID; `Escape` closes narrow-viewport drawer and restores toggle focus.
+- **Boundary-Classes**: `end-user`; slot omission, controlled/uncontrolled collapse, `aria-expanded`/`aria-controls`, `drawer_mode: bool = False`, `Escape` close/focus restore
+- **Pass-Criteria**: SHALL omit absent slots, flip collapsed state and `aria-expanded` (`aria-controls` matching sidebar ID), and close `drawer_mode=True` on `Escape` restoring toggle focus.
 
 #### Scenario: Traced requirement 002 holds
 
-- **WHEN** `AppShell` omits slots, `Sidebar` toggles in desktop and drawer modes, and `Escape` fires on an open drawer
+- **WHEN** `AppShell` omits slots, `Sidebar` toggles with `drawer_mode=False` and `drawer_mode=True`, and `Escape` fires on an open drawer
 - **THEN** slot omission, `aria-controls` linkage, `aria-expanded` transitions, drawer dismissal, and focus restoration SHALL satisfy the pass criteria
 
 ### Requirement: Container, Stack, Grid, and Divider layout primitives verification [TEST-UILAYOUT-003]

@@ -21,11 +21,11 @@ The default UI stylesheet bundle (`index.css`) SHALL import `layout.css` (intern
 
 - **Boundary**: `end-user`
 
-`AppShell` SHALL arrange optional `header`, `sidebar`, and `main` slots (omitting absent regions) in a responsive CSS Grid layout, and `Sidebar` SHALL support controlled or uncontrolled collapsed state, bind its toggle via `aria-expanded` and `aria-controls` targeting the sidebar region ID, and collapse to a drawer on narrow viewports closing on `Escape` and restoring toggle focus.
+`AppShell` SHALL arrange optional `header`, `sidebar`, and `main` slots (omitting absent regions) in a CSS Grid layout. `Sidebar` SHALL support controlled/uncontrolled collapse, `aria-expanded`/`aria-controls` targeting its region ID, and `drawer_mode: bool = False` (closing on `Escape` and restoring toggle focus; CSS breakpoints handle layout without `use_media_query`).
 
 #### Scenario: [EndUser] Toggling Sidebar updates collapsed state and ARIA attributes
 
-- **WHEN** `AppShell` omits `header`, toggles `Sidebar` on desktop or narrow-viewport drawer mode, and presses `Escape` while the drawer is open
+- **WHEN** `AppShell` omits `header`, `Sidebar` toggles in desktop or `drawer_mode=True` mode, and `Escape` fires while the drawer is open
 - **THEN** absent slots SHALL emit no empty region, `aria-expanded` SHALL toggle with `aria-controls` matching the sidebar `id`, and `Escape` SHALL close the drawer and restore focus to the toggle
 
 ### Requirement: Container, Stack, Grid, and Divider SHALL provide tokenized layout primitives [REQ-UILAYOUT-003]
