@@ -304,6 +304,7 @@ class _RouteCollector:
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -343,6 +344,7 @@ class _RouteCollector:
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -507,6 +509,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[RouterContextT]: ...
 
     @overload
@@ -516,6 +519,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
@@ -525,6 +529,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> _RouteDecorator: ...
 
     def layout(
@@ -533,6 +538,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[Any] | _RouteDecorator:
         """Attach a layout component wrapping routes in this sub-router.
 
@@ -583,6 +589,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -622,6 +629,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -636,6 +644,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -649,6 +658,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,

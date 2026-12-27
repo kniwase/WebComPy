@@ -946,3 +946,67 @@ def _count_consumers(producer: object) -> int:
         count += 1
         edge = edge.next_consumer
     return count
+
+
+def test_append_style_accepts_four_types_dedups_global_sheet_and_preserves_ids() -> None:
+    from typing import ClassVar, cast
+
+    from webcompy.components import define_component
+    from webcompy.css import GlobalStyleSheet
+    from webcompy.elements import div
+    from webcompy.signal import Computed
+    from webcompy_testing import create_test_app, render_app_html
+
+    class AppGlobalStyles(GlobalStyleSheet):
+        styles: ClassVar[dict[str, dict[str, str]]] = {
+            "body": {"margin": "0"},
+            "a:focus-visible": {"outline": "2px solid var(--color-accent)"},
+        }
+
+    @define_component(custom_element_name="app-style-test-root")
+    def AppStyleRoot(context: Any) -> Any:
+        return div(cls="app-style-root")["styled"]
+
+    @define_component(custom_element_name="app-style-other-root")
+    def OtherRoot(context: Any) -> Any:
+        return div(cls="other-root")["other"]
+
+    app = create_test_app(root_component=AppStyleRoot, base_url="/")
+    app.append_style(AppGlobalStyles)
+    app.append_style(AppGlobalStyles())
+    app.append_style(".dyn-a { color: red; }")
+    app.append_style(Computed(lambda: ".dyn-b { color: blue; }"))
+    app.append_style(".dyn-c { color: green; }")
+    with pytest.raises(TypeError):
+        app.append_style(cast("Any", 123))
+
+    def _html(target_app: Any) -> str:
+        return render_app_html(
+            target_app,
+            "/",
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+        )
+
+    html_one = _html(app)
+    html_two = _html(app)
+    for html_str in (html_one, html_two):
+        match = __import__("re").search(
+            r'<style data-webcompy-css(?:="")?>(.*?)</style>', html_str, __import__("re").DOTALL
+        )
+        assert match is not None
+        style_text = match.group(1)
+        assert style_text.count("body { margin: 0; }") == 1
+        assert style_text.count("a:focus-visible {") == 1
+        assert "@layer app" in style_text
+        assert ".dyn-a { color: red; }" in html_str
+        assert ".dyn-b { color: blue; }" in html_str
+        assert ".dyn-c { color: green; }" in html_str
+        assert 'data-webcompy-dynamic="0"' in html_str
+
+    other_app = create_test_app(root_component=OtherRoot, base_url="/")
+    other_html = _html(other_app)
+    assert "a:focus-visible" not in other_html
+    assert "body { margin: 0; }" not in other_html

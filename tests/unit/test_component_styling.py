@@ -299,3 +299,234 @@ def test_class_value_rejects_invalid_values(bad_cls: Any) -> None:
 
     with pytest.raises(TypeError):
         _ = div_factory(cls=bad_cls)
+
+
+def test_define_component_cls_and_display_emit_where_rule_without_cid() -> None:
+    from webcompy.css import StyleSheet, css
+    from webcompy.elements import Teleport
+    from webcompy.elements.types import FragmentElement
+
+    class CardStyles(StyleSheet):
+        root: ClassVar[dict[str, str]] = {"color": "var(--color-accent)"}
+
+    root_cls = cast("ClassValue", CardStyles.root)
+    flex_rule = css(display="flex")
+    flex_cls = cast("ClassValue", flex_rule)
+
+    @define_component(custom_element_name="card-host", display="block", cls=flex_cls)
+    def CardHost(context: ComponentContext[None]) -> Any:
+        return div(cls="inner")["card"]
+
+    @define_component(custom_element_name="fragment-host", display="inline-flex", cls=root_cls)
+    def FragmentHost(context: ComponentContext[None]) -> Any:
+        return FragmentElement([div(id="frag")["fragment"]])
+
+    @define_component(custom_element_name="text-host", display="grid", cls=root_cls)
+    def TextHost(context: ComponentContext[None]) -> Any:
+        return "text-root"
+
+    @define_component(custom_element_name="teleport-host", display="flex", cls=root_cls)
+    def TeleportHost(context: ComponentContext[None]) -> Any:
+        return Teleport({"to": "body"}, div(id="teleported")["teleported"])
+
+    @define_component(custom_element_name="styling-shell")
+    def StylingShell(context: ComponentContext[None]) -> Any:
+        return div[CardHost()]
+
+    html_str = _render_app(StylingShell)
+    style_text = _critical_style_text(html_str)
+    assert "@layer app" in style_text
+    assert re.search(r":where\(\.wc-[0-9a-f]{8}\) \{ display: block; \}", style_text)
+    assert f".{flex_cls} {{ display: flex; }}" in style_text
+    assert "webcompy-cid-" not in html_str
+    assert "card-host" in html_str
+    assert str(flex_cls) in html_str
+
+    for component, tag in ((FragmentHost, "fragment-host"), (TextHost, "text-host"), (TeleportHost, "teleport-host")):
+        with TestRenderer.render(component) as result:
+            host = result.query_selector(tag)
+            assert host is not None, f"missing host wrapper for {tag}"
+            classes = (host.getAttribute("class") or "").split()
+            assert str(root_cls) in classes
+            assert any(re.fullmatch(r"wc-[0-9a-f]{8}", token) for token in classes)
+            assert all(not name.startswith("webcompy-cid-") for name in host.getAttributeNames())
+
+    with pytest.raises(TypeError):
+        define_component(cls=Signal("bad"))
+
+    with pytest.raises(TypeError):
+        define_component(cls=[root_cls, Signal(False)])
+
+
+def test_critical_css_isolated_per_render_context_and_first_seen_ordered() -> None:
+    from webcompy.css import StyleSheet
+
+    class RuleA(StyleSheet):
+        a: ClassVar[dict[str, str]] = {"color": "red"}
+
+    class RuleB(StyleSheet):
+        b: ClassVar[dict[str, str]] = {"color": "blue"}
+
+    class RuleC(StyleSheet):
+        c: ClassVar[dict[str, str]] = {"color": "green"}
+
+    a_cls = cast("ClassValue", RuleA.a)
+    b_cls = cast("ClassValue", RuleB.b)
+    c_cls = cast("ClassValue", RuleC.c)
+
+    @define_component(custom_element_name="isolated-a-root")
+    def IsolatedA(context: ComponentContext[None]) -> Any:
+        return div[div(cls=[a_cls, b_cls]), div(cls=c_cls)]
+
+    @define_component(custom_element_name="isolated-b-root")
+    def IsolatedB(context: ComponentContext[None]) -> Any:
+        return div[div(cls=[c_cls, a_cls]), div(cls=b_cls)]
+
+    @define_component(custom_element_name="isolated-empty-root")
+    def IsolatedEmpty(context: ComponentContext[None]) -> Any:
+        return div(cls="plain")["empty"]
+
+    html_a = _render_app(IsolatedA)
+    html_b = _render_app(IsolatedB)
+    html_empty = _render_app(IsolatedEmpty)
+    style_a = _critical_style_text(html_a)
+    style_b = _critical_style_text(html_b)
+    assert style_a.count(".wc-") == 3
+    assert str(a_cls) in style_a and str(b_cls) in style_a and str(c_cls) in style_a
+    assert style_a.index(f".{a_cls}") < style_a.index(f".{b_cls}") < style_a.index(f".{c_cls}")
+    assert style_b.index(f".{c_cls}") < style_b.index(f".{a_cls}") < style_b.index(f".{b_cls}")
+    assert "data-webcompy-css" not in html_empty
+
+
+def test_critical_css_escapes_style_close() -> None:
+    from webcompy.css import css
+
+    raw = css({"content": "'</style>'"})
+
+    @define_component(custom_element_name="escape-style-root")
+    def EscapeRoot(context: ComponentContext[None]) -> Any:
+        return div(cls=raw)
+
+    html_str = _render_app(EscapeRoot)
+    style_text = _critical_style_text(html_str)
+    assert "</style>" not in style_text
+    assert "<\\/style>" in style_text
+
+
+def test_live_head_adopts_and_deduplicates_critical_css_and_orders_defaults_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from webcompy.components._component import HeadPropsStore
+    from webcompy.css import StyleSheet
+    from webcompy.css._collector import CriticalCssCollector
+    from webcompy.di._keys import _COMPONENT_STORE_KEY, _CRITICAL_CSS_KEY
+    from webcompy.di._scope import DIScope, _active_di_scope
+    from webcompy.elements._head import HeadElement
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy_testing._ports import FakeBrowserDOMPort
+
+    class LiveRule(StyleSheet):
+        base: ClassVar[dict[str, str]] = {"color": "red"}
+
+    collector = CriticalCssCollector()
+    collector.collect_css_class(cast("Any", LiveRule.base))
+    rule_css = collector.render_css()
+
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    port = FakeBrowserDOMPort()
+    head_el = port.query_selector("head")
+    assert head_el is not None
+    existing = port.create_element("style")
+    existing.setAttribute("data-webcompy-css", "")
+    existing.textContent = rule_css
+    head_el.appendChild(existing)
+    writes_before = getattr(existing, "textContent_write_count", 0)
+
+    scope = DIScope()
+    scope.provide(DOM_PORT_KEY, port)
+    scope.provide(_COMPONENT_STORE_KEY, cast("Any", None) or _empty_component_store())
+    scope.provide(_CRITICAL_CSS_KEY, collector)
+    token = _active_di_scope.set(scope)
+    try:
+        head = HeadElement(HeadPropsStore())
+        asyncio.run(head._render())
+
+        styles = [
+            head_el.childNodes[i] for i in range(head_el.childNodes.length) if head_el.childNodes[i].nodeName == "STYLE"
+        ]
+        critical_styles = [el for el in styles if el.getAttribute("data-webcompy-css") is not None]
+        defaults = [el for el in styles if el.getAttribute("id") == "webcompy-component-defaults"]
+        assert len(critical_styles) == 1
+        assert len(defaults) == 1
+        assert styles.index(defaults[0]) < styles.index(critical_styles[0])
+        assert critical_styles[0].textContent == rule_css
+        assert getattr(existing, "textContent_write_count", 0) == writes_before
+
+        from webcompy.css import css
+
+        collector.collect_css_class(css(gap="4px"))
+        asyncio.run(head._render())
+        styles_after = [
+            head_el.childNodes[i] for i in range(head_el.childNodes.length) if head_el.childNodes[i].nodeName == "STYLE"
+        ]
+        critical_after = [el for el in styles_after if el.getAttribute("data-webcompy-css") is not None]
+        assert len(critical_after) == 1
+        text_after = critical_after[0].textContent or ""
+        assert text_after.count(str(LiveRule.base)) == 1
+        assert "gap: 4px;" in text_after
+    finally:
+        _active_di_scope.reset(token)
+
+
+def _empty_component_store() -> Any:
+    from webcompy.components._generator import ComponentStore
+
+    return ComponentStore()
+
+
+def test_reactive_custom_property_updates_inline_style_without_touching_critical_css() -> None:
+    from webcompy.css import StyleSheet
+    from webcompy_testing import create_test_app
+
+    class BoxStyles(StyleSheet):
+        box: ClassVar[dict[str, str]] = {"width": "var(--accent-width)"}
+
+    box_cls = cast("ClassValue", BoxStyles.box)
+    accent: Signal[Any] = Signal("#111")
+    width = Signal("10px")
+
+    @define_component(custom_element_name="custom-prop-root")
+    def CustomPropRoot(context: ComponentContext[None]) -> Any:
+        return div(id="accent-box", cls=box_cls, style={"--accent": accent, "--accent-width": width})
+
+    app = create_test_app(root_component=CustomPropRoot, base_url="/")
+    ctx = app.create_render_context("/")
+    try:
+        with TestRenderer.render(CustomPropRoot, parent_scope=ctx.di_scope) as result:
+            el = result.find_by_attribute("id", "accent-box")
+            assert el is not None
+            assert "--accent: #111;" in (el.getAttribute("style") or "")
+            css_before = ctx._critical_css.render_css()
+            assert ".wc-" in css_before
+
+            accent.value = "#222"
+            assert "--accent: #222;" in (el.getAttribute("style") or "")
+            assert ctx._critical_css.render_css() == css_before
+
+            accent.value = None
+            assert "--accent" not in (el.getAttribute("style") or "")
+            assert width.value == "10px"
+            assert "--accent-width: 10px;" in (el.getAttribute("style") or "")
+
+            accent.value = "#333"
+            assert "--accent: #333;" in (el.getAttribute("style") or "")
+            accent.value = False
+            assert "--accent" not in (el.getAttribute("style") or "")
+            accent.value = "#444"
+            accent.value = ""
+            assert "--accent" not in (el.getAttribute("style") or "")
+            assert ctx._critical_css.render_css() == css_before
+    finally:
+        ctx.dispose()

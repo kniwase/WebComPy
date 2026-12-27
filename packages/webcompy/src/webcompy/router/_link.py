@@ -18,6 +18,7 @@ from webcompy.di import inject
 from webcompy.di._exceptions import InjectionError
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements._dom_objs import DOMEvent
+from webcompy.elements._dsl import ClassValue
 from webcompy.elements.typealias._element_property import (
     AttrValue,
     ElementChildren,
@@ -45,6 +46,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         attrs: Optional extra HTML attributes applied to the ``<a>`` element.
         active_class: Optional class name or signal applied when the route
             matches.
+        cls: Optional rich ``ClassValue`` classes composed ahead of
+            ``active_class``.
         exact: When ``True``, require an exact path match for active state.
         on_click: Optional click callback invoked after preventing default
             anchor navigation and before router navigation.
@@ -78,6 +81,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         path_params: SignalBase[PathParamsType] | None = None,
         attrs: dict[str, AttrValue] | None = None,
         active_class: str | SignalBase[str] | None = None,
+        cls: ClassValue = None,
         exact: bool = False,
         on_click: EventHandler | None = None,
         _children_override: list[ElementChildren] | None = None,
@@ -103,6 +107,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         else:
             self._text = []
         self._router = router
+        self._given_cls = cls
         self._active_class = active_class
         self._exact = exact
         self._user_on_click = on_click
@@ -165,6 +170,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             path_params=cast("SignalBase[PathParamsType] | None", self._path_params),
             attrs=dict(self._given_attrs) if self._given_attrs else None,
             active_class=self._active_class,
+            cls=self._given_cls,
             exact=self._exact,
             on_click=self._user_on_click,
             _children_override=flat,

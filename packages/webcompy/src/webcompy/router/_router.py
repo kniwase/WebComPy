@@ -211,6 +211,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -250,6 +251,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -264,6 +266,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -277,6 +280,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -395,6 +399,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[RouterContextT]: ...
 
     @overload
@@ -404,6 +409,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
@@ -413,6 +419,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> _RouteDecorator: ...
 
     def not_found(
@@ -421,6 +428,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
+        cls: Any = None,
     ) -> ComponentGenerator[Any] | _RouteDecorator:
         """Register the fallback component rendered when no route matches.
 

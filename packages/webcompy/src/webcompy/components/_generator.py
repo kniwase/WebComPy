@@ -43,6 +43,7 @@ from webcompy.utils._casing import pascal_to_kebab
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
+    from webcompy.elements._dsl import ClassValue
 
 T = TypeVar("T")
 
@@ -287,6 +288,7 @@ class ComponentGenerator(Generic[PropsType]):
         custom_element_name: Validated custom element tag name.
         observed_attributes: Attribute names mirrored into props.
         display: CSS ``display`` mode applied to the component element.
+        cls: Static host wrapper ``ClassValue`` styling classes.
 
     Attributes:
         custom_element_name: Validated custom element tag name.
@@ -318,6 +320,7 @@ class ComponentGenerator(Generic[PropsType]):
         custom_element_name: str,
         observed_attributes: tuple[str, ...] = (),
         display: ComponentDisplay | None = None,
+        cls: ClassValue = None,
     ) -> None:
         self._style = {}
         self._reactive_styles: list[ReactiveScopedStyle] = []
@@ -632,6 +635,7 @@ def _create_generator(
     custom_element_name: str,
     observed_attributes: tuple[str, ...],
     display: ComponentDisplay | None,
+    cls: ClassValue = None,
 ) -> ComponentGenerator[PropsType]:
     cast("Any", setup).__webcompy_component_definition__ = True
     return ComponentGenerator(
@@ -640,6 +644,7 @@ def _create_generator(
         custom_element_name=custom_element_name,
         observed_attributes=observed_attributes,
         display=display,
+        cls=cls,
     )
 
 
@@ -648,6 +653,7 @@ def define_component(
     *,
     observed_attributes: Iterable[str] = (),
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
 ) -> Callable[[FuncComponentDef[PropsType]], ComponentGenerator[PropsType]]:
     """Decorate a setup function into a named component generator.
 
@@ -674,6 +680,7 @@ def define_component(
         observed_attributes: Attribute names mirrored into the props
             mapping.
         display: CSS ``display`` mode applied to the component element.
+        cls: Static host wrapper ``ClassValue`` styling classes.
 
     Returns:
         A decorator producing a ``ComponentGenerator`` for the component.
@@ -723,7 +730,7 @@ def define_component(
             from webcompy.reactive_view._transform import maybe_transform_component_def
 
             component_def = cast("FuncComponentDef[PropsType]", maybe_transform_component_def(component_def))
-        return _create_generator(component_def, resolved, normalized, display)
+        return _create_generator(component_def, resolved, normalized, display, cls=cls)
 
     return _decorator
 
