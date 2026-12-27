@@ -301,6 +301,11 @@ class ElementWithChildren(ElementAbstract):
         return result
 
     def _get_processed_attrs(self):
+        pending_css_refs = getattr(self, "_pending_css_refs", ())
+        if pending_css_refs:
+            from webcompy.css._collector import _record_css_refs
+
+            _record_css_refs(pending_css_refs)
         attrs = {name: self._proc_attr(value) for name, value in self._attrs.items()}
         if "webcompy-component" not in self._attrs:
             belonging = self._get_belonging_component()

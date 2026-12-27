@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
+
+from webcompy.css._class import CssClass
+from webcompy.css._keyframes import _collect_referenced_keyframes
 
 
 class CriticalCssCollector:
     """Collect ``webcompy.css`` rules referenced during one render context."""
+
+    def __init__(self) -> None:
+        self._rules: dict[str, str] = {}
+        self._keyframes: dict[str, str] = {}
 
     def collect_css_class(self, css_class: Any) -> None:
         """Record a referenced ``CssClass`` rule in first-seen order.
@@ -14,11 +22,16 @@ class CriticalCssCollector:
         Args:
             css_class: The referenced ``CssClass`` token.
 
-        Raises:
-            NotImplementedError: Always in the unimplemented stub.
-
         """
-        raise NotImplementedError
+        if not isinstance(css_class, CssClass):
+            return
+        token = str(css_class)
+        if not token:
+            return
+        rule_css = getattr(css_class, "_rule_css", "")
+        if not rule_css:
+            return
+        self._add_rule(f"class:{token}", rule_css)
 
     def collect_raw(self, css_text: str) -> None:
         """Record a raw CSS block inside ``@layer app``.
@@ -26,11 +39,12 @@ class CriticalCssCollector:
         Args:
             css_text: Raw CSS source to record.
 
-        Raises:
-            NotImplementedError: Always in the unimplemented stub.
-
         """
-        raise NotImplementedError
+        stripped = css_text.strip()
+        if not stripped:
+            return
+        digest = hashlib.sha256(stripped.encode("utf-8")).hexdigest()[:16]
+        self._add_rule(f"raw:{digest}", stripped)
 
     def collect_global(self, css_text: str) -> None:
         """Record compiled global stylesheet rules in first-seen order.
@@ -38,11 +52,29 @@ class CriticalCssCollector:
         Args:
             css_text: Compiled global CSS rules.
 
-        Raises:
-            NotImplementedError: Always in the unimplemented stub.
+        """
+        stripped = css_text.strip()
+        if not stripped:
+            return
+        self._add_rule(f"global:{stripped}", stripped)
+
+    def _add_rule(self, key: str, body: str) -> None:
+        if key in self._rules:
+            return
+        self._rules[key] = body
+        for name, keyframes_css in _collect_referenced_keyframes(body):
+            kf_key = f"keyframes:{name}"
+            if kf_key not in self._rules:
+                self._rules[kf_key] = keyframes_css
+
+    def has_rules(self) -> bool:
+        """Return whether any rule has been collected.
+
+        Returns:
+            ``True`` when at least one rule is present.
 
         """
-        raise NotImplementedError
+        return bool(self._rules)
 
     def render_css(self) -> str:
         """Return the collected rules wrapped in ``@layer app``.
@@ -51,11 +83,38 @@ class CriticalCssCollector:
             The serialized CSS text, or an empty string when nothing was
             collected.
 
-        Raises:
-            NotImplementedError: Always in the unimplemented stub.
-
         """
-        raise NotImplementedError
+        if not self._rules:
+            return ""
+        body = " ".join(self._rules.values())
+        return f"@layer app {{ {body} }}"
+
+
+def _get_active_collector() -> CriticalCssCollector | None:
+    from webcompy.di import inject
+    from webcompy.di._keys import _CRITICAL_CSS_KEY
+
+    collector = inject(_CRITICAL_CSS_KEY, default=None)
+    return collector if isinstance(collector, CriticalCssCollector) else None
+
+
+def _record_css_class(css_class: Any) -> None:
+    if not isinstance(css_class, CssClass):
+        return
+    collector = _get_active_collector()
+    if collector is not None:
+        collector.collect_css_class(css_class)
+
+
+def _record_css_refs(refs: Any) -> None:
+    if not refs:
+        return
+    collector = _get_active_collector()
+    if collector is None:
+        return
+    for css_class in refs:
+        if isinstance(css_class, CssClass):
+            collector.collect_css_class(css_class)
 
 
 __all__ = ["CriticalCssCollector"]

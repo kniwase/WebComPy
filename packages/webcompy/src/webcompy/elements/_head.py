@@ -569,15 +569,17 @@ class HeadElement(ElementWithChildren):
         return "\n".join(parts)
 
     def get_scoped_styles_html(self) -> str:
-        """Render the scoped component style sheets as HTML.
+        """Render the component default style and collected Critical CSS as HTML.
 
         Returns:
-            Multi-line HTML string with the component default style plus
-            one ``<style>`` element per registered component style.
+            Multi-line HTML string starting with the framework component
+            default style, followed by ``<style data-webcompy-css>`` when the
+            active render context collected at least one rule.
 
         """
+        from webcompy.css._collector import CriticalCssCollector
         from webcompy.di import inject
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
+        from webcompy.di._keys import _CRITICAL_CSS_KEY
         from webcompy.ports._keys import DOM_PORT_KEY
 
         port = inject(DOM_PORT_KEY)
@@ -588,24 +590,15 @@ class HeadElement(ElementWithChildren):
         default_el.textContent = _WEBCOMPY_COMPONENT_DEFAULT_CSS
         parts.append(port.render_html(default_el))
 
-        store = inject(_COMPONENT_STORE_KEY)
-        for _name in sorted(store.components.keys()):
-            gen = store.components[_name]
-            cid = gen._id
-            css = gen.scoped_style
-            if css:
+        collector = inject(_CRITICAL_CSS_KEY, default=None)
+        if isinstance(collector, CriticalCssCollector):
+            css_text = collector.render_css()
+            if css_text:
                 el = port.create_element("style")
-                el.setAttribute("data-webcompy-cid", cid)
-                el.textContent = _escape_style_text(css)
-                parts.append(port.render_html(el))
-
-            for idx, rx_style in enumerate(getattr(gen, "_reactive_styles", [])):
-                if getattr(rx_style, "is_removed", False):
-                    continue
-                attr_value = f"{cid}-{idx}"
-                el = port.create_element("style")
-                el.setAttribute("data-webcompy-cid-rx", attr_value)
-                el.textContent = _escape_style_text(rx_style.render_css(cid))
-                parts.append(port.render_html(el))
+                el.setAttribute("data-webcompy-css", "")
+                el.textContent = _escape_style_text(css_text)
+                rendered = port.render_html(el)
+                rendered = rendered.replace('<style data-webcompy-css="">', "<style data-webcompy-css>", 1)
+                parts.append(rendered)
 
         return "\n".join(parts)

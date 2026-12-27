@@ -67,14 +67,15 @@ def test_css_hashes_declarations_into_deterministic_class_and_emits_in_app_layer
         css(cast("Any", {1: "flex"}))
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div[
             div(id="a", cls=first),
             div(id="b", cls=first),
             div(id="c", cls=custom),
+            div(id="d", cls=overridden),
         ]
 
-    html_str = _render_app(Root)
+    html_str = _render_app(StylingRoot)
     style_text = _critical_style_text(html_str)
     assert "@layer app" in style_text
     assert style_text.count(f".{first} {{") == 1
@@ -91,14 +92,14 @@ def test_css_raw_registers_layer_wrapped_deduplicated_and_escaped() -> None:
     css.raw(".outside-context { color: red; }")
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         css.raw(".custom-grid > :nth-child(2n) { opacity: 0.9; }")
         css.raw(".custom-grid > :nth-child(2n) { opacity: 0.9; }")
         css.raw("   \n\t  ")
         css.raw(".raw-end { content: '</style>'; }")
         return div(cls="custom-grid", id="grid")
 
-    html_str = _render_app(Root)
+    html_str = _render_app(StylingRoot)
     style_text = _critical_style_text(html_str)
     assert "@layer app" in style_text
     assert style_text.count(".custom-grid > :nth-child(2n) { opacity: 0.9; }") == 1
@@ -152,10 +153,10 @@ def test_stylesheet_compiles_inherited_nested_pseudo_and_at_rules() -> None:
     card_cls = cast("ClassValue", Styles.card)
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div(cls=[base_cls, card_cls], id="card")
 
-    style_text = _critical_style_text(_render_app(Root))
+    style_text = _critical_style_text(_render_app(StylingRoot))
     assert "@layer app" in style_text
     assert f".{Styles.base} {{" in style_text
     assert "margin: 0;" in style_text
@@ -180,10 +181,10 @@ def test_global_stylesheet_emits_verbatim_selectors_in_app_layer() -> None:
         }
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div(id="root", cls="plain")
 
-    app = create_test_app(root_component=Root, base_url="/")
+    app = create_test_app(root_component=StylingRoot, base_url="/")
     append_style = cast("Any", app.append_style)
     append_style(AppGlobalStyles)
     append_style(AppGlobalStyles())
@@ -219,10 +220,10 @@ def test_keyframes_registers_deterministically_and_collects_when_referenced() ->
     spin_style = css(animation=f"{fade} 0.2s linear")
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div(id="spin", cls=spin_style)
 
-    style_text = _critical_style_text(_render_app(Root))
+    style_text = _critical_style_text(_render_app(StylingRoot))
     assert "@layer app" in style_text
     assert f"@keyframes {fade}" in style_text
     assert "from {" in style_text or "from{" in style_text
@@ -230,20 +231,20 @@ def test_keyframes_registers_deterministically_and_collects_when_referenced() ->
     assert "opacity: 1;" in style_text
 
     @define_component()
-    def UnreferencedRoot(context: ComponentContext[None]) -> Any:
+    def UnreferencedStylingRoot(context: ComponentContext[None]) -> Any:
         css(animation=f"{fade} 0.2s linear")
         return div(id="plain")
 
-    unreferenced_text = _critical_style_text(_render_app(UnreferencedRoot))
-    assert f"@keyframes {fade}" not in unreferenced_text
+    unreferenced_html = _render_app(UnreferencedStylingRoot)
+    assert "data-webcompy-css" not in unreferenced_html
 
 
 def test_critical_css_omitted_when_no_rules_collected() -> None:
     @define_component()
-    def PlainRoot(context: ComponentContext[None]) -> Any:
+    def PlainStylingRoot(context: ComponentContext[None]) -> Any:
         return div(id="plain", cls="plain")
 
-    html_str = _render_app(PlainRoot)
+    html_str = _render_app(PlainStylingRoot)
     assert "data-webcompy-css" not in html_str
 
 
@@ -259,13 +260,13 @@ def test_class_value_accepts_recursive_static_and_reactive_values() -> None:
     extra = Signal("tone-a")
 
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div(
             id="target",
             cls=["card primary", [accent_cls, None, False, ""], "card", {"active": active}, extra],
         )
 
-    with TestRenderer.render(Root) as result:
+    with TestRenderer.render(StylingRoot) as result:
         el = result.find_by_attribute("id", "target")
         assert el is not None
         assert el.getAttribute("class") == f"card primary {CardStyles.accent} tone-a"
@@ -278,13 +279,13 @@ def test_class_value_accepts_recursive_static_and_reactive_values() -> None:
 
 def test_class_value_static_fold_deduplicates_and_omits_empty_class() -> None:
     @define_component()
-    def Root(context: ComponentContext[None]) -> Any:
+    def StylingRoot(context: ComponentContext[None]) -> Any:
         return div[
             div(id="folded", cls=["a", ["b", ("a", None)], {"c": True, "d": False}, ""]),
             div(id="empty", cls=[None, False, "", "   "]),
         ]
 
-    with TestRenderer.render(Root) as result:
+    with TestRenderer.render(StylingRoot) as result:
         folded = result.find_by_attribute("id", "folded")
         empty = result.find_by_attribute("id", "empty")
         assert folded is not None and empty is not None

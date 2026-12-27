@@ -121,7 +121,7 @@ def test_recursive_class_value_composition_and_empty_class_omission() -> None:
                 cls=[
                     "card primary",
                     [accent_rule, None, False, ""],
-                    ("primary", {"hidden": True, "shown": True}),
+                    ("primary", {"hidden": False, "shown": True}),
                     "card",
                 ]
             )

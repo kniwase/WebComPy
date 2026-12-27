@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 
 class CssClass(str):
     """Immutable content-hashed CSS class token with attached rule metadata.
@@ -11,6 +13,8 @@ class CssClass(str):
         rule_css: Compiled CSS rule body emitted when referenced during render.
 
     """
+
+    __slots__ = ("_rule_css", "_rule_id")
 
     def __new__(cls, value: str = "", *, rule_css: str = "") -> CssClass:
         """Create a content-hashed CSS class token.
@@ -22,11 +26,21 @@ class CssClass(str):
         Returns:
             A new ``CssClass`` instance.
 
-        Raises:
-            NotImplementedError: Always in the unimplemented stub.
-
         """
-        raise NotImplementedError
+        instance = super().__new__(cls, str(value))
+        object.__setattr__(instance, "_rule_id", str(value))
+        object.__setattr__(instance, "_rule_css", str(rule_css))
+        return instance
+
+    @property
+    def _token(self) -> str:
+        return str(self)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("CssClass instances are immutable")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("CssClass instances are immutable")
 
 
 __all__ = ["CssClass"]
