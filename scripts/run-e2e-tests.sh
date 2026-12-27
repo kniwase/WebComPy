@@ -12,6 +12,8 @@
 #   scripts/run-e2e-tests.sh --console-level=error   # only show console errors in output
 #   scripts/run-e2e-tests.sh --console-file-level=info # save error+warning+info to file
 #   scripts/run-e2e-tests.sh --parallel               # run groups in parallel (bounded, safe to always enable)
+#   scripts/run-e2e-tests.sh docs-documents --serving-mode=static --shard=1/2
+#   scripts/run-e2e-tests.sh docs-documents --serving-mode=static --last-failed --log-suffix=-attempt-2
 #
 # In --parallel mode at most half of the available CPUs (minimum 1) run
 # concurrently, so the machine is not overwhelmed by the full matrix. Set
@@ -89,6 +91,13 @@ CONSOLE_FILE_LEVEL=""
 PARALLEL=0
 INCLUDE_CDN=0
 FILE_FILTER=""
+SHARD_SPEC=""
+SHARD_INDEX=0
+SHARD_TOTAL=0
+LAST_FAILED=0
+LOG_SUFFIX=""
+DRY_RUN=0
+PYTEST_EXTRA_ARGS=()
 
 _args=("$@")
 _i=0
@@ -104,6 +113,28 @@ while [ $_i -lt ${#_args[@]} ]; do
     PARALLEL=1
   elif [[ "$arg" == "--include-cdn" ]]; then
     INCLUDE_CDN=1
+  elif [[ "$arg" == "--last-failed" ]]; then
+    LAST_FAILED=1
+  elif [[ "$arg" == "--dry-run" ]]; then
+    DRY_RUN=1
+  elif [[ "$arg" == --shard ]]; then
+    if [ $((_i + 1)) -ge ${#_args[@]} ]; then
+      echo "error: --shard requires a value in i/n format (e.g., --shard 1/2)" >&2
+      exit 1
+    fi
+    _i=$((_i + 1))
+    SHARD_SPEC="${_args[$_i]}"
+  elif [[ "$arg" == --shard=* ]]; then
+    SHARD_SPEC="${arg#--shard=}"
+  elif [[ "$arg" == --log-suffix ]]; then
+    if [ $((_i + 1)) -ge ${#_args[@]} ]; then
+      echo "error: --log-suffix requires a value (e.g., --log-suffix -attempt-1)" >&2
+      exit 1
+    fi
+    _i=$((_i + 1))
+    LOG_SUFFIX="${_args[$_i]}"
+  elif [[ "$arg" == --log-suffix=* ]]; then
+    LOG_SUFFIX="${arg#--log-suffix=}"
   elif [[ "$arg" == --file ]]; then
     if [ $((_i + 1)) -ge ${#_args[@]} ]; then
       echo "error: --file requires a value. Use --file <path> (e.g., --file e2e/core/test_overlay.py)" >&2
@@ -127,6 +158,10 @@ while [ $_i -lt ${#_args[@]} ]; do
     echo "Options:"
     echo "  --serving-mode=prod|static    Run only the specified serving mode"
     echo "  --file <path>                 Run a single test file via the canonical path (e.g., --file e2e/core/test_overlay.py --serving-mode=static)"
+    echo "  --shard=i/n                   Deterministically run shard i of n for each selected group (1 <= i <= n)"
+    echo "  --last-failed                 Re-run only tests that failed in the previous pytest run (--lf --lfnf=all)"
+    echo "  --log-suffix=<suffix>         Append <suffix> to log, console, and tmp directory names"
+    echo "  --dry-run                     Print resolved tasks and exit without running pytest"
     echo "  --include-cdn                 Include E2E tests marked cdn (external CDN network access)"
     echo "  --console-level=off|error|warning|info|log|debug"
     echo "      Minimum console level to display in output (default: warning)"
@@ -157,9 +192,32 @@ if [ -n "$FILE_FILTER" ] && [ ${#SELECTED_GROUPS[@]} -ne 0 ]; then
   echo "error: --file cannot be combined with group names" >&2
   exit 1
 fi
+if [ -n "$FILE_FILTER" ] && [ -n "$SHARD_SPEC" ]; then
+  echo "error: --shard cannot be combined with --file" >&2
+  exit 1
+fi
 if [ -n "$FILE_FILTER" ] && [ ! -f "$FILE_FILTER" ]; then
   echo "error: file not found: $FILE_FILTER" >&2
   exit 1
+fi
+if [ -n "$SHARD_SPEC" ]; then
+  if [[ ! "$SHARD_SPEC" =~ ^([0-9]+)/([0-9]+)$ ]]; then
+    echo "error: --shard must use positive integer i/n format (got '$SHARD_SPEC')" >&2
+    exit 1
+  fi
+  SHARD_INDEX="$((10#${BASH_REMATCH[1]}))"
+  SHARD_TOTAL="$((10#${BASH_REMATCH[2]}))"
+  if [ "$SHARD_TOTAL" -lt 1 ] || [ "$SHARD_INDEX" -lt 1 ] || [ "$SHARD_INDEX" -gt "$SHARD_TOTAL" ]; then
+    echo "error: --shard requires 1 <= i <= n (got '$SHARD_SPEC')" >&2
+    exit 1
+  fi
+fi
+if [ -n "$LOG_SUFFIX" ] && [[ ! "$LOG_SUFFIX" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "error: --log-suffix must match ^[A-Za-z0-9._-]+$ (got '$LOG_SUFFIX')" >&2
+  exit 1
+fi
+if [ "$LAST_FAILED" -eq 1 ]; then
+  PYTEST_EXTRA_ARGS=(--lf --lfnf=all)
 fi
 
 EXPLICIT_GROUPS=0
@@ -206,6 +264,25 @@ _find_free_port() {
   python3 -c "import socket; s=socket.socket(); s.bind(('',0)); print(s.getsockname()[1]); s.close()"
 }
 
+_shard_files() {
+  local raw_files="$1"
+  local -a all_files=()
+  local -a selected=()
+  read -r -a all_files <<< "$raw_files"
+  local idx=0
+  for file in "${all_files[@]}"; do
+    if [ $((idx % SHARD_TOTAL)) -eq $((SHARD_INDEX - 1)) ]; then
+      selected+=("$file")
+    fi
+    idx=$((idx + 1))
+  done
+  if [ "${#selected[@]}" -eq 0 ]; then
+    echo "error: shard $SHARD_SPEC selected 0 files from group" >&2
+    exit 1
+  fi
+  printf '%s' "${selected[*]}"
+}
+
 _build_run_tasks() {
   local tasks=()
   if [ -n "$FILE_FILTER" ]; then
@@ -239,6 +316,10 @@ _build_run_tasks() {
         echo "Available core groups: ${!E2E_GROUPS[*]}"
         exit 1
       fi
+    fi
+
+    if [ -n "$SHARD_SPEC" ]; then
+      files="$(_shard_files "$files")" || exit 1
     fi
 
     local modes=("${SERVING_MODES[@]}")
@@ -314,14 +395,34 @@ _print_console_logs() {
   fi
 }
 
+_print_failure_summary() {
+  local log_file="$1"
+  if [ -f "$log_file" ] && grep -q "short test summary info" "$log_file"; then
+    echo "       Short test summary:"
+    echo "       ---"
+    awk '/=+ short test summary info =+/{f=1} f{print; if (++n>=40) exit}' "$log_file" | while IFS= read -r line; do
+      echo "       $line"
+    done
+    echo "       ---"
+  fi
+  if [ -f "$log_file" ]; then
+    echo "       Last 20 lines of log:"
+    echo "       ---"
+    tail -20 "$log_file" | while IFS= read -r line; do
+      echo "       $line"
+    done
+    echo "       ---"
+  fi
+}
+
 _run_single() {
   local group_name="$1"
   local mode="$2"
   local files="$3"
 
-  local log_file="$CORPUS_DIR/e2e-$group_name-$mode.log"
-  local console_dir="$CORPUS_DIR/console-$group_name-$mode"
-  local task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode"
+  local log_file="$CORPUS_DIR/e2e-$group_name-$mode${LOG_SUFFIX}.log"
+  local console_dir="$CORPUS_DIR/console-$group_name-$mode${LOG_SUFFIX}"
+  local task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode${LOG_SUFFIX}"
   mkdir -p "$console_dir" "$task_tmp_dir"
 
   local env_console_file_level="${CONSOLE_FILE_LEVEL:-debug}"
@@ -368,7 +469,7 @@ _run_single() {
   "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
      CONSOLE_FILE_LEVEL="$env_console_file_level" \
      CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-     uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
+     uv run python -m pytest $files ${PYTEST_EXTRA_ARGS[@]+"${PYTEST_EXTRA_ARGS[@]}"} --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
@@ -381,12 +482,7 @@ _run_single() {
   else
     local elapsed=$(($(date +%s) - start_time))
     echo -e "${RED}FAIL${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
-    echo "       Last 20 lines of log:"
-    echo "       ---"
-    tail -20 "$log_file" | while IFS= read -r line; do
-      echo "       $line"
-    done
-    echo "       ---"
+    _print_failure_summary "$log_file"
     _print_console_logs "$console_dir" "$env_console_stdout_level"
     echo "       Full test log: $log_file"
     echo "       Console logs: $console_dir/"
@@ -398,8 +494,8 @@ _run_single_bg() {
   local group_name="$1"
   local mode="$2"
   local files="$3"
-  local log_file="$CORPUS_DIR/e2e-$group_name-$mode.log"
-  local task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode"
+  local log_file="$CORPUS_DIR/e2e-$group_name-$mode${LOG_SUFFIX}.log"
+  local task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode${LOG_SUFFIX}"
   mkdir -p "$task_tmp_dir"
 
   local port=""
@@ -428,7 +524,7 @@ _run_single_bg() {
     env_args+=("E2E_SERVER_LOG=$task_tmp_dir/server.log")
   fi
 
-  local console_dir="$CORPUS_DIR/console-$group_name-$mode"
+  local console_dir="$CORPUS_DIR/console-$group_name-$mode${LOG_SUFFIX}"
   mkdir -p "$console_dir"
   local env_console_file_level="${CONSOLE_FILE_LEVEL:-debug}"
   local env_console_stdout_level="${CONSOLE_LEVEL:-warning}"
@@ -448,10 +544,21 @@ _run_single_bg() {
   "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
     CONSOLE_FILE_LEVEL="$env_console_file_level" \
     CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-    uv run python -m pytest $files --tb=short --serving-mode="$mode" \
+    uv run python -m pytest $files ${PYTEST_EXTRA_ARGS[@]+"${PYTEST_EXTRA_ARGS[@]}"} --tb=short --serving-mode="$mode" \
     > "$log_file" 2>&1 || rc=$?
   return "$rc"
 }
+
+RUN_TASKS="$(_build_run_tasks)"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  while IFS='|' read -r group_name mode files; do
+    [ -n "$group_name" ] || continue
+    log_file="$CORPUS_DIR/e2e-$group_name-$mode${LOG_SUFFIX}.log"
+    echo "task: group=$group_name mode=$mode log=$log_file pytest_extra=${PYTEST_EXTRA_ARGS[*]:-} files=$files"
+  done <<< "$RUN_TASKS"
+  exit 0
+fi
 
 if [ "$PARALLEL" -eq 1 ]; then
   declare -a TASK_LIST=()
@@ -459,8 +566,9 @@ if [ "$PARALLEL" -eq 1 ]; then
   declare -A PID_TASK=()
 
   while IFS='|' read -r group_name mode files; do
+    [ -n "$group_name" ] || continue
     TASK_LIST+=("$group_name|$mode|$files")
-  done < <(_build_run_tasks)
+  done <<< "$RUN_TASKS"
 
   PASSED=0
   SKIPPED=0
@@ -518,13 +626,8 @@ if [ "$PARALLEL" -eq 1 ]; then
       log_name="${name% (*}"
       log_mode="${name#* (}"
       log_mode="${log_mode%)}"
-      log_file="$CORPUS_DIR/e2e-$log_name-$log_mode.log"
-      if [ -f "$log_file" ]; then
-        echo "    Last 10 lines:"
-        tail -10 "$log_file" | while IFS= read -r line; do
-          echo "      $line"
-        done
-      fi
+      log_file="$CORPUS_DIR/e2e-$log_name-$log_mode${LOG_SUFFIX}.log"
+      _print_failure_summary "$log_file"
     done
   fi
   echo "Logs saved to: $CORPUS_DIR"
@@ -547,9 +650,9 @@ else
     echo -e "${CYAN}━━━ $group_name ($mode) ━━━${NC}"
     start_time=$(date +%s)
 
-    log_file="$CORPUS_DIR/e2e-$group_name-$mode.log"
-    console_dir="$CORPUS_DIR/console-$group_name-$mode"
-    task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode"
+    log_file="$CORPUS_DIR/e2e-$group_name-$mode${LOG_SUFFIX}.log"
+    console_dir="$CORPUS_DIR/console-$group_name-$mode${LOG_SUFFIX}"
+    task_tmp_dir="$CORPUS_DIR/tmp-$group_name-$mode${LOG_SUFFIX}"
     mkdir -p "$console_dir" "$task_tmp_dir"
 
     env_console_file_level="${CONSOLE_FILE_LEVEL:-debug}"
@@ -597,7 +700,7 @@ else
     "${env_cmd[@]}" CONSOLE_LOG_DIR="$console_dir" \
        CONSOLE_FILE_LEVEL="$env_console_file_level" \
        CONSOLE_STDOUT_LEVEL="$env_console_stdout_level" \
-       uv run python -m pytest $files --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
+       uv run python -m pytest $files ${PYTEST_EXTRA_ARGS[@]+"${PYTEST_EXTRA_ARGS[@]}"} --tb=short --serving-mode="$mode" > "$log_file" 2>&1 || rc=$?
     if [ "$rc" -eq 0 ]; then
       elapsed=$(($(date +%s) - start_time))
       echo -e "${GREEN}OK${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
@@ -610,19 +713,14 @@ else
     else
       elapsed=$(($(date +%s) - start_time))
       echo -e "${RED}FAIL${NC}  $group_name ($mode)  ${elapsed}s${port:+  port=$port}"
-      echo "       Last 20 lines of log:"
-      echo "       ---"
-      tail -20 "$log_file" | while IFS= read -r line; do
-        echo "       $line"
-      done
-      echo "       ---"
+      _print_failure_summary "$log_file"
       _print_console_logs "$console_dir" "$env_console_stdout_level"
       echo "       Full test log: $log_file"
       echo "       Console logs: $console_dir/"
       ((FAILED++)) || true
       FAILED_NAMES+=("$group_name ($mode)")
     fi
-  done < <(_build_run_tasks)
+  done <<< "$RUN_TASKS"
 
   echo ""
   echo "──────────────────────────────────────────────"
