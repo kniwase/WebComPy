@@ -1,4 +1,8 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import div, span
 from webcompy.router import RouterContext
 from webcompy.template import load_markdown_document
@@ -8,7 +12,29 @@ from webcompy.ui.headless import Spinner as HeadlessSpinner
 from ...components.docs_page import docs_page_template
 
 
-@define_component()
+class SpinnerShowcaseStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".spinner-showcase": {
+            "display": "grid",
+            "gap": "var(--space-4)",
+            "margin": "var(--space-5) 0 0",
+            "padding": "var(--space-4)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+            "background-color": "var(--color-bg-card)",
+        },
+        ".spinner-showcase-row": {
+            "display": "flex",
+            "align-items": "center",
+            "gap": "var(--space-5)",
+            "flex-wrap": "wrap",
+        },
+        ".spinner-showcase-item": {"display": "flex", "align-items": "center", "gap": "var(--space-2)"},
+        ".spinner-showcase-caption": {"font-size": "var(--font-size-sm)", "color": "var(--color-fg-muted)"},
+    }
+
+
+@define_component(cls=SpinnerShowcaseStyles.root)
 def SpinnerShowcase(context: ComponentContext[dict]):
     return div(cls="spinner-showcase")[
         div(cls="spinner-showcase-row")[
@@ -29,40 +55,12 @@ def SpinnerShowcase(context: ComponentContext[dict]):
             div(cls="spinner-showcase-item")[
                 HeadlessSpinner(
                     label="Headless Spinner styled by user CSS",
-                    class_name="docs-headless-spinner-demo",
+                    cls="docs-headless-spinner-demo",
                 ),
-                span(cls="spinner-showcase-caption")["headless + class_name"],
+                span(cls="spinner-showcase-caption")["headless + cls"],
             ],
         ],
     ]
-
-
-SpinnerShowcase.scoped_style = {
-    " .spinner-showcase": {
-        "display": "grid",
-        "gap": "var(--space-4)",
-        "margin": "var(--space-5) 0 0",
-        "padding": "var(--space-4)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md)",
-        "background-color": "var(--color-bg-card)",
-    },
-    " .spinner-showcase-row": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-5)",
-        "flex-wrap": "wrap",
-    },
-    " .spinner-showcase-item": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-    },
-    " .spinner-showcase-caption": {
-        "font-size": "var(--font-size-sm)",
-        "color": "var(--color-fg-muted)",
-    },
-}
 
 
 @define_component()

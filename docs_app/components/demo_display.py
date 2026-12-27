@@ -1,8 +1,11 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 from typing import NotRequired, TypedDict
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import a, div, h2, iframe, slot
 from webcompy.signal import use_state
 from webcompy.ui.code_block import CodeBlock
@@ -28,7 +31,21 @@ def _demo_iframe(app_name: str, title: str):
     )
 
 
-@define_component()
+class DemoDisplayStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".demo-display-root": {"padding-top": "var(--space-3)"},
+        ".demo-display-title": {
+            "padding-bottom": "var(--space-2)",
+            "border-bottom": "1px solid var(--color-border)",
+            "margin-bottom": "var(--space-4)",
+            "font-size": "var(--font-size-xl)",
+            "font-weight": "600",
+            "color": "var(--color-fg)",
+        },
+    }
+
+
+@define_component(cls=DemoDisplayStyles.root)
 def DemoDisplay(context: ComponentContext[DemoComponentProps]):
     source_code = use_state(lambda: "")
 
@@ -85,18 +102,3 @@ def DemoDisplay(context: ComponentContext[DemoComponentProps]):
         DocsCard(title="Demo")[slot(_render_demo_body)],
         DocsCard(title="Code")[slot(lambda: CodeBlock(code=source_code, lang="python", copyable=True))],
     ]
-
-
-DemoDisplay.scoped_style = {
-    ".demo-display-root": {
-        "padding-top": "var(--space-3)",
-    },
-    ".demo-display-title": {
-        "padding-bottom": "var(--space-2)",
-        "border-bottom": "1px solid var(--color-border)",
-        "margin-bottom": "var(--space-4)",
-        "font-size": "var(--font-size-xl)",
-        "font-weight": "600",
-        "color": "var(--color-fg)",
-    },
-}

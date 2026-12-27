@@ -1,6 +1,9 @@
 from typing import Any, TypedDict
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import a, button, code, div, h2, section, slot
 from webcompy.router import RouterLink
 from webcompy.ui import Card
@@ -10,7 +13,21 @@ class InlineCodeProps(TypedDict, total=False):
     text: str
 
 
-@define_component()
+class InlineCodeStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".ui-inline-code": {
+            "font-family": "var(--font-mono)",
+            "font-size": "0.9em",
+            "padding": "0.15em 0.4em",
+            "background-color": "var(--color-bg-code)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "color": "var(--color-fg)",
+        }
+    }
+
+
+@define_component(cls=InlineCodeStyles.root)
 def InlineCode(context: ComponentContext[InlineCodeProps]):
     return code(cls="ui-inline-code")[context.props.get("text", "")]
 
@@ -19,7 +36,11 @@ class CardProps(TypedDict, total=False):
     title: str
 
 
-@define_component()
+class DocsCardStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {".ui-card": {"margin": "var(--space-5) 0"}}
+
+
+@define_component(cls=DocsCardStyles.root)
 def DocsCard(context: ComponentContext[CardProps]):
     title = context.props.get("title")
     if title:
@@ -36,7 +57,28 @@ class SectionProps(TypedDict, total=False):
     heading: str
 
 
-@define_component()
+class DocsSectionStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".ui-section": {
+            "margin": "var(--space-5) auto",
+            "padding": "var(--space-4) var(--space-5)",
+            "background-color": "var(--color-bg-card)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+        },
+        ".ui-section-heading": {
+            "padding-bottom": "var(--space-2)",
+            "border-bottom": "2px solid var(--color-accent)",
+            "font-size": "var(--font-size-xl)",
+            "font-weight": "600",
+            "color": "var(--color-fg)",
+            "margin-top": "0",
+        },
+        ".ui-section-body": {"margin-top": "var(--space-3)", "color": "var(--color-fg)"},
+    }
+
+
+@define_component(cls=DocsSectionStyles.root)
 def DocsSection(context: ComponentContext[SectionProps]):
     return section(cls="ui-section")[
         h2(cls="ui-section-heading")[context.props.get("heading", "")],
@@ -50,7 +92,14 @@ class LinkProps(TypedDict, total=False):
     text: str
 
 
-@define_component()
+class DocsLinkStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".ui-link": {"color": "var(--color-link)", "text-decoration": "none", "transition": "color 0.15s ease"},
+        ".ui-link:hover": {"color": "var(--color-link-hover)", "text-decoration": "underline"},
+    }
+
+
+@define_component(cls=DocsLinkStyles.root)
 def DocsLink(context: ComponentContext[LinkProps]):
     props = context.props
     if "to" in props:
@@ -76,7 +125,41 @@ class ButtonProps(TypedDict, total=False):
     onclick: object
 
 
-@define_component()
+class DocsButtonStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".ui-button": {
+            "display": "inline-block",
+            "padding": "var(--space-2) var(--space-4)",
+            "font-size": "var(--font-size-base)",
+            "font-weight": "500",
+            "font-family": "var(--font-sans)",
+            "color": "var(--color-fg)",
+            "background-color": "var(--color-bg-elevated)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "cursor": "pointer",
+            "text-decoration": "none",
+            "text-align": "center",
+            "line-height": "1.2",
+            "transition": "background-color 0.15s ease, border-color 0.15s ease",
+        },
+        ".ui-button:hover": {"background-color": "var(--color-bg-card)", "border-color": "var(--color-accent)"},
+        ".ui-button-primary": {
+            "color": "var(--color-on-accent)",
+            "background-color": "var(--color-accent)",
+            "border-color": "var(--color-accent)",
+        },
+        ".ui-button-primary:hover": {"filter": "brightness(0.92)"},
+        ".ui-button-danger": {
+            "color": "#ffffff",
+            "background-color": "var(--color-danger)",
+            "border-color": "var(--color-danger)",
+        },
+        ".ui-button-danger:hover": {"filter": "brightness(0.9)"},
+    }
+
+
+@define_component(cls=DocsButtonStyles.root)
 def DocsButton(context: ComponentContext[ButtonProps]):
     props = context.props
     variant = props.get("variant", "default")
@@ -116,95 +199,3 @@ def DocsButton(context: ComponentContext[ButtonProps]):
         return a(**kwargs)[label]
     kwargs["type"] = props.get("type", "button")
     return button(**kwargs)[label]
-
-
-InlineCode.scoped_style = {
-    ".ui-inline-code": {
-        "font-family": "var(--font-mono)",
-        "font-size": "0.9em",
-        "padding": "0.15em 0.4em",
-        "background-color": "var(--color-bg-code)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "color": "var(--color-fg)",
-    },
-}
-
-DocsCard.scoped_style = {
-    ".ui-card": {
-        "margin": "var(--space-5) 0",
-    },
-}
-
-DocsSection.scoped_style = {
-    ".ui-section": {
-        "margin": "var(--space-5) auto",
-        "padding": "var(--space-4) var(--space-5)",
-        "background-color": "var(--color-bg-card)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md)",
-    },
-    ".ui-section-heading": {
-        "padding-bottom": "var(--space-2)",
-        "border-bottom": "2px solid var(--color-accent)",
-        "font-size": "var(--font-size-xl)",
-        "font-weight": "600",
-        "color": "var(--color-fg)",
-        "margin-top": "0",
-    },
-    ".ui-section-body": {
-        "margin-top": "var(--space-3)",
-        "color": "var(--color-fg)",
-    },
-}
-
-DocsLink.scoped_style = {
-    ".ui-link": {
-        "color": "var(--color-link)",
-        "text-decoration": "none",
-        "transition": "color 0.15s ease",
-    },
-    ".ui-link:hover": {
-        "color": "var(--color-link-hover)",
-        "text-decoration": "underline",
-    },
-}
-
-DocsButton.scoped_style = {
-    ".ui-button": {
-        "display": "inline-block",
-        "padding": "var(--space-2) var(--space-4)",
-        "font-size": "var(--font-size-base)",
-        "font-weight": "500",
-        "font-family": "var(--font-sans)",
-        "color": "var(--color-fg)",
-        "background-color": "var(--color-bg-elevated)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "cursor": "pointer",
-        "text-decoration": "none",
-        "text-align": "center",
-        "line-height": "1.2",
-        "transition": "background-color 0.15s ease, border-color 0.15s ease",
-    },
-    ".ui-button:hover": {
-        "background-color": "var(--color-bg-card)",
-        "border-color": "var(--color-accent)",
-    },
-    ".ui-button-primary": {
-        "color": "var(--color-on-accent)",
-        "background-color": "var(--color-accent)",
-        "border-color": "var(--color-accent)",
-    },
-    ".ui-button-primary:hover": {
-        "filter": "brightness(0.92)",
-    },
-    ".ui-button-danger": {
-        "color": "#ffffff",
-        "background-color": "var(--color-danger)",
-        "border-color": "var(--color-danger)",
-    },
-    ".ui-button-danger:hover": {
-        "filter": "brightness(0.9)",
-    },
-}

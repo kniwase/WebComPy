@@ -1,6 +1,10 @@
 """Overlay components documentation page."""
 
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h3, li, p, slot, span
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
@@ -11,7 +15,13 @@ from webcompy.ui.composables import use_toast
 from ...components.docs_page import docs_page_template
 
 
-@define_component()
+class OverlayDemoStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".overlay-demo": {"display": "grid", "gap": "var(--space-3)", "margin": "var(--space-4) 0"}
+    }
+
+
+@define_component(cls=OverlayDemoStyles.root)
 def OverlayDemo(context: ComponentContext[None]):
     modal_open = use_state(lambda: False)
     drawer_open = use_state(lambda: False)
@@ -66,11 +76,6 @@ def OverlayDemo(context: ComponentContext[None]):
         button(on_click=_push_toast)["Push Toast"],
         ToastHost(toasts=toast_state.toasts, on_dismiss=toast_state.dismiss, on_remove=toast_state._remove),
     ]
-
-
-OverlayDemo.scoped_style = {
-    " .overlay-demo": {"display": "grid", "gap": "var(--space-3)", "margin": "var(--space-4) 0"},
-}
 
 
 @define_component()

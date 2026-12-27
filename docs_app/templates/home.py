@@ -1,4 +1,8 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import br, div, h1, p, section, slot
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text
@@ -11,7 +15,29 @@ def _code(code: str) -> str:
     return strip_multiline_text(code).strip()
 
 
-@define_component()
+class HomeContentStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".page-container": {"max-width": "1200px", "margin": "0 auto", "padding": "var(--space-4)"},
+        ".hero": {"text-align": "center", "padding": "var(--space-5) 0"},
+        ".hero-subtitle": {"color": "var(--color-fg)", "font-size": "var(--font-size-xl)"},
+        ".hero-actions": {
+            "display": "flex",
+            "gap": "var(--space-3)",
+            "justify-content": "center",
+            "margin-top": "var(--space-4)",
+        },
+        ".feature-cards": {
+            "display": "grid",
+            "grid-template-columns": "repeat(3, minmax(0, 1fr))",
+            "gap": "var(--space-4)",
+            "align-items": "stretch",
+        },
+        "@media (max-width: 1024px)": {".feature-cards": {"grid-template-columns": "repeat(2, minmax(0, 1fr))"}},
+        "@media (max-width: 640px)": {".feature-cards": {"grid-template-columns": "minmax(0, 1fr)"}},
+    }
+
+
+@define_component(cls=HomeContentStyles.root)
 def HomeContent(_: ComponentContext[None]):
     return div(cls="page-container home-page")[
         section(cls="hero")[
@@ -127,42 +153,3 @@ def HomeContent(_: ComponentContext[None]):
             )
         ],
     ]
-
-
-HomeContent.scoped_style = {
-    ".page-container": {
-        "max-width": "1200px",
-        "margin": "0 auto",
-        "padding": "var(--space-4)",
-    },
-    ".hero": {
-        "text-align": "center",
-        "padding": "var(--space-5) 0",
-    },
-    ".hero-subtitle": {
-        "color": "var(--color-fg)",
-        "font-size": "var(--font-size-xl)",
-    },
-    ".hero-actions": {
-        "display": "flex",
-        "gap": "var(--space-3)",
-        "justify-content": "center",
-        "margin-top": "var(--space-4)",
-    },
-    ".feature-cards": {
-        "display": "grid",
-        "grid-template-columns": "repeat(3, minmax(0, 1fr))",
-        "gap": "var(--space-4)",
-        "align-items": "stretch",
-    },
-    "@media (max-width: 1024px)": {
-        ".feature-cards": {
-            "grid-template-columns": "repeat(2, minmax(0, 1fr))",
-        },
-    },
-    "@media (max-width: 640px)": {
-        ".feature-cards": {
-            "grid-template-columns": "minmax(0, 1fr)",
-        },
-    },
-}
