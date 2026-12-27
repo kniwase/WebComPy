@@ -385,7 +385,7 @@ def test_registry_register_builtin_idempotent() -> None:
 
 def test_registry_register_non_lexer_raises() -> None:
     with pytest.raises(TypeError):
-        register_lexer(cast("Any", "not a lexer"))  # type: ignore[arg-type]
+        register_lexer(cast("Any", "not a lexer"))
 
 
 def test_registry_register_duplicate_raises_value_error() -> None:

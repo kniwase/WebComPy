@@ -205,7 +205,7 @@ class TestBrowserPushReplace:
         from types import ModuleType, SimpleNamespace
 
         js_mod = ModuleType("js")
-        cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: v)  # type: ignore[attr-defined]
+        cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: v)
         pyodide_mod = ModuleType("pyodide")
         ffi_mod = ModuleType("pyodide.ffi")
         cast("Any", ffi_mod).to_js = lambda val, **_kw: val

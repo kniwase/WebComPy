@@ -17,7 +17,7 @@ def test_event_source_port_is_importable_from_webcompy_ports() -> None:
 
 def test_event_source_port_cannot_be_instantiated_directly() -> None:
     with pytest.raises(TypeError):
-        cast("Any", EventSourcePort)()  # type: ignore[abstract]
+        cast("Any", EventSourcePort)()
 
 
 def test_event_source_port_module_does_not_import_component_modules() -> None:

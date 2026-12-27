@@ -188,7 +188,7 @@ class TestUseStateOutsideComponent:
 
     def test_str_without_factory_raises_type_error(self):
         with pytest.raises(TypeError, match="use_state"):
-            use_state(cast("Any", "key"))  # type: ignore[call-overload]
+            use_state(cast("Any", "key"))
 
 
 class TestUseStateInLifecycleHook:

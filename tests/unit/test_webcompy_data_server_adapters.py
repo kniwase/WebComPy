@@ -169,7 +169,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
                 await cast("Any", reg.get("items.insert")).func(InsertParams(4, "duplicate"))
 
             chunks: list[ItemList] = []
-            async for chunk in cast("Any", reg.get("items.stream")).func(FilterParams(1)):  # type: ignore[union-attr]
+            async for chunk in cast("Any", reg.get("items.stream")).func(FilterParams(1)):
                 chunks.append(chunk)
             assert len(chunks) == 2
             assert [r.id for c in chunks for r in c.rows] == [1, 2, 3, 4]
@@ -199,7 +199,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
             reg = ProcedureRegistry()
             q_val = QueryContract("kv.get", EmptyParams, str)
             pool_db.bind_query(reg, q_val, "SELECT v FROM kv WHERE k = 'a'")
-            assert await cast("Any", reg.get("kv.get")).func(EmptyParams()) == "alpha"  # type: ignore[union-attr]
+            assert await cast("Any", reg.get("kv.get")).func(EmptyParams()) == "alpha"
             assert borrowed_count == 1
             assert returned_count == 1
         finally:

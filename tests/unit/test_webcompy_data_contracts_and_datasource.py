@@ -443,7 +443,7 @@ class TestDataSourceDIAndPinning:
         with TestRenderer.render(AsyncRootView) as r:
             scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
-            assert cast("Any", seen["q"]).data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert cast("Any", seen["q"]).data.value == PingResult(doubled=111)
             assert len(root_fake.calls) == 1
 
     @pytest.mark.asyncio
@@ -482,7 +482,7 @@ class TestDataSourceDIAndPinning:
         with TestRenderer.render(AsyncShadowRootView) as r:
             scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             await scheduler.await_pending()
-            assert cast("Any", seen["child_q"]).data.value == PingResult(doubled=222)  # type: ignore[attr-defined]
-            assert cast("Any", seen["sibling_q"]).data.value == PingResult(doubled=111)  # type: ignore[attr-defined]
+            assert cast("Any", seen["child_q"]).data.value == PingResult(doubled=222)
+            assert cast("Any", seen["sibling_q"]).data.value == PingResult(doubled=111)
             assert len(child_fake.calls) == 1
             assert len(root_fake.calls) == 1

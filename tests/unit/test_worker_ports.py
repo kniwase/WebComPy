@@ -33,9 +33,9 @@ def test_worker_port_is_exportable_from_webcompy_ports() -> None:
 
 def test_worker_port_and_connection_cannot_be_instantiated_directly() -> None:
     with pytest.raises(TypeError):
-        cast("Any", WorkerPort)()  # type: ignore[abstract]
+        cast("Any", WorkerPort)()
     with pytest.raises(TypeError):
-        cast("Any", WorkerConnection)()  # type: ignore[abstract]
+        cast("Any", WorkerConnection)()
 
 
 def test_worker_port_module_isolates_components_signals_and_worker_runtime() -> None:
@@ -205,12 +205,12 @@ def _make_fake_browser(
         return None
 
     js_mod = ModuleType("js")
-    cast("Any", js_mod).Object = SimpleNamespace(fromEntries=dict)  # type: ignore[attr-defined]
+    cast("Any", js_mod).Object = SimpleNamespace(fromEntries=dict)
     pyodide_mod = ModuleType("pyodide")
     ffi_mod = ModuleType("pyodide.ffi")
-    cast("Any", ffi_mod).create_proxy = _create_proxy  # type: ignore[attr-defined]
-    cast("Any", ffi_mod).to_js = _to_js  # type: ignore[attr-defined]
-    cast("Any", ffi_mod).jsnull = None  # type: ignore[attr-defined]
+    cast("Any", ffi_mod).create_proxy = _create_proxy
+    cast("Any", ffi_mod).to_js = _to_js
+    cast("Any", ffi_mod).jsnull = None
     monkeypatch.setitem(sys.modules, "js", js_mod)
     monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
     monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)

@@ -296,7 +296,6 @@ def _make_build_config(tmp_path: Path, pwa: PWAConfig) -> object:
 
     spec = importlib.util.spec_from_file_location("_ephemeral_sw", mod_path)
     assert spec is not None and spec.loader is not None
-    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     from webcompy_cli.config import WebComPyBuildConfig

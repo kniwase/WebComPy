@@ -61,7 +61,6 @@ class TestRenderContextDispose:
         child = di_scope.create_child()
 
         ctx.dispose()
-        assert di_scope is not None
         assert di_scope._disposed is True
         assert child._disposed is True
 

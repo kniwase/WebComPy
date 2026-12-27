@@ -158,7 +158,7 @@ def test_validate_and_unwrap_callable_rejects_invalid_targets() -> None:
     def _no_mod_fn() -> int:
         return 1
 
-    _no_mod_fn.__module__ = cast("Any", None)  # type: ignore[assignment]
+    _no_mod_fn.__module__ = cast("Any", None)
 
     for bad in (
         123,

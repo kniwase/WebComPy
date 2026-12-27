@@ -199,15 +199,15 @@ def _install_fake_worker_runtime(monkeypatch: pytest.MonkeyPatch) -> tuple[Modul
         )
 
     js_mod = ModuleType("js")
-    cast("Any", js_mod).fetch = _fake_fetch  # type: ignore[attr-defined]
-    cast("Any", js_mod).Headers = _FakeHeaders  # type: ignore[attr-defined]
-    cast("Any", js_mod).AbortController = _FakeAbortController  # type: ignore[attr-defined]
-    cast("Any", js_mod).TextDecoder = _FakeTextDecoder  # type: ignore[attr-defined]
-    cast("Any", js_mod).WebSocket = _FakeWebSocket  # type: ignore[attr-defined]
-    cast("Any", js_mod).EventSource = _FakeEventSource  # type: ignore[attr-defined]
-    cast("Any", js_mod).Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
-    cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: dict(v))  # type: ignore[attr-defined]
-    cast("Any", js_mod).undefined = undefined  # type: ignore[attr-defined]
+    cast("Any", js_mod).fetch = _fake_fetch
+    cast("Any", js_mod).Headers = _FakeHeaders
+    cast("Any", js_mod).AbortController = _FakeAbortController
+    cast("Any", js_mod).TextDecoder = _FakeTextDecoder
+    cast("Any", js_mod).WebSocket = _FakeWebSocket
+    cast("Any", js_mod).EventSource = _FakeEventSource
+    cast("Any", js_mod).Uint8Array = _FakeUint8Array
+    cast("Any", js_mod).Object = SimpleNamespace(fromEntries=lambda v: dict(v))
+    cast("Any", js_mod).undefined = undefined
 
     def _to_js(value: Any, dict_converter: Any = None, **_kwargs: Any) -> Any:
         if dict_converter is not None and isinstance(value, dict):
@@ -227,9 +227,9 @@ def _install_fake_worker_runtime(monkeypatch: pytest.MonkeyPatch) -> tuple[Modul
 
     pyodide_mod = ModuleType("pyodide")
     pyodide_ffi_mod = ModuleType("pyodide.ffi")
-    cast("Any", pyodide_ffi_mod).create_proxy = _Proxy  # type: ignore[attr-defined]
-    cast("Any", pyodide_ffi_mod).to_js = _to_js  # type: ignore[attr-defined]
-    cast("Any", pyodide_ffi_mod).jsnull = jsnull  # type: ignore[attr-defined]
+    cast("Any", pyodide_ffi_mod).create_proxy = _Proxy
+    cast("Any", pyodide_ffi_mod).to_js = _to_js
+    cast("Any", pyodide_ffi_mod).jsnull = jsnull
 
     monkeypatch.setitem(sys.modules, "js", js_mod)
     monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)

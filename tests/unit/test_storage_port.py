@@ -71,7 +71,7 @@ class _FakeWindow:
 
 def test_storage_port_abc_cannot_be_instantiated() -> None:
     with pytest.raises(TypeError):
-        cast("Any", StoragePort)()  # type: ignore[abstract]
+        cast("Any", StoragePort)()
 
 
 def test_server_storage_port_is_marked_noop_and_skips_io() -> None:
@@ -122,8 +122,8 @@ def test_browser_storage_port_crud_and_shared_listener_lifecycle(monkeypatch) ->
     win = _FakeWindow(local, session)
     pyodide_mod = ModuleType("pyodide")
     ffi_mod = ModuleType("pyodide.ffi")
-    cast("Any", ffi_mod).is_none = lambda v: v is None  # type: ignore[attr-defined]
-    cast("Any", ffi_mod).create_proxy = lambda fn: _FakeProxy(fn)  # type: ignore[attr-defined]
+    cast("Any", ffi_mod).is_none = lambda v: v is None
+    cast("Any", ffi_mod).create_proxy = lambda fn: _FakeProxy(fn)
     monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
     monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
     fake_browser = SimpleNamespace(window=win, pyodide=SimpleNamespace(ffi=ffi_mod))
