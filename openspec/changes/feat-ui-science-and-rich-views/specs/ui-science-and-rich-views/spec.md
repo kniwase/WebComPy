@@ -10,7 +10,7 @@ Scientific and rich-content UI components (`Figure`, `Math` with pure-Python Mat
 
 - **Boundary**: `end-user`
 
-`Figure` SHALL render PNG/SVG `bytes` (static or `Signal[bytes]`, wrapped for `use_blob_url` with explicit/setup-inferred `mime_type`) or URLs inside `<figure>`/`<figcaption>` via `<img alt="...">` (never inline `<svg>`). It SHALL revoke replaced Blob URLs via macro-task and on unmount synchronously, omit `<img src="None">` in SSR, show a loading overlay when `loading=True`, open a zoom `Modal`, and pass explicit `"image/png"`/`"image/svg+xml"` to `download_bytes`.
+`Figure` SHALL render PNG/SVG `bytes` (static or `Signal[bytes]`, with `use_blob_url` `mime_type` fixed at setup; remount/key to change format) or URLs via `<figure>`/`<img alt="...">` (never inline `<svg>`). It SHALL revoke replaced Blob URLs via macro-task and synchronously on unmount, omit `<img src="None">` in SSR, support `loading=True` and zoom `Modal`, and pass `"image/png"`/`"image/svg+xml"` to `download_bytes`.
 
 #### Scenario: [EndUser] Figure revokes Blob URLs via use_blob_url, handles SSR noop, and downloads via DownloadPort
 

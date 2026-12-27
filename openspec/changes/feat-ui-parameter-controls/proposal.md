@@ -23,7 +23,7 @@ Interactive data exploration and scientific apps rely heavily on parameter widge
 
 ## Non-goals
 
-- Dual-thumb `RangeSlider` and searchable `Combobox` (covered by Change 7 `feat-ui-advanced-and-chat`).
-- Data tables or figure viewers (covered by Changes 5 and 6).
+- Dual-thumb `RangeSlider` and searchable `Combobox` (covered by `feat-ui-advanced-and-chat`).
+- Data tables or figure viewers (covered by `feat-ui-workbench-and-data` and `feat-ui-science-and-rich-views`).
 - Binding `Decimal`-typed signals directly through `:bind` (`NumberInput` keeps `int`/`float` signals per `REQ-ELEM-029`/`030` while performing internal `Decimal` step arithmetic).
 - Changing `ui-form-controls` canonical `touched and invalid` gating rules (`REQ-UIFORM-005`/`REQ-UIFORM-006`).

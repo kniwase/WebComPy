@@ -22,6 +22,6 @@
 
 ## Non-goals
 
-- Adding parameter controls (`Slider`, `NumberInput`), data tables, or scientific viewers (covered by Changes 4–7).
+- Adding parameter controls (`Slider`, `NumberInput`), data tables, or scientific viewers (covered by `feat-ui-parameter-controls`, `feat-ui-workbench-and-data`, `feat-ui-science-and-rich-views`, and `feat-ui-advanced-and-chat`).
 - Replacing or breaking existing `webcompy.ui` primitives (`Spinner`, `FileInput`, `Modal`, `Drawer`, `Dropdown`, `Toast`).
 - Changing `prose.css` opt-in delivery or six-layer cascade ordering already established in `refactor-component-styling`.

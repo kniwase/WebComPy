@@ -22,5 +22,5 @@ Data-driven WebComPy applications need structured data display (`DataTable`, `Pa
 ## Non-goals
 
 - Virtualized million-row canvas grids or server-side pivot-table engines.
-- Scientific plots, MathML rendering, or JSON tree viewers (covered by Change 6).
+- Scientific plots, MathML rendering, or JSON tree viewers (covered by `feat-ui-science-and-rich-views`).
 - CSV formula-injection prefix rewriting (preserving raw numeric values such as `-42` per RFC 4180 for scientific tools).

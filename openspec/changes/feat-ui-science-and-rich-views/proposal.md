@@ -23,4 +23,4 @@ Scientific computing, data notebooks, and AI analysis apps built with Pyodide fr
 
 - Interactive WebGL/Canvas charting libraries or full TeX macro programming engines.
 - Modifying `webcompy.template.render_markdown` or `template-engine` contracts.
-- Chat threads or code editors (covered by Change 7).
+- Chat threads or code editors (covered by `feat-ui-advanced-and-chat`).
