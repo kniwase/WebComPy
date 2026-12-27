@@ -10,8 +10,8 @@ Verification specification for `single-file-html-output`: each requirement trace
 
 - **Traces**: `REQ-SINGLEHTML-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; valid `zip` + `whl` inline builds, worker `inline:` scripts/deps, missing app/worker archive bytes
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: files equal `["index.html"]` with inline `pre-paint.js`/`main.js`/`inline_entry_code`, `<style data-webcompy-index-css>` without `@import url(`, `<style data-webcompy-css>` after the index stylesheet when rules are collected, CDN `index_url`, and exact `inline:<name>;base64,<payload>` bytes; missing bytes raise `WebComPyException`.
+- **Boundary-Classes**: `api`; inline `zip`+`whl`, worker `inline:` scripts/deps, missing archive bytes
+- **Pass-Criteria**: SHALL emit `["index.html"]` with inline `pre-paint.js`/`main.js`/`inline_entry_code`, `<style data-webcompy-index-css>` (no `@import url(`), ordered `<style data-webcompy-css>` when collected, CDN `index_url`, exact `inline:<name>;base64,<payload>`; missing bytes raise `WebComPyException`.
 
 #### Scenario: Traced requirement 001 holds
 

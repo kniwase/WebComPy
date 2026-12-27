@@ -28,7 +28,7 @@ The specification tree SHALL be the single source of truth for requirements and 
 - **Boundary**: `contract`
 - **Scope**: `scripts/check-doc-spec-refs.py` (`RETIRED_API_NAMES`, `RETIRED_PATTERNS`)
 
-Retired reactive-family names, the retired reactive module path, retired legacy-runtime transport and worker symbols, and retired styling/scoping API names (including legacy CID attributes and scope markers) SHALL NOT appear in universal docs. Current signal-family and `webcompy.css` names SHALL be used instead. When a public API is renamed, the retired name SHALL be added to the checker blocklist.
+Retired reactive-family, legacy-runtime transport/worker, and retired styling/scoping API names (including legacy CID attributes and scope markers) SHALL NOT appear in universal docs; current signal and `webcompy.css` names SHALL be used. Renamed public APIs SHALL be added to the blocklist.
 
 #### Scenario: [Contract] Stale retired name fails validation
 
