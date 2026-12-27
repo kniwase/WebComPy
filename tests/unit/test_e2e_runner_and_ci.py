@@ -123,13 +123,24 @@ def test_run_e2e_log_suffix_and_last_failed_flags() -> None:
     assert bad_proc.returncode != 0
 
 
+def test_run_e2e_empty_shard_exits_nonzero_and_zero_padded_shard_works() -> None:
+    empty_proc = _run_dry_run("docs-data", "--serving-mode=static", "--shard=2/2")
+    assert empty_proc.returncode != 0
+    assert "selected 0 files" in empty_proc.stderr
+
+    padded_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=01/02")
+    assert padded_proc.returncode == 0, padded_proc.stderr
+    task = _parse_task_line(padded_proc.stdout.strip())
+    assert len(task["files"].split()) == 22
+
+
 def test_run_e2e_print_failure_summary_includes_short_summary(tmp_path: pathlib.Path) -> None:
     script_text = _runner_script().read_text(encoding="utf-8")
     match = re.search(r"(_print_failure_summary\(\) \{.*?\n\})", script_text, flags=re.DOTALL)
     assert match is not None
 
     log_file = tmp_path / "sample.log"
-    filler = [f"aria snapshot line {idx}" for idx in range(30)]
+    filler = [f"aria snapshot line {idx}" for idx in range(60)]
     log_file.write_text(
         "\n".join(
             [
@@ -144,7 +155,7 @@ def test_run_e2e_print_failure_summary_includes_short_summary(tmp_path: pathlib.
     )
 
     proc = subprocess.run(
-        ["bash", "-c", f'{match.group(1)}\n_print_failure_summary "{log_file}"'],
+        ["bash", "-c", f'set -euo pipefail\n{match.group(1)}\n_print_failure_summary "{log_file}"'],
         capture_output=True,
         text=True,
         check=False,
@@ -154,7 +165,7 @@ def test_run_e2e_print_failure_summary_includes_short_summary(tmp_path: pathlib.
     assert "FAILED e2e/docs/test_api_reference.py::test_example" in proc.stdout
     assert "FAILED e2e/docs/test_advanced_integration.py::test_toc" in proc.stdout
     assert "Last 20 lines of log:" in proc.stdout
-    assert "aria snapshot line 29" in proc.stdout
+    assert "aria snapshot line 59" in proc.stdout
 
 
 def test_ci_workflow_removes_label_reeval_bypass_and_scopes_docs_e2e() -> None:
@@ -241,6 +252,10 @@ def test_protected_test_label_reeval_workflow_invariants() -> None:
     }
 
     combined_run = "\n".join(step.get("run", "") for step in job["steps"])
+    guard_step = next(step for step in job["steps"] if step.get("id") == "guard")
+    assert "EVENT_ACTION" not in guard_step.get("env", {})
+    assert "--paginate --slurp" in combined_run
+    assert "add | [.[] | select(" in combined_run
     assert "scripts/check_protected_tests.py --guard" in combined_run
     assert 'if [ "$BAD_JOBS" = "openspec" ]; then' in combined_run
     assert "rerun-failed-jobs" in combined_run

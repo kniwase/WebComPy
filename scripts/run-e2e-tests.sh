@@ -205,8 +205,8 @@ if [ -n "$SHARD_SPEC" ]; then
     echo "error: --shard must use positive integer i/n format (got '$SHARD_SPEC')" >&2
     exit 1
   fi
-  SHARD_INDEX="${BASH_REMATCH[1]}"
-  SHARD_TOTAL="${BASH_REMATCH[2]}"
+  SHARD_INDEX="$((10#${BASH_REMATCH[1]}))"
+  SHARD_TOTAL="$((10#${BASH_REMATCH[2]}))"
   if [ "$SHARD_TOTAL" -lt 1 ] || [ "$SHARD_INDEX" -lt 1 ] || [ "$SHARD_INDEX" -gt "$SHARD_TOTAL" ]; then
     echo "error: --shard requires 1 <= i <= n (got '$SHARD_SPEC')" >&2
     exit 1
@@ -319,7 +319,7 @@ _build_run_tasks() {
     fi
 
     if [ -n "$SHARD_SPEC" ]; then
-      files="$(_shard_files "$files")"
+      files="$(_shard_files "$files")" || exit 1
     fi
 
     local modes=("${SERVING_MODES[@]}")
@@ -400,7 +400,7 @@ _print_failure_summary() {
   if [ -f "$log_file" ] && grep -q "short test summary info" "$log_file"; then
     echo "       Short test summary:"
     echo "       ---"
-    awk '/=+ short test summary info =+/,0' "$log_file" | head -40 | while IFS= read -r line; do
+    awk '/=+ short test summary info =+/{f=1} f{print; if (++n>=40) exit}' "$log_file" | while IFS= read -r line; do
       echo "       $line"
     done
     echo "       ---"
@@ -549,12 +549,14 @@ _run_single_bg() {
   return "$rc"
 }
 
+RUN_TASKS="$(_build_run_tasks)"
+
 if [ "$DRY_RUN" -eq 1 ]; then
   while IFS='|' read -r group_name mode files; do
     [ -n "$group_name" ] || continue
     log_file="$CORPUS_DIR/e2e-$group_name-$mode${LOG_SUFFIX}.log"
     echo "task: group=$group_name mode=$mode log=$log_file pytest_extra=${PYTEST_EXTRA_ARGS[*]:-} files=$files"
-  done < <(_build_run_tasks)
+  done <<< "$RUN_TASKS"
   exit 0
 fi
 
@@ -564,8 +566,9 @@ if [ "$PARALLEL" -eq 1 ]; then
   declare -A PID_TASK=()
 
   while IFS='|' read -r group_name mode files; do
+    [ -n "$group_name" ] || continue
     TASK_LIST+=("$group_name|$mode|$files")
-  done < <(_build_run_tasks)
+  done <<< "$RUN_TASKS"
 
   PASSED=0
   SKIPPED=0
@@ -717,7 +720,7 @@ else
       ((FAILED++)) || true
       FAILED_NAMES+=("$group_name ($mode)")
     fi
-  done < <(_build_run_tasks)
+  done <<< "$RUN_TASKS"
 
   echo ""
   echo "──────────────────────────────────────────────"

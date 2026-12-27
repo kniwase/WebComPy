@@ -27,7 +27,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EVENT_ACTION: ${{ github.event.action }}
           EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -48,8 +47,8 @@ jobs:
           set -e
           echo "guard_rc=$GUARD_RC" >> "$GITHUB_OUTPUT"
           if [ "$GUARD_RC" -ne 0 ]; then
-            LATEST_BOT_REVIEW=$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews?per_page=100" \
-              --jq "[.[] | select(.user.login == \"github-actions[bot]\" and .commit_id == \"$HEAD_SHA\" and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\"))] | last.state // empty" 2>/dev/null || echo "")
+            LATEST_BOT_REVIEW=$(gh api --paginate --slurp "repos/$REPO/pulls/$PR_NUMBER/reviews?per_page=100" \
+              --jq "add | [.[] | select(.user.login == \"github-actions[bot]\" and .commit_id == \"$HEAD_SHA\" and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\"))] | last.state // empty" 2>/dev/null || echo "")
             if [ "$LATEST_BOT_REVIEW" = "APPROVED" ]; then
               gh pr review "$PR_NUMBER" --request-changes \
                 --body "Protected-test approval guard failed after \`approved-protected-test-edit\` label was removed. Re-add the label or update the matching capability spec."
