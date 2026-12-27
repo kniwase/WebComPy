@@ -6,7 +6,7 @@ Components are the primary abstraction for building UIs. A component encapsulate
 
 WebComPy uses function-style components defined with `@define_component`. A setup function receives a `ComponentContext` and returns an element tree. Standalone lifecycle decorators (`@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`) register hooks without requiring explicit context access. Composables like `use_async_result` and `use_async` encapsulate stateful logic for reuse across components.
 
-Components also provide scoped CSS to prevent styles from leaking between unrelated parts of the UI, and document head management so that each page component can declare its own title and meta tags.
+Components also provide recursive `cls` / `ClassValue` styling hooks, `display=` zero-specificity host rules, and `webcompy.css` declarative/utility styling collected into per-`RenderContext` critical CSS, plus document head management so that each page component can declare its own title and meta tags.
 
 **What WebComPy does not yet provide:** Component IDs are generated via MD5 hash, which is not collision-proof for very large applications.
 ## Requirements

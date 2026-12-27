@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent CSS architecture invariants: shipped framework styles declare one fixed cascade layer order, all scoped component styles live in the lowest-priority layer, dynamic application styles remain unlayered, and server-generated HTML emits the layer declaration before every layered rule.
+Permanent CSS architecture invariants: shipped framework styles declare one fixed six-layer cascade order (`reset, tokens, layout, components, prose, app`), all `webcompy.css` rules emit in the `app` layer, dynamic application styles remain unlayered, and server-generated HTML emits the layer declaration before every layered rule.
 
 ## Requirements
 
