@@ -157,9 +157,7 @@ def _normalize_cls_node(raw: Any, refs: list[Any]) -> tuple[tuple[Any, ...], boo
         has_signal = False
         for key, pred in raw.items():
             if not isinstance(key, str):
-                raise TypeError(
-                    f"cls dict keys must be str, or nested ClassValue sequences/dicts (got {type(key).__name__})"
-                )
+                raise TypeError(f"cls dict keys must be str (got {type(key).__name__})")
             if isinstance(key, CssClass) and (isinstance(pred, SignalBase) or pred):
                 refs.append(key)
             if isinstance(pred, SignalBase):

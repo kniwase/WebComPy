@@ -102,6 +102,7 @@ class GlobalStyleSheet:
 
     _webcompy_global_css: str = ""
     _webcompy_global_blocks: tuple[str, ...] = ()
+    _webcompy_own_global_blocks: tuple[str, ...] = ()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Compile subclass selector mappings into global CSS text.
@@ -115,10 +116,11 @@ class GlobalStyleSheet:
 
         """
         super().__init_subclass__(**kwargs)
-        blocks: list[str] = []
+        inherited_blocks: list[str] = []
         for base in reversed(cls.__mro__[1:]):
             if issubclass(base, GlobalStyleSheet) and base is not GlobalStyleSheet:
-                blocks.extend(getattr(base, "_webcompy_global_blocks", ()))
+                inherited_blocks.extend(getattr(base, "_webcompy_own_global_blocks", ()))
+        own_blocks: list[str] = []
         for name, value in list(cls.__dict__.items()):
             if name.startswith("_"):
                 continue
@@ -127,13 +129,14 @@ class GlobalStyleSheet:
             if not isinstance(value, Mapping) or not value:
                 continue
             if _is_selector_map(value):
-                blocks.extend(_compile_global_selector_map(value))
+                own_blocks.extend(_compile_global_selector_map(value))
             elif _is_declaration_map(value):
-                blocks.append(_compile_global_declaration_block(name, value))
+                own_blocks.append(_compile_global_declaration_block(name, value))
             else:
                 raise TypeError(f"global stylesheet attribute {name!r} mixes declarations and nested selectors")
-        cls._webcompy_global_blocks = tuple(blocks)
-        cls._webcompy_global_css = " ".join(blocks)
+        cls._webcompy_own_global_blocks = tuple(own_blocks)
+        cls._webcompy_global_blocks = tuple(inherited_blocks + own_blocks)
+        cls._webcompy_global_css = " ".join(cls._webcompy_global_blocks)
 
 
 def _compile_global_stylesheet(sheet: Any) -> str:

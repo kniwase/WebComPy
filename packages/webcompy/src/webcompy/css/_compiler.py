@@ -62,8 +62,6 @@ def _resolve_nested_selector(selector: str, nested_key: str) -> str:
         return key.replace("&", selector)
     if key.startswith(":"):
         return f"{selector}{key}"
-    if key.startswith((">", "+", "~")):
-        return f"{selector} {key}"
     return f"{selector} {key}"
 
 

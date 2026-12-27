@@ -703,3 +703,38 @@ def test_stylesheet_empty_mapping_returns_empty_css_class() -> None:
 
     assert isinstance(EmptyRuleStyles.empty, CssClass)
     assert EmptyRuleStyles.empty == ""
+
+
+def test_global_stylesheet_multi_level_and_diamond_inheritance_does_not_duplicate_ancestors() -> None:
+    from webcompy.css import GlobalStyleSheet
+    from webcompy.css._stylesheet import _compile_global_stylesheet
+
+    class Parent(GlobalStyleSheet):
+        styles: ClassVar[dict[str, dict[str, str]]] = {":root": {"--base": "1"}}
+
+    class Child(Parent):
+        styles: ClassVar[dict[str, dict[str, str]]] = {"body": {"margin": "0"}}
+
+    class GrandChild(Child):
+        styles: ClassVar[dict[str, dict[str, str]]] = {"a": {"color": "blue"}}
+
+    grand_css = _compile_global_stylesheet(GrandChild)
+    assert grand_css.count(":root { --base: 1; }") == 1
+    assert grand_css.count("body { margin: 0; }") == 1
+    assert grand_css.count("a { color: blue; }") == 1
+    assert grand_css.index(":root {") < grand_css.index("body {") < grand_css.index("a {")
+
+    class Left(Parent):
+        styles: ClassVar[dict[str, dict[str, str]]] = {"main": {"display": "block"}}
+
+    class Right(Parent):
+        styles: ClassVar[dict[str, dict[str, str]]] = {"footer": {"display": "flex"}}
+
+    class Diamond(Left, Right):
+        styles: ClassVar[dict[str, dict[str, str]]] = {"header": {"display": "grid"}}
+
+    diamond_css = _compile_global_stylesheet(Diamond)
+    assert diamond_css.count(":root { --base: 1; }") == 1
+    assert diamond_css.count("main { display: block; }") == 1
+    assert diamond_css.count("footer { display: flex; }") == 1
+    assert diamond_css.count("header { display: grid; }") == 1
