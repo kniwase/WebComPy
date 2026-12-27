@@ -62,7 +62,7 @@ def UiFileControlsPage(context: ComponentContext[RouterContext]) -> Any:
         html.FORM(
             {"@submit": form.submit(_on_submit), "data-testid": "ufc-file-form"},
             FormField(
-                {"field": input_field, "label": "Single CSV", "class_name": "ufc-file-input-field"},
+                {"field": input_field, "label": "Single CSV", "cls": "ufc-file-input-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: FileInput(
                         {
@@ -74,7 +74,7 @@ def UiFileControlsPage(context: ComponentContext[RouterContext]) -> Any:
                 },
             ),
             FormField(
-                {"field": drop_field, "label": "Dataset Dropzone", "class_name": "ufc-file-dropzone-field"},
+                {"field": drop_field, "label": "Dataset Dropzone", "cls": "ufc-file-dropzone-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: FileDropzone(
                         {

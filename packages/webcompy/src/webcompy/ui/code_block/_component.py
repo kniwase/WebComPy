@@ -8,12 +8,13 @@ from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
-from webcompy.elements import DomNodeRef, repeat
+from webcompy.elements import ClassValue, DomNodeRef, repeat
 from webcompy.elements.raw import create_element
 from webcompy.elements.types._element import Element
 from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import SignalBase, use_computed
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.code_block._highlight import (
     _get_static_token_spec,
     _token_span_classes,
@@ -36,6 +37,9 @@ class CodeBlockProps(TypedDict, total=False):
     code: str | SignalBase[str]
     lang: str
     copyable: bool
+    cls: ClassValue
+    cls_pre: ClassValue
+    cls_copy: ClassValue
 
 
 def _token_span(token: Token) -> Any:
@@ -56,8 +60,9 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
     with a copy-to-clipboard button alongside the ``<pre>`` element.
 
     Args:
-        context: Component context carrying the ``code``, ``lang``, and
-            optional ``copyable`` props.
+        context: Component context carrying the ``code``, ``lang``,
+            optional ``copyable``, and ``cls`` / ``cls_pre`` / ``cls_copy``
+            styling props.
 
     Returns:
         The rendered element tree: a ``pre.code-block`` wrapping a
@@ -67,9 +72,14 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     initial_code = props.get("code", "")
     lang = props.get("lang", "text")
     copyable = bool(props.get("copyable", False))
+    root_cls = props.get("cls", None)
+    cls_pre = props.get("cls_pre", None)
+    cls_copy = props.get("cls_copy", None)
+    pre_class = cls_attr("code-block", cls_pre, root_cls if not copyable else None)
 
     if not isinstance(initial_code, SignalBase):
         token_spec = _get_static_token_spec(_resolve_static(initial_code), lang)
@@ -77,13 +87,13 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
             code_el = Element._with_static_children("code", {"class": f"language-{lang}"}, {}, None, token_spec)
         else:
             code_el = create_element("code", {"class": f"language-{lang}"})
-        pre_el = create_element("pre", {"class": "code-block"}, code_el)
+        pre_el = create_element("pre", {"class": pre_class}, code_el)
     else:
         code_signal: SignalBase[str] = initial_code
         reactive_tokens = use_computed(lambda: list(_tokenize_with_fallback(_resolve_code(code_signal), lang)))
         pre_el = create_element(
             "pre",
-            {"class": "code-block"},
+            {"class": pre_class},
             create_element(
                 "code",
                 {"class": f"language-{lang}"},
@@ -162,7 +172,7 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
         "button",
         {
             "type": "button",
-            "class": "code-block-copy",
+            "class": cls_attr("code-block-copy", cls_copy),
             "aria-label": "Copy code",
             "data-copied": "false",
         },
@@ -170,7 +180,7 @@ def CodeBlock(context: ComponentContext[CodeBlockProps]) -> Any:
         btn_ref,
         _COPY_BUTTON_LABEL_SPEC,
     )
-    return create_element("div", {"class": "code-block-container"}, copy_btn, pre_el)
+    return create_element("div", {"class": cls_attr("code-block-container", root_cls)}, copy_btn, pre_el)
 
 
 def _resolve_static(code: str | object) -> str:

@@ -5,12 +5,14 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 from webcompy.ui.headless._form_field import FormField as HeadlessFormField
 from webcompy.ui.headless._form_field import FormFieldProps as HeadlessFormFieldProps
 from webcompy.ui.headless._form_field_context import FormFieldContext
-from webcompy.ui.headless._form_utils import join_classes, providing_form_field_context
+from webcompy.ui.headless._form_utils import providing_form_field_context
 
 
 class FormFieldProps(TypedDict, total=False):
@@ -20,10 +22,10 @@ class FormFieldProps(TypedDict, total=False):
     label: str
     control_id: str
     error_id: str
-    class_name: str
-    class_label: str
-    class_control: str
-    class_error: str
+    cls: ClassValue
+    cls_label: ClassValue
+    cls_control: ClassValue
+    cls_error: ClassValue
 
 
 @define_component(custom_element_name="webcompy-form-field")
@@ -48,6 +50,7 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     control_id = props.get("control_id", "") or component_dom_id("form-field-control", context)
     error_id = props.get("error_id", "") or component_dom_id("form-field-error", context)
     with providing_form_field_context(
@@ -58,10 +61,10 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
             "label": props.get("label", ""),
             "control_id": control_id,
             "error_id": error_id,
-            "class_name": join_classes("webcompy-form-field", props.get("class_name", "")),
-            "class_label": join_classes("webcompy-form-field-label", props.get("class_label", "")),
-            "class_control": join_classes("webcompy-form-field-control", props.get("class_control", "")),
-            "class_error": join_classes("webcompy-form-field-error", props.get("class_error", "")),
+            "cls": cls_attr("webcompy-form-field", props.get("cls", None)),
+            "cls_label": cls_attr("webcompy-form-field-label", props.get("cls_label", None)),
+            "cls_control": cls_attr("webcompy-form-field-control", props.get("cls_control", None)),
+            "cls_error": cls_attr("webcompy-form-field-error", props.get("cls_error", None)),
         }
         if (field := props.get("field")) is not None:
             headless_props["field"] = field

@@ -6,7 +6,9 @@ from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._drawer import Drawer as HeadlessDrawer
 from webcompy.ui.headless._drawer import DrawerProps as HeadlessDrawerProps
 
@@ -22,13 +24,9 @@ class DrawerProps(TypedDict, total=False):
     close_on_backdrop: bool
     close_on_escape: bool
     transition_name: str | None
-    class_name: str
-    class_backdrop: str
-    class_panel: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_backdrop: ClassValue
+    cls_panel: ClassValue
 
 
 @define_component(custom_element_name="webcompy-drawer")
@@ -43,6 +41,7 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessDrawerProps = {
         "open": props.get("open", False),
         "edge": props.get("edge", "right"),
@@ -51,9 +50,9 @@ def Drawer(context: ComponentContext[DrawerProps]) -> Any:
         "close_on_backdrop": props.get("close_on_backdrop", True),
         "close_on_escape": props.get("close_on_escape", True),
         "transition_name": props.get("transition_name", "webcompy-drawer"),
-        "class_name": _compose_class("webcompy-drawer", props.get("class_name", "")),
-        "class_backdrop": _compose_class("webcompy-drawer-backdrop", props.get("class_backdrop", "")),
-        "class_panel": _compose_class("webcompy-drawer-panel", props.get("class_panel", "")),
+        "cls": cls_attr("webcompy-drawer", props.get("cls", None)),
+        "cls_backdrop": cls_attr("webcompy-drawer-backdrop", props.get("cls_backdrop", None)),
+        "cls_panel": cls_attr("webcompy-drawer-panel", props.get("cls_panel", None)),
     }
     if (on_close := props.get("on_close")) is not None:
         headless_props["on_close"] = on_close

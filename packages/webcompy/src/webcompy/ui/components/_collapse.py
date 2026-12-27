@@ -6,7 +6,9 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._collapse import Collapse as HeadlessCollapse
 from webcompy.ui.headless._collapse import CollapseProps as HeadlessCollapseProps
 
@@ -17,13 +19,9 @@ class ThemedCollapseProps(TypedDict, total=False):
     open: bool | SignalBase[bool]
     on_toggle: Callable[[bool], None]
     animated: bool
-    class_name: str
-    class_trigger: str
-    class_content: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_content: ClassValue
 
 
 @define_component(custom_element_name="webcompy-collapse")
@@ -52,12 +50,13 @@ def Collapse(context: ComponentContext[ThemedCollapseProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     animated = bool(props.get("animated", True))
     headless_props: HeadlessCollapseProps = {
         "transition_name": "webcompy-collapse" if animated else None,
-        "class_name": _compose_class("webcompy-collapse", props.get("class_name", "")),
-        "class_trigger": _compose_class("webcompy-collapse-trigger", props.get("class_trigger", "")),
-        "class_content": _compose_class("webcompy-collapse-content", props.get("class_content", "")),
+        "cls": cls_attr("webcompy-collapse", props.get("cls", None)),
+        "cls_trigger": cls_attr("webcompy-collapse-trigger", props.get("cls_trigger", None)),
+        "cls_content": cls_attr("webcompy-collapse-content", props.get("cls_content", None)),
     }
     if (on_toggle := props.get("on_toggle")) is not None:
         headless_props["on_toggle"] = on_toggle

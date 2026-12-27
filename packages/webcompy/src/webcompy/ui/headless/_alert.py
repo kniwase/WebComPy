@@ -6,8 +6,10 @@ from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element, event
 from webcompy.signal import use_computed, use_state
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 AlertVariant = Literal["info", "success", "warning", "error"]
 
@@ -21,16 +23,12 @@ class AlertProps(TypedDict, total=False):
     dismissable: bool
     on_dismiss: Callable[[], None]
     dismiss_label: str
-    class_name: str
-    class_dismiss: str
+    cls: ClassValue
+    cls_dismiss: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-alert"
 _DISMISS_CLASS = "webcompy-headless-alert-dismiss"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-alert")
@@ -56,6 +54,7 @@ def Alert(context: ComponentContext[AlertProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     variant = props.get("variant", "info")
     if variant not in _ROLE_BY_VARIANT:
         variant = "info"
@@ -73,7 +72,7 @@ def Alert(context: ComponentContext[AlertProps]) -> Any:
     attrs: dict[str, Any] = {
         "role": _ROLE_BY_VARIANT[variant],
         "data-variant": variant,
-        "class": _compose_class(_FRAMEWORK_CLASS, props.get("class_name", "")),
+        "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
         "hidden": use_computed(lambda: bool(dismissed.value)),
     }
 
@@ -88,12 +87,9 @@ def Alert(context: ComponentContext[AlertProps]) -> Any:
         dismiss_attrs: dict[str, Any] = {
             "type": "button",
             "aria-label": dismiss_label,
-            "class": _compose_class(_DISMISS_CLASS, props.get("class_dismiss", "")),
+            "class": cls_attr(_DISMISS_CLASS, props.get("cls_dismiss", None)),
             event("click"): _dismiss,
         }
         children.append(create_element("button", dismiss_attrs, dismiss_label))
 
     return create_element("div", attrs, *children)
-
-
-Alert.scoped_style = {}

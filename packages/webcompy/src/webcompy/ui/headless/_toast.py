@@ -7,10 +7,11 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, Transition
+from webcompy.elements import ClassValue, Teleport, Transition
 from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.composables._toast import ToastRecord
 
 
@@ -21,18 +22,14 @@ class ToastHostProps(TypedDict, total=False):
     on_dismiss: Callable[[str], None]
     on_remove: Callable[[str], None]
     transition_name: str | None
-    class_name: str
-    class_item: str
-    class_dismiss: str
+    cls: ClassValue
+    cls_item: ClassValue
+    cls_dismiss: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-toast-host"
 _ITEM_CLASS = "webcompy-headless-toast-item"
 _DISMISS_CLASS = "webcompy-headless-toast-dismiss"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-toast-host")
@@ -50,13 +47,14 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     toasts_raw = props.get("toasts")
     on_dismiss = props.get("on_dismiss")
     on_remove = props.get("on_remove")
     transition_name = props.get("transition_name") or "webcompy-headless-toast"
-    class_name = props.get("class_name", "")
-    class_item = props.get("class_item", "")
-    class_dismiss = props.get("class_dismiss", "")
+    cls_value = props.get("cls", None)
+    cls_item = props.get("cls_item", None)
+    cls_dismiss = props.get("cls_dismiss", None)
 
     if isinstance(toasts_raw, SignalBase):
         list_computed = use_computed(lambda: list(toasts_raw.value))  # type: ignore[union-attr]
@@ -73,7 +71,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
                 continue
             is_leaving = bool(rec.leaving)
             item_attrs: dict[str, Any] = {
-                "class": _compose_class(_ITEM_CLASS, class_item),
+                "class": cls_attr(_ITEM_CLASS, cls_item),
                 "data-state": "hidden" if is_leaving else "visible",
                 "data-variant": rec.variant,
                 "role": "alert" if rec.variant == "error" else "status",
@@ -83,7 +81,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
             dismiss_btn = create_element(
                 "button",
                 {
-                    "class": _compose_class(_DISMISS_CLASS, class_dismiss),
+                    "class": cls_attr(_DISMISS_CLASS, cls_dismiss),
                     "aria-label": "Dismiss",
                     _event("click"): (lambda _e, rid=rec.id: on_dismiss(rid) if on_dismiss else None),  # type: ignore[arg-type]
                 },
@@ -137,7 +135,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
             host = create_element(
                 "div",
                 {
-                    "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+                    "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
                     "aria-live": "polite",
                     "aria-atomic": "false",
                     "role": "region",
@@ -147,7 +145,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
         host_inner = create_element(
             "div",
             {
-                "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+                "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
                 "aria-live": "polite",
                 "aria-atomic": "false",
                 "role": "region",
@@ -162,7 +160,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
         return create_element(
             "div",
             {
-                "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+                "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
                 "aria-live": "polite",
                 "aria-atomic": "false",
                 "role": "region",
@@ -172,6 +170,3 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
 
     content: Any = Transition({"name": transition_name, "duration": 0}, _teleport_child)
     return Teleport({"to": "body"}, content)
-
-
-ToastHost.scoped_style = {}

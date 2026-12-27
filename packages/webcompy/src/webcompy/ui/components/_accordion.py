@@ -6,6 +6,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._accordion import Accordion as HeadlessAccordion
 from webcompy.ui.headless._accordion import AccordionItem
 from webcompy.ui.headless._accordion import AccordionProps as HeadlessAccordionProps
@@ -17,11 +19,7 @@ class ThemedAccordionProps(TypedDict, total=False):
     items: list[AccordionItem]
     single_open: bool
     on_toggle: Callable[[str, bool], None]
-    class_name: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
 
 
 @define_component(custom_element_name="webcompy-accordion")
@@ -37,20 +35,21 @@ def Accordion(context: ComponentContext[ThemedAccordionProps]) -> Any:
 
     Args:
         context: Component context carrying the ``items``, ``single_open``,
-            ``on_toggle``, and ``class_name`` props.
+            ``on_toggle``, and ``cls`` props.
 
     Returns:
         The rendered themed accordion element.
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessAccordionProps = {
         "items": props.get("items", []),  # type: ignore[typeddict-item]
         "single_open": bool(props.get("single_open", False)),
         "transition_name": "webcompy-collapse",
-        "class_name": _compose_class("webcompy-accordion", props.get("class_name", "")),
-        "class_trigger": "webcompy-collapse-trigger",
-        "class_content": "webcompy-collapse-content",
+        "cls": cls_attr("webcompy-accordion", props.get("cls", None)),
+        "cls_trigger": "webcompy-collapse-trigger",
+        "cls_content": "webcompy-collapse-content",
     }
     if (on_toggle := props.get("on_toggle")) is not None:
         headless_props["on_toggle"] = on_toggle

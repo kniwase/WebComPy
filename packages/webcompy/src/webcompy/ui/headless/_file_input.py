@@ -6,12 +6,13 @@ from collections.abc import Callable
 from typing import Any, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import DOMEvent, switch
+from webcompy.elements import ClassValue, DOMEvent, switch
 from webcompy.elements.raw import create_element, noderef
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
 from webcompy.signal import Signal, SignalBase, use_computed
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._file_utils import (
     apply_file_selection,
     clear_file_selection,
@@ -24,7 +25,7 @@ from webcompy.ui.headless._file_utils import (
     resolve_file_port,
     watch_empty_reset,
 )
-from webcompy.ui.headless._form_utils import form_field_context, join_classes
+from webcompy.ui.headless._form_utils import form_field_context
 
 _FRAMEWORK_CLASS = "webcompy-headless-file-input"
 _TRIGGER_CLASS = "webcompy-headless-file-input-trigger"
@@ -52,11 +53,11 @@ class FileInputProps(TypedDict, total=False):
     id: str
     name: str
     aria_label: str
-    class_name: str
-    class_trigger: str
-    class_button: str
-    class_file_list: str
-    class_clear_button: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_button: ClassValue
+    cls_file_list: ClassValue
+    cls_clear_button: ClassValue
 
 
 @define_component(custom_element_name="headless-file-input")
@@ -81,6 +82,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     ctx = form_field_context()
     control_id = resolve_file_control_id(props, ctx, "file-input", context)
     bind = resolve_file_bind_target(props, "FileInput", control_id=control_id)
@@ -159,16 +161,16 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
         {
             "for": label_for,
             "aria-disabled": aria_disabled,
-            "class": join_classes(_TRIGGER_CLASS, props.get("class_trigger", "")),
+            "class": cls_attr(_TRIGGER_CLASS, props.get("cls_trigger", None)),
         },
         create_element(
             "span",
-            {"class": join_classes(_BUTTON_CLASS, props.get("class_button", ""))},
+            {"class": cls_attr(_BUTTON_CLASS, props.get("cls_button", None))},
             button_label,
         ),
         create_element(
             "span",
-            {"class": join_classes(_FILE_LIST_CLASS, props.get("class_file_list", ""))},
+            {"class": cls_attr(_FILE_LIST_CLASS, props.get("cls_file_list", None))},
             summary,
         ),
     )
@@ -180,7 +182,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
                 "button",
                 {
                     "type": "button",
-                    "class": join_classes(_CLEAR_CLASS, props.get("class_clear_button", "")),
+                    "class": cls_attr(_CLEAR_CLASS, props.get("cls_clear_button", None)),
                     "aria-label": clear_label,
                     "@click": lambda _ev: clear_file_selection(bind, input_ref),
                 },
@@ -192,7 +194,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
     return create_element(
         "div",
         {
-            "class": join_classes(_FRAMEWORK_CLASS, props.get("class_name", "")),
+            "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
             "data-state": state.data_state,
             "data-has-files": has_files,
             "data-disabled": data_disabled,
@@ -201,19 +203,3 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
         trigger,
         clear_button,
     )
-
-
-FileInput.scoped_style = {
-    f".{_SR_ONLY_CLASS}": {
-        "position": "absolute",
-        "width": "1px",
-        "height": "1px",
-        "padding": "0",
-        "margin": "-1px",
-        "overflow": "hidden",
-        "clip": "rect(0, 0, 0, 0)",
-        "clip-path": "inset(50%)",
-        "white-space": "nowrap",
-        "border": "0",
-    },
-}

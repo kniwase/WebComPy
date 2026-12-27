@@ -6,9 +6,11 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
+from webcompy.ui._class_utils import reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
     bound_value,
     compose_attrs,
@@ -41,7 +43,7 @@ class SelectProps(TypedDict, total=False):
     name: str
     disabled: bool
     required: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="headless-select")
@@ -71,6 +73,7 @@ def Select(context: ComponentContext[SelectProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     options = props.get("options") or []
     ctx = form_field_context()
     bind = resolve_bind_target(props, "Select")

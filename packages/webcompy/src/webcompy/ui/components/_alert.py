@@ -6,6 +6,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._alert import _ROLE_BY_VARIANT
 from webcompy.ui.headless._alert import Alert as HeadlessAlert
 from webcompy.ui.headless._alert import AlertProps as HeadlessAlertProps
@@ -18,12 +20,8 @@ class ThemedAlertProps(TypedDict, total=False):
     dismissable: bool
     on_dismiss: Callable[[], None]
     dismiss_label: str
-    class_name: str
-    class_dismiss: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_dismiss: ClassValue
 
 
 @define_component(custom_element_name="webcompy-alert")
@@ -46,6 +44,7 @@ def Alert(context: ComponentContext[ThemedAlertProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     variant = props.get("variant", "info")
     if variant not in _ROLE_BY_VARIANT:
         variant = "info"
@@ -53,8 +52,8 @@ def Alert(context: ComponentContext[ThemedAlertProps]) -> Any:
         "variant": variant,
         "dismissable": bool(props.get("dismissable", False)),
         "dismiss_label": props.get("dismiss_label", "Dismiss"),
-        "class_name": _compose_class(f"webcompy-alert webcompy-alert--{variant}", props.get("class_name", "")),
-        "class_dismiss": _compose_class("webcompy-alert-dismiss", props.get("class_dismiss", "")),
+        "cls": cls_attr(f"webcompy-alert webcompy-alert--{variant}", props.get("cls", None)),
+        "cls_dismiss": cls_attr("webcompy-alert-dismiss", props.get("cls_dismiss", None)),
     }
     if (on_dismiss := props.get("on_dismiss")) is not None:
         headless_props["on_dismiss"] = on_dismiss

@@ -1,4 +1,4 @@
-@layer reset, tokens, components, prose, webcompy-scope;
+@layer reset, tokens, layout, components, prose, app;
 
 @layer prose {
   .prose {

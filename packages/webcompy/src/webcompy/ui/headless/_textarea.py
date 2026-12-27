@@ -6,9 +6,11 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
+from webcompy.ui._class_utils import reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
     bound_value,
     compose_attrs,
@@ -35,7 +37,7 @@ class TextareaProps(TypedDict, total=False):
     rows: int
     disabled: bool
     required: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="headless-textarea")
@@ -62,6 +64,7 @@ def Textarea(context: ComponentContext[TextareaProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     ctx = form_field_context()
     bind = resolve_bind_target(props, "Textarea")
     state = control_state(bind.field, ctx)

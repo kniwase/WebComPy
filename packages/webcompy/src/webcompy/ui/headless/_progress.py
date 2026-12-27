@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 
 class ProgressProps(TypedDict, total=False):
@@ -22,16 +24,12 @@ class ProgressProps(TypedDict, total=False):
     max: float | SignalBase[float] | SignalBase[int]
     indeterminate: bool | SignalBase[bool]
     aria_label: str
-    class_name: str
-    class_fill: str
+    cls: ClassValue
+    cls_fill: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-progress"
 _FILL_CLASS = "webcompy-headless-progress-fill"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 def _read(raw: Any, default: Any) -> Any:
@@ -73,6 +71,7 @@ def Progress(context: ComponentContext[ProgressProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     value_raw = props.get("value")
     indeterminate_raw = props.get("indeterminate", False)
 
@@ -107,19 +106,16 @@ def Progress(context: ComponentContext[ProgressProps]) -> Any:
         "aria-valuemax": use_computed(lambda: _fmt(_bounds()[1])),
         "aria-valuenow": use_computed(_value_now),
         "data-state": state_computed,
-        "class": _compose_class(_FRAMEWORK_CLASS, props.get("class_name", "")),
+        "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
     }
     aria_label = props.get("aria_label", "")
     if aria_label:
         attrs["aria-label"] = aria_label
 
     fill_attrs: dict[str, Any] = {
-        "class": _compose_class(_FILL_CLASS, props.get("class_fill", "")),
+        "class": cls_attr(_FILL_CLASS, props.get("cls_fill", None)),
         "aria-hidden": "true",
         "style": use_computed(lambda: False if _indeterminate() else f"width: {_percent():.4f}%"),
     }
 
     return create_element("div", attrs, create_element("div", fill_attrs))
-
-
-Progress.scoped_style = {}

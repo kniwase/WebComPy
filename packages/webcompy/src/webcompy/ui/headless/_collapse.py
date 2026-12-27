@@ -7,10 +7,11 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Transition
+from webcompy.elements import ClassValue, Transition
 from webcompy.elements.raw import create_element, event
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 
 
@@ -26,18 +27,14 @@ class CollapseProps(TypedDict, total=False):
     open: bool | SignalBase[bool]
     on_toggle: Callable[[bool], None]
     transition_name: str | None
-    class_name: str
-    class_trigger: str
-    class_content: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_content: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-collapse"
 _TRIGGER_CLASS = "webcompy-headless-collapse-trigger"
 _CONTENT_CLASS = "webcompy-headless-collapse-content"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-collapse")
@@ -68,10 +65,11 @@ def Collapse(context: ComponentContext[CollapseProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     on_toggle: Callable[[bool], None] | None = props.get("on_toggle")
-    class_name = props.get("class_name", "")
-    class_trigger = props.get("class_trigger", "")
-    class_content = props.get("class_content", "")
+    cls_value = props.get("cls", None)
+    cls_trigger = props.get("cls_trigger", None)
+    cls_content = props.get("cls_content", None)
     transition_name = props.get("transition_name")
 
     open_raw = props.get("open")
@@ -108,7 +106,7 @@ def Collapse(context: ComponentContext[CollapseProps]) -> Any:
         "aria-expanded": use_computed(lambda: "true" if bool(open_computed.value) else "false"),
         "aria-controls": content_id,
         "data-state": use_computed(lambda: "open" if bool(open_computed.value) else "closed"),
-        "class": _compose_class(_TRIGGER_CLASS, class_trigger),
+        "class": cls_attr(_TRIGGER_CLASS, cls_trigger),
         event("click"): _toggle,
     }
     trigger_inner: list[Any] = []
@@ -132,7 +130,7 @@ def Collapse(context: ComponentContext[CollapseProps]) -> Any:
         "role": "region",
         "aria-labelledby": trigger_id,
         "data-state": "open",
-        "class": _compose_class(_CONTENT_CLASS, class_content),
+        "class": cls_attr(_CONTENT_CLASS, cls_content),
     }
     content_div = create_element("div", content_attrs, *content_inner)
 
@@ -148,9 +146,6 @@ def Collapse(context: ComponentContext[CollapseProps]) -> Any:
         content = Transition({"name": "webcompy-headless-collapse", "duration": 0}, _child_gen)
 
     root_attrs: dict[str, Any] = {
-        "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+        "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
     }
     return create_element("div", root_attrs, trigger_btn, content)
-
-
-Collapse.scoped_style = {}

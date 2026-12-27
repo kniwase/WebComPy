@@ -6,12 +6,13 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
 from webcompy.signal import Signal
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._file_input import FileInput as HeadlessFileInput
 from webcompy.ui.headless._file_input import FileInputProps as HeadlessFileInputProps
-from webcompy.ui.headless._form_utils import join_classes
 
 
 class FileInputProps(TypedDict, total=False):
@@ -32,11 +33,11 @@ class FileInputProps(TypedDict, total=False):
     id: str
     name: str
     aria_label: str
-    class_name: str
-    class_trigger: str
-    class_button: str
-    class_file_list: str
-    class_clear_button: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_button: ClassValue
+    cls_file_list: ClassValue
+    cls_clear_button: ClassValue
 
 
 @define_component(custom_element_name="webcompy-file-input")
@@ -56,6 +57,7 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessFileInputProps = {
         "accept": props.get("accept", ""),
         "multiple": props.get("multiple", False),
@@ -68,11 +70,11 @@ def FileInput(context: ComponentContext[FileInputProps]) -> Any:
         "id": props.get("id", ""),
         "name": props.get("name", ""),
         "aria_label": props.get("aria_label", ""),
-        "class_name": join_classes("webcompy-file-input", props.get("class_name", "")),
-        "class_trigger": join_classes("webcompy-file-input-trigger", props.get("class_trigger", "")),
-        "class_button": join_classes("webcompy-file-input-button", props.get("class_button", "")),
-        "class_file_list": join_classes("webcompy-file-input-files", props.get("class_file_list", "")),
-        "class_clear_button": join_classes("webcompy-file-input-clear", props.get("class_clear_button", "")),
+        "cls": cls_attr("webcompy-file-input", props.get("cls", None)),
+        "cls_trigger": cls_attr("webcompy-file-input-trigger", props.get("cls_trigger", None)),
+        "cls_button": cls_attr("webcompy-file-input-button", props.get("cls_button", None)),
+        "cls_file_list": cls_attr("webcompy-file-input-files", props.get("cls_file_list", None)),
+        "cls_clear_button": cls_attr("webcompy-file-input-clear", props.get("cls_clear_button", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field
