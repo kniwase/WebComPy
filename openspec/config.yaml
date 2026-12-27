@@ -5,7 +5,7 @@ context: |
   Server: Starlette + uvicorn (dev server, SSR, SSG, single-file HTML output)
   Package managers: uv (Python), npm workspaces (root `package.json` with `workspaces: ["runtime"]`, unified root `package-lock.json`; root `devDependencies` pins `@fission-ai/openspec`, `runtime/package.json` owns TS runtime deps; use `npm ci --workspaces=false` for OpenSpec-only CI and `npm -w runtime run ...` for TS runtime)
   Runtime axes: `IS_EMSCRIPTEN`, `IS_BROWSER`, `IS_BROWSER_MAIN`, `IS_WORKER`, `IS_SERVER`, 3-value `ENVIRONMENT`, and ContextVar-scoped `is_live_client()`
-  Conventions: conventional commits, strict pyright type annotations throughout, Google-style docstrings required on all public interfaces in packages/*/src (no OpenSpec IDs or artifact references in docstrings/comments), no comments unless requested (docstrings are not comments)
+  Conventions: conventional commits, strict ty type annotations throughout, Google-style docstrings required on all public interfaces in packages/*/src (no OpenSpec IDs or artifact references in docstrings/comments), no comments unless requested (docstrings are not comments)
 
   ## Behavior Boundaries (BDD)
   - `end-user` (Boundary A): App end-user visible DOM, routing, loading/pre-paint, Strict CSP behavior
@@ -50,17 +50,17 @@ rules:
 
   tasks:
     - 'Break tasks into chunks of max 2 hours'
-    - 'For implementation tasks, structure each task as a 2-commit TDD cycle: Commit 1 (Interface/Protocol stub + Meaningful Red test passing pyright/tsc and failing with NotImplementedError/AssertionError), then Commit 2 (Implementation + Green without weakening protected tests)'
-    - 'Include an explicit verification command for every task (e.g. `uv run pyright`, `uv run ruff check .`, `uv run python -m pytest ...`, `npm -w runtime run test`, `python3 scripts/audit_specs.py`)'
+    - 'For implementation tasks, structure each task as a 2-commit TDD cycle: Commit 1 (Interface/Protocol stub + Meaningful Red test passing ty/tsc and failing with NotImplementedError/AssertionError), then Commit 2 (Implementation + Green without weakening protected tests)'
+    - 'Include an explicit verification command for every task (e.g. `uv run ty check`, `uv run ruff check .`, `uv run python -m pytest ...`, `npm -w runtime run test`, `python3 scripts/audit_specs.py`)'
     - 'When specs are added, modified, or removed, update `openspec/SPEC_INDEX.md` (including the domain ID prefix registry) and `.agents/skills/webcompy-review/SKILL.md` to keep file-to-spec mappings, Current Specs, and Critical Framework Invariants in sync'
     - 'When a change modifies public APIs, core concepts, or `docs_app/` content, include tasks to review/update `docs_app/llms_preamble.md` and verify `python3 scripts/check_llms_docs.py` passes'
 
 operations:
   apply:
     guidance:
-      - 'NEVER weaken, skip, xfail, add `# type: ignore`, or alter assertions in protected tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during implementation; update specs first if a contract must change'
+      - 'NEVER weaken, skip, xfail, add `# type: ignore` / `# ty: ignore` / `# pyright: ignore`, or alter assertions in protected tests (`tests/acceptance/`, `tests/invariants/`, `runtime/tests/`) during implementation; update specs first if a contract must change'
       - 'Execute Commit 1 (Interface + Meaningful Red) and verify expected failure before writing implementation for Commit 2 (Implementation + Green)'
-      - 'Run `python3 scripts/audit_specs.py` alongside `uv run pyright`, `uv run ruff check .`, and (when `runtime/` is touched) `npm -w runtime run test` before marking tasks complete'
+      - 'Run `python3 scripts/audit_specs.py` alongside `uv run ty check`, `uv run ruff check .`, and (when `runtime/` is touched) `npm -w runtime run test` before marking tasks complete'
   archive:
     guidance:
       - 'Run `npx --no-install openspec validate --all --strict` and `python3 scripts/audit_specs.py` before archiving'

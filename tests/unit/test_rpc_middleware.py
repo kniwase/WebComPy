@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -65,7 +65,7 @@ class _RecordingFetchPort(FetchPort):
             return params
         return None
 
-    async def fetch(
+    async def fetch(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -83,7 +83,7 @@ class _RecordingFetchPort(FetchPort):
             payload = {"jsonrpc": "2.0", "result": self._compute(request), "id": request.get("id")}
         return _response(json.dumps(payload))
 
-    async def stream(
+    async def stream(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,
@@ -371,7 +371,7 @@ def test_add_rpc_middleware_without_scope_raises() -> None:
 
 @pytest.mark.asyncio
 async def test_notify_fast_path_omits_params_member_when_none(env) -> None:
-    call = RpcCall("ping", None, None, _client())
+    call = RpcCall("ping", cast("Any", None), cast("Any", None), _client())
 
     await notify(call)
 
@@ -384,7 +384,7 @@ async def test_notify_fast_path_omits_params_member_when_none(env) -> None:
 async def test_batch_omits_params_member_when_none(env) -> None:
     transport = _client()
 
-    await batch(ADD(transport, AddParams(a=1, b=2)), RpcCall("ping", None, None, transport))
+    await batch(ADD(transport, AddParams(a=1, b=2)), RpcCall("ping", cast("Any", None), cast("Any", None), transport))
 
     sent = json.loads(env.fetch.calls[-1]["body"])
     assert isinstance(sent, list)

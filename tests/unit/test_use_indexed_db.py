@@ -396,10 +396,12 @@ def test_save_and_auto_save_serialize_writes() -> None:
             state = use_indexed_db("k", "init")
             await scheduler.await_pending()
             state.value.value = "v1"
+            assert port.put_started is not None
             await port.put_started.wait()
             state.value.value = "v2"
             save_task = asyncio.create_task(state.save())
             await asyncio.sleep(0)
+            assert port.put_gate is not None
             port.put_gate.set()
             await save_task
             await scheduler.await_pending()
@@ -464,8 +466,10 @@ def test_manual_save_during_initial_load_prevents_stale_overwrite() -> None:
     async def _run() -> None:
         with scope:
             state = use_indexed_db("k", "default", auto_save=False)
+            assert port.get_started is not None
             await port.get_started.wait()
             await state.save()
+            assert port.get_gate is not None
             port.get_gate.set()
             await scheduler.await_pending()
             assert state.ready.value is True

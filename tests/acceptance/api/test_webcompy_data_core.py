@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,7 +71,7 @@ def _worker_host(
     conn: SqliteWorkerConnection,
     *,
     idb: FakeIndexedDBPort | None = None,
-) -> Iterator[TestRendererResult]:
+) -> Generator[TestRendererResult]:
     parent = DIScope()
     if idb is not None:
         parent.provide(INDEXED_DB_PORT_KEY, idb)

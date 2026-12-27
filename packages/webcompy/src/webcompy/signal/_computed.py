@@ -1,7 +1,7 @@
 """Derived reactive values: the ``Computed`` node and the ``computed_property`` decorator."""
 
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from webcompy.signal._base import SignalBase
 from webcompy.signal._composable import _validate_factory
@@ -44,7 +44,7 @@ class Computed(SignalBase[V]):
     ) -> None:
         self.__calc = func
         self._value: Any = _SENTINEL
-        super().__init__(_SENTINEL)  # type: ignore[arg-type]
+        super().__init__(cast("V", _SENTINEL))
         prev_consumer = consumer_before_computation(self)
         try:
             self._value = self.__calc()
@@ -156,7 +156,7 @@ def computed_property(method: Callable[[Any], V]) -> Computed[V]:
         A property exposing a per-instance ``Computed[V]``.
 
     """
-    name = method.__name__
+    name = cast("Any", method).__name__
 
     def getter(instance: Any) -> Computed[V]:
         if name not in instance.__dict__:

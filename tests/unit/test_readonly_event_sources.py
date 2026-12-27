@@ -7,7 +7,7 @@ import json
 import logging as std_logging
 import re
 import warnings
-from typing import Any
+from typing import Any, cast
 
 from webcompy import use_computed, use_document_event, use_window_event
 from webcompy.components import define_component
@@ -28,7 +28,7 @@ class FakeCtx:
 
 def make_state(component_name: str = "TestComp") -> ComponentRenderState:
     return ComponentRenderState(
-        context=FakeCtx(component_name),
+        context=cast("Any", FakeCtx(component_name)),
         effect_scope=EffectScope(),
         framework_cleanup=lambda: None,
     )

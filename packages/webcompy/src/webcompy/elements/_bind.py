@@ -230,8 +230,8 @@ def _expand_select_bind(
 
 def expand_bind_attr(
     tag_name: str,
-    attrs: dict[str, AttrValue],
-    events: dict[str, EventHandler],
+    attrs: dict[str, Any],
+    events: dict[str, Any],
     children: list[ElementChildren] | None = None,
     *,
     deferred_computed_attrs: dict[str, Callable[[], Any]] | None = None,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from webcompy.app._config import _LOADING_INT_KEY_MAX
 from webcompy.components._component import (
@@ -98,7 +98,7 @@ class AppDocumentRoot(Component):
         def _root_template(context):
             return DIV({"id": _mount_id}, context.slots("root"))
 
-        _root_template.__webcompy_component_definition__ = True
+        cast("Any", _root_template).__webcompy_component_definition__ = True
 
         head_props = HeadPropsStore()
         self._head_props = head_props
@@ -347,7 +347,7 @@ class AppDocumentRoot(Component):
 
     @property
     def head(self) -> HeadSignal:
-        return self._head_element.head_data  # type: ignore[return-value]
+        return cast("HeadSignal", self._head_element.head_data)
 
     @property
     def scripts(self):

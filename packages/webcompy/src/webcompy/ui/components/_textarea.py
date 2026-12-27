@@ -43,9 +43,7 @@ def Textarea(context: ComponentContext[TextareaProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessTextareaProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
         "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
         "id": props.get("id", ""),
         "aria_label": props.get("aria_label", ""),
         "placeholder": props.get("placeholder", ""),
@@ -55,4 +53,8 @@ def Textarea(context: ComponentContext[TextareaProps]) -> Any:
         "required": props.get("required", False),
         "class_name": join_classes("webcompy-textarea", props.get("class_name", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
     return HeadlessTextarea(headless_props)  # type: ignore[call-arg]

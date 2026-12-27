@@ -10,7 +10,7 @@ import sys
 import types
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -76,12 +76,12 @@ def _make_worker_project(
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
 
     config = WebComPyBuildConfig(
         mod,
         dependencies=[],
-        wheel_mode=wheel_mode,  # type: ignore[arg-type]
+        wheel_mode=cast("Any", wheel_mode),
         pwa=pwa or PWAConfig(),
     )
     return pkg_dir, app, config
@@ -156,8 +156,8 @@ class TestWorkerBootstrapCodegen:
         runs: list[WebWorker] = []
         target_worker = WebWorker("calc", entrypoint="fake_worker_mod:holder.worker")
         fake_mod = types.ModuleType("fake_worker_mod")
-        fake_mod.holder = types.SimpleNamespace(worker=target_worker)  # type: ignore[attr-defined]
-        fake_mod.not_a_worker = 123  # type: ignore[attr-defined]
+        cast("Any", fake_mod).holder = types.SimpleNamespace(worker=target_worker)
+        cast("Any", fake_mod).not_a_worker = 123
         monkeypatch.setitem(sys.modules, "fake_worker_mod", fake_mod)
         monkeypatch.setattr("webcompy.worker._runtime.run_worker", runs.append)
 
@@ -292,7 +292,7 @@ class TestWorkerServingAndSSG:
             workers=[worker],
         )
 
-        serving = create_asgi_app(app, config, mode=mode)  # type: ignore[arg-type]
+        serving = create_asgi_app(app, config, mode=cast("Any", mode))
         assert serving.artifacts is not None
         assert serving.artifacts.worker_script_map is not None
         assert serving.artifacts.worker_script_files is not None
@@ -419,7 +419,7 @@ class TestWorkerHtmlMetadata:
         )
         assert 'name="webcompy-workers"' not in html_without
         soup_wo = BeautifulSoup(html_without, "html.parser")
-        m_wo = json.loads(soup_wo.find("script", attrs={"id": "wc-manifest"}).string or "")
+        m_wo = json.loads(cast("Any", soup_wo.find("script", attrs={"id": "wc-manifest"})).string or "")
         assert m_wo["workers"]["entries"] == {"__webcompy_executor__": {"role": "executor"}}
 
         app_sub = create_test_app(root_component=MetaRoot, base_url="/sub/")
@@ -1009,7 +1009,7 @@ class TestBuiltinExecutorEmission:
             script="",
             entrypoint="worker_pkg.workers:worker",
         )
-        app_name._worker_registry = [fake_worker]  # type: ignore[assignment]
+        app_name._worker_registry = cast("Any", [fake_worker])
         with pytest.raises(WebComPyException, match="__webcompy_executor__"):
             resolve_worker_scripts(app_name, app_package_path=pkg_dir, use_files_zip=True)
 
@@ -1055,7 +1055,7 @@ class TestBuiltinExecutorEmission:
         assert spec is not None and spec.loader is not None
         app_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(app_mod)
-        app_mod.app = app  # type: ignore[attr-defined]
+        cast("Any", app_mod).app = app
 
         cfg = WebComPyBuildConfig(
             app_mod,

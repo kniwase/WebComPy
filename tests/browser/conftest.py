@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -35,7 +36,7 @@ def pytest_collection_modifyitems(session: pytest.Session, config: pytest.Config
             if item.path.is_relative_to(_BROWSER_DIR / "probes"):
                 item.add_marker(pytest.mark.probe)
                 probe_count += 1
-    config._webcompy_probe_count = probe_count  # type: ignore[attr-defined]
+    cast("Any", config)._webcompy_probe_count = probe_count
 
 
 def _format_remote_failure(result: dict) -> str:
@@ -164,11 +165,11 @@ def browser_harness(request: pytest.FixtureRequest):
     )
     process = serve_harness(harness, port=port)
     driver = BrowserHarnessDriver(base_url)
-    request.session._browser_driver = driver  # type: ignore[attr-defined]
+    cast("Any", request.session)._browser_driver = driver
     try:
         yield driver
     finally:
-        request.session._browser_driver = None  # type: ignore[attr-defined]
+        cast("Any", request.session)._browser_driver = None
         try:
             if dual_enabled:
                 from webcompy_cli._browser_probes import run_dualrun_sweep
@@ -177,7 +178,7 @@ def browser_harness(request: pytest.FixtureRequest):
                     repo_root=repo_root,
                     driver=driver,
                 )
-                request.config._webcompy_dualrun_result = result  # type: ignore[attr-defined]
+                cast("Any", request.config)._webcompy_dualrun_result = result
         except Exception as e:
             print(f"[browser-dualrun] sweep failed during teardown: {e!r}", flush=True)
         finally:
@@ -207,7 +208,7 @@ def pytest_runtest_makereport(item: pytest.Item, call):
     stats = getattr(item.config, "_webcompy_probe_stats", None)
     if stats is None:
         stats = {}
-        item.config._webcompy_probe_stats = stats  # type: ignore[attr-defined]
+        cast("Any", item.config)._webcompy_probe_stats = stats
     # Count only the decisive phase per item (setup skips, call results).
     if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
         stats[report.outcome] = stats.get(report.outcome, 0) + 1

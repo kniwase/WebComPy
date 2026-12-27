@@ -62,15 +62,14 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
         encoding="utf-8",
     )
     proc = subprocess.run(
-        [sys.executable, "-m", "pyright", "--outputjson", str(fixture)],
+        [sys.executable, "-m", "ty", "check", "--output-format", "gitlab", str(fixture)],
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.stdout, proc.stderr
-    data = json.loads(proc.stdout)
-    diags = data.get("generalDiagnostics", [])
-    error_lines = {d["range"]["start"]["line"] + 1 for d in diags if d.get("severity") == "error"}
+    diags = json.loads(proc.stdout)
+    error_lines = {d["location"]["positions"]["begin"]["line"] for d in diags}
     lines = fixture.read_text(encoding="utf-8").splitlines()
     valid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("ok_")}
     invalid_lines = {idx for idx, line in enumerate(lines, start=1) if line.startswith("bad_")}
@@ -110,13 +109,12 @@ def test_pyi_stubs_resolve_raw_exports_and_text_without_warnings(tmp_path: Path)
         encoding="utf-8",
     )
     proc = subprocess.run(
-        [sys.executable, "-m", "pyright", "--outputjson", str(fixture)],
+        [sys.executable, "-m", "ty", "check", "--output-format", "gitlab", str(fixture)],
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.stdout, proc.stderr
-    data = json.loads(proc.stdout)
-    diags = data.get("generalDiagnostics", [])
-    unexpected = [d for d in diags if d.get("severity") in {"error", "warning"}]
-    assert not unexpected, f"Unexpected pyright errors/warnings for raw exports: {unexpected}"
+    diags = json.loads(proc.stdout)
+    assert proc.returncode == 0, f"Unexpected ty diagnostics for raw exports: {diags}"
+    assert diags == [], f"Unexpected ty errors/warnings for raw exports: {diags}"

@@ -6,11 +6,12 @@ from webcompy.components import (
     on_before_rendering,
 )
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_state
 
 
 @define_component()
-def LifecyclePage(context: ComponentContext[None]):
+def LifecyclePage(context: ComponentContext[RouterContext]):
     context.set_title("Lifecycle - E2E")
 
     count = use_state(lambda: 0)

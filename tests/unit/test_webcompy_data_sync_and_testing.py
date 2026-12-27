@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -175,7 +175,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "sync")
 
         with TestRenderer.render(SyncScreen, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             scheduler = r._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
             with r._scope:
                 res1 = await holder["sync"].sync()
@@ -233,7 +233,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "host")
 
         with TestRenderer.render(ReplaceHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")
@@ -263,7 +263,7 @@ class TestTableSyncAndHarnesses:
     async def test_sqlite_test_harness_reset_and_dump_to(self, tmp_path: Path, monkeypatch: Any) -> None:
         seed_bytes = build_seed_bytes(
             _PRODUCTS_SCHEMA,
-            lambda conn: conn.execute("INSERT INTO products (id, name, price) VALUES (1, 'SeedItem', 50)"),
+            cast("Any", lambda conn: conn.execute("INSERT INTO products (id, name, price) VALUES (1, 'SeedItem', 50)")),
         )
         db_worker = WebWorker("harness-db")
         db_conn = SqliteWorkerConnection(db_worker, storage_key="harness.db", schema_sql=_PRODUCTS_SCHEMA)
@@ -285,7 +285,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "host")
 
         with TestRenderer.render(HarnessHost) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             harness = SqliteTestHarness(local_ds, seed_bytes)
             with r._scope:
@@ -371,7 +371,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "host")
 
         with TestRenderer.render(StreamReplaceHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")
@@ -438,7 +438,7 @@ class TestTableSyncAndHarnesses:
             define_component("test-sync-empty")(lambda _ctx: html.DIV({}, "sync")),
             parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb}),
         ) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")
@@ -532,7 +532,7 @@ class TestTableSyncAndHarnesses:
             define_component("test-sync-next-cursor")(lambda _ctx: html.DIV({}, "sync")),
             parent_scope=DIScope({INDEXED_DB_PORT_KEY: FakeIndexedDBPort()}),
         ) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 res = await local_ds.call_mutation(
@@ -605,7 +605,7 @@ class TestTableSyncAndHarnesses:
             define_component("test-sync-list-stream")(lambda _ctx: html.DIV({}, "list-sync")),
             parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb}),
         ) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")
@@ -685,7 +685,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "host")
 
         with TestRenderer.render(OverlapHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")
@@ -763,7 +763,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "sync")
 
         with TestRenderer.render(HookOverlapView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             with r._scope:
                 task1 = asyncio.create_task(holder["sync"].sync())
                 await started.wait()
@@ -864,7 +864,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "sync")
 
         with TestRenderer.render(HookCancelAfterErrorView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             with r._scope:
                 with pytest.raises(RuntimeError, match="boom-1"):
                     await holder["sync"].sync()
@@ -940,7 +940,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "sync")
 
         with TestRenderer.render(HookCancelRetryView, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             with r._scope:
                 first = asyncio.create_task(holder["sync"].sync())
                 await started.wait()
@@ -1038,7 +1038,7 @@ class TestTableSyncAndHarnesses:
             return html.DIV({}, "host")
 
         with TestRenderer.render(QueuedCancelHost, parent_scope=DIScope({INDEXED_DB_PORT_KEY: idb})) as r:
-            r.worker_port.register(db_worker)
+            cast("Any", r.worker_port).register(db_worker)
             local_ds = WorkerDataSource(db_worker, name="local", pin=True)
             with r._scope:
                 provide_data_source(server_fake, name="server")

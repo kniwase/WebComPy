@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from tests.unit.conftest import FakeBrowserModule, MockHistoryPort
 
 
@@ -31,14 +33,14 @@ class TestBrowserHistoryPortRefreshPath:
 
         monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
-        _raw.browser = fake
+        _raw.browser = cast("Any", fake)
         try:
             fake.window.location.pathname = "/test"
             fake.window.location.search = "?q=1"
             fake.window.location.hash = ""
             fake.window.history._state = None
             hist = BrowserHistoryPort.__new__(BrowserHistoryPort)
-            hist._browser = fake
+            hist._browser = cast("Any", fake)
             from webcompy.ports._history import HistoryPort
 
             HistoryPort.__init__(hist, "/test", mode="history")
@@ -54,14 +56,14 @@ class TestBrowserHistoryPortRefreshPath:
 
         monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
-        _raw.browser = fake
+        _raw.browser = cast("Any", fake)
         try:
             fake.window.location.pathname = "/"
             fake.window.location.search = ""
             fake.window.location.hash = "/about"
             fake.window.history._state = None
             hist = BrowserHistoryPort.__new__(BrowserHistoryPort)
-            hist._browser = fake
+            hist._browser = cast("Any", fake)
             from webcompy.ports._history import HistoryPort
 
             HistoryPort.__init__(hist, "/", mode="hash")
@@ -77,13 +79,13 @@ class TestBrowserHistoryPortRefreshPath:
 
         monkeypatch.setattr("webcompy.ports._browser._history.IS_BROWSER_MAIN", True)
         old_browser = _raw.browser
-        _raw.browser = fake
+        _raw.browser = cast("Any", fake)
         try:
             fake.window.location.pathname = "/"
             fake.window.location.search = ""
             fake.window.location.hash = ""
             hist = BrowserHistoryPort.__new__(BrowserHistoryPort)
-            hist._browser = fake
+            hist._browser = cast("Any", fake)
             from webcompy.ports._history import HistoryPort
 
             HistoryPort.__init__(hist, "/", mode="history")

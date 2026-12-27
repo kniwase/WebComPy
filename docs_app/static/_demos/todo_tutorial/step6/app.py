@@ -9,6 +9,7 @@ from webcompy.components import ComponentContext, define_component, use_async_re
 from webcompy.elements import ErrorBoundary, button, div, form, h1, li, main, nav, p, span, ul
 from webcompy.forms import min_length, required, use_field, use_form
 from webcompy.ports import (
+    ByteFetchStream,
     FetchMiddleware,
     FetchNext,
     FetchRequest,
@@ -56,7 +57,7 @@ def create_tasks_api() -> FetchMiddleware:
         {"id": 3, "title": "Prepare for static deploy", "done": False},
     ]
 
-    async def tasks_api(request: FetchRequest, next: FetchNext) -> Response | FetchStream:
+    async def tasks_api(request: FetchRequest, next: FetchNext) -> Response | FetchStream | ByteFetchStream:
         path = request.url.split("?", 1)[0]
         raw_body = request.body.decode("utf-8") if isinstance(request.body, bytes) else (request.body or "{}")
         if path == "/api/tasks" and request.method == "GET":

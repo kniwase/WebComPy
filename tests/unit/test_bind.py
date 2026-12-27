@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -216,10 +217,10 @@ class TestRadioBinding:
 
     def test_group_sync(self):
         choice = Signal("a")
-        attrs_a = {":bind": choice, "value": "a", "type": "radio"}
-        attrs_b = {":bind": choice, "value": "b", "type": "radio"}
-        events_a: dict = {}
-        events_b: dict = {}
+        attrs_a: dict[str, Any] = {":bind": choice, "value": "a", "type": "radio"}
+        attrs_b: dict[str, Any] = {":bind": choice, "value": "b", "type": "radio"}
+        events_a: dict[str, Any] = {}
+        events_b: dict[str, Any] = {}
         expand_bind_attr("input", attrs_a, events_a)
         expand_bind_attr("input", attrs_b, events_b)
         assert attrs_a["checked"].value is True

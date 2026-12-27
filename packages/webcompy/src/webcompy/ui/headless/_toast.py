@@ -59,8 +59,9 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
     class_dismiss = props.get("class_dismiss", "")
 
     if isinstance(toasts_raw, SignalBase):
-        toasts_computed = use_computed(lambda: list(toasts_raw.value))  # type: ignore[union-attr]
-        get_toasts = lambda: list(toasts_computed.value)
+        list_computed = use_computed(lambda: list(toasts_raw.value))  # type: ignore[union-attr]
+        toasts_computed = list_computed
+        get_toasts = lambda: list(list_computed.value)
     else:
         toasts_computed = None
         get_toasts = lambda: list(toasts_raw) if isinstance(toasts_raw, list) else []

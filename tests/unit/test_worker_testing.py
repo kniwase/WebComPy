@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -457,7 +457,7 @@ async def test_in_process_worker_port_entrypoint_validation_errors(
 
     for bad_flag in (1, "yes", None):
         with pytest.raises(TypeError, match="resolve_entrypoints"):
-            InProcessWorkerPort(resolve_entrypoints=bad_flag)  # type: ignore[arg-type]
+            InProcessWorkerPort(resolve_entrypoints=cast("Any", bad_flag))
 
     port = InProcessWorkerPort()
     for bad_entry in ("", "no_colon", "a:b:c", ":worker", "mod:", "123bad:w", "split_err_pkg.impl:def"):
@@ -484,7 +484,7 @@ async def test_in_process_worker_port_entrypoint_validation_errors(
     with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
         await lazy_port.spawn(WebWorker("bad-space", entrypoint="   "))
     with pytest.raises(WebComPyException, match="Invalid worker entrypoint"):
-        await lazy_port.spawn(_MockDescriptor(name="bad-int", entrypoint=123))  # type: ignore[arg-type]
+        await lazy_port.spawn(_MockDescriptor(name="bad-int", entrypoint=cast("Any", 123)))
 
     # Plain unbound WebWorker with entrypoint == "" retains fallback for unknown-method RPC checks
     plain_conn = await lazy_port.spawn(WebWorker("plain"))
@@ -538,7 +538,7 @@ async def test_in_process_worker_port_parent_scope_sharing_and_dedicated_isolati
     from webcompy.di import DIScope, InjectKey, inject
 
     with pytest.raises(TypeError, match="parent_scope"):
-        InProcessWorkerPort(parent_scope="bad")  # type: ignore[arg-type]
+        InProcessWorkerPort(parent_scope=cast("Any", "bad"))
 
     cfg_key = InjectKey[str]("worker-cfg")
     cleaned: list[str] = []
@@ -636,7 +636,7 @@ def test_test_renderer_inherits_parent_scope_and_fake_ports_into_worker_handlers
         port = rendered.worker_port
         assert isinstance(port, InProcessWorkerPort)
         assert len(captured) == 1
-        result = asyncio.run(read_di(captured[0], _CountParams(5)))
+        result = asyncio.run(cast("Any", read_di(captured[0], _CountParams(5))))
         assert result == "from-parent:ok-from-fake"
         assert teardown_log == ["cleaned:5"]
         assert len(port.active_connections) == 1

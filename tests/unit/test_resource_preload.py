@@ -19,7 +19,7 @@ class _FakeFetchPort(FetchPort):
     def __init__(self) -> None:
         self.network_fetches = 0
 
-    async def fetch(
+    async def fetch(  # ty: ignore[incompatible-method-override]
         self,
         url: str,
         *,

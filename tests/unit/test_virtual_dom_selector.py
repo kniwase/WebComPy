@@ -2,11 +2,12 @@
 
 import pytest
 
+from webcompy.ports._dom import DOMNode
 from webcompy_server.ports._dom import ServerDOMPort
 from webcompy_server.ports._selector import parse_selector, resolve_first
 
 
-def build(port: ServerDOMPort, spec: dict) -> object:
+def build(port: ServerDOMPort, spec: dict) -> DOMNode:
     """Build a virtual tree from a nested ``{tag, attrs, children}`` spec."""
     node = port.create_element(spec["tag"])
     for name, value in spec.get("attrs", {}).items():
@@ -94,6 +95,7 @@ class TestResolveFirst:
         found = resolve_first(root, ".a > .b")
         assert found is not None
         assert found.nodeName.lower() == "p"
+        assert found.parentNode is not None
         assert found.parentNode.nodeName.lower() == "div"
 
     def test_compound_selector_requires_all_terms(self, port):

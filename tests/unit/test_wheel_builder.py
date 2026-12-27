@@ -1,6 +1,7 @@
 import hashlib
 import re
 import zipfile
+from typing import Any, cast
 
 import pytest
 
@@ -401,12 +402,12 @@ class TestLegacyAssetsParameterRemoved:
     def test_assets_kwarg_raises_typeerror(self, tmp_path):
         dest, webcompy_pkg, app_pkg = self._setup(tmp_path)
         with pytest.raises(TypeError):
-            make_webcompy_app_package(
+            cast("Any", make_webcompy_app_package)(
                 dest,
                 webcompy_pkg,
                 app_pkg,
                 "1.0.0",
-                assets={"logo": "logo.png"},  # type: ignore[call-arg]
+                assets={"logo": "logo.png"},
             )
 
     def test_no_assets_registry_in_wheel(self, tmp_path):

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.signal._base import SignalBase
 from webcompy.ui.headless._tabs import TabItem
 from webcompy.ui.headless._tabs import Tabs as HeadlessTabs
 from webcompy.ui.headless._tabs import TabsProps as HeadlessTabsProps
@@ -15,7 +16,7 @@ class ThemedTabsProps(TypedDict, total=False):
     """Props accepted by the themed ``Tabs`` component."""
 
     tabs: list[TabItem]
-    active: str
+    active: str | SignalBase[str]
     on_select: Callable[[str], None]
     aria_label: str
     class_name: str
@@ -53,14 +54,15 @@ def Tabs(context: ComponentContext[ThemedTabsProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessTabsProps = {
-        "tabs": props.get("tabs", []),  # type: ignore[typeddict-item]
-        "on_select": props.get("on_select"),  # type: ignore[typeddict-item]
+        "tabs": props.get("tabs", []),
         "aria_label": props.get("aria_label", ""),
         "class_name": _compose_class("webcompy-tabs", props.get("class_name", "")),
         "class_tablist": _compose_class("webcompy-tabs-tablist", props.get("class_tablist", "")),
         "class_tab": _compose_class("webcompy-tabs-tab", props.get("class_tab", "")),
         "class_panel": _compose_class("webcompy-tabs-panel", props.get("class_panel", "")),
     }
+    if (on_select := props.get("on_select")) is not None:
+        headless_props["on_select"] = on_select
     # Omit the key entirely when not supplied so the headless component
     # can enter its uncontrolled mode.
     active_prop = props.get("active")

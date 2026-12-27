@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from webcompy.router import Router, lazy
 
 from .docs_manifest import route_children
@@ -8,7 +10,7 @@ router = Router(
     {
         "path": "/documents",
         "component": lazy("docs_app.layout.document:DocsLayout", __file__),
-        "children": route_children(),
+        "children": cast("Any", route_children()),
     },
     default=NotFound,
     mode="history",

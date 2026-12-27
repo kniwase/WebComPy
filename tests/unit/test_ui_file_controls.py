@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -130,7 +130,7 @@ class TestFileInputBehavior:
             assert label_node is not None
             assert label_node.getAttribute("for") == input_node.getAttribute("id")
 
-            result.file_port.stage_files([f1, f2])
+            cast("Any", result.file_port).stage_files([f1, f2])
             input_node.value = "C:\\fakepath\\first.csv"
             input_node.dispatchEvent(VirtualDOMEvent("change"))
 
@@ -160,7 +160,7 @@ class TestFileInputBehavior:
 
         with TestRenderer.render(Page) as result:
             input_node = _find_tag(result.body_node, "INPUT")
-            result.file_port.stage_files([f1])
+            cast("Any", result.file_port).stage_files([f1])
             input_node.value = "C:\\fakepath\\report.csv"
             input_node.dispatchEvent(VirtualDOMEvent("change"))
             assert sig.value == [f1]
@@ -184,7 +184,7 @@ class TestFileInputBehavior:
 
         with TestRenderer.render(Page) as result:
             input_node = _find_tag(result.body_node, "INPUT")
-            result.file_port.stage_files([bad])
+            cast("Any", result.file_port).stage_files([bad])
             input_node.dispatchEvent(VirtualDOMEvent("change"))
             assert rejected == [bad]
             assert field.value.value == [valid]
@@ -221,7 +221,7 @@ class TestFileDropzoneBehavior:
             assert root.getAttribute("data-dragging") is None
 
             non_file_enter = VirtualDOMEvent("dragenter", bubbles=True, cancelable=True)
-            non_file_enter.has_files = False  # type: ignore[attr-defined]
+            cast("Any", non_file_enter).has_files = False
             surface.dispatchEvent(non_file_enter)
             assert root.getAttribute("data-dragging") is None
 
@@ -302,7 +302,7 @@ class TestFileDropzoneBehavior:
             assert slot_btn is not None
 
             key_ev = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
-            key_ev.key = "Enter"  # type: ignore[attr-defined]
+            cast("Any", key_ev).key = "Enter"
             slot_btn.dispatchEvent(key_ev)
             assert key_ev.defaultPrevented is False
 

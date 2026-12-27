@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import sys
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -25,7 +26,7 @@ def _make_build_config(tmp_path: Path, *, resource_transfer: str = "all-text") -
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)
-    return WebComPyBuildConfig(app_module=mod, resource_transfer=resource_transfer)  # type: ignore[arg-type]
+    return WebComPyBuildConfig(app_module=mod, resource_transfer=cast("Any", resource_transfer))
 
 
 def _make_artifacts(allow_list: list[str]) -> BuildArtifacts:
@@ -38,7 +39,7 @@ def _make_artifacts(allow_list: list[str]) -> BuildArtifacts:
 
 
 def _make_app() -> WebComPyApp:
-    return WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())  # pyright: ignore[reportArgumentType]
+    return WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
 
 
 def test_invalid_resource_transfer_raises(tmp_path: Path) -> None:

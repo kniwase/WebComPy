@@ -7,10 +7,10 @@ import contextlib
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pyarrow as pa
@@ -156,20 +156,20 @@ class TestDBAPIConnectionAndSQLiteConnection:
                     ticks += 1
 
             res, _ = await asyncio.gather(
-                reg.get("items.list").func(FilterParams(2)),  # type: ignore[union-attr]
+                cast("Any", reg.get("items.list")).func(FilterParams(2)),
                 _tick(),
             )
             assert ticks == 5
             assert [(r.id, r.label) for r in res.rows] == [(2, "two"), (3, "three")]
 
-            inserted = await reg.get("items.insert").func(InsertParams(4, "four"))  # type: ignore[union-attr]
+            inserted = await cast("Any", reg.get("items.insert")).func(InsertParams(4, "four"))
             assert inserted == 1
 
             with pytest.raises(sqlite3.IntegrityError):
-                await reg.get("items.insert").func(InsertParams(4, "duplicate"))  # type: ignore[union-attr]
+                await cast("Any", reg.get("items.insert")).func(InsertParams(4, "duplicate"))
 
             chunks: list[ItemList] = []
-            async for chunk in reg.get("items.stream").func(FilterParams(1)):  # type: ignore[union-attr]
+            async for chunk in cast("Any", reg.get("items.stream")).func(FilterParams(1)):
                 chunks.append(chunk)
             assert len(chunks) == 2
             assert [r.id for c in chunks for r in c.rows] == [1, 2, 3, 4]
@@ -186,7 +186,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
         base_conn.commit()
 
         @contextlib.contextmanager
-        def _borrow_pool() -> Iterator[Any]:
+        def _borrow_pool() -> Generator[Any]:
             nonlocal borrowed_count, returned_count
             borrowed_count += 1
             try:
@@ -199,7 +199,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
             reg = ProcedureRegistry()
             q_val = QueryContract("kv.get", EmptyParams, str)
             pool_db.bind_query(reg, q_val, "SELECT v FROM kv WHERE k = 'a'")
-            assert await reg.get("kv.get").func(EmptyParams()) == "alpha"  # type: ignore[union-attr]
+            assert await cast("Any", reg.get("kv.get")).func(EmptyParams()) == "alpha"
             assert borrowed_count == 1
             assert returned_count == 1
         finally:
@@ -224,7 +224,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
             q_one = QueryContract("req.one", EmptyParams, int)
             req_db.bind_query(reg2, q_one, "SELECT 1")
             async with test_rpc_context(headers={"x-caller": "alice"}):
-                await reg2.get("req.one").func(EmptyParams())  # type: ignore[union-attr]
+                await cast("Any", reg2.get("req.one")).func(EmptyParams())
                 assert closed_conns == []
             assert created_for == ["alice"]
             assert closed_conns == [True]
@@ -240,7 +240,7 @@ class TestDBAPIConnectionAndSQLiteConnection:
         mock_conn = _MockArrowConn()
 
         @contextlib.contextmanager
-        def _borrow_pool() -> Iterator[Any]:
+        def _borrow_pool() -> Generator[Any]:
             nonlocal borrowed, returned
             borrowed += 1
             try:
@@ -482,7 +482,7 @@ class TestAsyncClientConnection:
             open_fn=_open_pool,
             close_fn=lambda p: p.close(),
             healthcheck_fn=lambda _p: True,
-            request_scope_fn=_request_scope,
+            request_scope_fn=cast("Any", _request_scope),
             scope="request",
             default_ttl=60.0,
             cache_scope="user",

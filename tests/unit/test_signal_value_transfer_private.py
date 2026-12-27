@@ -4,6 +4,7 @@ import dataclasses
 import enum
 import html as html_module
 import json
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from webcompy.components._component import Component
@@ -91,9 +92,9 @@ class TestSignalReceivableKeying:
     def test_reassigning_signal_to_non_signal_removes_registry_entry(self):
         component = Receiver()
         original = component.count
-        component.count = "not a signal"
+        component.count = cast("Any", "not a signal")
         assert "count" not in component.__signal_members__
-        assert component.count == "not a signal"
+        assert component.count == cast("Any", "not a signal")
         assert original._value == 0
 
 

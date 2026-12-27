@@ -1,11 +1,14 @@
+from typing import Any, cast
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.forms import email, min_length, required, use_field, use_form
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 
 
 @define_component()
-def FormFieldsPage(context: ComponentContext[None]):
+def FormFieldsPage(context: ComponentContext[RouterContext]):
     context.set_title("Form Fields - E2E")
 
     email_field = use_field(
@@ -32,7 +35,7 @@ def FormFieldsPage(context: ComponentContext[None]):
             {"@submit": form.submit(on_login)},
             html.DIV(
                 {},
-                html.INPUT({"data-testid": "ff-email", ":bind": email_field}),
+                html.INPUT(cast("Any", {"data-testid": "ff-email", ":bind": email_field})),
                 html.SPAN(
                     {"data-testid": "ff-email-error"},
                     use_computed(
@@ -46,7 +49,7 @@ def FormFieldsPage(context: ComponentContext[None]):
             ),
             html.DIV(
                 {},
-                html.INPUT({"data-testid": "ff-password", "type": "password", ":bind": password_field}),
+                html.INPUT(cast("Any", {"data-testid": "ff-password", "type": "password", ":bind": password_field})),
                 html.SPAN(
                     {"data-testid": "ff-password-error"},
                     use_computed(

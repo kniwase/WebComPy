@@ -62,7 +62,7 @@ class CreateUserParams:
 
 class _CustomClickHouseConnection(BaseConnection["_CustomClickHouseConnection"]):
     connector_type = "clickhouse"
-    config_schema: ClassVar[dict[str, type[Any]]] = {"host": str, "port": int}
+    config_schema: ClassVar[Any] = {"host": str, "port": int}
 
     def __init__(self, *, name: str = "default", host: str = "localhost", port: int = 8123, **kwargs: Any) -> None:
         super().__init__(name=name, **kwargs)

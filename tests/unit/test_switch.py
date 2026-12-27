@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import pytest
 
 from webcompy.elements.types._switch import SwitchElement
@@ -52,7 +54,7 @@ class TestSelectGenerator:
 
     def test_reactive_cases_list(self):
         r = Signal([("hello", lambda: "ok")])
-        sw = SwitchElement(r, None)
+        sw = SwitchElement(cast("Any", r), None)
         idx, _gen = sw._select_generator()
         assert idx == 0
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 from tests.unit.conftest import FakeDOMNode
 from webcompy.elements.types._element import Element, _generate_event_handler
 from webcompy.elements.types._refference import DomNodeRef
@@ -72,7 +74,7 @@ class TestElementInitNode:
         el = _setup_element("button")
         result = _generate_event_handler(handler, el)
         assert hasattr(result, "destroy")
-        result.destroy()
+        cast("Any", result).destroy()
 
 
 class TestElementUpdateAttr:

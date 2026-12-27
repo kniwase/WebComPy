@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import pytest
 
 from webcompy_testing.browser_runner import (
@@ -57,7 +59,7 @@ def _marked(names, values):
     def func(a):
         return a
 
-    func.pytestmark = [type("M", (), {"name": "parametrize", "args": (names, values)})()]
+    cast("Any", func).pytestmark = [type("M", (), {"name": "parametrize", "args": (names, values)})()]
     return func
 
 
@@ -94,7 +96,7 @@ class TestResolveParametrizePayload:
 
     def test_stacked_marks_raise(self):
         func = _marked("value", [1])
-        func.pytestmark.append(type("M", (), {"name": "parametrize", "args": ("other", [9])})())
+        cast("Any", func).pytestmark.append(type("M", (), {"name": "parametrize", "args": ("other", [9])})())
 
         with pytest.raises(ValueError, match="stacked"):
             resolve_parametrize_payload(func, 0)

@@ -105,7 +105,7 @@ def Accordion(context: ComponentContext[AccordionProps]) -> Any:
     for item in items:
         key = str(item.get("key", ""))
         collapse_props: CollapseProps = {
-            "open": use_computed(lambda k=key: k in open_state.value),  # type: ignore[typeddict-item]
+            "open": use_computed(lambda k=key: k in open_state.value),
             "on_toggle": (lambda k: lambda new_open: _set_open(k, new_open))(key),
             "transition_name": transition_name,
             "class_trigger": class_trigger,

@@ -2084,7 +2084,7 @@ Design peer dependencies as a directed acyclic graph (DAG): direct self-targetin
 ### leaf_worker_guard
 
 ```python
-def leaf_worker_guard(reason: str = 'leaf worker') -> Iterator[None]
+def leaf_worker_guard(reason: str = 'leaf worker') -> Generator[None]
 ```
 
 Key: `webcompy.worker._executor:leaf_worker_guard` · Exports: `from webcompy.worker import leaf_worker_guard`

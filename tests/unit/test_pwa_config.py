@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -95,7 +96,7 @@ class TestPWAValidate:
 
     def test_rejects_invalid_precache_mode(self, tmp_path):
         pwa = PWAConfig(enabled=True, manifest=ManifestConfig(name="A"))
-        pwa.precache = "smart"  # type: ignore[assignment]
+        pwa.precache = cast("Any", "smart")
         with pytest.raises(WebComPyException, match="precache"):
             _validate(pwa, tmp_path)
 
@@ -131,7 +132,7 @@ class TestPWAValidate:
         pwa = PWAConfig(
             enabled=True,
             manifest=ManifestConfig(name="A"),
-            runtime=[RuntimeCachingRule(pattern="/api/", strategy="always-cache")],  # type: ignore[arg-type]
+            runtime=[RuntimeCachingRule(pattern="/api/", strategy=cast("Any", "always-cache"))],
         )
         with pytest.raises(WebComPyException, match="strategy is invalid"):
             _validate(pwa, tmp_path)

@@ -7,6 +7,8 @@ the test renderer's private scope) that has no public equivalent.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 pytestmark = pytest.mark.spec("INV-DOCREF-001")
@@ -122,7 +124,7 @@ def test_search_results_preserve_keyed_li_nodes_across_updates(monkeypatch) -> N
         )
 
         arrow_down = VirtualDOMEvent("keydown")
-        arrow_down.key = "ArrowDown"
+        cast("Any", arrow_down).key = "ArrowDown"
         search_input.dispatchEvent(arrow_down)
         run_sync(scheduler.drain())
 

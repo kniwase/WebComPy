@@ -66,6 +66,25 @@ def test_anti_tamper_flags_type_ignore_private_and_mock(tmp_path: Path) -> None:
     assert checker.run_anti_tamper(root) == 1
 
 
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "# ty: ignore",
+        "# ty: ignore[invalid-argument-type]",
+        "# pyright: ignore",
+        "# pyright: ignore[reportArgumentType]",
+    ],
+)
+def test_anti_tamper_flags_ty_and_pyright_ignore(tmp_path: Path, comment: str) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root,
+        "tests/acceptance/test_sample.py",
+        f"def test_a():\n    x = 1  {comment}\n    assert x == 1\n",
+    )
+    assert checker.run_anti_tamper(root) == 1
+
+
 def test_anti_tamper_clean_tree_passes(tmp_path: Path) -> None:
     root = _tree(tmp_path)
     _write(root, "tests/acceptance/test_sample.py", CLEAN_PY)

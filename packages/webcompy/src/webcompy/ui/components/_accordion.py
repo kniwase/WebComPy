@@ -47,10 +47,11 @@ def Accordion(context: ComponentContext[ThemedAccordionProps]) -> Any:
     headless_props: HeadlessAccordionProps = {
         "items": props.get("items", []),  # type: ignore[typeddict-item]
         "single_open": bool(props.get("single_open", False)),
-        "on_toggle": props.get("on_toggle"),  # type: ignore[typeddict-item]
         "transition_name": "webcompy-collapse",
         "class_name": _compose_class("webcompy-accordion", props.get("class_name", "")),
         "class_trigger": "webcompy-collapse-trigger",
         "class_content": "webcompy-collapse-content",
     }
+    if (on_toggle := props.get("on_toggle")) is not None:
+        headless_props["on_toggle"] = on_toggle
     return HeadlessAccordion(headless_props)

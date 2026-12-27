@@ -1,10 +1,11 @@
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_reactive_dict, use_reactive_list, use_state
 
 
 @define_component()
-def ReactivePage(context: ComponentContext[None]):
+def ReactivePage(context: ComponentContext[RouterContext]):
     context.set_title("Signal - E2E")
 
     count = use_state(lambda: 0)

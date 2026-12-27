@@ -64,13 +64,13 @@ class TestValidateManifest:
 
     def test_entry_without_label_rejected(self) -> None:
         entry = _page({})
-        del entry["label"]  # pyright: ignore[reportGeneralTypeIssues]
+        del cast("dict[str, Any]", entry)["label"]
         with pytest.raises(WebComPyException, match="must include 'label'"):
             validate_manifest(cast("Any", [_section(cast("Any", [entry]))]))
 
     def test_entry_without_path_rejected(self) -> None:
         entry = _page({})
-        del entry["path"]  # pyright: ignore[reportGeneralTypeIssues]
+        del cast("dict[str, Any]", entry)["path"]
         with pytest.raises(WebComPyException, match="must include 'path'"):
             validate_manifest(cast("Any", [_section(cast("Any", [entry]))]))
 
@@ -183,7 +183,7 @@ class TestManifestContent:
     def test_route_children_start_with_index_route(self) -> None:
         children = route_children()
         assert children[0]["path"] == ""
-        index_ref = DOCS_INDEX["component"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+        index_ref = DOCS_INDEX.get("component")
         assert isinstance(index_ref, str)
         assert children[0]["component"].custom_element_name == _resolved_component(index_ref).custom_element_name
         assert "resources" not in children[0]

@@ -7,6 +7,7 @@ import socket
 import subprocess
 import threading
 import urllib.request
+from collections.abc import Generator
 from dataclasses import dataclass
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -132,7 +133,7 @@ def _write_test_project(project_dir: pathlib.Path) -> tuple[pathlib.Path, str]:
 
 
 @pytest.fixture(scope="module")
-def built_single_file_projects() -> _BuiltDirs:
+def built_single_file_projects() -> Generator[_BuiltDirs]:
 
     root = _resolve_tmp_dir()
     if root.exists():

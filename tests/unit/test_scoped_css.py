@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from typing import Any, cast
 
 import pytest
 
@@ -31,7 +32,9 @@ class TestScopedCssSSGOutput:
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/scoped", "component": ScopedStylePage}, mode="history")
-        app = WebComPyApp(root_component=ScopedStylePage, router=router, config=WebComPyAppConfig(base_url="/"))
+        app = WebComPyApp(
+            root_component=cast("Any", ScopedStylePage), router=router, config=WebComPyAppConfig(base_url="/")
+        )
         html_str = render_app_html(
             app,
             path="/scoped",
@@ -50,7 +53,9 @@ class TestScopedCssSSGOutput:
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/scoped", "component": ScopedStylePage}, mode="history")
-        app = WebComPyApp(root_component=ScopedStylePage, router=router, config=WebComPyAppConfig(base_url="/"))
+        app = WebComPyApp(
+            root_component=cast("Any", ScopedStylePage), router=router, config=WebComPyAppConfig(base_url="/")
+        )
         html_str = render_app_html(
             app,
             path="/scoped",
@@ -69,7 +74,7 @@ class TestScopedCssSSGOutput:
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/", "component": HomePage}, mode="history")
-        app = WebComPyApp(root_component=HomePage, router=router, config=WebComPyAppConfig(base_url="/"))
+        app = WebComPyApp(root_component=cast("Any", HomePage), router=router, config=WebComPyAppConfig(base_url="/"))
         html_str = render_app_html(
             app,
             path="/",
@@ -89,7 +94,7 @@ class TestScopedCssSSGOutput:
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/", "component": HomePage}, mode="history")
-        app = WebComPyApp(root_component=HomePage, router=router, config=WebComPyAppConfig(base_url="/"))
+        app = WebComPyApp(root_component=cast("Any", HomePage), router=router, config=WebComPyAppConfig(base_url="/"))
         html_str = render_app_html(
             app,
             path="/",
@@ -112,7 +117,7 @@ class TestScopedCssSSGOutput:
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/", "component": HomePage}, mode="history")
-        app = WebComPyApp(root_component=HomePage, router=router, config=WebComPyAppConfig(base_url="/"))
+        app = WebComPyApp(root_component=cast("Any", HomePage), router=router, config=WebComPyAppConfig(base_url="/"))
         html_str = render_app_html(
             app,
             path="/",
@@ -565,6 +570,7 @@ class TestFakeBrowserDOMPortExtended:
         head = port.query_selector("head")
         style = port.create_element("style")
         style.setAttribute("id", "test-id")
+        assert head is not None
         head.appendChild(style)
 
         result = port.get_element_by_id("test-id")
@@ -585,6 +591,7 @@ class TestFakeBrowserDOMPortExtended:
         head = port.query_selector("head")
         style = port.create_element("style")
         style.setAttribute("data-webcompy-cid", "abc123")
+        assert head is not None
         head.appendChild(style)
 
         result = port.query_selector('style[data-webcompy-cid="abc123"]')
@@ -597,6 +604,7 @@ class TestFakeBrowserDOMPortExtended:
         port = FakeBrowserDOMPort()
         head = port.query_selector("head")
         el = port.create_element("div")
+        assert head is not None
         head.appendChild(el)
 
         head2 = port.query_selector("head")

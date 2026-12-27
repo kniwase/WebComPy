@@ -7,6 +7,7 @@ import os
 import pathlib
 import sys
 import types
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -42,7 +43,7 @@ def _make_config(
     def ReloadTestRoot(_):
         return html.DIV({}, "ok")
 
-    router = Router({"path": "/", "component": ReloadTestRoot}, mode=router_mode)  # type: ignore[arg-type]
+    router = Router({"path": "/", "component": ReloadTestRoot}, mode=cast("Any", router_mode))
     app = WebComPyApp(
         root_component=ReloadTestRoot,
         router=router,
@@ -52,7 +53,7 @@ def _make_config(
     mod_path.write_text("app = None\n", encoding="utf-8")
     mod = types.ModuleType("demo_pkg.app")
     mod.__file__ = str(mod_path)
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     build_config = WebComPyBuildConfig(
         app_module=mod,
         dependencies=[],
@@ -195,7 +196,7 @@ class TestRunServerReloadDispatch:
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         mod.__file__ = str(mod_file)
-        mod.app = app  # type: ignore[attr-defined]
+        cast("Any", mod).app = app
         monkeypatch.setitem(sys.modules, "direct_pkg.direct_app", mod)
 
         captured: dict[str, object] = {}

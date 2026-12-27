@@ -28,6 +28,8 @@ class ToastRecord:
 class ToastState:
     """Queue state and dismissal handle for a Toast host."""
 
+    _remove: Callable[[str], None]
+
     def __init__(self, toasts: Signal[list[ToastRecord]], dismiss: Callable[[str], None]) -> None:
         self.toasts = toasts
         self.dismiss = dismiss
@@ -111,6 +113,6 @@ def use_toast() -> tuple[ToastPush, ToastState]:
 
     state = ToastState(toasts=toasts, dismiss=_dismiss)
     # Attach _remove for host's on_leave_end
-    state._remove = _remove  # type: ignore[attr-defined]
+    state._remove = _remove
 
     return _push, state

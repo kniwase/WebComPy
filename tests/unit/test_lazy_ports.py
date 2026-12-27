@@ -7,6 +7,7 @@ import json
 import pathlib
 import subprocess
 import sys
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -293,7 +294,7 @@ def test_deferred_fetch_middleware_and_plugin_override_precedence() -> None:
         def get_providers():
             return {FETCH_PORT_KEY: plugin_port}
 
-    app = WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig())  # pyright: ignore[reportArgumentType]
+    app = WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig())
     app._plugin_manager._plugin_classes.append(_OverrideFetchPlugin)
 
     scope = DIScope()

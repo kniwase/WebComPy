@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -119,7 +120,7 @@ class TestWebComPyAppConfig:
         import pytest
 
         with pytest.raises(TypeError, match="theme must be a dict"):
-            WebComPyAppConfig(theme="not a dict")
+            WebComPyAppConfig(theme=cast("Any", "not a dict"))
 
     def test_loading_default_is_none(self):
         config = WebComPyAppConfig()
@@ -141,18 +142,18 @@ class TestWebComPyAppConfig:
 
     def test_loading_partial_config_keeps_defaults(self):
         config = WebComPyAppConfig(loading={"mode": "content", "interaction": "passthrough"})
-        assert config.loading["mode"] == "content"
-        assert config.loading["interaction"] == "passthrough"
-        assert config.loading["stages"] is True
-        assert config.loading["reveal_delay_ms"] == 350
+        assert cast("Any", config.loading)["mode"] == "content"
+        assert cast("Any", config.loading)["interaction"] == "passthrough"
+        assert cast("Any", config.loading)["stages"] is True
+        assert cast("Any", config.loading)["reveal_delay_ms"] == 350
 
     def test_loading_dormant_false(self):
         config = WebComPyAppConfig(loading={"dormant": False})
-        assert config.loading["dormant"] is False
+        assert cast("Any", config.loading)["dormant"] is False
 
     def test_loading_messages_kept(self):
         config = WebComPyAppConfig(loading={"messages": {"runtime_download": "下載中…"}})
-        assert config.loading["messages"] == {"runtime_download": "下載中…"}
+        assert cast("Any", config.loading)["messages"] == {"runtime_download": "下載中…"}
 
     def test_loading_invalid_mode_raises(self):
         with pytest.raises(ValueError, match="mode"):
@@ -188,9 +189,9 @@ class TestWebComPyAppConfig:
 
     def test_loading_int_max_values_accepted(self):
         config = WebComPyAppConfig(loading={"reveal_delay_ms": 10000, "fade_out_ms": 10000, "timeout_seconds": 3600})
-        assert config.loading["reveal_delay_ms"] == 10000
-        assert config.loading["fade_out_ms"] == 10000
-        assert config.loading["timeout_seconds"] == 3600
+        assert cast("Any", config.loading)["reveal_delay_ms"] == 10000
+        assert cast("Any", config.loading)["fade_out_ms"] == 10000
+        assert cast("Any", config.loading)["timeout_seconds"] == 3600
 
     def test_loading_bool_rejected_for_int_keys(self):
         with pytest.raises(TypeError, match="reveal_delay_ms"):
@@ -211,12 +212,12 @@ class TestWebComPyAppConfig:
     def test_loading_messages_default_not_shared(self):
         config_a = WebComPyAppConfig(loading={})
         config_b = WebComPyAppConfig(loading={})
-        config_a.loading["messages"]["runtime_download"] = "Mutated"
-        assert config_b.loading["messages"] == {}
+        cast("Any", config_a.loading)["messages"]["runtime_download"] = "Mutated"
+        assert cast("Any", config_b.loading)["messages"] == {}
 
     def test_loading_must_be_dict(self):
         with pytest.raises(TypeError, match="loading must be a dict"):
-            WebComPyAppConfig(loading="overlay")
+            WebComPyAppConfig(loading=cast("Any", "overlay"))
 
 
 class TestWebComPyBuildConfig:
@@ -336,7 +337,7 @@ class TestLegacyAssetsFieldRemoved:
     def test_assets_kwarg_raises_typeerror(self, tmp_path):
         mod = TestWebComPyBuildConfig()._make_module(tmp_path)
         with pytest.raises(TypeError):
-            WebComPyBuildConfig(app_module=mod, assets={"foo": "bar"})
+            cast("Any", WebComPyBuildConfig)(app_module=mod, assets={"foo": "bar"})
 
 
 class TestWebComPyServerConfig:

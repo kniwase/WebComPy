@@ -7,7 +7,7 @@ import asyncio
 import pathlib
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -319,20 +319,20 @@ async def test_run_worker_binds_main_xworker_and_completes_init_handshake(monkey
             )
 
     fake_js = types.ModuleType("js")
-    fake_js.Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))  # type: ignore[attr-defined]
-    fake_js.Uint8Array = _FakeUint8Array  # type: ignore[attr-defined]
+    cast("Any", fake_js).Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))
+    cast("Any", fake_js).Uint8Array = _FakeUint8Array
 
     fake_xworker = types.SimpleNamespace(onmessage=None)
     fake_polyscript = types.ModuleType("polyscript")
-    fake_polyscript.xworker = fake_xworker  # type: ignore[attr-defined]
+    cast("Any", fake_polyscript).xworker = fake_xworker
 
     fake_pyodide = types.ModuleType("pyodide")
     fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
-    fake_pyodide_ffi.create_proxy = lambda fn: fn  # type: ignore[attr-defined]
-    fake_pyodide_ffi.to_js = lambda val, dict_converter=None: (  # type: ignore[attr-defined]
+    cast("Any", fake_pyodide_ffi).create_proxy = lambda fn: fn
+    cast("Any", fake_pyodide_ffi).to_js = lambda val, dict_converter=None: (
         dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
     )
-    fake_pyodide.ffi = fake_pyodide_ffi  # type: ignore[attr-defined]
+    cast("Any", fake_pyodide).ffi = fake_pyodide_ffi
 
     fake_main = types.ModuleType("__main__")
     monkeypatch.setitem(sys.modules, "js", fake_js)
@@ -480,7 +480,7 @@ async def test_batch_rollback_unretrieved_futures_closed_ready_and_unhashable_ca
     with pytest.raises(WebComPyException):
         await batch(
             echo_bin(client, _BytesJob(label="ok", data=b"12", buf=bytearray(b"ab"))),
-            slow_proc(client, _RangeParams(object())),  # type: ignore[arg-type]
+            slow_proc(client, _RangeParams(cast("Any", object()))),
         )
     assert client._session._in_flight == {}
 
@@ -520,10 +520,12 @@ async def test_shared_session_closed_lease_during_spawn_does_not_dispatch() -> N
     spawn_gate = asyncio.Event()
     spawned: list[_LoopbackConnection] = []
 
+    target_worker = worker
+
     class _GatedPort(WorkerPort):
-        async def spawn(self, desc: Any) -> Any:
+        async def spawn(self, worker: Any, **kwargs: Any) -> Any:
             await spawn_gate.wait()
-            conn = _LoopbackConnection(worker)
+            conn = _LoopbackConnection(target_worker)
             spawned.append(conn)
             return conn
 

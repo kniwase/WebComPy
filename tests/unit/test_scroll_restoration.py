@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -75,8 +75,8 @@ class TestBrowserHistoryPortPopHook:
         fake.window.location.hash = hash_val
         fake.window.history._state = state
         hist = BrowserHistoryPort.__new__(BrowserHistoryPort)
-        hist._browser = fake
-        HistoryPort.__init__(hist, initial, mode=mode)
+        hist._browser = cast("Any", fake)
+        HistoryPort.__init__(hist, initial, mode=cast("Any", mode))
         return fake, hist
 
     def test_pop_default_path(self, monkeypatch):
@@ -313,7 +313,7 @@ class TestScrollWithAsyncRouterView:
             {"path": "/b", "component": SlowPageB},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
         window.scrollY = 450
@@ -325,11 +325,11 @@ class TestScrollWithAsyncRouterView:
         with TestRenderer.render(RootShell, parent_scope=scope) as result:
             view = result._instance._children[0]._children[0]
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            swap_task = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
             manager.on_push("/a", "/b")
             host.run_all()
@@ -369,7 +369,7 @@ class TestScrollWithAsyncRouterView:
             {"path": "/b", "component": SlowPageB},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/a", None)
         window = FakeScrollWindow(scroll_height=5000, inner_height=1000)
         host = QueueHostPort()
@@ -380,11 +380,11 @@ class TestScrollWithAsyncRouterView:
         with TestRenderer.render(RootShell, parent_scope=scope) as result:
             view = result._instance._children[0]._children[0]
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/b", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/b", None)
             match_b = scratch.current_match.value
 
-            swap_task = asyncio.create_task(view._on_match_changed(match_b))
+            swap_task = asyncio.create_task(cast("Any", view)._on_match_changed(match_b))
             await asyncio.sleep(0)
             manager.on_push("/a", "/b")
             assert router._has_pending_view_swaps() is True
@@ -421,7 +421,7 @@ class TestScrollWithAsyncRouterView:
             {"path": "/b", "component": ShortPageB},
         ]
         hist = MockHistoryPort(mode="hash")
-        router = Router(*pages, history=hist, preload=False)
+        router = Router(*cast("Any", pages), history=hist, preload=False)
         hist.navigate("/b", None)
         window = FakeScrollWindow(scroll_height=400, inner_height=1000)
         host = QueueHostPort()
@@ -433,11 +433,11 @@ class TestScrollWithAsyncRouterView:
         with TestRenderer.render(RootShell, parent_scope=scope) as result:
             view = result._instance._children[0]._children[0]
 
-            scratch = Router(*pages, history=MockHistoryPort(mode="hash"), preload=False)
-            scratch._history.navigate("/a", None)
+            scratch = Router(*cast("Any", pages), history=MockHistoryPort(mode="hash"), preload=False)
+            cast("Any", scratch._history).navigate("/a", None)
             match_a = scratch.current_match.value
 
-            swap_task = asyncio.create_task(view._on_match_changed(match_a))
+            swap_task = asyncio.create_task(cast("Any", view)._on_match_changed(match_a))
             await asyncio.sleep(0)
             manager.on_pop("/b", "/a")
             host.run_all()

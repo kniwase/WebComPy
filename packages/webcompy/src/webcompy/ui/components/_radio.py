@@ -41,9 +41,7 @@ def Radio(context: ComponentContext[RadioProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessRadioProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
         "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
         "option_value": props.get("option_value", ""),
         "name": props.get("name", ""),
         "id": props.get("id", ""),
@@ -51,6 +49,10 @@ def Radio(context: ComponentContext[RadioProps]) -> Any:
         "disabled": props.get("disabled", False),
         "class_name": join_classes("webcompy-radio", props.get("class_name", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
     return HeadlessRadio(headless_props)  # type: ignore[call-arg]
 
 
@@ -89,9 +91,7 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
     """
     props = context.props or {}
     headless_props: HeadlessRadioGroupProps = {
-        "field": props.get("field"),  # type: ignore[typeddict-item]
         "value": props.get("value"),  # type: ignore[typeddict-item]
-        "on_change": props.get("on_change"),  # type: ignore[typeddict-item]
         "options": props.get("options", []),  # type: ignore[typeddict-item]
         "legend": props.get("legend", ""),
         "id": props.get("id", ""),
@@ -103,4 +103,8 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
         "class_label": join_classes("webcompy-radio-group-item", props.get("class_label", "")),
         "class_legend": join_classes("webcompy-radio-group-legend", props.get("class_legend", "")),
     }
+    if (field := props.get("field")) is not None:
+        headless_props["field"] = field
+    if (on_change := props.get("on_change")) is not None:
+        headless_props["on_change"] = on_change
     return HeadlessRadioGroup(headless_props)  # type: ignore[call-arg]

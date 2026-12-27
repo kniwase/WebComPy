@@ -5,12 +5,13 @@ from typing import Any
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.forms import min_length, required, use_field, use_form
+from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_state
 from webcompy.ui import Checkbox, FormField, Input, RadioGroup, Select, Switch, Textarea
 
 
 @define_component()
-def UiFormControlsPage(context: ComponentContext[None]) -> Any:
+def UiFormControlsPage(context: ComponentContext[RouterContext]) -> Any:
     """E2E page for ui form controls."""
 
     context.set_title("UI Form Controls - E2E")

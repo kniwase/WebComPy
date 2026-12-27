@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat
@@ -5,7 +7,7 @@ from webcompy.signal import use_reactive_list, use_state
 
 
 @define_component()
-def KeyedRepeatPage(context: ComponentContext[None]):
+def KeyedRepeatPage(context: ComponentContext[Any]):
     context.set_title("Keyed Repeat - E2E")
 
     items = use_reactive_list(lambda: [])

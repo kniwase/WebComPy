@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp, WebComPyAppConfig
@@ -198,7 +198,7 @@ def LocalSqliteAnalyticsDemo(_: ComponentContext[None]):
         agg_status.value = "Running 3 regional queries in parallel via WorkerPoolExecutor P2P channels..."
         targets = ("americas", "emea", "apac")
         futures = [executor.submit(aggregate_region_via_peer, region) for region in targets]
-        results: list[RegionAggregate] = [await fut async for fut in as_completed(futures)]
+        results: list[RegionAggregate] = [cast("Any", await fut) async for fut in as_completed(futures)]
         results.sort(key=lambda r: targets.index(r.region))
         aggregates.value = results
         total_all = sum(r.total_cents for r in results)

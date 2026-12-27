@@ -86,15 +86,15 @@ def _plain_with_iterable_annotation(p: AddParams) -> Iterator[int]:
     return iter([1, 2])
 
 
-async def _async_gen_with_sync_annotation(p: AddParams) -> Iterator[int]:
+async def _async_gen_with_sync_annotation(p: AddParams) -> Iterator[int]:  # ty: ignore[invalid-generator-return-type]
     yield 1
 
 
-def _sync_gen_with_async_annotation(p: AddParams) -> AsyncIterator[int]:
+def _sync_gen_with_async_annotation(p: AddParams) -> AsyncIterator[int]:  # ty: ignore[invalid-generator-return-type]
     yield 1
 
 
-def _gen_with_non_iterable_annotation(p: AddParams) -> int:
+def _gen_with_non_iterable_annotation(p: AddParams) -> int:  # ty: ignore[invalid-generator-return-type]
     yield 1  # type: ignore[misc]
 
 
@@ -394,7 +394,9 @@ class TestSubscriptionBind:
             yield 1
 
         registry.bind(sub, _ticker)
-        assert registry.get_subscription("ticker").replay_size == 10  # type: ignore[union-attr]
+        sub = registry.get_subscription("ticker")
+        assert sub is not None
+        assert sub.replay_size == 10
 
     def test_element_mismatch_rejected(self) -> None:
         registry = ProcedureRegistry()

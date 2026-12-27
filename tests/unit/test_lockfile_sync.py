@@ -1,4 +1,5 @@
 import types
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -443,7 +444,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=["numpy"],
         )
         resolve_dependencies(build_config)
@@ -458,7 +459,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
         )
         with patch("webcompy_cli._lockfile_sync.discover_project_root", return_value=tmp_path):
@@ -474,7 +475,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
             dependencies_from="browser",
         )
@@ -486,7 +487,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "no_project" / "my_app"
         app_dir.mkdir(parents=True)
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
         )
         with pytest.raises(WebComPyCliException, match=r"pyproject\.toml"):
@@ -501,7 +502,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
             dependencies_from="dev",
         )
@@ -520,7 +521,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
         )
         with patch("webcompy_cli._lockfile_sync.discover_project_root", return_value=tmp_path):
@@ -536,7 +537,7 @@ class TestResolveDependencies:
         app_dir = tmp_path / "my_app"
         app_dir.mkdir()
         build_config = WebComPyBuildConfig(
-            app_module=_FakeModule(app_dir),
+            app_module=cast("Any", _FakeModule(app_dir)),
             dependencies=None,
             dependencies_from="browser",
             lockfile_sync_config=LockfileSyncConfig(sync_group="deps"),
@@ -714,7 +715,7 @@ class TestWorkerLockfileSyncAndCommands:
         app.workers.register(WebWorker("chart", script="chart.py"))
         fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
         cfg = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(dependencies=["numpy"])},
         )
@@ -755,7 +756,7 @@ class TestWorkerLockfileSyncAndCommands:
         app.workers.register(WebWorker("chart", script="chart.py"))
         fake_mod = types.SimpleNamespace(__file__=str(pkg_dir / "app.py"), app=app)
         cfg = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"   ": WorkerBuildConfig(dependencies=["numpy"])},
         )
@@ -816,7 +817,7 @@ class TestWorkerExternalPackageLayout:
         (flat_root / "pyproject.toml").write_text('[project]\nname = "ext-flat"\n')
 
         cfg = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={
                 "direct": WorkerBuildConfig(package_path="../ext_direct"),
@@ -880,7 +881,7 @@ class TestWorkerExternalPackageLayout:
         (child_dir / "__init__.py").write_text("", encoding="utf-8")
         for bad_path in [".", "./nested_worker", ".."]:
             cfg = WebComPyBuildConfig(
-                fake_mod,
+                cast("Any", fake_mod),
                 dependencies=[],
                 workers={"chart": WorkerBuildConfig(package_path=bad_path)},
             )
@@ -892,7 +893,7 @@ class TestWorkerExternalPackageLayout:
         wc_dir.mkdir()
         (wc_dir / "__init__.py").write_text("", encoding="utf-8")
         cfg_wc = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path=wc_dir)},
         )
@@ -904,7 +905,7 @@ class TestWorkerExternalPackageLayout:
         dup_app_dir.mkdir(parents=True)
         (dup_app_dir / "__init__.py").write_text("", encoding="utf-8")
         cfg_dup = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path=dup_app_dir)},
         )
@@ -917,7 +918,7 @@ class TestWorkerExternalPackageLayout:
         (native_dir / "__init__.py").write_text("", encoding="utf-8")
         (native_dir / "_fast.cpython-312-x86_64-linux-gnu.so").write_bytes(b"\x7fELF")
         cfg_native = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path=native_dir)},
         )
@@ -962,7 +963,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
 
         # Default [project.dependencies] with automatic filtering
         cfg_default = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj")},
         )
@@ -972,7 +973,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
 
         # Optional group [project.optional-dependencies.browser] from worker pyproject.toml
         cfg_group = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies_from="browser")},
         )
@@ -982,7 +983,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
 
         # Explicit dependencies override worker pyproject.toml
         cfg_override = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies=["matplotlib"])},
         )
@@ -990,7 +991,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
 
         # Missing optional group fails fast
         cfg_bad_group = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_worker_proj", dependencies_from="missing")},
         )
@@ -1035,7 +1036,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
             },
         )
         cfg = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_chart_proj")},
         )
@@ -1057,7 +1058,7 @@ class TestWorkerExternalPackageDependenciesAndSync:
         # End-to-end lock_command --sync without main pyproject.toml
         save_lockfile(lockfile, app_dir / "webcompy-lock.json")
         cfg_opt = WebComPyBuildConfig(
-            fake_mod,
+            cast("Any", fake_mod),
             dependencies=[],
             workers={"chart": WorkerBuildConfig(package_path="../ext_chart_proj", dependencies_from="browser")},
         )

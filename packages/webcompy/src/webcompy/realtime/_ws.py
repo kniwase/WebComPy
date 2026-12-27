@@ -6,7 +6,7 @@ import dataclasses
 import warnings
 import weakref
 from collections.abc import AsyncIterator, Callable
-from typing import TYPE_CHECKING, Any, TypeVar, overload
+from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 
 from webcompy.aio._stream import _StreamQueue
 from webcompy.di._keys import _REALTIME_CONNECTION_REGISTRY_KEY
@@ -362,17 +362,20 @@ def _use_websocket_binary(
     reconnect_max_attempts: int | None = None,
     buffer_while_disconnected: bool = False,
 ) -> _BinaryWebSocketHandle:
-    return _open_websocket(  # type: ignore[return-value]
-        url,
-        protocols=protocols,
-        max_queue=max_queue,
-        reconnect=reconnect,
-        reconnect_base_delay=reconnect_base_delay,
-        reconnect_max_delay=reconnect_max_delay,
-        reconnect_max_attempts=reconnect_max_attempts,
-        buffer_while_disconnected=buffer_while_disconnected,
-        accept_binary=True,
-        warn_on_noop=False,
+    return cast(
+        "_BinaryWebSocketHandle",
+        _open_websocket(
+            url,
+            protocols=protocols,
+            max_queue=max_queue,
+            reconnect=reconnect,
+            reconnect_base_delay=reconnect_base_delay,
+            reconnect_max_delay=reconnect_max_delay,
+            reconnect_max_attempts=reconnect_max_attempts,
+            buffer_while_disconnected=buffer_while_disconnected,
+            accept_binary=True,
+            warn_on_noop=False,
+        ),
     )
 
 

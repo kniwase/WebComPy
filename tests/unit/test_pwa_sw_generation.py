@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -231,7 +232,9 @@ class TestGenerateSW:
     def test_config_hash_rotates_with_precache(self):
         def version_of(entries: list[str]) -> str:
             sw = self._sw(entries=entries)
-            return re.search(r'"version":"([^"]+)"', sw).group(1)
+            m = re.search(r'"version":"([^"]+)"', sw)
+            assert m is not None
+            return m.group(1)
 
         a = version_of(["./", "index.html"])
         b = version_of(["./", "index.html", "page/index.html"])
@@ -281,7 +284,7 @@ class TestServiceWorkerSourceValidity:
 def _make_app(base_url: str = "/"):
     from webcompy.app import WebComPyApp, WebComPyAppConfig
 
-    return WebComPyApp(root_component=lambda _: None, config=WebComPyAppConfig(base_url=base_url))
+    return WebComPyApp(root_component=cast("Any", lambda _: None), config=WebComPyAppConfig(base_url=base_url))
 
 
 def _make_build_config(tmp_path: Path, pwa: PWAConfig) -> object:
@@ -292,8 +295,8 @@ def _make_build_config(tmp_path: Path, pwa: PWAConfig) -> object:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_ephemeral_sw", mod_path)
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     spec.loader.exec_module(mod)
     from webcompy_cli.config import WebComPyBuildConfig
 

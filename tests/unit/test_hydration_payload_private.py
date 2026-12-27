@@ -5,6 +5,7 @@ import html as html_module
 import inspect
 import json
 import zlib
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from webcompy.aio._async_result import AsyncResult, AsyncState
@@ -125,7 +126,7 @@ class TestTransferPayload:
 
     def test_none_values_preserved_across_sections_without_warnings(self, caplog):
         payload = TransferPayload(
-            fetches={"/empty": TransferFetchEntry(status_code=204, headers={}, body=None)},  # type: ignore[arg-type]
+            fetches={"/empty": TransferFetchEntry(status_code=204, headers={}, body=cast("Any", None))},
             async_results={
                 "cmp-none": TransferAsyncResultEntry(state="success", data=None),
             },

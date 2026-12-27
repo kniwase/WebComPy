@@ -1,14 +1,17 @@
 """Overlay components E2E page."""
 
+from typing import Any, cast
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
+from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
 from webcompy.ui.composables import use_toast
 
 
 @define_component()
-def OverlayPage(context: ComponentContext[None]):
+def OverlayPage(context: ComponentContext[RouterContext]):
     """E2E page for overlay components."""
 
     context.set_title("Overlay - E2E")
@@ -69,14 +72,17 @@ def OverlayPage(context: ComponentContext[None]):
             {"data-testid": "dropdown-wrapper"},
             Dropdown(
                 {"open": dropdown_open, "on_close": _close_dropdown},
-                slots={
-                    "trigger": lambda: "Dropdown Trigger",
-                    "default": lambda: [
-                        html.LI({"role": "menuitem", "data-testid": "dropdown-item-1"}, "Item 1"),
-                        html.LI({"role": "menuitem", "data-testid": "dropdown-item-2"}, "Item 2"),
-                        html.LI({"role": "menuitem", "data-testid": "dropdown-item-3"}, "Item 3"),
-                    ],
-                },
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Dropdown Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem", "data-testid": "dropdown-item-1"}, "Item 1"),
+                            html.LI({"role": "menuitem", "data-testid": "dropdown-item-2"}, "Item 2"),
+                            html.LI({"role": "menuitem", "data-testid": "dropdown-item-3"}, "Item 3"),
+                        ],
+                    },
+                ),
             ),
         ),
         html.DIV(
@@ -85,24 +91,30 @@ def OverlayPage(context: ComponentContext[None]):
                 {"data-testid": "dropdown-a"},
                 Dropdown(
                     {"open": dropdown_a_open, "on_close": _close_dropdown_a},
-                    slots={
-                        "trigger": lambda: "Dropdown A",
-                        "default": lambda: [
-                            html.LI({"role": "menuitem", "data-testid": "dropdown-a-item"}, "A Item"),
-                        ],
-                    },
+                    slots=cast(
+                        "Any",
+                        {
+                            "trigger": lambda: "Dropdown A",
+                            "default": lambda: [
+                                html.LI({"role": "menuitem", "data-testid": "dropdown-a-item"}, "A Item"),
+                            ],
+                        },
+                    ),
                 ),
             ),
             html.DIV(
                 {"data-testid": "dropdown-b"},
                 Dropdown(
                     {"open": dropdown_b_open, "on_close": _close_dropdown_b},
-                    slots={
-                        "trigger": lambda: "Dropdown B",
-                        "default": lambda: [
-                            html.LI({"role": "menuitem", "data-testid": "dropdown-b-item"}, "B Item"),
-                        ],
-                    },
+                    slots=cast(
+                        "Any",
+                        {
+                            "trigger": lambda: "Dropdown B",
+                            "default": lambda: [
+                                html.LI({"role": "menuitem", "data-testid": "dropdown-b-item"}, "B Item"),
+                            ],
+                        },
+                    ),
                 ),
             ),
         ),

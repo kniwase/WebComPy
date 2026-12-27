@@ -7,7 +7,15 @@ from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
 from webcompy.elements import button, div, h1, h2, input_, li, p, span, ul
-from webcompy.ports import FetchMiddleware, FetchNext, FetchRequest, FetchStream, Response, add_fetch_middleware
+from webcompy.ports import (
+    ByteFetchStream,
+    FetchMiddleware,
+    FetchNext,
+    FetchRequest,
+    FetchStream,
+    Response,
+    add_fetch_middleware,
+)
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import ReactiveList, use_reactive_list, use_state
 
@@ -35,7 +43,7 @@ def create_notes_mock() -> FetchMiddleware:
         {"id": 2, "title": "Validate response with dataclass", "tag": "schema"},
     ]
 
-    async def notes_mock(request: FetchRequest, next: FetchNext) -> Response | FetchStream:
+    async def notes_mock(request: FetchRequest, next: FetchNext) -> Response | FetchStream | ByteFetchStream:
         path = request.url.split("?", 1)[0]
         raw_body = request.body.decode("utf-8") if isinstance(request.body, bytes) else (request.body or "{}")
         if path == "/api/notes" and request.method == "GET":
@@ -67,7 +75,7 @@ def create_notes_mock() -> FetchMiddleware:
 def create_trace_middleware(trace_log: ReactiveList[str]) -> FetchMiddleware:
     counter = 0
 
-    async def trace_middleware(request: FetchRequest, next: FetchNext) -> Response | FetchStream:
+    async def trace_middleware(request: FetchRequest, next: FetchNext) -> Response | FetchStream | ByteFetchStream:
         nonlocal counter
         counter += 1
         trace_id = f"trace-{counter}"

@@ -95,12 +95,12 @@ Verification specification for `rpc-contracts`: each requirement traces exactly 
 
 - **Traces**: `REQ-RPCCON-008`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `contract`; heterogeneous order, hook delegation, unsupported custom transport, return_exceptions, empty, mixed transports, streaming and subscription rejection
-- **Pass-Criteria**: SHALL hold exactly: results return in input order from one payload; `return_exceptions=True` returns `(value, RpcError)`; empty returns `()` with zero I/O; unsupported custom transports and invalid inputs each raise `RpcError`.
+- **Boundary-Classes**: order, hooks, unsupported transport, `return_exceptions`, empty, mixed/stream/sub, `ty` overloads
+- **Pass-Criteria**: SHALL hold: order from one payload; `return_exceptions=True` returns `(value, RpcError)`; empty returns `()`; invalid inputs raise `RpcError`; `ty` passes `assert_type` with zero ignores.
 
 #### Scenario: Traced requirement 008 holds
 
-- **WHEN** heterogeneous, hook-based, unsupported-transport, failing, empty, mixed, streaming, and subscription inputs are passed to `batch`
+- **WHEN** heterogeneous, hook-based, unsupported-transport, failing, empty, mixed, streaming, and subscription inputs are passed to `batch` and `ty` checks the static `assert_type` fixtures
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: bind validation verification [TEST-RPCCON-009]

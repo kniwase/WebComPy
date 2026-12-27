@@ -1,3 +1,5 @@
+from typing import Any
+
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import raw as html
 from webcompy.elements import repeat, switch
@@ -5,7 +7,7 @@ from webcompy.signal import use_computed, use_reactive_list, use_state
 
 
 @define_component()
-def NestedDynamicPage(context: ComponentContext[None]):
+def NestedDynamicPage(context: ComponentContext[Any]):
     context.set_title("Nested Dynamic - E2E")
 
     view_mode = use_state(lambda: "list")

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from tests.unit.conftest import FakeDOMNode
@@ -30,8 +32,9 @@ class TestUnkeyedForRefreshPreservesFollowingSibling:
             assert [b.textContent for b in result.query_selector_all("b")] == ["x", "y"]
             items.append("z")
             assert [b.textContent for b in result.query_selector_all("b")] == ["x", "y", "z"]
-            assert result.query_selector("span").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "tail"
             div = result.query_selector("div")
+            assert div is not None
             assert [c.nodeName for c in div.childNodes] == ["B", "B", "B", "SPAN"]
 
 
@@ -50,8 +53,9 @@ class TestKeyedDictRepeatPreservesFollowingSibling:
             assert [b.textContent for b in result.query_selector_all("b")] == ["a=1", "b=2"]
             d["c"] = 3
             assert [b.textContent for b in result.query_selector_all("b")] == ["a=1", "b=2", "c=3"]
-            assert result.query_selector("span").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "tail"
             div = result.query_selector("div")
+            assert div is not None
             assert [c.nodeName for c in div.childNodes] == ["B", "B", "B", "SPAN"]
 
 
@@ -67,15 +71,15 @@ class TestIfBranchTogglePreservesFollowingSibling:
             )
 
         with TestRenderer.render(BranchPage) as result:
-            assert result.query_selector("span").textContent == "on"
-            assert result.query_selector("p").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "on"
+            assert cast("Any", result.query_selector("p")).textContent == "tail"
             flag.value = False
-            assert result.query_selector("em").textContent == "off"
+            assert cast("Any", result.query_selector("em")).textContent == "off"
             assert result.query_selector("span") is None
-            assert result.query_selector("p").textContent == "tail"
+            assert cast("Any", result.query_selector("p")).textContent == "tail"
             flag.value = True
-            assert result.query_selector("span").textContent == "on"
-            assert result.query_selector("p").textContent == "tail"
+            assert cast("Any", result.query_selector("span")).textContent == "on"
+            assert cast("Any", result.query_selector("p")).textContent == "tail"
 
 
 class _FakeRootElement(Element):
@@ -86,7 +90,7 @@ class _FakeRootElement(Element):
 class TestMarkdownForRefreshPreservesFollowingSibling:
     @pytest.mark.asyncio
     async def test_following_sibling_preserved_after_append_from_empty(self, fake_browser_full):
-        _active_di_scope.get().provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        cast("Any", _active_di_scope.get()).provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
         items = ReactiveList([])
         mfe = MarkdownForElement(["item"], "items", "- {{ item }}", {"items": items})
         parent = _FakeRootElement("div", {}, {}, None, None)

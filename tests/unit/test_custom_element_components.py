@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from typing import Any, cast
 
 import pytest
 
@@ -176,7 +177,7 @@ class TestFlexibleNaming:
             return html.DIV({}, "card")
 
         with pytest.raises(WebComPyComponentException, match="parentheses"):
-            define_component(UserCard)
+            define_component(cast("Any", UserCard))
 
     def test_redecorating_a_generator_rejected(self) -> None:
         @define_component()
@@ -184,7 +185,7 @@ class TestFlexibleNaming:
             return html.DIV({}, "card")
 
         with pytest.raises(WebComPyComponentException, match="component definition"):
-            define_component("other-card")(UserCard)
+            define_component("other-card")(cast("Any", UserCard))
 
     def test_redecorating_a_marked_function_rejected(self) -> None:
         definition = self._definition_named("UserCard")
@@ -244,24 +245,24 @@ class TestDisplayArgument:
     @pytest.mark.parametrize("value", ["bolck", "BLOCK", "inline-flexx", "grid ", "table"])
     def test_invalid_display_value_rejected(self, value: str) -> None:
         with pytest.raises(WebComPyComponentException, match="Invalid display"):
-            define_component("user-card", display=value)  # type: ignore[arg-type]
+            define_component("user-card", display=cast("Any", value))
 
     def test_invalid_display_value_lists_values_in_declared_order(self) -> None:
         with pytest.raises(WebComPyComponentException) as exc_info:
-            define_component("user-card", display="bolck")  # type: ignore[arg-type]
+            define_component("user-card", display=cast("Any", "bolck"))
         expected = "contents, block, inline, inline-block, flex, inline-flex, grid, inline-grid, flow-root"
         assert expected in str(exc_info.value)
 
     def test_unhashable_display_value_rejected(self) -> None:
         with pytest.raises(WebComPyComponentException, match="Invalid display"):
-            define_component("user-card", display=[])  # type: ignore[arg-type]
+            define_component("user-card", display=cast("Any", []))
 
     @pytest.mark.parametrize(
         "value",
         ["contents", "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "flow-root"],
     )
     def test_valid_display_values_accepted(self, value: str) -> None:
-        @define_component("user-card", display=value)  # type: ignore[arg-type]
+        @define_component("user-card", display=cast("Any", value))
         def UserCard(context: ComponentContext[None]):
             return html.DIV({}, "card")
 
@@ -395,7 +396,7 @@ class TestNamedComponentRendering:
 
         @define_component()
         def OuterCard(context: ComponentContext[None]):
-            return html.DIV({}, InnerCard({}))
+            return html.DIV({}, InnerCard(cast("Any", {})))
 
         with TestRenderer.render(OuterCard) as result:
             assert result.query_selector("outer-card") is not None
@@ -416,7 +417,7 @@ class TestNamedComponentRendering:
             items = use_reactive_list(lambda: [{"id": "1"}, {"id": "2"}])
             return html.UL(
                 {},
-                repeat(items, lambda item, k: ItemCard({}), key=lambda item: item["id"]),
+                repeat(items, lambda item, k: ItemCard(cast("Any", {})), key=lambda item: item["id"]),
             )
 
         with TestRenderer.render(ListPage) as result:
@@ -480,7 +481,7 @@ class TestObservedAttributeProps:
 
         @define_component(observed_attributes=("theme-color",))
         def E2eCard(context: ComponentContext[None]):
-            seen.append(context.props["theme_color"])
+            seen.append(cast("Any", context.props)["theme_color"])
             return html.DIV({}, "card")
 
         with TestRenderer.render(E2eCard):
@@ -492,7 +493,7 @@ class TestObservedAttributeProps:
 
         @define_component(observed_attributes=("theme-color",))
         def E2eCard(context: ComponentContext[None]):
-            return html.SPAN({}, str(context.props["label"]))
+            return html.SPAN({}, str(cast("Any", context.props)["label"]))
 
         @define_component()
         def TestRoot(context: ComponentContext[None]):
@@ -502,7 +503,7 @@ class TestObservedAttributeProps:
         ctx = app.create_render_context("/")
         try:
             with ctx.di_scope:
-                instance = E2eCard({"label": "hello"})
+                instance = E2eCard(cast("Any", {"label": "hello"}))
                 instance._ensure_setup()
             assert instance._observed_props is not None
             assert instance._observed_props.value["label"] == "hello"
@@ -513,7 +514,7 @@ class TestObservedAttributeProps:
     def test_observed_props_are_reactive_dict(self) -> None:
         @define_component(observed_attributes=("theme-color",))
         def E2eCard(context: ComponentContext[None]):
-            return html.SPAN({}, str(context.props["theme_color"]))
+            return html.SPAN({}, str(cast("Any", context.props)["theme_color"]))
 
         with TestRenderer.render(E2eCard) as result:
             assert result._instance._observed_props is not None
@@ -526,7 +527,7 @@ class TestObservedAttributeProps:
         with TestRenderer.render(MyCard) as result:
             node = result._instance._node_cache
             assert node is not None
-            adopted = MyCard({"theme_color": "dark"})
+            adopted = MyCard(cast("Any", {"theme_color": "dark"}))
             adopted._adopt_node(node)
             assert adopted._observed_props is not None
             assert adopted._observed_props.value["theme_color"] == "dark"
@@ -540,7 +541,7 @@ class TestObservedAttributeProps:
             node = result._instance._node_cache
             assert node is not None
             node.setAttribute("theme-color", "light")
-            adopted = MyCard({"theme_color": "dark"})
+            adopted = MyCard(cast("Any", {"theme_color": "dark"}))
             adopted._adopt_node(node)
             assert adopted._observed_props is not None
             assert adopted._observed_props.value["theme_color"] == "light"
@@ -551,7 +552,7 @@ class TestObservedAttributeProps:
 
         @define_component(observed_attributes=("theme-color",))
         def E2eCard(context: ComponentContext[None]):
-            return html.SPAN({}, str(context.props["label"]))
+            return html.SPAN({}, str(cast("Any", context.props)["label"]))
 
         @define_component()
         def TestRoot(context: ComponentContext[None]):
@@ -562,7 +563,7 @@ class TestObservedAttributeProps:
         ctx = app.create_render_context("/")
         try:
             with ctx.di_scope:
-                instance = E2eCard(caller_props)
+                instance = E2eCard(cast("Any", caller_props))
                 instance._ensure_setup()
             assert instance._observed_props is not None
             assert instance._observed_props is not caller_props
@@ -587,7 +588,7 @@ class TestObservedAttributeProps:
         ctx = app.create_render_context("/")
         try:
             with ctx.di_scope, pytest.raises(WebComPyComponentException, match="mapping props"):
-                E2eCard("not-a-mapping")._ensure_setup()
+                E2eCard(cast("Any", "not-a-mapping"))._ensure_setup()
         finally:
             ctx.dispose()
 
@@ -597,7 +598,7 @@ class TestCustomElementPorts:
         from webcompy.ports import CustomElementPort
 
         with pytest.raises(TypeError):
-            CustomElementPort()  # type: ignore[abstract]
+            cast("Any", CustomElementPort)()
 
     def test_port_importable_from_ports(self) -> None:
         from webcompy.ports import CUSTOM_ELEMENT_PORT_KEY, CustomElementPort
@@ -611,14 +612,14 @@ class TestCustomElementPorts:
         port = ServerCustomElementPort()
         port.ensure_defined("my-card", ("theme-color",), "key")
         binding = port.bind(
-            None,  # type: ignore[arg-type]
+            cast("Any", None),
             observed_attributes=(),
             on_connected=lambda: None,
             on_disconnected=lambda: None,
             on_attribute_changed=lambda name, value: None,
         )
         binding.dispose()
-        assert port.is_document_connected(None) is False  # type: ignore[arg-type]
+        assert port.is_document_connected(cast("Any", None)) is False
 
     def test_fake_port_records_calls(self) -> None:
         from webcompy_testing import FakeCustomElementPort
@@ -1072,8 +1073,8 @@ class TestComponentBindingLifecycle:
         with TestRenderer.render(TestRoot) as result:
             card = captured[0]
             fired: list[str] = []
-            card._property["on_unmounted"] = lambda: fired.append("unmounted")
-            card._mount_delivered = True
+            cast("Any", card)._property["on_unmounted"] = lambda: fired.append("unmounted")
+            cast("Any", card)._mount_delivered = True
             result._instance._remove_element()
             assert fired == ["unmounted"]
 

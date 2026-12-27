@@ -17,7 +17,7 @@ class _ScriptedFetchPort(FetchPort):
         *,
         method: str = "GET",
         headers: dict[str, str] | None = None,
-        body: str | None = None,
+        body: str | bytes | None = None,
     ) -> Response:
         return self.response
 
@@ -114,7 +114,7 @@ class TestDefaultStream:
     @pytest.mark.asyncio
     @pytest.mark.spec("TEST-PORT-023")
     async def test_method_headers_and_body_are_forwarded(self) -> None:
-        captured: list[tuple[str, str, dict[str, str] | None, str | None]] = []
+        captured: list[tuple[str, str, dict[str, str] | None, str | bytes | None]] = []
 
         class _CapturingPort(FetchPort):
             async def fetch(
@@ -123,7 +123,7 @@ class TestDefaultStream:
                 *,
                 method: str = "GET",
                 headers: dict[str, str] | None = None,
-                body: str | None = None,
+                body: str | bytes | None = None,
             ) -> Response:
                 captured.append((url, method, headers, body))
                 return Response(text="ok", headers={}, status_code=200, status_text="OK", ok=True)

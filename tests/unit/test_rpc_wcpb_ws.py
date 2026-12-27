@@ -6,7 +6,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from starlette.testclient import TestClient
@@ -266,7 +266,7 @@ async def test_ws_stream_backpressure_does_not_starve_ping_or_cancel() -> None:
         "server": ("testserver", 80),
         "subprotocols": [],
     }
-    server_task = asyncio.create_task(app(scope, receive, send))
+    server_task = asyncio.create_task(app(scope, receive, cast("Any", send)))
     try:
         inbound.put_nowait({"type": "websocket.connect"})
         await asyncio.wait_for(accepted.wait(), timeout=2.0)
@@ -457,7 +457,7 @@ async def test_ws_binary_subscription_params_rejoin_and_type_separation() -> Non
             "server": ("testserver", 80),
             "subprotocols": [],
         }
-        task = asyncio.create_task(app(scope, receive, send))
+        task = asyncio.create_task(app(scope, receive, cast("Any", send)))
         decoded_msgs: list[Any] = []
         try:
             inbound.put_nowait({"type": "websocket.connect"})
@@ -844,7 +844,7 @@ async def test_ws_stream_error_fallback_when_connection_send_cannot_serialize() 
         pass
 
     reg = ProcedureRegistry()
-    reg.meta_encoders[_BadObj] = ("bad", lambda v: v, lambda v: v)
+    cast("Any", reg.meta_encoders)[_BadObj] = ("bad", lambda v: v, lambda v: v)
 
     fail_proc = StreamingProcedure("fail_unserializable_err", WsScalarReq, int)
 
@@ -894,7 +894,7 @@ async def test_ws_stream_item_serialization_failure_emits_stream_error() -> None
     from webcompy_server.rpc._subscriptions import _Connection
 
     reg = ProcedureRegistry()
-    reg.meta_encoders[_WsBadItem] = ("bad_item", lambda v: v, lambda v: v)
+    cast("Any", reg.meta_encoders)[_WsBadItem] = ("bad_item", lambda v: v, lambda v: v)
 
     item_proc = StreamingProcedure("yield_unserializable_item", WsScalarReq, _WsBadItem)
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from typing import Any, cast
 
 import pytest
 
@@ -337,7 +338,7 @@ class TestSuspenseAsyncContext:
                 def __init__(self):
                     self._children = [child]
 
-            payload = collect_transfer_data(_FakeRoot())
+            payload = collect_transfer_data(cast("Any", _FakeRoot()))
             component_id = child._property.get("transfer_id", "")
             assert component_id in payload.async_results
             assert payload.async_results[component_id].state == "success"
@@ -666,7 +667,7 @@ class TestSuspenseAsyncSetupFailureCleanup:
                 children=lambda: SlowChild(None),
             )
             parent = _DummyParent(VirtualDOMNode("div"))
-            el._parent = parent
+            el._parent = cast("Any", parent)
             el._node_idx = 0
             await el._render()
             scheduler = scope.inject(ASYNC_SCHEDULER_PORT_KEY)
@@ -895,10 +896,10 @@ class TestAsyncComponentDIScope:
         with TestRenderer.render(StaggeredWrapper):
             assert seen["A"] is None
             assert seen["B"] == "B-value"
-            assert holder["A"]._child_di_scope is None  # type: ignore[attr-defined]
-            b_scope = holder["B"]._child_di_scope  # type: ignore[attr-defined]
+            assert cast("Any", holder["A"])._child_di_scope is None
+            b_scope = cast("Any", holder["B"])._child_di_scope
             assert b_scope is not None
-            holder["A"]._remove_element()  # type: ignore[attr-defined]
+            cast("Any", holder["A"])._remove_element()
             assert b_scope._disposed is False
 
     def test_non_providing_parent_does_not_steal_sync_child_scope(self):
@@ -922,11 +923,11 @@ class TestAsyncComponentDIScope:
 
         with TestRenderer.render(NonProvidingParent) as result:
             assert seen["value"] == "child-value"
-            assert result._instance._child_di_scope is None
-            child_scope = holder["child"]._child_di_scope  # type: ignore[attr-defined]
+            assert cast("Any", result._instance)._child_di_scope is None
+            child_scope = cast("Any", holder["child"])._child_di_scope
             assert child_scope is not None
             assert child_scope._disposed is False
-            holder["child"]._remove_element()  # type: ignore[attr-defined]
+            cast("Any", holder["child"])._remove_element()
             assert child_scope._disposed is True
 
     def test_async_child_falls_back_to_app_di_scope_when_active_missing(self):

@@ -578,7 +578,7 @@ async def batch[R1, R2, R3, R4, R5, R6](
 async def batch(*calls: RpcCall[Any, Any], return_exceptions: Literal[True]) -> tuple[Any | RpcError, ...]: ...
 
 
-async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> tuple[Any, ...]:  # pyright: ignore[reportInconsistentOverload]
+async def batch(*calls: RpcCall[Any, Any], return_exceptions: bool = False) -> tuple[Any, ...]:
     """Await several RPC calls issued through the same transport and return their results.
 
     ``return_exceptions=False`` (default) propagates the first failure; with
@@ -740,14 +740,14 @@ async def notify() -> None: ...
 
 
 @overload
-async def notify(call1: RpcCall[Any, Any]) -> None: ...
+async def notify(call1: RpcCall[Any, Any], /) -> None: ...
 
 
 @overload
-async def notify(call1: RpcCall[Any, Any], call2: RpcCall[Any, Any], *calls: RpcCall[Any, Any]) -> None: ...
+async def notify(call1: RpcCall[Any, Any], call2: RpcCall[Any, Any], /, *calls: RpcCall[Any, Any]) -> None: ...
 
 
-async def notify(*calls: RpcCall[Any, Any]) -> None:  # pyright: ignore[reportInconsistentOverload]
+async def notify(*calls: RpcCall[Any, Any]) -> None:
     """Send JSON-RPC notifications for the given calls without waiting.
 
     Args:

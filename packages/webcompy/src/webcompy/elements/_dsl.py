@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast, overload
 
@@ -675,14 +675,18 @@ def slot(name: str, /) -> SlotEntry: ...
 
 
 @overload
-def slot(name: str, generator: NodeGenerator, /) -> SlotEntry: ...
+def slot(name: str, generator: Callable[[], ElementChildren | Sequence[ElementChildren]], /) -> SlotEntry: ...
 
 
 @overload
-def slot(generator: NodeGenerator, /) -> SlotEntry: ...
+def slot(generator: Callable[[], ElementChildren | Sequence[ElementChildren]], /) -> SlotEntry: ...
 
 
-def slot(name_or_generator: str | NodeGenerator, generator: NodeGenerator | None = None, /) -> SlotEntry:
+def slot(
+    name_or_generator: str | Callable[[], ElementChildren | Sequence[ElementChildren]],
+    generator: Callable[[], ElementChildren | Sequence[ElementChildren]] | None = None,
+    /,
+) -> SlotEntry:
     """Create a named or lazy slot projection entry for a component subscript.
 
     Supported forms are ``slot("name")[children]`` (eager named slot),
@@ -711,13 +715,13 @@ def slot(name_or_generator: str | NodeGenerator, generator: NodeGenerator | None
         if generator is not None:
             if not callable(generator):
                 raise WebComPyComponentException("Slot generator must be callable")
-            return SlotEntry(name_or_generator, generator)
+            return SlotEntry(name_or_generator, cast("NodeGenerator", generator))
         return SlotEntry(name_or_generator, None)
     if generator is not None:
         raise WebComPyComponentException("When passing two arguments to slot(), the first must be a slot name string")
     if not callable(name_or_generator):
         raise WebComPyComponentException("slot() requires a slot name string or a callable generator")
-    return SlotEntry("default", name_or_generator)
+    return SlotEntry("default", cast("NodeGenerator", name_or_generator))
 
 
 __all__ = [

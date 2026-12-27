@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any, cast
 
 import pytest
 
@@ -249,7 +250,7 @@ class TestDictKeyedReconciliation:
     def test_dict_rejects_key_parameter(self):
         rd = ReactiveDict({"a": 1})
         try:
-            RepeatElement(rd, lambda v, k: TextElement(str(v)), key=lambda x: x)
+            RepeatElement(cast("Any", rd), lambda v, k: TextElement(str(v)), key=lambda x: x)
             raise AssertionError("Should have raised ValueError")
         except ValueError as e:
             assert "key" in str(e).lower()

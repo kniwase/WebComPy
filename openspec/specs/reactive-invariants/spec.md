@@ -16,7 +16,7 @@ The `_producer` field and constructor parameter SHALL be typed `SignalBase[Any]`
 #### Scenario: [Contract] Dispatch reads the producer value without a type warning
 
 - **WHEN** `CallbackConsumerNode._dispatch` reads `self._producer._value`
-- **THEN** `uv run pyright` SHALL report no `reportAttributeAccessIssue` warning and no runtime `isinstance(self._producer, SignalBase)` branch SHALL be present
+- **THEN** `uv run ty check` SHALL report no `missing-attribute` error and no runtime `isinstance(self._producer, SignalBase)` branch SHALL be present
 
 #### Scenario: [Contract] Producer retyping remains compatible with the signal graph API
 

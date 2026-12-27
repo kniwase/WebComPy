@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -127,7 +128,7 @@ class TestAsyncGuards:
         router, hist = _make_router()
         done = asyncio.Event()
         navigated: list[str] = []
-        router.after_route_change.append(lambda p: (navigated.append(p), done.set()))
+        router.after_route_change.append(cast("Any", lambda p: (navigated.append(p), done.set())))
 
         async def guard(from_path, to_path):
             await asyncio.sleep(0.01)
@@ -340,7 +341,7 @@ class TestURLOwnership:
         router = Router(page, history=hist)
         with DIScope({_ROUTER_KEY: router}):
             link = TypedRouterLink(to="/home", text=["Home"])
-            link._on_click(FakeDOMEvent(href="#/home/"))
+            link._on_click(cast("Any", FakeDOMEvent(href="#/home/")))
         assert hist.pushed_urls == [("/home/", None)]
         assert hist.value == "/home/"
 

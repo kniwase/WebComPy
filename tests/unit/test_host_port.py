@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -41,7 +41,7 @@ class TestBrowserHostPort:
 
         pyodide_mod = ModuleType("pyodide")
         ffi_mod = ModuleType("pyodide.ffi")
-        ffi_mod.create_proxy = _create_proxy  # type: ignore[attr-defined]
+        cast("Any", ffi_mod).create_proxy = _create_proxy
         monkeypatch.setitem(sys.modules, "pyodide", pyodide_mod)
         monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi_mod)
 

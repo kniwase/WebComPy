@@ -6,7 +6,7 @@ import asyncio
 from abc import abstractmethod
 from collections.abc import Callable, Coroutine
 from contextlib import suppress
-from typing import Any
+from typing import Any, cast
 
 from webcompy import logging
 from webcompy.di import inject
@@ -87,7 +87,7 @@ def _run_refresh_sync(refresh: Callable[..., Coroutine[Any, Any, Any]], *args: A
 
             if not getattr(loop, "_nest_asyncio_patched", False):
                 nest_asyncio2.apply(loop)
-                loop._nest_asyncio_patched = True  # type: ignore[attr-defined]
+                cast("Any", loop)._nest_asyncio_patched = True
             loop.run_until_complete(refresh(*args))
 
 
@@ -119,6 +119,12 @@ class DynamicElement(ElementWithChildren):
 
     def _get_node(self) -> DOMNode:
         return self._parent._get_node()
+
+    def _init_node(self) -> DOMNode:
+        raise NotImplementedError(f"{type(self).__name__} renders children into its parent and has no own DOM node")
+
+    def _create_node(self) -> DOMNode:
+        raise NotImplementedError(f"{type(self).__name__} renders children into its parent and has no own DOM node")
 
     async def _render(self):
         self._sync_remote_teleport_target()

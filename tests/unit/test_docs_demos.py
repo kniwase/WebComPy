@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -193,14 +194,14 @@ def test_transition_demo_toggle_fade():
             assert box is not None
             assert "fade-enter-from" in (box.getAttribute("class") or "").split()
 
-            result.transition_port.set_style(box, "transition-duration", "400ms")
-            result.transition_port.flush_frame()
+            cast("Any", result.transition_port).set_style(box, "transition-duration", "400ms")
+            cast("Any", result.transition_port).flush_frame()
             classes = (box.getAttribute("class") or "").split()
             assert "fade-enter-from" not in classes
             assert "fade-enter-active" in classes
             assert "fade-enter-to" in classes
 
-            result.transition_port.advance_time(400)
+            cast("Any", result.transition_port).advance_time(400)
             assert (box.getAttribute("class") or "").split() == ["demo-fade-box"]
 
 
@@ -406,17 +407,19 @@ async def test_todo_tutorial_step5_middleware_direct():
 
         mw = create_tasks_api()
 
-        async def fail_next(req: FetchRequest, *, response=None):
+        async def fail_next(req: FetchRequest, *, response: Any = None):
             raise AssertionError(f"next should not be called for {req.method} {req.url}")
 
-        res_get = await mw(FetchRequest(url="/api/tasks", method="GET", headers=None, body=None), fail_next)
+        res_get = await mw(
+            FetchRequest(url="/api/tasks", method="GET", headers=None, body=None), cast("Any", fail_next)
+        )
         assert isinstance(res_get, Response)
         assert res_get.status_code == 200
         assert len(json.loads(res_get.text)) == 3
 
         res_post = await mw(
             FetchRequest(url="/api/tasks", method="POST", headers=None, body=json.dumps({"title": "Ship docs"})),
-            fail_next,
+            cast("Any", fail_next),
         )
         assert isinstance(res_post, Response)
         assert res_post.status_code == 201
@@ -431,7 +434,7 @@ async def test_todo_tutorial_step5_middleware_direct():
                 headers=None,
                 body=json.dumps({"done": True}),
             ),
-            fail_next,
+            cast("Any", fail_next),
         )
         assert isinstance(res_patch, Response)
         assert res_patch.status_code == 200
@@ -439,11 +442,11 @@ async def test_todo_tutorial_step5_middleware_direct():
 
         passed_urls: list[str] = []
 
-        async def ok_next(req: FetchRequest, *, response=None):
+        async def ok_next(req: FetchRequest, *, response: Any = None):
             passed_urls.append(req.url)
             return Response(text="ok", headers={}, status_code=200, status_text="OK", ok=True)
 
-        await mw(FetchRequest(url="/other", method="GET", headers=None, body=None), ok_next)
+        await mw(FetchRequest(url="/other", method="GET", headers=None, body=None), cast("Any", ok_next))
         assert passed_urls == ["/other"]
 
 
@@ -597,10 +600,12 @@ async def test_fetch_middleware_mock_demo_direct_and_rendered():
 
         mw = create_notes_mock()
 
-        async def fail_next(req: FetchRequest, *, response=None):
+        async def fail_next(req: FetchRequest, *, response: Any = None):
             raise AssertionError(f"next should not be called for {req.method} {req.url}")
 
-        res_get = await mw(FetchRequest(url="/api/notes", method="GET", headers=None, body=None), fail_next)
+        res_get = await mw(
+            FetchRequest(url="/api/notes", method="GET", headers=None, body=None), cast("Any", fail_next)
+        )
         assert isinstance(res_get, Response)
         assert len(json.loads(res_get.text)) == 2
 
@@ -680,10 +685,12 @@ async def test_migration_users_demo_direct_and_rendered():
 
         mw = create_users_mock()
 
-        async def fail_next(req: FetchRequest, *, response=None):
+        async def fail_next(req: FetchRequest, *, response: Any = None):
             raise AssertionError(f"next should not be called for {req.method} {req.url}")
 
-        res_get = await mw(FetchRequest(url="/api/users", method="GET", headers=None, body=None), fail_next)
+        res_get = await mw(
+            FetchRequest(url="/api/users", method="GET", headers=None, body=None), cast("Any", fail_next)
+        )
         assert isinstance(res_get, Response)
         assert res_get.status_code == 200
         assert len(json.loads(res_get.text)) == 6
@@ -977,6 +984,7 @@ async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
             images = result.query_selector_all("img")
             assert len(images) == 1
             first_src = images[0].getAttribute("src")
+            assert first_src is not None
             assert first_src.startswith("blob:fake://")
             assert result.blob_url_port is not None
             assert result.blob_url_port.blobs[first_src][0].startswith(b"\x89PNG")
@@ -999,6 +1007,7 @@ async def test_worker_matplotlib_demo_renders_chart_through_worker_lazily():
             assert port.spawn_calls == ["chart"]
             second_src = result.query_selector_all("img")[0].getAttribute("src")
             assert second_src != first_src
+            assert second_src is not None
             assert second_src.startswith("blob:fake://")
 
 

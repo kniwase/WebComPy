@@ -6,6 +6,7 @@ import importlib.util
 import pathlib
 import sys
 import types
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
@@ -58,7 +59,7 @@ def _make_static_app(
     spec = importlib.util.spec_from_file_location("sample_app.app", mod_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    mod.app = app  # type: ignore[attr-defined]
+    cast("Any", mod).app = app
     pkg_mod = types.ModuleType("sample_app")
     pkg_mod.__path__ = [str(pkg)]
     sys.modules["sample_app"] = pkg_mod
