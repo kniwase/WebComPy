@@ -1,4 +1,8 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import Teleport, switch
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
@@ -13,7 +17,22 @@ def _modal():
     )
 
 
-@define_component()
+class TeleportPageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".e2e-teleport-modal": {
+            "position": "fixed",
+            "top": "1rem",
+            "right": "1rem",
+            "background": "white",
+            "color": "black",
+            "border": "1px solid black",
+            "padding": "1rem",
+            "z-index": "1000",
+        }
+    }
+
+
+@define_component(cls=TeleportPageStyles.root)
 def TeleportPage(context: ComponentContext[RouterContext]):
     context.set_title("Teleport - E2E")
     open_state = use_state(lambda: False)
@@ -31,17 +50,3 @@ def TeleportPage(context: ComponentContext[RouterContext]):
         html.P({"data-testid": "after-marker"}, "after-marker"),
         html.BUTTON({"data-testid": "toggle-modal", "@click": _toggle}, "Toggle Modal"),
     )
-
-
-TeleportPage.scoped_style = {
-    " .e2e-teleport-modal": {
-        "position": "fixed",
-        "top": "1rem",
-        "right": "1rem",
-        "background": "white",
-        "color": "black",
-        "border": "1px solid black",
-        "padding": "1rem",
-        "z-index": "1000",
-    }
-}

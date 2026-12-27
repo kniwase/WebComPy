@@ -13,6 +13,3 @@ def ClassStylePage(context: ComponentContext[Any]):
         html.H2({}, "Class Style Component"),
         html.P({"data-testid": "class-msg"}, "Hello from class component!"),
     )
-
-
-ClassStylePage.scoped_style = {}

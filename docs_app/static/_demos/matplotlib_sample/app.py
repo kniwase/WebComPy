@@ -1,16 +1,41 @@
 import base64
 from io import BytesIO
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 import numpy as np
 from matplotlib import pyplot as plt
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import DOMEvent, DomNodeRef, button, div, h5, img, input_, p
 from webcompy.signal import use_computed, use_state
 
 
-@define_component("matplotlib-sample-app")
+class MatplotlibSampleStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".matplotlib-demo": {"padding": "var(--space-3)", "color": "var(--color-fg)"},
+        "button": {
+            "display": "inline-block",
+            "text-decoration": "none",
+            "border": "1px solid var(--color-accent)",
+            "border-radius": "var(--radius-sm)",
+            "transition": "background-color 0.15s ease, color 0.15s ease",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "width": "36px",
+            "padding": "0.25rem 0",
+            "margin-right": "var(--space-2)",
+            "cursor": "pointer",
+        },
+        "button:hover": {"background": "var(--color-accent)", "color": "var(--color-on-accent)"},
+        "& input, & img": {"width": "100%", "max-width": "600px", "height": "auto"},
+        "img": {"border": "1px solid var(--color-border)", "border-radius": "var(--radius-sm)"},
+    }
+
+
+@define_component("matplotlib-sample-app", cls=MatplotlibSampleStyles.root)
 def MatplotlibSample(context: ComponentContext[None]):
     input_ref = DomNodeRef()
 
@@ -67,39 +92,6 @@ def MatplotlibSample(context: ComponentContext[None]):
         img(src=fig_data),
     ]
 
-
-MatplotlibSample.scoped_style = {
-    ".matplotlib-demo": {
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-    },
-    "button": {
-        "display": "inline-block",
-        "text-decoration": "none",
-        "border": "1px solid var(--color-accent)",
-        "border-radius": "var(--radius-sm)",
-        "transition": "background-color 0.15s ease, color 0.15s ease",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "width": "36px",
-        "padding": "0.25rem 0",
-        "margin-right": "var(--space-2)",
-        "cursor": "pointer",
-    },
-    "button:hover": {
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-    "input, img": {
-        "width": "100%",
-        "max-width": "600px",
-        "height": "auto",
-    },
-    "img": {
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-    },
-}
 
 app = WebComPyApp(root_component=MatplotlibSample)
 app.run()

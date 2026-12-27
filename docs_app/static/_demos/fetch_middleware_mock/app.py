@@ -1,11 +1,14 @@
 import json
 from dataclasses import dataclass
 from typing import Any
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h1, h2, input_, li, p, span, ul
 from webcompy.ports import (
     ByteFetchStream,
@@ -87,7 +90,62 @@ def create_trace_middleware(trace_log: ReactiveList[str]) -> FetchMiddleware:
     return trace_middleware
 
 
-@define_component()
+class FetchMiddlewareDemoStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".fetch-mw-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "38rem",
+        },
+        ".fetch-mw-demo h1": {"margin": "0 0 var(--space-3) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".fetch-mw-demo h2": {
+            "margin": "var(--space-3) 0 var(--space-2) 0",
+            "font-size": "var(--font-size-base, 1rem)",
+        },
+        ".note-form": {"display": "flex", "gap": "var(--space-2)", "margin-bottom": "var(--space-2)"},
+        ".note-form input": {
+            "flex": "1",
+            "padding": "0.35rem 0.5rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+        },
+        ".status-line": {
+            "font-size": "var(--font-size-sm, 0.875rem)",
+            "color": "var(--color-link)",
+            "min-height": "1.2rem",
+        },
+        "& .notes-list, & .trace-list": {"list-style": "none", "padding": "0", "margin": "0"},
+        ".note-item": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "center",
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "margin-bottom": "var(--space-2)",
+            "background": "var(--color-bg-card)",
+        },
+        ".trace-list li": {
+            "font-family": "var(--font-mono, monospace)",
+            "font-size": "0.85rem",
+            "padding": "0.25rem 0.5rem",
+            "border-bottom": "1px solid var(--color-border)",
+        },
+        ".fetch-mw-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+    }
+
+
+@define_component(cls=FetchMiddlewareDemoStyles.root)
 def FetchMiddlewareDemo(_: ComponentContext[None]):
     trace_log: ReactiveList[str] = use_reactive_list(lambda: [])
     notes: ReactiveList[Note] = use_reactive_list(lambda: [])
@@ -155,70 +213,6 @@ def FetchMiddlewareDemo(_: ComponentContext[None]):
         trace_view,
     ]
 
-
-FetchMiddlewareDemo.scoped_style = {
-    ".fetch-mw-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "38rem",
-    },
-    ".fetch-mw-demo h1": {
-        "margin": "0 0 var(--space-3) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".fetch-mw-demo h2": {
-        "margin": "var(--space-3) 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".note-form": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".note-form input": {
-        "flex": "1",
-        "padding": "0.35rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".status-line": {
-        "font-size": "var(--font-size-sm, 0.875rem)",
-        "color": "var(--color-link)",
-        "min-height": "1.2rem",
-    },
-    ".notes-list, .trace-list": {
-        "list-style": "none",
-        "padding": "0",
-        "margin": "0",
-    },
-    ".note-item": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "center",
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "margin-bottom": "var(--space-2)",
-        "background": "var(--color-bg-card)",
-    },
-    ".trace-list li": {
-        "font-family": "var(--font-mono, monospace)",
-        "font-size": "0.85rem",
-        "padding": "0.25rem 0.5rem",
-        "border-bottom": "1px solid var(--color-border)",
-    },
-    ".fetch-mw-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-}
 
 app = WebComPyApp(root_component=FetchMiddlewareDemo)
 app.run()

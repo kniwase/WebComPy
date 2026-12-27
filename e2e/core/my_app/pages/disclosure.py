@@ -83,6 +83,3 @@ def DisclosurePage(context: ComponentContext[RouterContext]):
             slots={"header": lambda: "Card title", "default": lambda: "Card body", "footer": lambda: "Card footer"},
         ),
     )
-
-
-DisclosurePage.scoped_style = {}

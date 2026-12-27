@@ -1,7 +1,10 @@
 from typing import Any, TypedDict
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, form, h1, li, main, nav, p, span, ul
 from webcompy.forms import min_length, required, use_field, use_form
 from webcompy.reactive_view import reactive_view
@@ -31,7 +34,24 @@ def _seed_tasks() -> list[TaskItem]:
 tasks: ReactiveList[TaskItem] = ReactiveList(_seed_tasks())
 
 
-@define_component()
+class TodoItemStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".todo-item": {
+            "display": "flex",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+            "margin-bottom": "var(--space-2)",
+        },
+        ".todo-item.done .task-title": {"text-decoration": "line-through", "color": "var(--color-fg-muted)"},
+    }
+
+
+@define_component(cls=TodoItemStyles.root)
 def TodoItem(context: ComponentContext[TaskItem]):
     task = context.props
     with reactive_view:
@@ -41,23 +61,34 @@ def TodoItem(context: ComponentContext[TaskItem]):
         ]
 
 
-TodoItem.scoped_style = {
-    ".todo-item": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".todo-item.done .task-title": {"text-decoration": "line-through", "color": "var(--color-fg-muted)"},
-}
+class TodoToolbarStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".toolbar": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin": "var(--space-3) 0",
+        },
+        ".filters": {"display": "flex", "gap": "var(--space-2)"},
+        ".filters a": {
+            "padding": "var(--space-1) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+            "text-decoration": "none",
+        },
+        ".filters a.active": {
+            "background": "var(--color-accent)",
+            "border-color": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "font-weight": "600",
+        },
+    }
 
 
-@define_component()
+@define_component(cls=TodoToolbarStyles.root)
 def TodoToolbar(context: ComponentContext[ToolbarProps]):
     remaining = context.props["remaining"]
     with reactive_view:
@@ -66,31 +97,6 @@ def TodoToolbar(context: ComponentContext[ToolbarProps]):
             context.slots("default", fallback=lambda: None),
         ]
 
-
-TodoToolbar.scoped_style = {
-    ".toolbar": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "var(--space-3) 0",
-    },
-    ".filters": {"display": "flex", "gap": "var(--space-2)"},
-    ".filters a": {
-        "padding": "var(--space-1) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "text-decoration": "none",
-    },
-    ".filters a.active": {
-        "background": "var(--color-accent)",
-        "border-color": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "font-weight": "600",
-    },
-}
 
 _TASK_LIST_STYLE = {
     ".task-list": {"list-style": "none", "padding": "0", "margin": "0"},
@@ -110,31 +116,41 @@ def _render_task_list(mode: str):
         return ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in filtered.value]]
 
 
-@define_component()
+class TodoAllPageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
+
+
+@define_component(cls=TodoAllPageStyles.root)
 def TodoAllPage(_: ComponentContext[RouterContext]):
     return _render_task_list("all")
 
 
-TodoAllPage.scoped_style = _TASK_LIST_STYLE
+class TodoActivePageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
 
 
-@define_component()
+@define_component(cls=TodoActivePageStyles.root)
 def TodoActivePage(_: ComponentContext[RouterContext]):
     return _render_task_list("active")
 
 
-TodoActivePage.scoped_style = _TASK_LIST_STYLE
+class TodoDonePageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
 
 
-@define_component()
+@define_component(cls=TodoDonePageStyles.root)
 def TodoDonePage(_: ComponentContext[RouterContext]):
     return _render_task_list("done")
 
 
-TodoDonePage.scoped_style = _TASK_LIST_STYLE
+class TodoNotFoundPageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".not-found": {"color": "var(--color-fg)"},
+        ".not-found a": {"color": "var(--color-link)"},
+    }
 
 
-@define_component()
+@define_component(cls=TodoNotFoundPageStyles.root)
 def TodoNotFoundPage(_: ComponentContext[RouterContext]):
     return div(cls="not-found")[
         p["View not found."],
@@ -142,13 +158,32 @@ def TodoNotFoundPage(_: ComponentContext[RouterContext]):
     ]
 
 
-TodoNotFoundPage.scoped_style = {
-    ".not-found": {"color": "var(--color-fg)"},
-    ".not-found a": {"color": "var(--color-link)"},
-}
+class TodoAppStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".todo-shell": {
+            "max-width": "32rem",
+            "padding": "var(--space-3)",
+            "font-family": "var(--font-sans)",
+            "color": "var(--color-fg)",
+        },
+        ".todo-form": {
+            "display": "flex",
+            "align-items": "flex-end",
+            "gap": "var(--space-2)",
+            "margin-bottom": "var(--space-3)",
+        },
+        ".todo-form button": {
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-accent)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "cursor": "pointer",
+        },
+    }
 
 
-@define_component()
+@define_component(cls=TodoAppStyles.root)
 def TodoApp(_: ComponentContext[None]):
     tasks.value = _seed_tasks()
     title_field = use_field(
@@ -183,29 +218,6 @@ def TodoApp(_: ComponentContext[None]):
         main[RouterView()],
     ]
 
-
-TodoApp.scoped_style = {
-    ".todo-shell": {
-        "max-width": "32rem",
-        "padding": "var(--space-3)",
-        "font-family": "var(--font-sans)",
-        "color": "var(--color-fg)",
-    },
-    ".todo-form": {
-        "display": "flex",
-        "align-items": "flex-end",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-3)",
-    },
-    ".todo-form button": {
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-accent)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "cursor": "pointer",
-    },
-}
 
 router = Router(
     {"path": "/", "component": TodoAllPage},

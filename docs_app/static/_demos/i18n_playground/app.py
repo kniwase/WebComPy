@@ -1,7 +1,10 @@
 from typing import Any
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h1, p, span
 from webcompy.i18n import I18N_KEY, I18nManager, use_i18n
 from webcompy.signal import use_computed, use_state
@@ -37,7 +40,48 @@ def make_i18n_manager() -> I18nManager:
     )
 
 
-@define_component()
+class I18nPlaygroundAppStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".i18n-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "32rem",
+        },
+        ".i18n-demo h1": {"margin": "0 0 var(--space-3) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".i18n-section": {
+            "padding": "var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-card)",
+            "margin-bottom": "var(--space-3)",
+        },
+        ".i18n-switcher": {"display": "flex", "gap": "var(--space-2)", "margin-bottom": "var(--space-2)"},
+        ".i18n-count-controls": {
+            "display": "flex",
+            "align-items": "center",
+            "gap": "var(--space-3)",
+            "margin": "var(--space-2) 0",
+        },
+        ".i18n-count": {
+            "font-size": "var(--font-size-lg, 1.125rem)",
+            "font-weight": "600",
+            "min-width": "2rem",
+            "text-align": "center",
+        },
+        ".i18n-items": {"font-size": "var(--font-size-lg, 1.125rem)", "font-weight": "600", "margin": "0"},
+        ".i18n-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+    }
+
+
+@define_component(cls=I18nPlaygroundAppStyles.root)
 def I18nPlaygroundApp(_: ComponentContext[None]):
     _locale, t, controller = use_i18n()
     count = use_state(lambda: 3)
@@ -71,57 +115,6 @@ def I18nPlaygroundApp(_: ComponentContext[None]):
             p(cls="i18n-items")[use_computed(lambda: t("demo.items", count=count.value))],
         ],
     ]
-
-
-I18nPlaygroundApp.scoped_style = {
-    ".i18n-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "32rem",
-    },
-    ".i18n-demo h1": {
-        "margin": "0 0 var(--space-3) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".i18n-section": {
-        "padding": "var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-card)",
-        "margin-bottom": "var(--space-3)",
-    },
-    ".i18n-switcher": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".i18n-count-controls": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-3)",
-        "margin": "var(--space-2) 0",
-    },
-    ".i18n-count": {
-        "font-size": "var(--font-size-lg, 1.125rem)",
-        "font-weight": "600",
-        "min-width": "2rem",
-        "text-align": "center",
-    },
-    ".i18n-items": {
-        "font-size": "var(--font-size-lg, 1.125rem)",
-        "font-weight": "600",
-        "margin": "0",
-    },
-    ".i18n-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-}
 
 
 @define_component()

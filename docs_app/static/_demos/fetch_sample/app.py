@@ -1,9 +1,12 @@
 from dataclasses import dataclass
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import code, div, h5, li, pre, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_reactive_list, use_state
@@ -20,7 +23,22 @@ class UsersResponse:
     data: list[User]
 
 
-@define_component("fetch-sample-app")
+class FetchSampleStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".fetch-sample": {"padding": "var(--space-3)", "color": "var(--color-fg)"},
+        ".user-data": {
+            "margin": "var(--space-2) 0",
+            "padding": "var(--space-3)",
+            "background-color": "var(--color-bg-card)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+            "color": "var(--color-fg)",
+        },
+        ".user-data ul": {"margin": "0", "padding-left": "var(--space-4)"},
+    }
+
+
+@define_component("fetch-sample-app", cls=FetchSampleStyles.root)
 def FetchSample(context: ComponentContext[None]):
     users = use_reactive_list(lambda: [])
     scalar_text = use_state(lambda: "")
@@ -81,25 +99,6 @@ def FetchSample(context: ComponentContext[None]):
         ],
     ]
 
-
-FetchSample.scoped_style = {
-    ".fetch-sample": {
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-    },
-    ".user-data": {
-        "margin": "var(--space-2) 0",
-        "padding": "var(--space-3)",
-        "background-color": "var(--color-bg-card)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md)",
-        "color": "var(--color-fg)",
-    },
-    ".user-data ul": {
-        "margin": "0",
-        "padding-left": "var(--space-4)",
-    },
-}
 
 app = WebComPyApp(root_component=FetchSample)
 app.run()

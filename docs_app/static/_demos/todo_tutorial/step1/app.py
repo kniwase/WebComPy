@@ -1,7 +1,10 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 from typing import TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h1, li, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, use_computed, use_reactive_list, use_state
@@ -13,7 +16,50 @@ class TaskItem(TypedDict):
     done: Signal[bool]
 
 
-@define_component()
+class TodoAppStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".todo-shell": {
+            "max-width": "32rem",
+            "padding": "var(--space-3)",
+            "font-family": "var(--font-sans)",
+            "color": "var(--color-fg)",
+        },
+        ".toolbar": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin": "var(--space-3) 0",
+        },
+        ".filters": {"display": "flex", "gap": "var(--space-2)"},
+        ".filters button": {
+            "padding": "var(--space-1) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".filters button.active": {
+            "background": "var(--color-accent)",
+            "border-color": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "font-weight": "600",
+        },
+        ".task-list": {"list-style": "none", "padding": "0", "margin": "0"},
+        ".todo-item": {
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+            "margin-bottom": "var(--space-2)",
+        },
+        ".todo-item.done": {"text-decoration": "line-through", "color": "var(--color-fg-muted)"},
+    }
+
+
+@define_component(cls=TodoAppStyles.root)
 def TodoApp(_: ComponentContext[None]):
     tasks = use_reactive_list(
         lambda: [
@@ -66,47 +112,6 @@ def TodoApp(_: ComponentContext[None]):
             ],
         ]
 
-
-TodoApp.scoped_style = {
-    ".todo-shell": {
-        "max-width": "32rem",
-        "padding": "var(--space-3)",
-        "font-family": "var(--font-sans)",
-        "color": "var(--color-fg)",
-    },
-    ".toolbar": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "var(--space-3) 0",
-    },
-    ".filters": {"display": "flex", "gap": "var(--space-2)"},
-    ".filters button": {
-        "padding": "var(--space-1) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".filters button.active": {
-        "background": "var(--color-accent)",
-        "border-color": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "font-weight": "600",
-    },
-    ".task-list": {"list-style": "none", "padding": "0", "margin": "0"},
-    ".todo-item": {
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".todo-item.done": {"text-decoration": "line-through", "color": "var(--color-fg-muted)"},
-}
 
 app = WebComPyApp(root_component=TodoApp)
 app.run()

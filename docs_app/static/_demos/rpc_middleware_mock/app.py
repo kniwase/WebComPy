@@ -1,9 +1,12 @@
 from dataclasses import dataclass
 from typing import Any
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h1, h2, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcContext, RpcHttpClient, RpcMiddleware, add_rpc_middleware, batch
@@ -79,7 +82,55 @@ def create_rpc_mock(call_log: ReactiveList[str]) -> RpcMiddleware:
     return rpc_mock
 
 
-@define_component()
+class RpcMiddlewareDemoStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".rpc-mw-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "38rem",
+        },
+        ".rpc-mw-demo h1": {"margin": "0 0 var(--space-3) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".rpc-mw-demo h2": {"margin": "var(--space-3) 0 var(--space-2) 0", "font-size": "var(--font-size-base, 1rem)"},
+        "& .item-picker, & .qty-row, & .action-row": {
+            "display": "flex",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin-bottom": "var(--space-2)",
+            "flex-wrap": "wrap",
+        },
+        ".qty-value": {"min-width": "2rem", "text-align": "center", "font-weight": "600"},
+        "& .quote-result, & .batch-result": {"font-weight": "600", "margin": "var(--space-2) 0"},
+        ".log-list": {"list-style": "none", "padding": "0", "margin": "0"},
+        ".log-list li": {
+            "font-family": "var(--font-mono, monospace)",
+            "font-size": "0.85rem",
+            "padding": "0.25rem 0.5rem",
+            "border-bottom": "1px solid var(--color-border)",
+        },
+        ".rpc-mw-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".rpc-mw-demo button.active": {
+            "background": "var(--color-bg-card)",
+            "border-color": "var(--color-link)",
+            "color": "var(--color-link)",
+            "font-weight": "600",
+        },
+        ".rpc-mw-demo button.primary-btn": {
+            "border-color": "var(--color-accent)",
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+        },
+    }
+
+
+@define_component(cls=RpcMiddlewareDemoStyles.root)
 def RpcMiddlewareDemo(_: ComponentContext[None]):
     call_log: ReactiveList[str] = use_reactive_list(lambda: [])
     selected_item = use_state(lambda: "Keyboard")
@@ -147,69 +198,6 @@ def RpcMiddlewareDemo(_: ComponentContext[None]):
         log_view,
     ]
 
-
-RpcMiddlewareDemo.scoped_style = {
-    ".rpc-mw-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "38rem",
-    },
-    ".rpc-mw-demo h1": {
-        "margin": "0 0 var(--space-3) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".rpc-mw-demo h2": {
-        "margin": "var(--space-3) 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".item-picker, .qty-row, .action-row": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-2)",
-        "flex-wrap": "wrap",
-    },
-    ".qty-value": {
-        "min-width": "2rem",
-        "text-align": "center",
-        "font-weight": "600",
-    },
-    ".quote-result, .batch-result": {
-        "font-weight": "600",
-        "margin": "var(--space-2) 0",
-    },
-    ".log-list": {
-        "list-style": "none",
-        "padding": "0",
-        "margin": "0",
-    },
-    ".log-list li": {
-        "font-family": "var(--font-mono, monospace)",
-        "font-size": "0.85rem",
-        "padding": "0.25rem 0.5rem",
-        "border-bottom": "1px solid var(--color-border)",
-    },
-    ".rpc-mw-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".rpc-mw-demo button.active": {
-        "background": "var(--color-bg-card)",
-        "border-color": "var(--color-link)",
-        "color": "var(--color-link)",
-        "font-weight": "600",
-    },
-    ".rpc-mw-demo button.primary-btn": {
-        "border-color": "var(--color-accent)",
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-}
 
 app = WebComPyApp(root_component=RpcMiddlewareDemo)
 app.run()

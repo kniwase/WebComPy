@@ -24,12 +24,12 @@ def _fetch_ssr_resources_and_bytes(page, url: str) -> tuple[dict[str, Any], int]
 
 
 @pytest.mark.e2e
-def test_documents_page_serves_sidebar_scoped_style(docs_server_url, page):
+def test_documents_page_serves_sidebar_styles(docs_server_url, page):
     page.goto(f"{docs_server_url}documents/getting-started/installation")
     assert page.evaluate(
-        "() => Array.from(document.querySelectorAll('style[data-webcompy-cid]'))"
+        "() => Array.from(document.querySelectorAll('style[data-webcompy-css]'))"
         ".some(s => s.textContent.includes('.docs-sidebar-links'))"
-    ), "the sidebar scoped style must be present in the served document, independent of Direct Pyodide boot"
+    ), "the sidebar critical CSS must be present in the served document, independent of Direct Pyodide boot"
 
 
 @pytest.mark.e2e
@@ -122,10 +122,12 @@ def test_docs_page_head_does_not_duplicate_layout_styles(docs_page_on, assert_no
     page = docs_page_on("/documents/api/server-and-cli")
     style_counts = page.evaluate(
         "() => {"
-        "  const styles = [...document.querySelectorAll('style[data-webcompy-cid]')];"
+        "  const styles = [...document.querySelectorAll('style[data-webcompy-css]')];"
         "  const tocStyles = styles.filter(s => s.textContent.includes('.docs-toc-list'));"
-        "  return { total: styles.length, tocCopies: tocStyles.length };"
+        "  const cidStyles = document.querySelectorAll('style[data-webcompy-cid]').length;"
+        "  return { total: styles.length, tocCopies: tocStyles.length, cidStyles };"
         "}"
     )
     assert style_counts["tocCopies"] == 0
-    assert style_counts["total"] <= 25
+    assert style_counts["cidStyles"] == 0
+    assert style_counts["total"] == 1

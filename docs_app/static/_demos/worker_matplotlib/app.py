@@ -1,10 +1,13 @@
 import sys
 from dataclasses import dataclass
 from typing import Any
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_after_rendering
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import DOMEvent, DomNodeRef, button, div, h1, h2, img, input_, label, p, section, span
 from webcompy.files import download_bytes, use_blob_url
 from webcompy.reactive_view import reactive_view
@@ -44,7 +47,29 @@ def _main_has_heavy_modules() -> str:
     return str("numpy" in sys.modules or "matplotlib" in sys.modules)
 
 
-@define_component()
+class ChartPanelStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".wm-panel": {"margin": "var(--space-3) 0 0 0"},
+        ".wm-status": {"margin": "0 0 var(--space-2) 0", "font-weight": "600", "color": "var(--color-fg)"},
+        ".wm-chart": {
+            "display": "block",
+            "max-width": "100%",
+            "height": "auto",
+            "background": "#ffffff",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+        },
+        ".wm-metrics": {
+            "margin": "var(--space-2) 0 0 0",
+            "font-family": "var(--font-mono, monospace)",
+            "font-size": "0.85rem",
+            "color": "var(--color-fg-muted)",
+            "overflow-wrap": "anywhere",
+        },
+    }
+
+
+@define_component(cls=ChartPanelStyles.root)
 def ChartPanel(context: ComponentContext[dict]):
     props = context.props
     client = use_worker(chart_worker)
@@ -108,34 +133,55 @@ def ChartPanel(context: ComponentContext[dict]):
     ]
 
 
-ChartPanel.scoped_style = {
-    ".wm-panel": {
-        "margin": "var(--space-3) 0 0 0",
-    },
-    ".wm-status": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-weight": "600",
-        "color": "var(--color-fg)",
-    },
-    ".wm-chart": {
-        "display": "block",
-        "max-width": "100%",
-        "height": "auto",
-        "background": "#ffffff",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-    },
-    ".wm-metrics": {
-        "margin": "var(--space-2) 0 0 0",
-        "font-family": "var(--font-mono, monospace)",
-        "font-size": "0.85rem",
-        "color": "var(--color-fg-muted)",
-        "overflow-wrap": "anywhere",
-    },
-}
+class WorkerMatplotlibDemoStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".wm-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "40rem",
+        },
+        ".wm-demo h1": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".wm-demo h2": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-base, 1rem)"},
+        ".wm-lead": {"margin": "0 0 var(--space-3) 0", "color": "var(--color-fg-muted)"},
+        ".wm-card": {
+            "background": "var(--color-bg-card)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md, 0.5rem)",
+            "padding": "var(--space-3)",
+            "margin": "0 0 var(--space-3) 0",
+        },
+        ".wm-row": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin": "0 0 var(--space-2) 0",
+        },
+        ".wm-result": {"font-weight": "600", "margin": "0 0 var(--space-1, 0.25rem) 0", "overflow-wrap": "anywhere"},
+        ".wm-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".wm-demo button.active": {
+            "background": "var(--color-bg-card)",
+            "border-color": "var(--color-link)",
+            "color": "var(--color-link)",
+            "font-weight": "600",
+        },
+        ".wm-demo button.primary-btn": {
+            "border-color": "var(--color-accent)",
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+        },
+    }
 
 
-@define_component()
+@define_component(cls=WorkerMatplotlibDemoStyles.root)
 def WorkerMatplotlibDemo(_: ComponentContext[None]):
     harmonics_ref = DomNodeRef()
     harmonics = use_state(lambda: 5)
@@ -235,65 +281,6 @@ def WorkerMatplotlibDemo(_: ComponentContext[None]):
         ],
     ]
 
-
-WorkerMatplotlibDemo.scoped_style = {
-    ".wm-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "40rem",
-    },
-    ".wm-demo h1": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".wm-demo h2": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".wm-lead": {
-        "margin": "0 0 var(--space-3) 0",
-        "color": "var(--color-fg-muted)",
-    },
-    ".wm-card": {
-        "background": "var(--color-bg-card)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md, 0.5rem)",
-        "padding": "var(--space-3)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".wm-row": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-2) 0",
-    },
-    ".wm-result": {
-        "font-weight": "600",
-        "margin": "0 0 var(--space-1, 0.25rem) 0",
-        "overflow-wrap": "anywhere",
-    },
-    ".wm-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".wm-demo button.active": {
-        "background": "var(--color-bg-card)",
-        "border-color": "var(--color-link)",
-        "color": "var(--color-link)",
-        "font-weight": "600",
-    },
-    ".wm-demo button.primary-btn": {
-        "border-color": "var(--color-accent)",
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-}
 
 app = WebComPyApp(root_component=WorkerMatplotlibDemo)
 app.workers.register(chart_worker)

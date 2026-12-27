@@ -5,6 +5,7 @@ from .pages.bundled_deps import BundledDepsPage
 from .pages.classstyle import ClassStylePage
 from .pages.client_only import ClientOnlyPage
 from .pages.component import FunctionStylePage
+from .pages.component_styling import ScopedStylePage
 from .pages.custom_element import CustomElementPage
 from .pages.di_test import DiInjectPage, DiProviderWrapper
 from .pages.dict_repeat import DictRepeatPage
@@ -34,7 +35,6 @@ from .pages.route_guards import GuardAdminPage, GuardLoginPage, auth_guard
 from .pages.rpc_mock import RpcMockPage
 from .pages.rpc_stream import RpcStreamPage
 from .pages.rpc_ws import RpcWsPage
-from .pages.scoped_style import ScopedStylePage
 from .pages.scroll_restoration import ScrollAsyncTargetPage, ScrollLongPage, ScrollTargetPage
 from .pages.signal import ReactivePage
 from .pages.storage import StoragePage

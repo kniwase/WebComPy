@@ -1,10 +1,13 @@
 import json
 from dataclasses import dataclass
 from typing import Any, TypedDict
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import button, div, h1, header, input_, main, p, span
 from webcompy.ports import (
     ByteFetchStream,
@@ -63,7 +66,36 @@ class PageShellProps(TypedDict):
     title: str
 
 
-@define_component()
+class PageShellStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".page-shell": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "42rem",
+        },
+        ".shell-header": {
+            "display": "flex",
+            "align-items": "center",
+            "justify-content": "space-between",
+            "padding-bottom": "var(--space-2)",
+            "border-bottom": "1px solid var(--color-border)",
+            "margin-bottom": "var(--space-3)",
+        },
+        ".shell-header h1": {"margin": "0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".shell-badge": {
+            "font-size": "0.75rem",
+            "padding": "0.15rem 0.5rem",
+            "border-radius": "var(--radius-sm)",
+            "border": "1px solid var(--color-border)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-link)",
+            "font-weight": "600",
+        },
+    }
+
+
+@define_component(cls=PageShellStyles.root)
 def PageShell(context: ComponentContext[PageShellProps]):
     return div(cls="page-shell")[
         header(cls="shell-header")[
@@ -74,38 +106,78 @@ def PageShell(context: ComponentContext[PageShellProps]):
     ]
 
 
-PageShell.scoped_style = {
-    ".page-shell": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "42rem",
-    },
-    ".shell-header": {
-        "display": "flex",
-        "align-items": "center",
-        "justify-content": "space-between",
-        "padding-bottom": "var(--space-2)",
-        "border-bottom": "1px solid var(--color-border)",
-        "margin-bottom": "var(--space-3)",
-    },
-    ".shell-header h1": {
-        "margin": "0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".shell-badge": {
-        "font-size": "0.75rem",
-        "padding": "0.15rem 0.5rem",
-        "border-radius": "var(--radius-sm)",
-        "border": "1px solid var(--color-border)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-link)",
-        "font-weight": "600",
-    },
-}
+class UserDirectoryStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".controls": {"display": "flex", "gap": "var(--space-2)", "margin-bottom": "var(--space-2)"},
+        ".search-input": {
+            "flex": "1",
+            "min-width": "0",
+            "padding": "0.4rem 0.6rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+        },
+        "& .clear-btn, & .role-btn": {
+            "padding": "0.35rem 0.7rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".role-tabs": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "gap": "var(--space-2)",
+            "margin-bottom": "var(--space-2)",
+        },
+        ".role-btn.active": {
+            "background": "var(--color-accent)",
+            "border-color": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "font-weight": "600",
+        },
+        ".user-summary": {
+            "font-size": "var(--font-size-sm, 0.875rem)",
+            "color": "var(--color-fg-muted)",
+            "margin": "0 0 var(--space-2) 0",
+        },
+        ".user-list": {"list-style": "none", "padding": "0", "margin": "0"},
+        ".user-list:empty": {"display": "none"},
+        ".user-item": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "center",
+            "flex-wrap": "wrap",
+            "gap": "var(--space-2)",
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "margin-bottom": "var(--space-2)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+        },
+        ".user-primary": {"display": "flex", "flex-direction": "column", "gap": "0.15rem"},
+        ".user-email": {"font-size": "var(--font-size-sm, 0.875rem)", "color": "var(--color-fg-muted)"},
+        ".user-badges": {"display": "flex", "gap": "var(--space-2)", "font-size": "0.75rem"},
+        "& .role-badge, & .status-badge": {
+            "padding": "0.15rem 0.5rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+        },
+        "& .empty-state, & .loading-state": {
+            "padding": "var(--space-3)",
+            "border": "1px dashed var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "color": "var(--color-fg-muted)",
+        },
+    }
 
 
-@define_component()
+@define_component(cls=UserDirectoryStyles.root)
 def UserDirectory(_: ComponentContext[None]):
     query = use_state(lambda: "")
     role_filter = use_state(lambda: "all")
@@ -199,97 +271,6 @@ def UserDirectory(_: ComponentContext[None]):
         p(cls="user-summary")[summary_text],
         results_view,
     ]
-
-
-UserDirectory.scoped_style = {
-    ".controls": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".search-input": {
-        "flex": "1",
-        "min-width": "0",
-        "padding": "0.4rem 0.6rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".clear-btn, .role-btn": {
-        "padding": "0.35rem 0.7rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".role-tabs": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "gap": "var(--space-2)",
-        "margin-bottom": "var(--space-2)",
-    },
-    ".role-btn.active": {
-        "background": "var(--color-accent)",
-        "border-color": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "font-weight": "600",
-    },
-    ".user-summary": {
-        "font-size": "var(--font-size-sm, 0.875rem)",
-        "color": "var(--color-fg-muted)",
-        "margin": "0 0 var(--space-2) 0",
-    },
-    ".user-list": {
-        "list-style": "none",
-        "padding": "0",
-        "margin": "0",
-    },
-    ".user-list:empty": {
-        "display": "none",
-    },
-    ".user-item": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "center",
-        "flex-wrap": "wrap",
-        "gap": "var(--space-2)",
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "margin-bottom": "var(--space-2)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-    },
-    ".user-primary": {
-        "display": "flex",
-        "flex-direction": "column",
-        "gap": "0.15rem",
-    },
-    ".user-email": {
-        "font-size": "var(--font-size-sm, 0.875rem)",
-        "color": "var(--color-fg-muted)",
-    },
-    ".user-badges": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "font-size": "0.75rem",
-    },
-    ".role-badge, .status-badge": {
-        "padding": "0.15rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-    },
-    ".empty-state, .loading-state": {
-        "padding": "var(--space-3)",
-        "border": "1px dashed var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "color": "var(--color-fg-muted)",
-    },
-}
 
 
 @define_component()

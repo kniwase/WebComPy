@@ -1,8 +1,11 @@
 from typing import Any, cast
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.data import (
     DataSource,
     MutationContract,
@@ -143,7 +146,105 @@ def _format_usd(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
-@define_component()
+class LocalSqliteAnalyticsDemoStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".lsa-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "48rem",
+        },
+        ".lsa-demo h1": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".lsa-demo h2": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-base, 1rem)"},
+        ".lsa-lead": {"margin": "0 0 var(--space-3) 0", "color": "var(--color-fg-muted)"},
+        ".lsa-card": {
+            "background": "var(--color-bg-card)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md, 0.5rem)",
+            "padding": "var(--space-3)",
+            "margin": "0 0 var(--space-3) 0",
+        },
+        ".lsa-row": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin": "0 0 var(--space-2) 0",
+        },
+        ".lsa-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".lsa-demo button.active": {
+            "background": "var(--color-bg-card)",
+            "border-color": "var(--color-link)",
+            "color": "var(--color-link)",
+            "font-weight": "600",
+        },
+        ".lsa-demo button.primary-btn": {
+            "border-color": "var(--color-accent)",
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+        },
+        "& .lsa-demo input, & .lsa-demo select": {
+            "padding": "0.35rem 0.5rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+        },
+        ".file-import-label": {
+            "display": "inline-flex",
+            "align-items": "center",
+            "gap": "0.35rem",
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+            "font-size": "0.875rem",
+        },
+        ".file-import-label input": {
+            "max-width": "13.5rem",
+            "border": "none",
+            "padding": "0",
+            "background": "transparent",
+        },
+        "& .lsa-status, & .lsa-agg-status": {
+            "margin": "var(--space-1) 0 0 0",
+            "font-size": "0.875rem",
+            "color": "var(--color-fg-muted)",
+            "overflow-wrap": "anywhere",
+        },
+        "& .lsa-count, & .lsa-label": {"font-size": "0.875rem", "font-weight": "600", "color": "var(--color-fg)"},
+        "& .sales-list, & .agg-list": {
+            "list-style": "none",
+            "padding": "0",
+            "margin": "0",
+            "display": "flex",
+            "flex-direction": "column",
+            "gap": "0.4rem",
+        },
+        "& .sales-row, & .agg-item": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "center",
+            "gap": "0.5rem",
+            "padding": "0.45rem 0.65rem",
+            "border": "1px solid var(--color-border-muted)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+        },
+    }
+
+
+@define_component(cls=LocalSqliteAnalyticsDemoStyles.root)
 def LocalSqliteAnalyticsDemo(_: ComponentContext[None]):
     selected_region = use_state(lambda: "all")
     new_region = use_state(lambda: "americas")
@@ -362,115 +463,6 @@ def LocalSqliteAnalyticsDemo(_: ComponentContext[None]):
         ],
     ]
 
-
-LocalSqliteAnalyticsDemo.scoped_style = {
-    ".lsa-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "48rem",
-    },
-    ".lsa-demo h1": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".lsa-demo h2": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".lsa-lead": {
-        "margin": "0 0 var(--space-3) 0",
-        "color": "var(--color-fg-muted)",
-    },
-    ".lsa-card": {
-        "background": "var(--color-bg-card)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md, 0.5rem)",
-        "padding": "var(--space-3)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".lsa-row": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-2) 0",
-    },
-    ".lsa-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".lsa-demo button.active": {
-        "background": "var(--color-bg-card)",
-        "border-color": "var(--color-link)",
-        "color": "var(--color-link)",
-        "font-weight": "600",
-    },
-    ".lsa-demo button.primary-btn": {
-        "border-color": "var(--color-accent)",
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-    ".lsa-demo input, .lsa-demo select": {
-        "padding": "0.35rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".file-import-label": {
-        "display": "inline-flex",
-        "align-items": "center",
-        "gap": "0.35rem",
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-        "font-size": "0.875rem",
-    },
-    ".file-import-label input": {
-        "max-width": "13.5rem",
-        "border": "none",
-        "padding": "0",
-        "background": "transparent",
-    },
-    ".lsa-status, .lsa-agg-status": {
-        "margin": "var(--space-1) 0 0 0",
-        "font-size": "0.875rem",
-        "color": "var(--color-fg-muted)",
-        "overflow-wrap": "anywhere",
-    },
-    ".lsa-count, .lsa-label": {
-        "font-size": "0.875rem",
-        "font-weight": "600",
-        "color": "var(--color-fg)",
-    },
-    ".sales-list, .agg-list": {
-        "list-style": "none",
-        "padding": "0",
-        "margin": "0",
-        "display": "flex",
-        "flex-direction": "column",
-        "gap": "0.4rem",
-    },
-    ".sales-row, .agg-item": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "center",
-        "gap": "0.5rem",
-        "padding": "0.45rem 0.65rem",
-        "border": "1px solid var(--color-border-muted)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-}
 
 app = WebComPyApp(
     root_component=LocalSqliteAnalyticsDemo,

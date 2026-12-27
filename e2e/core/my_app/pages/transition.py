@@ -1,4 +1,8 @@
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import Teleport, Transition
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
@@ -13,35 +17,56 @@ def _slide_box():
     return html.DIV({"data-testid": "slide-box", "class": "e2e-slide-box"}, "slide content")
 
 
-@define_component()
+class CompBoxStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        "transition": "opacity 500ms ease",
+        "&.fade-enter-from": {"opacity": "0"},
+        "&.fade-enter-active": {"opacity": "1"},
+        "&.fade-leave-from": {"opacity": "1"},
+        "&.fade-leave-active": {"opacity": "0"},
+    }
+
+
+@define_component(cls=CompBoxStyles.root)
 def CompBox(context):
     return html.SPAN({"data-testid": "comp-box"}, "comp content")
 
 
-CompBox.scoped_style = {
-    ":host": {"transition": "opacity 500ms ease"},
-    ":host(.fade-enter-from)": {"opacity": "0"},
-    ":host(.fade-enter-active)": {"opacity": "1"},
-    ":host(.fade-leave-from)": {"opacity": "1"},
-    ":host(.fade-leave-active)": {"opacity": "0"},
-}
+class BlockBoxStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        "transition": "opacity 500ms ease",
+        "&.fade-enter-from": {"opacity": "0"},
+        "&.fade-enter-active": {"opacity": "1"},
+        "&.fade-leave-from": {"opacity": "1"},
+        "&.fade-leave-active": {"opacity": "0"},
+    }
 
 
-@define_component(display="block")
+@define_component(display="block", cls=BlockBoxStyles.root)
 def BlockBox(context):
     return html.SPAN({"data-testid": "block-box"}, "block content")
 
 
-BlockBox.scoped_style = {
-    ":host": {"transition": "opacity 500ms ease"},
-    ":host(.fade-enter-from)": {"opacity": "0"},
-    ":host(.fade-enter-active)": {"opacity": "1"},
-    ":host(.fade-leave-from)": {"opacity": "1"},
-    ":host(.fade-leave-active)": {"opacity": "0"},
-}
+class TransitionPageStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        ".e2e-fade-box": {"transition": "opacity 500ms ease"},
+        ".fade-enter-from": {"opacity": "0"},
+        ".fade-enter-active": {"transition": "opacity 500ms ease"},
+        ".fade-enter-to": {"opacity": "1"},
+        ".fade-leave-from": {"opacity": "1"},
+        ".fade-leave-active": {"transition": "opacity 500ms ease"},
+        ".fade-leave-to": {"opacity": "0"},
+        ".e2e-slide-box": {"transform": "translateX(0)"},
+        ".slide-enter-from": {"transform": "translateX(100%)"},
+        ".slide-enter-active": {"transition": "transform 500ms ease"},
+        ".slide-enter-to": {"transform": "translateX(0)"},
+        ".slide-leave-from": {"transform": "translateX(0)"},
+        ".slide-leave-active": {"transition": "transform 500ms ease"},
+        ".slide-leave-to": {"transform": "translateX(-100%)"},
+    }
 
 
-@define_component()
+@define_component(cls=TransitionPageStyles.root)
 def TransitionPage(context: ComponentContext[RouterContext]):
     context.set_title("Transition - E2E")
     fade_visible = use_state(lambda: False)
@@ -76,49 +101,3 @@ def TransitionPage(context: ComponentContext[RouterContext]):
         Transition({"name": "fade"}, lambda: CompBox(None) if comp_visible.value else None),
         Transition({"name": "fade"}, lambda: BlockBox(None) if block_visible.value else None),
     )
-
-
-TransitionPage.scoped_style = {
-    ".e2e-fade-box": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-enter-from": {
-        "opacity": "0",
-    },
-    ".fade-enter-active": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-enter-to": {
-        "opacity": "1",
-    },
-    ".fade-leave-from": {
-        "opacity": "1",
-    },
-    ".fade-leave-active": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-leave-to": {
-        "opacity": "0",
-    },
-    ".e2e-slide-box": {
-        "transform": "translateX(0)",
-    },
-    ".slide-enter-from": {
-        "transform": "translateX(100%)",
-    },
-    ".slide-enter-active": {
-        "transition": "transform 500ms ease",
-    },
-    ".slide-enter-to": {
-        "transform": "translateX(0)",
-    },
-    ".slide-leave-from": {
-        "transform": "translateX(0)",
-    },
-    ".slide-leave-active": {
-        "transition": "transform 500ms ease",
-    },
-    ".slide-leave-to": {
-        "transform": "translateX(-100%)",
-    },
-}
