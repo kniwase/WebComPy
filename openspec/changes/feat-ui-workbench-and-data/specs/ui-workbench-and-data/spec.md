@@ -1,0 +1,95 @@
+# ui-workbench-and-data Specification
+
+## Purpose
+
+Resizable workbench layout (`SplitPane`) and data exploration UI components (`DataTable`, `Pagination`, `Stat`, `KeyValue`, `EmptyState`, `Chip`) shipped across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui` with native `webcompy.data.QueryResult[R]` support.
+
+## ADDED Requirements
+
+### Requirement: SplitPane SHALL provide a keyboard- and pointer-resizable two-pane container [REQ-UIDATA-001]
+
+- **Boundary**: `end-user`
+
+`SplitPane` SHALL render two panes separated by a `role="separator"` handle exposing `aria-orientation`, `aria-valuemin`, `aria-valuemax`, and `aria-valuenow` for `horizontal` and `vertical` orientations, clamping split ratios to `[min_ratio, max_ratio]`, adjusting via pointer drag, `ArrowRight`/`ArrowLeft` (horizontal), and `ArrowUp`/`ArrowDown` (vertical).
+
+#### Scenario: [EndUser] Keyboard arrows adjust horizontal and vertical SplitPane ratios within bounds
+
+- **WHEN** a user presses `ArrowRight` on a horizontal `SplitPane` at `0.5` (`max_ratio=0.8`) and `ArrowDown` on a vertical `SplitPane`
+- **THEN** `aria-orientation`, `aria-valuemin`, `aria-valuemax`, and `aria-valuenow` SHALL reflect each orientation and remain clamped within `[min_ratio, max_ratio]`
+
+### Requirement: DataTable SHALL normalize Mappings, dataclasses, to_dict objects, and webcompy.data.QueryResult [REQ-UIDATA-002]
+
+- **Boundary**: `api`
+
+`DataTable` SHALL accept `Mapping`, `@dataclass`, `.to_dict()` sequences, or `webcompy.data.QueryResult[R]` (consuming `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and scheduling async `refetch()` via `AsyncSchedulerPort`), infer columns from row keys or `ColumnConfig`, render empty `[]`/`None`, loading, fetching/stale indicators, and error/retry states, and raise `TypeError` for non-sequence `data`.
+
+#### Scenario: [API] DataTable renders QueryResult reactive states, dataclass rows, and rejects non-sequences
+
+- **WHEN** `DataTable` receives a `QueryResult[R]` transitioning through `is_loading`, `is_fetching`/`is_stale`, `error` (Retry), `data=None`, `data=[]`, and `@dataclass` rows, plus non-sequence `123`
+- **THEN** loading, fetching/stale, error (invoking `refetch()`), empty, and row states SHALL render, and `123` SHALL raise `TypeError`
+
+### Requirement: DataTable SHALL support sorting, filtering, row selection, and CSV export [REQ-UIDATA-003]
+
+- **Boundary**: `end-user`
+
+`DataTable` SHALL reconcile rows by `row_key`, transform in `filter -> sort -> paginate` order cycling `aria-sort` `"none" -> "ascending" -> "descending" -> "none"`, support single/multi-row selection (resetting selection on filter or page change), and export RFC 4180 CSV via `webcompy.files.download_text(..., mime_type="text/csv;charset=utf-8")` (`DownloadPort`, SSR no-op).
+
+#### Scenario: [EndUser] DataTable executes filter-sort-paginate pipeline and DownloadPort CSV export
+
+- **WHEN** a user filters, selects a row, changes page, clicks a sortable header three times, and triggers CSV export under `FakeDownloadPort` (and in SSR)
+- **THEN** selection SHALL reset on filter/page change, `aria-sort` SHALL cycle `"ascending" -> "descending" -> "none"`, `FakeDownloadPort.downloads` SHALL record RFC 4180 CSV with `"text/csv;charset=utf-8"`, and SSR export SHALL no-op
+
+### Requirement: Pagination SHALL render bounded page controls with aria-current [REQ-UIDATA-004]
+
+- **Boundary**: `end-user`
+
+`Pagination` SHALL handle `total_pages` of `0` or `1` (both Previous and Next disabled), clamp out-of-range `page` values to `[1, max(1, total_pages)]`, disable Previous on page `1` and Next on `total_pages`, mark the active page with `aria-current="page"`, and collapse distant ranges with ellipsis indicators.
+
+#### Scenario: [EndUser] Pagination disables boundary buttons, clamps page, and advances on click
+
+- **WHEN** `Pagination({"page": 1, "total_pages": 10})` advances, `page=99` renders, and `total_pages=0` or `1` renders
+- **THEN** Previous SHALL disable on page `1`, Next SHALL move `aria-current="page"` to `2`, `page=99` SHALL clamp to `10`, and `total_pages <= 1` SHALL disable both buttons
+
+### Requirement: Stat SHALL display KPI metrics with inverse delta semantics and pure-SVG sparklines [REQ-UIDATA-005]
+
+- **Boundary**: `api`
+
+`Stat` SHALL render a KPI label, value, optional `delta` badge (`delta=0` -> `data-trend="neutral"`, `inverse=True` inverting non-zero polarity), and optional pure-SVG `<svg><polyline>` `sparkline` normalized to the series range (rendering a horizontal midline for constant series and omitting `<svg>` when empty).
+
+#### Scenario: [API] Stat renders inverse, neutral delta polarity, and guarded SVG sparkline
+
+- **WHEN** `Stat` renders `delta=-8.5, inverse=True, sparkline=[60, 50, 42]`, `delta=0, sparkline=[5, 5]`, and `sparkline=[]`
+- **THEN** trends SHALL be `"positive"` and `"neutral"`, constant series SHALL emit a valid finite midline `<polyline>`, and empty series SHALL omit `<svg>`
+
+### Requirement: KeyValue SHALL render structured key-value pairs as a definition list [REQ-UIDATA-006]
+
+- **Boundary**: `api`
+
+`KeyValue` SHALL render an ordered mapping or sequence of `(key, value)` pairs inside `<dl>` (`<dt>`/`<dd>`) with optional per-item copy actions coercing values via `str()` and scheduling DI `ClipboardPort.write_text` (`CLIPBOARD_PORT_KEY`) via `AsyncSchedulerPort` without unhandled exceptions on failure.
+
+#### Scenario: [API] KeyValue emits dt/dd elements and delegates stringified copy to ClipboardPort
+
+- **WHEN** `KeyValue({"items": [("Model", "v2"), ("Seed", 42)], "copyable": True})` clicks copy on `"Seed"` under succeeding and failing `FakeClipboardPort`
+- **THEN** `<dl>` SHALL contain `<dt>`/`<dd>` pairs, `FakeClipboardPort.written` SHALL record `"42"`, and failures SHALL raise zero unhandled task exceptions
+
+### Requirement: EmptyState and Chip SHALL provide fallback states and removable tags [REQ-UIDATA-007]
+
+- **Boundary**: `end-user`
+
+`EmptyState` SHALL display title, description, icon, and action slots; `Chip` SHALL display label text with an optional dismiss button invoking `on_remove` once per click.
+
+#### Scenario: [EndUser] Clicking Chip dismiss button invokes on_remove
+
+- **WHEN** `EmptyState` renders slots and a user clicks the remove button on `Chip({"label": "tag-a"})`
+- **THEN** `EmptyState` slots SHALL render and `on_remove` SHALL be invoked once
+
+### Requirement: Workbench and data components SHALL enforce cls hooks and three-namespace parity [REQ-UIDATA-008]
+
+- **Boundary**: `api`
+
+All 7 components in `ui-workbench-and-data` (`SplitPane`, `DataTable`, `Pagination`, `Stat`, `KeyValue`, `EmptyState`, `Chip`) SHALL use `TypedDict` props with `cls`/`cls_*` (`ClassValue`, raising `TypeError` on `class_name`/`class_*`) and export across `webcompy.ui.headless` (`headless-*`), `webcompy.ui.components` (`webcompy-*`), and `webcompy.ui`.
+
+#### Scenario: [API] All 7 workbench and data components satisfy cls and three-namespace parity
+
+- **WHEN** all 7 components render with `TypedDict` `cls`/`cls_*`, receive legacy `class_name`/`class_*`, and are imported from all three namespaces
+- **THEN** `cls`/`cls_*` SHALL follow defaults, legacy props SHALL raise `TypeError`, and all 7 SHALL satisfy `ui.<Name> is ui.components.<Name>` (`is not ui.headless.<Name>`) with matching custom-element names
