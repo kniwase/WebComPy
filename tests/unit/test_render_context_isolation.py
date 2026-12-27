@@ -45,6 +45,6 @@ class TestRenderContextIsolation:
     def test_styles_isolated(self):
         app = create_test_app(root_component=IsolationRoot)
         ctx = app.create_render_context()
-        scoped = ctx.scoped_styles
-        assert isinstance(scoped, dict)
+        assert not hasattr(ctx, "scoped_styles")
+        assert ctx._critical_css.render_css() == ""
         ctx.dispose()

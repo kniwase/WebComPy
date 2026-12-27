@@ -469,13 +469,14 @@ class TestTeleportReactivity:
             assert result._root_node.childNodes[0].childNodes.length == 1
 
     def test_scoped_attrs_and_event_handlers_survive_relocation(self, teleport_env):
+        from webcompy.css import css
+
         clicked: list[int] = []
+        rule = css(color="red")
 
         @define_component()
         def TeleportModal(context):
-            return html.BUTTON({"class": "modal-btn", "@click": lambda ev: clicked.append(1)}, "click me")
-
-        TeleportModal.scoped_style = {" .modal-btn": {"color": "red"}}
+            return html.BUTTON({"class": f"modal-btn {rule}", "@click": lambda ev: clicked.append(1)}, "click me")
 
         @define_component()
         def TeleportPage(context):
@@ -493,8 +494,8 @@ class TestTeleportReactivity:
             ]
             assert len(buttons) == 1
             btn = buttons[0]
-            assert btn.getAttribute("class") == "modal-btn"
-            assert any(name.startswith("webcompy-cid-") for name in btn.getAttributeNames())
+            assert (btn.getAttribute("class") or "").split() == ["modal-btn", str(rule)]
+            assert all(not name.startswith("webcompy-cid-") for name in btn.getAttributeNames())
             assert any(et == "click" for et, _ in btn._event_listeners)
             from webcompy_server.ports import VirtualDOMEvent
 

@@ -68,7 +68,7 @@ def test_headless_spinner_emits_no_visual_styling() -> None:
         root = result.query_selector("div")
         assert root is not None
         assert root.getAttribute("style") is None
-        assert getattr(HeadlessSpinner, "scoped_style", "") == ""
+        assert not hasattr(HeadlessSpinner, "scoped_style")
 
 
 def test_headless_spinner_appends_user_class_last() -> None:

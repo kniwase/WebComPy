@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 from typing import Any, cast
 
@@ -14,18 +15,24 @@ def _add_e2e_path(monkeypatch):
 
 
 def _import_scoped_style_page():
-    from my_app.pages.scoped_style import ScopedStylePage
+    from my_app.pages.component_styling import ScopedStylePage, ScopedStylePageStyles
 
     from webcompy.components._generator import _all_component_generators
 
     if ScopedStylePage not in _all_component_generators:
         _all_component_generators.append(ScopedStylePage)
-    return ScopedStylePage
+    return ScopedStylePage, ScopedStylePageStyles
+
+
+def _critical_style_text(html_str: str) -> str:
+    match = re.search(r'<style data-webcompy-css(?:="")?>(.*?)</style>', html_str, re.DOTALL)
+    assert match is not None
+    return match.group(1)
 
 
 class TestScopedCssSSGOutput:
     def test_per_component_style_elements_in_html(self):
-        ScopedStylePage = _import_scoped_style_page()
+        ScopedStylePage, ScopedStylePageStyles = _import_scoped_style_page()
 
         from webcompy.app import WebComPyApp, WebComPyAppConfig
         from webcompy.router import Router
@@ -43,10 +50,16 @@ class TestScopedCssSSGOutput:
             prerender=True,
             wheel_filename="test-0+sha.test-py3-none-any.whl",
         )
-        assert 'data-webcompy-cid="' in html_str
+        style_text = _critical_style_text(html_str)
+        assert "@layer app" in style_text
+        assert f".{ScopedStylePageStyles.root}" in style_text
+        assert ".styled-text" in style_text
+        assert ".media-text" in style_text
+        assert "@media (max-width: 768px)" in style_text
+        assert "data-webcompy-cid" not in html_str
 
     def test_hidden_rule_present_in_html(self):
-        ScopedStylePage = _import_scoped_style_page()
+        ScopedStylePage, _ = _import_scoped_style_page()
 
         from webcompy.app import WebComPyApp, WebComPyAppConfig
         from webcompy.router import Router
@@ -65,6 +78,7 @@ class TestScopedCssSSGOutput:
             wheel_filename="test-0+sha.test-py3-none-any.whl",
         )
         assert "*[hidden]{display: none;}" in html_str
+        assert 'id="webcompy-scoped-styles"' in html_str
 
     def test_component_default_display_rule_present_in_html(self):
         from my_app.pages.home import HomePage
@@ -126,17 +140,18 @@ class TestScopedCssSSGOutput:
             prerender=True,
             wheel_filename="test-0+sha.test-py3-none-any.whl",
         )
-        assert 'data-webcompy-cid="' not in html_str
+        assert "<style data-webcompy-css" not in html_str
+        assert "data-webcompy-cid" not in html_str
 
 
 class TestHeadElementBrowserPath:
-    @pytest.mark.asyncio
-    async def test_hidden_rule_injected_into_head(self, monkeypatch):
+    def _setup(self, monkeypatch):
         monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         from webcompy.components._component import HeadPropsStore
         from webcompy.components._generator import ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
+        from webcompy.css._collector import CriticalCssCollector
+        from webcompy.di._keys import _COMPONENT_STORE_KEY, _CRITICAL_CSS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
         from webcompy.elements._head import HeadElement
         from webcompy.ports._keys import DOM_PORT_KEY
@@ -144,399 +159,131 @@ class TestHeadElementBrowserPath:
 
         port = FakeBrowserDOMPort()
         store = ComponentStore()
-        head_props = HeadPropsStore()
-
+        collector = CriticalCssCollector()
         scope = DIScope()
         scope.provide(DOM_PORT_KEY, port)
         scope.provide(_COMPONENT_STORE_KEY, store)
-
+        scope.provide(_CRITICAL_CSS_KEY, collector)
         token = _active_di_scope.set(scope)
-        try:
-            head_element = HeadElement(head_props)
-            await head_element._render()
+        return port, collector, HeadElement(HeadPropsStore()), token, _active_di_scope
 
+    @pytest.mark.asyncio
+    async def test_hidden_rule_injected_into_head(self, monkeypatch):
+        port, _collector, head_element, token, active_scope = self._setup(monkeypatch)
+        try:
+            await head_element._render()
             head_el = port.query_selector("head")
             assert head_el is not None
-
             style_el = _find_child_by_id(head_el, "webcompy-scoped-styles")
             assert style_el is not None
             assert "*[hidden]{display: none;}" in (style_el.textContent or "")
-
             default_el = _find_child_by_id(head_el, "webcompy-component-defaults")
             assert default_el is not None
             assert "[webcompy-component] { display: contents; }" in (default_el.textContent or "")
 
             await head_element._render()
-
             head_el = port.query_selector("head")
             defaults = _find_all_children_by_id(head_el, "webcompy-component-defaults")
-            assert len(defaults) == 1, "Default wrapper rule must be injected exactly once"
+            assert len(defaults) == 1
         finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
     @pytest.mark.asyncio
-    async def test_per_component_styles_injected(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    async def test_critical_styles_injected(self, monkeypatch):
+        from webcompy.css import css
 
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen1 = ComponentGenerator("CompA", _noop, custom_element_name="comp-a")
-        gen1.scoped_style = {".foo": {"color": "red"}}
-
-        gen2 = ComponentGenerator("CompB", _noop, custom_element_name="comp-b")
-        gen2.scoped_style = {".bar": {"color": "blue"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("CompA", gen1)
-        store.add_component("CompB", gen2)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
+        port, collector, head_element, token, active_scope = self._setup(monkeypatch)
+        first = css(color="red")
+        second = css(color="blue")
+        collector.collect_css_class(first)
+        collector.collect_css_class(second)
+        collector.collect_css_class(first)
         try:
-            head_element = HeadElement(head_props)
             await head_element._render()
-
             head_el = port.query_selector("head")
             assert head_el is not None
-
-            style_a = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid", gen1._id)
-            assert style_a is not None
-            assert "color: red" in (style_a.textContent or "")
-
-            style_b = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid", gen2._id)
-            assert style_b is not None
-            assert "color: blue" in (style_b.textContent or "")
+            style_els = _find_all_children_by_tag_attr(head_el, "style", "data-webcompy-css")
+            assert len(style_els) == 1
+            content = style_els[0].textContent or ""
+            assert "@layer app" in content
+            assert f".{first}" in content
+            assert f".{second}" in content
+            assert content.index(f".{first}") < content.index(f".{second}")
+            assert "data-webcompy-cid" not in port.render_html(head_el)
         finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
     @pytest.mark.asyncio
-    async def test_no_style_for_empty_scoped_style(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
-
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("NoStyleComp", _noop, custom_element_name="no-style-comp")
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("NoStyleComp", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
+    async def test_no_style_for_empty_collector(self, monkeypatch):
+        port, _collector, head_element, token, active_scope = self._setup(monkeypatch)
         try:
-            head_element = HeadElement(head_props)
             await head_element._render()
-
             head_el = port.query_selector("head")
             assert head_el is not None
-            assert _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid", gen._id) is None
+            assert _find_all_children_by_tag_attr(head_el, "style", "data-webcompy-css") == []
+            assert _find_child_by_id(head_el, "webcompy-component-defaults") is not None
         finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
     @pytest.mark.asyncio
     async def test_reconcile_idempotent_no_duplicates(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+        from webcompy.css import css
 
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("TestComp", _noop, custom_element_name="test-comp")
-        gen.scoped_style = {".test": {"color": "red"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("TestComp", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
+        port, collector, head_element, token, active_scope = self._setup(monkeypatch)
+        collector.collect_css_class(css(color="red"))
         try:
-            head_element = HeadElement(head_props)
             await head_element._render()
-
             head_el = port.query_selector("head")
-            styles = _find_all_children_by_tag(head_el, "style")
-            initial_count = len(styles)
+            styles = _find_all_children_by_tag_attr(head_el, "style", "data-webcompy-css")
+            assert len(styles) == 1
+            initial_count = len(_find_all_children_by_tag(head_el, "style"))
+            initial_text = styles[0].textContent
 
             await head_element._render()
-
             head_el = port.query_selector("head")
-            styles = _find_all_children_by_tag(head_el, "style")
-            assert len(styles) == initial_count
+            styles = _find_all_children_by_tag_attr(head_el, "style", "data-webcompy-css")
+            assert len(styles) == 1
+            assert styles[0].textContent == initial_text
+            assert len(_find_all_children_by_tag(head_el, "style")) == initial_count
         finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
     @pytest.mark.asyncio
-    async def test_default_rule_precedes_component_styles(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    async def test_default_rule_precedes_critical_style(self, monkeypatch):
+        from webcompy.css import css
 
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("CompA", _noop, custom_element_name="comp-a")
-        gen.scoped_style = {".foo": {"color": "red"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("CompA", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
+        port, collector, head_element, token, active_scope = self._setup(monkeypatch)
+        collector.collect_css_class(css(color="red"))
         try:
             head_el = port.query_selector("head")
             assert head_el is not None
+            existing = port.create_element("style")
+            existing.setAttribute("data-webcompy-css", "")
+            existing.textContent = "@layer app { .preexisting { color: green; } }"
+            head_el.appendChild(existing)
 
-            # Simulate registration-time injection: a cid and a cid-rx style
-            # element already exist in <head> before the first render.
-            cid_el = port.create_element("style")
-            cid_el.setAttribute("data-webcompy-cid", gen._id)
-            cid_el.textContent = "@layer webcompy-scope { .foo[webcompy-cid-x] { color: red; } }"
-            head_el.appendChild(cid_el)
-
-            rx_el = port.create_element("style")
-            rx_el.setAttribute("data-webcompy-cid-rx", f"{gen._id}-0")
-            rx_el.textContent = "@layer webcompy-scope { .bar { color: blue; } }"
-            head_el.appendChild(rx_el)
-
-            head_element = HeadElement(head_props)
             await head_element._render()
-
             head_el = port.query_selector("head")
             default_idx = _index_of_child_with_id(head_el, "webcompy-component-defaults")
-            cid_idx = _index_of_child_with_attr(head_el, "data-webcompy-cid", gen._id)
-            rx_idx = _index_of_child_with_attr(head_el, "data-webcompy-cid-rx", f"{gen._id}-0")
+            critical_idx = _index_of_child_with_attr(head_el, "data-webcompy-css", "")
             assert default_idx != -1
-            assert cid_idx != -1
-            assert rx_idx != -1
-            assert default_idx < cid_idx, (
-                "wrapper display default must precede component style elements so its "
-                "@layer components is declared before @layer webcompy-scope"
-            )
-            assert default_idx < rx_idx
-
-            default_el = _find_child_by_id(head_el, "webcompy-component-defaults")
-            assert "[webcompy-component] { display: contents; }" in (default_el.textContent or "")
+            assert critical_idx != -1
+            assert default_idx < critical_idx
+            assert ".wc-" in (head_el.childNodes[critical_idx].textContent or "")
         finally:
-            _active_di_scope.reset(token)
-
-    @pytest.mark.asyncio
-    async def test_default_rule_precedes_component_styles_when_only_cid_present(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
-
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("CompA", _noop, custom_element_name="comp-a")
-        gen.scoped_style = {".foo": {"color": "red"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("CompA", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
-        try:
-            head_el = port.query_selector("head")
-            assert head_el is not None
-
-            cid_el = port.create_element("style")
-            cid_el.setAttribute("data-webcompy-cid", gen._id)
-            cid_el.textContent = "@layer webcompy-scope { .foo[webcompy-cid-x] { color: red; } }"
-            head_el.appendChild(cid_el)
-
-            head_element = HeadElement(head_props)
-            await head_element._render()
-
-            head_el = port.query_selector("head")
-            default_idx = _index_of_child_with_id(head_el, "webcompy-component-defaults")
-            cid_idx = _index_of_child_with_attr(head_el, "data-webcompy-cid", gen._id)
-            assert default_idx != -1
-            assert cid_idx != -1
-            assert default_idx < cid_idx
-        finally:
-            _active_di_scope.reset(token)
-
-    @pytest.mark.asyncio
-    async def test_default_rule_appends_when_no_component_styles(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
-
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
-        try:
-            head_element = HeadElement(head_props)
-            await head_element._render()
-
-            head_el = port.query_selector("head")
-            default_idx = _index_of_child_with_id(head_el, "webcompy-component-defaults")
-            assert default_idx != -1
-        finally:
-            _active_di_scope.reset(token)
-
-    @pytest.mark.asyncio
-    async def test_default_rule_position_stable_across_renders(self, monkeypatch):
-        monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
-
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("CompA", _noop, custom_element_name="comp-a")
-        gen.scoped_style = {".foo": {"color": "red"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("CompA", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
-        try:
-            head_el = port.query_selector("head")
-            assert head_el is not None
-
-            cid_el = port.create_element("style")
-            cid_el.setAttribute("data-webcompy-cid", gen._id)
-            cid_el.textContent = "@layer webcompy-scope { .foo[webcompy-cid-x] { color: red; } }"
-            head_el.appendChild(cid_el)
-
-            head_element = HeadElement(head_props)
-            await head_element._render()
-            await head_element._render()
-
-            head_el = port.query_selector("head")
-            default_idx = _index_of_child_with_id(head_el, "webcompy-component-defaults")
-            cid_idx = _index_of_child_with_attr(head_el, "data-webcompy-cid", gen._id)
-            assert default_idx < cid_idx
-            assert (
-                _find_all_children_by_id(head_el, "webcompy-component-defaults")
-                and len(_find_all_children_by_id(head_el, "webcompy-component-defaults")) == 1
-            )
-        finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
     @pytest.mark.asyncio
     async def test_noop_when_not_browser_main(self, monkeypatch):
+        port, _collector, head_element, token, active_scope = self._setup(monkeypatch)
         monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", False)
-
-        from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import ComponentGenerator, ComponentStore
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-        from webcompy.di._scope import DIScope, _active_di_scope
-        from webcompy.elements._head import HeadElement
-        from webcompy.ports._keys import DOM_PORT_KEY
-        from webcompy_testing._ports import FakeBrowserDOMPort
-
-        def _noop(ctx):
-            pass
-
-        gen = ComponentGenerator("TestComp", _noop, custom_element_name="test-comp")
-        gen.scoped_style = {".test": {"color": "red"}}
-
-        port = FakeBrowserDOMPort()
-        store = ComponentStore()
-        store.add_component("TestComp", gen)
-        head_props = HeadPropsStore()
-
-        scope = DIScope()
-        scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
-
-        token = _active_di_scope.set(scope)
         try:
-            head_element = HeadElement(head_props)
             await head_element._render()
-
             head_el = port.query_selector("head")
             assert _find_child_by_id(head_el, "webcompy-scoped-styles") is None
+            assert _find_child_by_id(head_el, "webcompy-component-defaults") is None
         finally:
-            _active_di_scope.reset(token)
+            active_scope.reset(token)
 
 
 class TestFakeBrowserDOMPortExtended:
@@ -590,13 +337,13 @@ class TestFakeBrowserDOMPortExtended:
         port = FakeBrowserDOMPort()
         head = port.query_selector("head")
         style = port.create_element("style")
-        style.setAttribute("data-webcompy-cid", "abc123")
+        style.setAttribute("data-webcompy-css", "")
         assert head is not None
         head.appendChild(style)
 
-        result = port.query_selector('style[data-webcompy-cid="abc123"]')
+        result = port.query_selector("style[data-webcompy-css]")
         assert result is not None
-        assert result.getAttribute("data-webcompy-cid") == "abc123"
+        assert result.getAttribute("data-webcompy-css") == ""
 
     def test_append_child_persists(self):
         from webcompy_testing._ports import FakeBrowserDOMPort
@@ -663,19 +410,21 @@ def _find_all_children_by_id(node, element_id):
     return results
 
 
-def _find_child_by_tag_attr(node, tag, attr_name, attr_value):
-    for i in range(node.childNodes.length):
-        child = node.childNodes[i]
-        if child.nodeName == tag.upper() and child.getAttribute(attr_name) == attr_value:
-            return child
-    return None
-
-
 def _find_all_children_by_tag(node, tag):
     results = []
     tag_upper = tag.upper()
     for i in range(node.childNodes.length):
         child = node.childNodes[i]
         if child.nodeName == tag_upper:
+            results.append(child)
+    return results
+
+
+def _find_all_children_by_tag_attr(node, tag, attr_name):
+    results = []
+    tag_upper = tag.upper()
+    for i in range(node.childNodes.length):
+        child = node.childNodes[i]
+        if child.nodeName == tag_upper and child.getAttribute(attr_name) is not None:
             results.append(child)
     return results

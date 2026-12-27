@@ -364,21 +364,46 @@ def test_reactive_dict_operations():
 
 @pytest.mark.spec("TEST-COMP-005")
 def test_scoped_style_attribute_selector():
-    from my_app.pages.scoped_style import ScopedStylePage
+    from my_app.pages.component_styling import ScopedStylePage, ScopedStylePageStyles
 
-    style_content = ScopedStylePage.scoped_style
-    assert "webcompy-cid-" in style_content
+    from webcompy_testing import create_test_app, render_app_html
+
+    app = create_test_app(root_component=ScopedStylePage, base_url="/")
+    html_str = render_app_html(
+        app,
+        "/",
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+    )
+    assert "@layer app" in html_str
+    assert f".{ScopedStylePageStyles.root}" in html_str
+    assert ".styled-text" in html_str
+    assert "webcompy-cid" not in html_str
 
 
 @pytest.mark.spec("TEST-COMP-005")
 def test_scoped_style_top_level_media_query():
-    from my_app.pages.scoped_style import ScopedStylePage
+    from my_app.pages.component_styling import ScopedStylePage
 
-    style_content = ScopedStylePage.scoped_style
-    assert "top-level-media-text" in style_content
-    assert "webcompy-cid-" in style_content
-    assert any(token in style_content.replace(" ", "") for token in ("@media(max-width:", "@media (max-width:"))
-    assert "@media[webcompy-cid-" not in style_content
+    from webcompy_testing import create_test_app, render_app_html
+
+    app = create_test_app(root_component=ScopedStylePage, base_url="/")
+    html_str = render_app_html(
+        app,
+        "/",
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+    )
+    assert "@media (max-width: 768px)" in html_str
+    assert ".media-text" in html_str
+    assert ".top-level-media-text" in html_str
+    assert ":hover {" in html_str
+    assert "@media[webcompy-cid" not in html_str
+    assert "webcompy-cid" not in html_str
 
 
 @pytest.mark.spec("TEST-COMP-010")

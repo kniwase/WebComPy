@@ -95,15 +95,21 @@ def test_color_scheme_meta_tag_present() -> None:
 
 
 def test_scoped_styles_appear_after_index_css_link() -> None:
-    from webcompy.components import reactive_scoped_style
+    from typing import ClassVar, cast
+
+    from webcompy.css import StyleSheet
+    from webcompy.elements import ClassValue
     from webcompy.elements import raw as html_module
 
-    @define_component()
-    def StyledRoot(context):
-        context.use_reactive_scoped_style(reactive_scoped_style(lambda: {".styled-box-rx": {"color": "blue"}}))
-        return html_module.DIV({"class": "styled-box"}, "styled")
+    class StyledStyles(StyleSheet):
+        root: ClassVar[dict[str, str]] = {"color": "red"}
 
-    StyledRoot.scoped_style = {".styled-box": {"color": "red"}}
+    @define_component(
+        custom_element_name="framework-ui-styled-root",
+        cls=cast("ClassValue", StyledStyles.root),
+    )
+    def StyledRoot(context):
+        return html_module.DIV({"class": "styled-box"}, "styled")
 
     app = create_test_app(root_component=StyledRoot)
     html_str = _generate_html(
@@ -115,31 +121,33 @@ def test_scoped_styles_appear_after_index_css_link() -> None:
         runtime_serving="cdn",
     )
     link_pos = html_str.find("/_webcompy-ui/index.css")
-    cid_pos = html_str.find('data-webcompy-cid="')
-    rx_pos = html_str.find('data-webcompy-cid-rx="')
+    critical_pos = html_str.find("<style data-webcompy-css")
     assert link_pos != -1, "Framework UI CSS link must be present"
-    assert cid_pos != -1, "Scoped style element must be present"
-    assert rx_pos != -1, "Reactive scoped style element must be present"
-    assert link_pos < cid_pos, "Scoped styles must be emitted after the index.css layer-order declaration"
-    assert link_pos < rx_pos, "Reactive scoped styles must be emitted after the index.css layer-order declaration"
+    assert critical_pos != -1, "Critical CSS style must be present"
+    assert link_pos < critical_pos, "Critical styles must follow the index.css layer-order declaration"
+    assert 'data-webcompy-cid="' not in html_str
     from webcompy_server._runtime_assets import runtime_asset_url
 
     main_src = runtime_asset_url("/", "main.js")
-    assert "core.css" not in html_str
-    assert html_str.find('data-webcompy-cid="') < html_str.find(main_src), (
-        "Scoped styles must be emitted before runtime main.js"
-    )
-    assert rx_pos < html_str.find(main_src), "Reactive scoped styles must be emitted before runtime main.js"
+    assert critical_pos < html_str.find(main_src), "Critical styles must be emitted before runtime main.js"
 
 
 def test_scoped_styles_follow_index_css_link_with_escapable_base_url() -> None:
+    from typing import ClassVar, cast
+
+    from webcompy.css import StyleSheet
+    from webcompy.elements import ClassValue
     from webcompy.elements import raw as html_module
 
-    @define_component()
+    class StyledEscStyles(StyleSheet):
+        root: ClassVar[dict[str, str]] = {"color": "red"}
+
+    @define_component(
+        custom_element_name="framework-ui-escaped-root",
+        cls=cast("ClassValue", StyledEscStyles.root),
+    )
     def StyledRoot(context):
         return html_module.DIV({}, "styled")
-
-    StyledRoot.scoped_style = {".styled-box": {"color": "red"}}
 
     app = create_test_app(root_component=StyledRoot, base_url="/a&b/")
     html_str = _generate_html(
@@ -151,7 +159,7 @@ def test_scoped_styles_follow_index_css_link_with_escapable_base_url() -> None:
         runtime_serving="cdn",
     )
     link_pos = html_str.find('href="/a&amp;b/_webcompy-ui/index.css"')
-    cid_pos = html_str.find('data-webcompy-cid="')
+    critical_pos = html_str.find("<style data-webcompy-css")
     assert link_pos != -1, "Framework UI CSS link must be present"
-    assert cid_pos != -1, "Scoped style element must be present"
-    assert link_pos < cid_pos, "Scoped styles must be emitted after the index.css layer-order declaration"
+    assert critical_pos != -1, "Critical CSS style must be present"
+    assert link_pos < critical_pos, "Critical styles must be emitted after the index.css layer-order declaration"

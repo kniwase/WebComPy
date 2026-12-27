@@ -62,9 +62,7 @@ def test_static_element_template_clone_and_single_text(app, dom_root):
     multi_spec = _StaticChildrenSpec(
         spec_id=next_static_spec_id(),
         html_unscoped="<strong>bold</strong><br><span>end</span>",
-        html_scoped_factory=lambda cid: (
-            f'<strong webcompy-cid-{cid}="">bold</strong><br><span webcompy-cid-{cid}="">end</span>'
-        ),
+        html_scoped_factory=None,
         single_text=None,
         plain_text="boldend",
         subtree_tags=frozenset({"strong", "span"}),
@@ -74,13 +72,15 @@ def test_static_element_template_clone_and_single_text(app, dom_root):
     second_node = port._create_static_element("div", {"class": "card"}, static_spec=multi_spec, belonging_component="9")
     assert first_node is not None and second_node is not None
     assert first_node is not second_node
-    assert (multi_spec.spec_id, "9") in port._static_template_cache
+    assert (multi_spec.spec_id, "") in port._static_template_cache
     dom_root.appendChild(first_node)
 
     strong_el = first_node.querySelector("strong")
     br_el = first_node.querySelector("br")
-    assert strong_el is not None and strong_el.hasAttribute("webcompy-cid-9")
-    assert br_el is not None and not br_el.hasAttribute("webcompy-cid-9")
+    assert strong_el is not None
+    assert br_el is not None
+    assert not str(first_node.innerHTML).startswith("<div webcompy-cid-")
+    assert "webcompy-cid-9" not in str(first_node.innerHTML)
     assert str(first_node.getAttribute("class")) == "card"
     assert isinstance(
         Element._with_static_children("div", {}, {}, None, multi_spec),

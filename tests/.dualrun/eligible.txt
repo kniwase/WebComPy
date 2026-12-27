@@ -48,10 +48,9 @@ tests/unit/test_code_block_highlight.py
 tests/unit/test_code_block_lexers.py
 tests/unit/test_codec_payload_private.py
 tests/unit/test_component_context.py
+tests/unit/test_component_styling.py
 tests/unit/test_components.py
-tests/unit/test_css_template.py
-tests/unit/test_css_text_integration.py
-tests/unit/test_css_utils.py
+tests/unit/test_custom_element_components.py
 tests/unit/test_di.py
 tests/unit/test_dict_mutation.py
 tests/unit/test_docs_search_close_button.py
@@ -80,7 +79,6 @@ tests/unit/test_markdown_port.py
 tests/unit/test_markdown_transforms.py
 tests/unit/test_plugin_script.py
 tests/unit/test_reactive_app_style.py
-tests/unit/test_reactive_scoped_style.py
 tests/unit/test_reactive_view_grammar.py
 tests/unit/test_reactive_view_loader.py
 tests/unit/test_render_context_cookie_header.py
@@ -99,7 +97,6 @@ tests/unit/test_rpc_stream.py
 tests/unit/test_rpc_stream_dispatcher.py
 tests/unit/test_rpc_ws_dispatcher.py
 tests/unit/test_run_refresh_sync.py
-tests/unit/test_scoped_style_generation.py
 tests/unit/test_scoped_style_layer.py
 tests/unit/test_server_dom_port.py
 tests/unit/test_server_fetch_port_private.py

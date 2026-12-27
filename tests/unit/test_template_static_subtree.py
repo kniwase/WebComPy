@@ -137,22 +137,17 @@ def test_html5_boundary_constructs_bypass_unsafe_template_batching():
         assert cast("Any", ast[0])._static_children is None
 
 
-def test_scoped_cid_applies_to_descendants_except_br_in_static_subtree():
+def test_template_static_subtree_renders_without_cid_attributes():
     @define_component()
     def ScopedComp(context):
         return render_template('<p class="wrap"><b>hi</b><br><input disabled></p>')
 
-    ScopedComp.scoped_style = {".wrap": {"color": "red"}}
-    cid = ScopedComp._id
-    try:
-        with TestRenderer.render(ScopedComp) as res:
-            html_out = res.to_html()
-            assert f'<b webcompy-cid-{cid}="">hi</b>' in html_out
-            assert "<br>" in html_out
-            assert f"<br webcompy-cid-{cid}" not in html_out
-            assert f'<input disabled="" webcompy-cid-{cid}="">' in html_out
-    finally:
-        ScopedComp.scoped_style = {}
+    with TestRenderer.render(ScopedComp) as res:
+        html_out = res.to_html()
+        assert "<b>hi</b>" in html_out
+        assert "<br>" in html_out
+        assert '<input disabled="">' in html_out
+        assert "webcompy-cid" not in html_out
 
     with _template_scope():
         el = render_template("<p>a<br>b</p>")

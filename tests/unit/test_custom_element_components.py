@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from typing import Any, cast
 
 import pytest
@@ -11,19 +10,12 @@ from webcompy.components import (
     define_component,
     on_mounted,
     on_unmounted,
-    reactive_scoped_style,
 )
 from webcompy.components._generator import ComponentGenerator
 from webcompy.components._libs import WebComPyComponentException
 from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy_testing import TestRenderer
-
-_CID_RE = re.compile(r"webcompy-cid-\w+")
-
-
-def _normalise_cids(css: str) -> str:
-    return _CID_RE.sub("CID", css)
 
 
 class TestDefineComponentValidation:
@@ -210,38 +202,6 @@ class TestDisplayArgument:
 
         assert UserCard.display is None
 
-    def test_display_rule_emitted_first(self) -> None:
-        @define_component(display="block")
-        def UserCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        UserCard.scoped_style = {":host": {"color": "red"}}
-        css = _normalise_cids(UserCard.scoped_style)
-        assert css.startswith("@layer webcompy-scope { user-card[CID] { display: block; }")
-        assert ":host" not in css
-        assert "color: red" in css
-
-    def test_display_rule_emitted_without_scoped_style(self) -> None:
-        @define_component(display="block")
-        def UserCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        css = _normalise_cids(UserCard.scoped_style)
-        assert css == "@layer webcompy-scope { user-card[CID] { display: block; } }"
-
-    def test_author_host_rule_follows_display_rule(self) -> None:
-        @define_component(display="block")
-        def UserCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        UserCard.scoped_style = {":host": {"display": "flex"}}
-        css = _normalise_cids(UserCard.scoped_style)
-        display_idx = css.find("display: block")
-        host_idx = css.find("display: flex")
-        assert display_idx != -1
-        assert host_idx != -1
-        assert display_idx < host_idx
-
     @pytest.mark.parametrize("value", ["bolck", "BLOCK", "inline-flexx", "grid ", "table"])
     def test_invalid_display_value_rejected(self, value: str) -> None:
         with pytest.raises(WebComPyComponentException, match="Invalid display"):
@@ -387,7 +347,7 @@ class TestNamedComponentRendering:
         with TestRenderer.render(E2eCard) as result:
             root = result._root_node
             assert root.getAttribute("webcompy-component") == "E2eCard"
-            assert any(name.startswith("webcompy-cid-") for name in root.getAttributeNames())
+            assert all(not name.startswith("webcompy-cid-") for name in root.getAttributeNames())
 
     def test_nested_named_components(self) -> None:
         @define_component()
@@ -640,149 +600,10 @@ class TestCustomElementPorts:
         assert port.disposed_bindings == 1
 
     def test_browser_port_unavailable_outside_browser(self) -> None:
-        from webcompy.exception import WebComPyException
         from webcompy.ports._browser._custom_element import BrowserCustomElementPort
 
         with pytest.raises(WebComPyException):
             BrowserCustomElementPort()
-
-
-class TestHostSelectorScoping:
-    def test_host_selector(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {":host": {"display": "block"}}
-        css = MyCard.scoped_style
-        assert "my-card[webcompy-cid-" in css
-        assert ":host" not in css
-
-    def test_host_compound_selector(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {":host(.compact)": {"padding": "0"}}
-        css = MyCard.scoped_style
-        assert "my-card.compact[webcompy-cid-" in css
-
-    def test_host_with_descendant(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {":host .inner": {"color": "red"}}
-        css = MyCard.scoped_style
-        assert "my-card[webcompy-cid-" in css
-        assert ".inner[webcompy-cid-" in css
-
-    def test_host_with_pseudo_and_attribute(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {
-            ":host:hover": {"color": "red"},
-            ":host[data-x]": {"display": "block"},
-        }
-        css = MyCard.scoped_style
-        assert "my-card" in css
-        assert ":hover" in css
-        assert "[data-x]" in css
-        assert css.count("webcompy-cid-") == 2
-
-    def test_host_inside_media_query(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {"@media (max-width: 768px)": {":host": {"display": "none"}}}
-        css = MyCard.scoped_style
-        assert "@media (max-width: 768px)" in css
-        assert "my-card[webcompy-cid-" in css
-        assert ":host" not in css
-
-    @pytest.mark.parametrize(
-        "selector",
-        [
-            ":host-context(.dark)",
-            ":host(.a .b)",
-            ":host()",
-            ":host(article)",
-            ":host(*.dark)",
-            ":host.foo",
-            ":host#id",
-            ":not(:host)",
-            ":is(.a, :host)",
-            ".card:host",
-            "div :host",
-            ".x :host:hover",
-        ],
-    )
-    def test_unsupported_host_forms_rejected(self, selector: str) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        with pytest.raises(WebComPyException, match=":host"):
-            MyCard.scoped_style = {selector: {"color": "red"}}
-
-    def test_host_like_pseudo_not_treated_as_host(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {":hostel": {"color": "red"}}
-        css = MyCard.scoped_style
-        assert ":hostel" in css
-        assert "my-card" not in css
-
-    def test_host_forms_rejected_in_nested_and_at_rule(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {".x": {":host-context(.dark)": {"color": "red"}}}
-        with pytest.raises(WebComPyException, match=":host"):
-            _ = MyCard.scoped_style
-
-        MyCard.scoped_style = {"@media (max-width: 768px)": {":host-context(.dark)": {"color": "red"}}}
-        with pytest.raises(WebComPyException, match=":host"):
-            _ = MyCard.scoped_style
-
-        MyCard.scoped_style = {".x": {":not(:host)": {"color": "red"}}}
-        with pytest.raises(WebComPyException, match=":host"):
-            _ = MyCard.scoped_style
-
-        MyCard.scoped_style = {"@media (max-width: 768px)": {":not(:host)": {"color": "red"}}}
-        with pytest.raises(WebComPyException, match=":host"):
-            _ = MyCard.scoped_style
-
-    def test_nested_host_key_rejected(self) -> None:
-        @define_component()
-        def MyCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        MyCard.scoped_style = {".x": {":host": {"color": "red"}}}
-        with pytest.raises(WebComPyException, match=":host"):
-            _ = MyCard.scoped_style
-
-    def test_reactive_host_matches_static(self) -> None:
-        @define_component()
-        def RxCard(context: ComponentContext[None]):
-            return html.DIV({}, "card")
-
-        RxCard.scoped_style = {
-            ":host": {"color": "blue"},
-            ":host(.active)": {"font-weight": "bold"},
-        }
-        static = _normalise_cids(RxCard.scoped_style)
-
-        style = reactive_scoped_style(lambda: {":host": {"color": "blue"}, ":host(.active)": {"font-weight": "bold"}})
-        style._bind(RxCard._id, host_tag="rx-card")
-        reactive = _normalise_cids(style.render_css(RxCard._id))
-        assert reactive == static
 
 
 class TestSSRSerialization:

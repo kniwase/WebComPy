@@ -1,35 +1,41 @@
 from __future__ import annotations
 
-from webcompy.components._generator import ComponentGenerator
+from typing import Any, ClassVar, cast
+
+from webcompy.css import StyleSheet
 
 
-def _make_generator(selector: str, style: dict) -> ComponentGenerator:
-    def _def(_ctx):
-        return None
+def test_stylesheet_compiles_deterministic_hashed_class() -> None:
+    class Styles(StyleSheet):
+        btn: ClassVar[dict[str, str]] = {"color": "red"}
 
-    gen = ComponentGenerator("TestComponent", _def, custom_element_name="test-component")
-    gen.scoped_style = {selector: style}  # type: ignore[assignment]
-    return gen
-
-
-def test_scoped_style_wraps_in_webcompy_scope_layer() -> None:
-    gen = _make_generator(".btn", {"color": "red"})
-    out = gen.scoped_style
-    assert out.startswith("@layer webcompy-scope {")
-    assert out.rstrip().endswith("}")
-    assert ".btn[webcompy-cid-" in out
-    assert "color: red" in out
+    rule = cast("Any", Styles.btn)
+    css = str(rule)
+    assert css.startswith("wc-")
+    assert len(css) == 11
+    assert rule._rule_css == f".{css} {{ color: red; }}"
 
 
-def test_scoped_style_empty_returns_empty_string() -> None:
-    def _def(_ctx):
-        return None
+def test_stylesheet_applies_inside_app_layer() -> None:
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.elements import div
+    from webcompy_testing import create_test_app, render_app_html
 
-    gen = ComponentGenerator("EmptyComponent", _def, custom_element_name="empty-component")
-    assert gen.scoped_style == ""
+    class AppLayerStyles(StyleSheet):
+        root: ClassVar[dict[str, Any]] = {"color": "var(--color-fg)"}
 
+    @define_component(custom_element_name="layer-test-root", cls=AppLayerStyles.root)
+    def AppLayerRoot(context: ComponentContext[None]) -> Any:
+        return div["layer"]
 
-def test_scoped_style_includes_cid_in_selectors() -> None:
-    gen = _make_generator(".x", {"font-size": "12px"})
-    out = gen.scoped_style
-    assert "webcompy-cid-" in out
+    app = create_test_app(root_component=AppLayerRoot, base_url="/")
+    html_str = render_app_html(
+        app,
+        "/",
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+    )
+    assert "@layer app" in html_str
+    assert f".{AppLayerStyles.root} {{ color: var(--color-fg); }}" in html_str

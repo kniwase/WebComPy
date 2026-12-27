@@ -13,6 +13,7 @@ from webcompy import use_local_storage, use_session_storage
 from webcompy.app import PluginScript, WebComPyApp, WebComPyAppConfig
 from webcompy.app.styles import PrePaintStyle, pre_paint_vars, use_pre_paint_style
 from webcompy.components import define_component
+from webcompy.css import css
 from webcompy.di import DIScope
 from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
@@ -28,12 +29,9 @@ def SimpleRoot(_ctx):
     return html.DIV({}, "hello")
 
 
-@define_component()
+@define_component(cls=css(color="rgb(220, 38, 38)"))
 def StyledCard(_ctx):
     return html.DIV({"class": "card"}, "styled")
-
-
-StyledCard.scoped_style = {".card": {"color": "rgb(220, 38, 38)"}}
 
 
 def _make_module(app: WebComPyApp | None = None) -> ModuleType:
@@ -170,11 +168,9 @@ class TestSingleFileHtmlEmissionAndEscaping:
             storage="local_storage",
         )
 
-        @define_component()
+        @define_component(cls=css(color="rgb(220, 38, 38)"))
         def StyledCard(_ctx):
             return html.DIV({"class": "card"}, "styled")
-
-        StyledCard.scoped_style = {".card": {"color": "rgb(220, 38, 38)"}}
 
         @define_component()
         def ThemedRoot(_ctx):
@@ -223,15 +219,17 @@ class TestSingleFileHtmlEmissionAndEscaping:
         assert '<script type="module" src="' not in html_str
 
         assert "<style data-webcompy-index-css>" in html_str
+        assert "<style data-webcompy-css>" in html_str
         assert "@import url(" not in html_str
         index_pos = html_str.index("<style data-webcompy-index-css>")
         index_end = html_str.index("</style>", index_pos) + len("</style>")
         scoped_pos = html_str.index('<style id="webcompy-component-defaults">')
-        cid_pos = html_str.index("data-webcompy-cid")
-        assert index_pos < index_end < scoped_pos < cid_pos
+        critical_pos = html_str.index("<style data-webcompy-css>")
+        assert index_pos < index_end < scoped_pos < critical_pos
         index_css_block = html_str[index_pos:index_end]
-        assert "@layer reset, tokens, components, prose, webcompy-scope;" in index_css_block
-        assert "@layer webcompy-scope" in html_str[scoped_pos:]
+        assert "@layer reset, tokens, layout, components, prose, app;" in index_css_block
+        assert "@layer app" in html_str[critical_pos:]
+        assert "webcompy-cid" not in html_str
 
         assert 'getElementById("wc-pre-paint")' in html_str
         assert "webcompyDefinitionKey" in html_str
@@ -274,11 +272,9 @@ class TestSingleFileHtmlEmissionAndEscaping:
 
     @pytest.mark.spec("TEST-SINGLEHTML-003")
     def test_escaping_helpers_and_rendered_blocks(self) -> None:
-        @define_component()
+        @define_component(cls=css(content="'</STYLE></style>'"))
         def ClosingStyleComp(_ctx):
             return html.DIV({"class": "closing"}, "css-escape")
-
-        ClosingStyleComp.scoped_style = {".closing::before": {"content": "'</STYLE></style>'"}}
 
         bad_spec = PrePaintStyle(
             key="k",

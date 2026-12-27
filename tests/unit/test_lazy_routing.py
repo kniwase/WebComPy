@@ -4,6 +4,8 @@ import sys
 import types
 from typing import Any, cast
 
+import pytest
+
 from tests.unit.conftest import MockHistoryPort
 from webcompy.components import ComponentGenerator, define_component
 from webcompy.components._component import HeadPropsStore
@@ -217,7 +219,7 @@ class TestLazyComponentGenerator:
         finally:
             scope.__exit__(None, None, None)
 
-    def test_scoped_style_getter_delegates(self):
+    def test_scoped_style_removed_from_lazy_generator(self):
         scope = DIScope()
         store = ComponentStore()
         scope.provide(_COMPONENT_STORE_KEY, store)
@@ -226,42 +228,18 @@ class TestLazyComponentGenerator:
         try:
 
             @define_component()
-            def StyleComp(ctx):
+            def StyledComp(ctx):
                 return html.DIV({})
 
-            comp = StyleComp
-            comp.scoped_style = {".test": {"color": "red"}}
+            comp = StyledComp
             fake_module = types.ModuleType("style_module")
-            cast("Any", fake_module).StyleComp = comp
+            cast("Any", fake_module).StyledComp = comp
             sys.modules["style_module"] = fake_module
 
-            gen = LazyComponentGenerator("style_module:StyleComp", __file__)
-            style = gen.scoped_style
-            assert "color" in style
-            assert "webcompy-cid" in style
-        finally:
-            scope.__exit__(None, None, None)
-
-    def test_scoped_style_setter_delegates(self):
-        scope = DIScope()
-        store = ComponentStore()
-        scope.provide(_COMPONENT_STORE_KEY, store)
-        scope.__enter__()
-
-        try:
-
-            @define_component()
-            def StyleSetComp(ctx):
-                return html.DIV({})
-
-            comp = StyleSetComp
-            fake_module = types.ModuleType("styleset_module")
-            cast("Any", fake_module).StyleSetComp = comp
-            sys.modules["styleset_module"] = fake_module
-
-            gen = LazyComponentGenerator("styleset_module:StyleSetComp", __file__)
-            gen.scoped_style = {".btn": {"color": "blue"}}
-            assert "color" in comp.scoped_style
+            gen = LazyComponentGenerator("style_module:StyledComp", __file__)
+            with pytest.raises(AttributeError):
+                _ = gen.scoped_style
+            assert gen.custom_element_name == "styled-comp"
         finally:
             scope.__exit__(None, None, None)
 
