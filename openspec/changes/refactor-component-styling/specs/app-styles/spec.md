@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-`WebComPyApp.append_style(content)` SHALL accept `str`, `Computed[str]`, `PrePaintStyle`, or a `GlobalStyleSheet` subclass/instance, raising `TypeError` for other types. `str`, `Computed[str]`, and `PrePaintStyle` emit `<style data-webcompy-dynamic="{id}">` unlayered with 0-based `{id}` (equal `PrePaintStyle` deduplicates). `GlobalStyleSheet` deduplicates and emits in `@layer app` via `RenderContext`.
+`WebComPyApp.append_style(content)` SHALL accept `str`, `Computed[str]`, `PrePaintStyle`, or a `GlobalStyleSheet` subclass/instance (`TypeError` otherwise). `str`, `Computed[str]`, and `PrePaintStyle` emit `<style data-webcompy-dynamic="{id}">` unlayered with 0-based `{id}` (equal `PrePaintStyle` deduplicates). `GlobalStyleSheet` deduplicates on the app instance and emits into `@layer app` of each `RenderContext` rendered for that app.
 
 #### Scenario: [API] Registering a static string
 
