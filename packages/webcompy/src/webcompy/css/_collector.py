@@ -11,6 +11,11 @@ from webcompy.css._class import CssClass
 from webcompy.css._keyframes import _collect_referenced_keyframes
 
 _CLOSING_STYLE_RE = re.compile(r"</(style)", re.IGNORECASE)
+_RULE_MARKER_RE = re.compile(r"/\*wc:([0-9a-f]{16})\*/")
+
+
+def _rule_marker_id(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
 def _escape_style_text(css: str) -> str:
@@ -88,7 +93,8 @@ class CriticalCssCollector:
         stripped = css_text.strip()
         if not stripped:
             return
-        self._add_rule(f"global:{stripped}", stripped)
+        digest = hashlib.sha256(stripped.encode("utf-8")).hexdigest()[:16]
+        self._add_rule(f"global:{digest}", stripped)
 
     def _add_rule(self, key: str, body: str) -> None:
         if key in self._rules:
@@ -119,15 +125,16 @@ class CriticalCssCollector:
         """
         if not self._rules:
             return ""
-        body = " ".join(self._rules.values())
+        body = " ".join(f"/*wc:{_rule_marker_id(key)}*/ {rule}" for key, rule in self._rules.items())
         return f"@layer app {{ {body} }}"
 
     def render_css_with_existing(self, existing_css: str) -> str:
         """Merge collected rules with already-emitted style text.
 
-        Rules whose CSS body already appears in ``existing_css`` are not
+        Rules whose marker key already appears in ``existing_css`` are not
         emitted again; newly collected rules are appended in a fresh
-        ``@layer app`` block.
+        ``@layer app`` block. When ``existing_css`` contains no rule markers,
+        exact body matching is used as a fallback.
 
         Args:
             existing_css: Existing ``<style data-webcompy-css>`` text.
@@ -140,11 +147,19 @@ class CriticalCssCollector:
             return existing_css
         if not existing_css:
             return self.render_css()
-        missing = [
-            body
-            for body in self._rules.values()
-            if body not in existing_css and _escape_style_text(body) not in existing_css
-        ]
+        adopted_keys = set(_RULE_MARKER_RE.findall(existing_css))
+        if adopted_keys:
+            missing = [
+                f"/*wc:{_rule_marker_id(key)}*/ {body}"
+                for key, body in self._rules.items()
+                if _rule_marker_id(key) not in adopted_keys
+            ]
+        else:
+            missing = [
+                f"/*wc:{_rule_marker_id(key)}*/ {body}"
+                for key, body in self._rules.items()
+                if body not in existing_css and _escape_style_text(body) not in existing_css
+            ]
         if not missing:
             return existing_css
         return f"{existing_css} @layer app {{ {' '.join(missing)} }}"

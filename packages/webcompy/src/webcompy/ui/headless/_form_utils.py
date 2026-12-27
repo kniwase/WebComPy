@@ -234,16 +234,3 @@ def compose_control_id(props: Mapping[str, Any], ctx: FormFieldContext | None) -
     if explicit:
         return explicit
     return ctx.control_id if ctx is not None else ""
-
-
-def join_classes(*parts: str) -> str:
-    """Join non-empty class names into a single attribute value.
-
-    Args:
-        *parts: Class name fragments; empty strings are dropped.
-
-    Returns:
-        The space-joined class attribute value.
-
-    """
-    return " ".join(part for part in parts if part)

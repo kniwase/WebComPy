@@ -88,11 +88,6 @@ def TodoToolbar(context: ComponentContext[ToolbarProps]):
         ]
 
 
-_TASK_LIST_STYLE = {
-    ".task-list": {"list-style": "none", "padding": "0", "margin": "0"},
-}
-
-
 @reactive_view
 def _render_task_list(mode: str):
     filtered = use_computed(

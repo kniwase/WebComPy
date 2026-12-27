@@ -3,24 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from webcompy.css._class import CssClass
 from webcompy.css._compiler import (
-    _canonical_style_node,
+    _compile_class_rule,
     _format_declarations,
     _format_scalar,
-    _hash_node,
     _normalize_property_name,
-    _render_style_node,
 )
 
-
-def _compile_stylesheet_attribute(declarations: Mapping[str, Any]) -> CssClass:
-    node = _canonical_style_node(declarations)
-    token = f"wc-{_hash_node(node)}"
-    blocks = _render_style_node(f".{token}", node)
-    return CssClass(token, rule_css=" ".join(blocks))
+if TYPE_CHECKING:
+    from webcompy.css._class import CssClass
 
 
 class StyleSheet:
@@ -50,7 +43,7 @@ class StyleSheet:
                 continue
             if not isinstance(value, Mapping):
                 continue
-            compiled[name] = _compile_stylesheet_attribute(value)
+            compiled[name] = _compile_class_rule(value)
         for name, css_class in compiled.items():
             setattr(cls, name, css_class)
 

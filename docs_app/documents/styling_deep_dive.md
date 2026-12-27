@@ -43,10 +43,10 @@ Ordering guarantees across SSR and the browser:
 from webcompy.css import css
 
 panel = css(
+    {"--panel-accent": "var(--color-accent)"},
     display="grid",
     gap="var(--space-3)",
     padding="var(--space-4)",
-    --panel-accent="var(--color-accent)",
 )
 ```
 

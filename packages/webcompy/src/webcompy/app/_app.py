@@ -524,19 +524,14 @@ class WebComPyApp:
 
         """
         from webcompy.app.styles import PrePaintStyle
-        from webcompy.css._stylesheet import GlobalStyleSheet, _compile_global_stylesheet
+        from webcompy.css._stylesheet import GlobalStyleSheet
         from webcompy.signal import Computed
 
         is_global_sheet = (isinstance(content, type) and issubclass(content, GlobalStyleSheet)) or isinstance(
             content, GlobalStyleSheet
         )
         if is_global_sheet:
-            css_text = _compile_global_stylesheet(content)
-            if css_text and css_text not in self._global_style_sheets:
-                self._global_style_sheets[css_text] = css_text
-                ctx = self._render_context_cv.get()
-                if ctx is not None:
-                    ctx._add_global_style_sheet(css_text)
+            self._register_global_style_sheet(content)
             return None
         if not isinstance(content, (str, Computed, PrePaintStyle)):
             raise TypeError(

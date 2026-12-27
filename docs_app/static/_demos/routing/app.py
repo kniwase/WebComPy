@@ -17,57 +17,6 @@ class AuthSession:
 _SESSION = AuthSession()
 _AUTH_NOTICE = ""
 
-_ROUTE_CARD_BASE_STYLE = {
-    ".route-card": {
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "padding": "var(--space-3)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-    },
-    ".route-card h2": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-lg, 1.125rem)",
-    },
-    ".route-card p": {
-        "margin": "0 0 var(--space-3) 0",
-        "color": "var(--color-fg)",
-    },
-}
-
-_ACTION_LINK_STYLE = {
-    ".action-link": {
-        "display": "inline-block",
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-link)",
-        "text-decoration": "none",
-    },
-    ".action-link:hover": {
-        "border-color": "var(--color-link)",
-    },
-}
-
-_LEAF_PANEL_STYLE = {
-    ".leaf-panel": {
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "padding": "var(--space-3)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-    },
-    ".leaf-panel h3": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".leaf-panel p": {
-        "margin": "0",
-        "color": "var(--color-fg)",
-    },
-}
-
 
 def _auth_guard(_from_path: str, to_path: str) -> str | None:
     global _AUTH_NOTICE

@@ -232,11 +232,7 @@ def _freeze_cls_node(node: tuple[Any, ...], inner_owned: list[Any]) -> tuple[Any
     return node
 
 
-def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...]]:
-    from webcompy.signal._computed import _OwnedComputed
-
-    refs: list[Any] = []
-    node, has_signal = _normalize_cls_node(raw_cls, refs)
+def _dedup_refs(refs: list[Any]) -> tuple[Any, ...]:
     unique_refs: list[Any] = []
     seen_refs: set[str] = set()
     for ref in refs:
@@ -244,7 +240,15 @@ def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tup
         if token not in seen_refs:
             seen_refs.add(token)
             unique_refs.append(ref)
-    refs_tuple = tuple(unique_refs)
+    return tuple(unique_refs)
+
+
+def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...]]:
+    from webcompy.signal._computed import _OwnedComputed
+
+    refs: list[Any] = []
+    node, has_signal = _normalize_cls_node(raw_cls, refs)
+    refs_tuple = _dedup_refs(refs)
     if not has_signal:
         tokens: dict[str, None] = {}
         _eval_static_cls_node(node, tokens)
@@ -293,14 +297,7 @@ def _compile_cls_evaluator(
 ) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...], tuple[_OwnedComputed[Any], ...]]:
     refs: list[Any] = []
     node, has_signal = _normalize_cls_node(raw_cls, refs)
-    unique_refs: list[Any] = []
-    seen_refs: set[str] = set()
-    for ref in refs:
-        token = str(ref)
-        if token not in seen_refs:
-            seen_refs.add(token)
-            unique_refs.append(ref)
-    refs_tuple = tuple(unique_refs)
+    refs_tuple = _dedup_refs(refs)
     inner_owned: list[_OwnedComputed[Any]] = []
     if not has_signal:
         tokens: dict[str, None] = {}

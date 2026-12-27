@@ -108,6 +108,8 @@ def _render_style_node(selector: str, node: Mapping[str, Any]) -> list[str]:
 
 def _compile_class_rule(declarations: Mapping[str, Any]) -> CssClass:
     node = _canonical_style_node(declarations)
+    if not node:
+        return CssClass("")
     token = f"wc-{_hash_node(node)}"
     blocks = _render_style_node(f".{token}", node)
     return CssClass(token, rule_css=" ".join(blocks))

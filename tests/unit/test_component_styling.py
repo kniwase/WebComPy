@@ -678,3 +678,28 @@ def test_reactive_custom_property_updates_inline_style_without_touching_critical
             assert ctx._critical_css.render_css() == css_before
     finally:
         ctx.dispose()
+
+
+def test_render_css_with_existing_does_not_skip_substring_raw_rule() -> None:
+    from webcompy.css._collector import CriticalCssCollector
+
+    initial = CriticalCssCollector()
+    initial.collect_raw("/* .a{color:red} */ .wrap { display: block; }")
+    existing_css = initial.render_css()
+
+    subsequent = CriticalCssCollector()
+    subsequent.collect_raw("/* .a{color:red} */ .wrap { display: block; }")
+    subsequent.collect_raw(".a{color:red}")
+    merged = subsequent.render_css_with_existing(existing_css)
+    assert merged.count(".a{color:red}") == 2
+    assert merged.count(".wrap { display: block; }") == 1
+
+
+def test_stylesheet_empty_mapping_returns_empty_css_class() -> None:
+    from webcompy.css import CssClass, StyleSheet
+
+    class EmptyRuleStyles(StyleSheet):
+        empty: ClassVar[dict[str, str]] = {}
+
+    assert isinstance(EmptyRuleStyles.empty, CssClass)
+    assert EmptyRuleStyles.empty == ""
