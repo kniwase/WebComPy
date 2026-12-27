@@ -121,6 +121,7 @@ class _CssApi:
         Raises:
             TypeError: If ``declarations`` is not a mapping, a key is not a
                 string, or a declaration value is not a string, int, or float.
+            ValueError: If a declaration property name is empty.
 
         """
         if declarations is not None and not isinstance(declarations, Mapping):

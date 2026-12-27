@@ -13,6 +13,7 @@ from re import Match
 from re import compile as re_compile
 from re import escape as re_escape
 from typing import (
+    TYPE_CHECKING,
     Any,
     Literal,
     TypeAlias,
@@ -39,6 +40,9 @@ from webcompy.router._sub_router import (
     _validate_page_tree,
 )
 from webcompy.signal import computed_property
+
+if TYPE_CHECKING:
+    from webcompy.elements._dsl import ClassValue
 
 RouteType: TypeAlias = tuple[
     str,
@@ -211,7 +215,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -223,6 +227,7 @@ class Router(_RouteCollector):
             path: Route URL path pattern.
             custom_element_name: Optional explicit custom element tag name.
             display: Optional CSS ``display`` mode for a raw setup function.
+            cls: Optional static host wrapper ``ClassValue`` styling classes.
             path_params: Optional SSG variant parameter dicts.
             meta: Optional route metadata.
             resources: Optional package-relative resource paths for preloading.
@@ -237,6 +242,7 @@ class Router(_RouteCollector):
             path,
             custom_element_name=custom_element_name,
             display=display,
+            cls=cls,
             path_params=path_params,
             meta=meta,
             resources=resources,
@@ -251,7 +257,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -266,7 +272,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -280,7 +286,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -301,6 +307,8 @@ class Router(_RouteCollector):
                 already a generator).
             display: Optional CSS ``display`` mode for a raw setup function
                 (rejected when ``component`` is already a generator).
+            cls: Optional static host wrapper ``ClassValue`` styling classes
+                (rejected when ``component`` is already a generator).
             path_params: Optional SSG variant parameter dicts.
             meta: Optional route metadata.
             resources: Optional package-relative resource paths for preloading.
@@ -315,6 +323,7 @@ class Router(_RouteCollector):
             component,
             custom_element_name=custom_element_name,
             display=display,
+            cls=cls,
             path_params=path_params,
             meta=meta,
             resources=resources,
@@ -399,7 +408,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[RouterContextT]: ...
 
     @overload
@@ -409,7 +418,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
@@ -419,7 +428,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> _RouteDecorator: ...
 
     def not_found(
@@ -428,7 +437,7 @@ class Router(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[Any] | _RouteDecorator:
         """Register the fallback component rendered when no route matches.
 
@@ -442,6 +451,7 @@ class Router(_RouteCollector):
                 decorator factory.
             custom_element_name: Optional explicit custom element tag name.
             display: Optional CSS ``display`` mode for a raw setup function.
+            cls: Optional static host wrapper ``ClassValue`` styling classes.
 
         Returns:
             The registered ``ComponentGenerator``, or a decorator accepting
@@ -461,6 +471,7 @@ class Router(_RouteCollector):
                 derived_tag="not-found-page",
                 custom_element_name=custom_element_name,
                 display=display,
+                cls=cls,
             )
             self._default = cast("ComponentGenerator[TypedRouterContext[Any, Any, Any]]", resolved)
             return resolved

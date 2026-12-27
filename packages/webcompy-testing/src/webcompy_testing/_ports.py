@@ -244,11 +244,14 @@ class FakeBrowserDOMPort(ServerDOMPort):
         tag_match = re.match(r"([a-zA-Z][a-zA-Z0-9]*)", selector)
         id_match = re.match(r"#([a-zA-Z][a-zA-Z0-9_-]*)", selector)
         attr_match = re.match(r'([a-zA-Z][a-zA-Z0-9]*)\[([a-zA-Z_-]+)="([^"]*)"\]', selector)
+        presence_match = re.match(r"([a-zA-Z][a-zA-Z0-9]*)\[([a-zA-Z_-]+)\]$", selector)
 
         if id_match:
             return _find_by_id(self._html, id_match.group(1))
         if attr_match:
             return _find_by_tag_attr(self._html, attr_match.group(1), attr_match.group(2), attr_match.group(3))
+        if presence_match:
+            return _find_by_tag_attr_present(self._html, presence_match.group(1), presence_match.group(2))
         if tag_match:
             return _find_by_tag(self._html, tag_match.group(1))
         return None
@@ -404,6 +407,19 @@ def _find_by_id(node: FakeDOMNode, element_id: str) -> FakeDOMNode | None:
             result = _find_by_id(child, element_id)
             if result is not None:
                 return result
+    return None
+
+
+def _find_by_tag_attr_present(node: FakeDOMNode, tag: str, attr_name: str) -> FakeDOMNode | None:
+    if node.nodeType == 1 and node.nodeName.lower() == tag.lower() and node.getAttribute(attr_name) is not None:
+        return node
+    children = getattr(node, "childNodes", ())
+    for i in range(len(children)):
+        child = children[i]
+        if isinstance(child, FakeDOMNode):
+            found = _find_by_tag_attr_present(child, tag, attr_name)
+            if found is not None:
+                return found
     return None
 
 

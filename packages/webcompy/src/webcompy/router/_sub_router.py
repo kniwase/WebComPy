@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Coroutine, Sequence
 from re import compile as re_compile
-from typing import Any, Literal, Protocol, TypeAlias, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias, TypeVar, cast, overload
 
 from webcompy.components._generator import (
     _VALID_DISPLAY_VALUES,
@@ -19,6 +19,9 @@ from webcompy.router._context import TypedRouterContext
 from webcompy.router._lazy import LazyComponentGenerator, lazy
 from webcompy.router._pages import RouterPage, WebComPyRouterException
 from webcompy.utils._casing import pascal_to_kebab
+
+if TYPE_CHECKING:
+    from webcompy.elements._dsl import ClassValue
 
 RouterContextT = TypeVar("RouterContextT", bound=TypedRouterContext[Any, Any, Any])
 RoutedComponentDef: TypeAlias = (
@@ -112,11 +115,12 @@ def _resolve_route_component(
     derived_tag: str,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
 ) -> ComponentGenerator[Any]:
     if isinstance(component, ComponentGenerator):
-        if custom_element_name is not None or display is not None:
+        if custom_element_name is not None or display is not None or cls is not None:
             raise WebComPyRouterException(
-                "Cannot specify 'custom_element_name' or 'display' for an already-decorated ComponentGenerator."
+                "Cannot specify 'custom_element_name', 'display', or 'cls' for an already-decorated ComponentGenerator."
             )
         return component
 
@@ -136,6 +140,7 @@ def _resolve_route_component(
         cast("FuncComponentDef[Any]", component),
         custom_element_name=tag,
         display=display,
+        cls=cls,
     )
 
 
@@ -304,7 +309,7 @@ class _RouteCollector:
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -325,6 +330,7 @@ class _RouteCollector:
             derived_tag=derived_tag,
             custom_element_name=custom_element_name,
             display=display,
+            cls=cls,
         )
         page = _build_router_page(
             path,
@@ -344,7 +350,7 @@ class _RouteCollector:
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -367,6 +373,7 @@ class _RouteCollector:
                 derived_tag=derived_tag,
                 custom_element_name=custom_element_name,
                 display=display,
+                cls=cls,
             )
             page = _build_router_page(
                 path,
@@ -509,7 +516,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[RouterContextT]: ...
 
     @overload
@@ -519,7 +526,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[TypedRouterContext[Any, Any, Any]]: ...
 
     @overload
@@ -529,7 +536,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> _RouteDecorator: ...
 
     def layout(
@@ -538,7 +545,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
     ) -> ComponentGenerator[Any] | _RouteDecorator:
         """Attach a layout component wrapping routes in this sub-router.
 
@@ -553,6 +560,7 @@ class SubRouter(_RouteCollector):
                 decorator factory.
             custom_element_name: Optional explicit custom element tag name.
             display: Optional CSS ``display`` mode for a raw setup function.
+            cls: Optional static host wrapper ``ClassValue`` styling classes.
 
         Returns:
             The registered ``ComponentGenerator``, or a decorator accepting
@@ -575,6 +583,7 @@ class SubRouter(_RouteCollector):
                 derived_tag=derived_tag,
                 custom_element_name=custom_element_name,
                 display=display,
+                cls=cls,
             )
             self._layout = cast("ComponentGenerator[TypedRouterContext[Any, Any, Any]]", resolved)
             return resolved
@@ -589,7 +598,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -601,6 +610,7 @@ class SubRouter(_RouteCollector):
             path: Route path relative to this sub-router's prefix.
             custom_element_name: Optional explicit custom element tag name.
             display: Optional CSS ``display`` mode for a raw setup function.
+            cls: Optional static host wrapper ``ClassValue`` styling classes.
             path_params: Optional SSG variant parameter dicts.
             meta: Optional route metadata.
             resources: Optional package-relative resource paths for preloading.
@@ -615,6 +625,7 @@ class SubRouter(_RouteCollector):
             path,
             custom_element_name=custom_element_name,
             display=display,
+            cls=cls,
             path_params=path_params,
             meta=meta,
             resources=resources,
@@ -629,7 +640,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -644,7 +655,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -658,7 +669,7 @@ class SubRouter(_RouteCollector):
         *,
         custom_element_name: str | None = None,
         display: ComponentDisplay | None = None,
-        cls: Any = None,
+        cls: ClassValue = None,
         path_params: list[dict[str, str]] | None = None,
         meta: Any = None,
         resources: Sequence[str] | None = None,
@@ -679,6 +690,8 @@ class SubRouter(_RouteCollector):
                 already a generator).
             display: Optional CSS ``display`` mode for a raw setup function
                 (rejected when ``component`` is already a generator).
+            cls: Optional static host wrapper ``ClassValue`` styling classes
+                (rejected when ``component`` is already a generator).
             path_params: Optional SSG variant parameter dicts.
             meta: Optional route metadata.
             resources: Optional package-relative resource paths for preloading.
@@ -693,6 +706,7 @@ class SubRouter(_RouteCollector):
             component,
             custom_element_name=custom_element_name,
             display=display,
+            cls=cls,
             path_params=path_params,
             meta=meta,
             resources=resources,

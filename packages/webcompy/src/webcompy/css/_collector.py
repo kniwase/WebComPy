@@ -89,6 +89,29 @@ class CriticalCssCollector:
         body = " ".join(self._rules.values())
         return f"@layer app {{ {body} }}"
 
+    def render_css_with_existing(self, existing_css: str) -> str:
+        """Merge collected rules with already-emitted style text.
+
+        Rules whose CSS body already appears in ``existing_css`` are not
+        emitted again; newly collected rules are appended in a fresh
+        ``@layer app`` block.
+
+        Args:
+            existing_css: Existing ``<style data-webcompy-css>`` text.
+
+        Returns:
+            The resulting CSS text preserving adopted rules.
+
+        """
+        if not self._rules:
+            return existing_css
+        if not existing_css:
+            return self.render_css()
+        missing = [body for body in self._rules.values() if body not in existing_css]
+        if not missing:
+            return existing_css
+        return f"{existing_css} @layer app {{ {' '.join(missing)} }}"
+
 
 def _get_active_collector() -> CriticalCssCollector | None:
     from webcompy.di import inject

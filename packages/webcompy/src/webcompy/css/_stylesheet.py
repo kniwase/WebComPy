@@ -113,6 +113,10 @@ class GlobalStyleSheet:
         Args:
             **kwargs: Class creation keyword arguments forwarded to ``super``.
 
+        Raises:
+            TypeError: If a public mapping attribute mixes declarations and
+                nested selectors.
+
         """
         super().__init_subclass__(**kwargs)
         blocks: list[str] = []

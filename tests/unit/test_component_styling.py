@@ -516,17 +516,17 @@ def test_reactive_custom_property_updates_inline_style_without_touching_critical
             assert ctx._critical_css.render_css() == css_before
 
             accent.value = None
-            assert "--accent" not in (el.getAttribute("style") or "")
+            assert "--accent:" not in (el.getAttribute("style") or "")
             assert width.value == "10px"
             assert "--accent-width: 10px;" in (el.getAttribute("style") or "")
 
             accent.value = "#333"
             assert "--accent: #333;" in (el.getAttribute("style") or "")
             accent.value = False
-            assert "--accent" not in (el.getAttribute("style") or "")
+            assert "--accent:" not in (el.getAttribute("style") or "")
             accent.value = "#444"
             accent.value = ""
-            assert "--accent" not in (el.getAttribute("style") or "")
+            assert "--accent:" not in (el.getAttribute("style") or "")
             assert ctx._critical_css.render_css() == css_before
     finally:
         ctx.dispose()

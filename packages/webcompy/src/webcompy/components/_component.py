@@ -223,6 +223,7 @@ class Component(ElementBase):
         self._parent_di_scope: DIScope | None = None
         self._child_di_scope: DIScope | None = None
         self._pending_async_cleanup_done: bool = False
+        self._pending_css_refs: tuple[Any, ...] = ()
         self._async_results: list = []
         self._async_setup_extracted: bool = False
         self._error_captured_hooks: list[Callable[[Exception], Any]] = []
@@ -510,10 +511,22 @@ class Component(ElementBase):
         generator = self._generator
         if generator is not None:
             self._tag_name = cast("HtmlTags", generator.custom_element_name)
-            self._attrs = {
-                "webcompy-component": property["component_name"],
-                "webcompy-cid-" + property["component_id"]: True,
-            }
+            host_classes: list[str] = []
+            pending_refs: list[Any] = []
+            if generator._display_class is not None:
+                host_classes.append(str(generator._display_class))
+                pending_refs.append(generator._display_class)
+            if generator._cls_value:
+                host_classes.append(generator._cls_value)
+                pending_refs.extend(generator._cls_refs)
+            self._attrs = {"webcompy-component": property["component_name"]}
+            if host_classes:
+                self._attrs["class"] = " ".join(host_classes)
+            self._pending_css_refs = tuple(pending_refs)
+            if self._pending_css_refs:
+                from webcompy.css._collector import _record_css_refs
+
+                _record_css_refs(self._pending_css_refs)
             self._event_handlers = {}
             self._ref = None
             self._preserve_children = False
@@ -530,8 +543,8 @@ class Component(ElementBase):
         self._attrs = {
             **node._attrs,
             "webcompy-component": property["component_name"],
-            "webcompy-cid-" + property["component_id"]: True,
         }
+        self._pending_css_refs = tuple(getattr(node, "_pending_css_refs", ()))
         if hasattr(node, "__signal_members__"):
             for member_name, member_sig in node.__signal_members__.items():
                 self.__set_signal_member__(member_name, member_sig)

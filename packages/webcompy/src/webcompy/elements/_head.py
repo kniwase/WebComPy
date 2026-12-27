@@ -47,6 +47,18 @@ def _escape_script_text(script: str) -> str:
     return _CLOSING_SCRIPT_RE.sub(lambda m: f"<\\/{m.group(1)}", script)
 
 
+def _find_critical_style(_dom: Any) -> Any:
+    query_all = getattr(_dom, "query_selector_all", None)
+    if callable(query_all):
+        try:
+            matches = query_all("style[data-webcompy-css]")
+        except Exception:
+            matches = []
+        if matches:
+            return matches[0]
+    return _dom.query_selector('style[data-webcompy-css=""]')
+
+
 def _resolve_content(content: str | Computed[str]) -> str:
     if isinstance(content, Computed):
         return content.value
@@ -295,8 +307,9 @@ class HeadElement(ElementWithChildren):
         }
 
     async def _render(self):
+        from webcompy.css._collector import CriticalCssCollector
         from webcompy.di import inject
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
+        from webcompy.di._keys import _CRITICAL_CSS_KEY
         from webcompy.ports._keys import DOM_PORT_KEY
 
         if not is_live_client():
@@ -313,39 +326,28 @@ class HeadElement(ElementWithChildren):
             style_el.textContent = "*[hidden]{display: none;}"
             head_el.appendChild(style_el)
 
+        critical_el = _find_critical_style(_dom)
         if not _dom.get_element_by_id(_WEBCOMPY_COMPONENT_DEFAULT_ID):
             default_el = _dom.create_element("style")
             default_el.setAttribute("id", _WEBCOMPY_COMPONENT_DEFAULT_ID)
             default_el.textContent = _WEBCOMPY_COMPONENT_DEFAULT_CSS
-            ref_index = _first_component_style_index(head_el)
-            if ref_index < 0:
-                head_el.appendChild(default_el)
+            if critical_el is not None:
+                head_el.insertBefore(default_el, critical_el)
             else:
-                head_el.insertBefore(default_el, head_el.childNodes[ref_index])
+                head_el.appendChild(default_el)
 
-        store = inject(_COMPONENT_STORE_KEY)
-        for gen in store.components.values():
-            cid = gen._id
-            css = gen.scoped_style
-            if css and not _dom.query_selector(f'style[data-webcompy-cid="{cid}"]'):
-                el = _dom.create_element("style")
-                el.setAttribute("data-webcompy-cid", cid)
-                el.textContent = css
-                head_el.appendChild(el)
-
-            for idx, rx_style in enumerate(getattr(gen, "_reactive_styles", [])):
-                if getattr(rx_style, "is_removed", False):
-                    continue
-                attr_value = f"{cid}-{idx}"
-                selector_attr = f'style[data-webcompy-cid-rx="{attr_value}"]'
-                existing = _dom.query_selector(selector_attr)
-                if existing is None:
-                    el = _dom.create_element("style")
-                    el.setAttribute("data-webcompy-cid-rx", attr_value)
-                    el.textContent = rx_style.render_css(cid)
-                    head_el.appendChild(el)
-                else:
-                    existing.textContent = rx_style.render_css(cid)
+        collector = inject(_CRITICAL_CSS_KEY, default=None)
+        if isinstance(collector, CriticalCssCollector):
+            existing_text = str(critical_el.textContent or "") if critical_el is not None else ""
+            merged_text = collector.render_css_with_existing(existing_text)
+            if critical_el is None:
+                if merged_text:
+                    new_style = _dom.create_element("style")
+                    new_style.setAttribute("data-webcompy-css", "")
+                    new_style.textContent = merged_text
+                    head_el.appendChild(new_style)
+            elif merged_text != existing_text:
+                critical_el.textContent = merged_text
 
         for idx, content in enumerate(self._styles):
             selector_attr = f'style[data-webcompy-dynamic="{idx}"]'

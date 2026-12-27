@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Coroutine, Iterable, Mapping
 from re import compile as re_compile
 from types import CodeType, FunctionType
@@ -322,6 +323,9 @@ class ComponentGenerator(Generic[PropsType]):
         display: ComponentDisplay | None = None,
         cls: ClassValue = None,
     ) -> None:
+        from webcompy.css._class import CssClass
+        from webcompy.elements._dsl import _compile_static_cls_value
+
         self._style = {}
         self._reactive_styles: list[ReactiveScopedStyle] = []
         self._component_def = component_def
@@ -331,6 +335,12 @@ class ComponentGenerator(Generic[PropsType]):
         self._registered_app = None
         self._custom_element_name = custom_element_name
         self._display = display
+        self._display_class: CssClass | None = None
+        if display is not None:
+            digest = hashlib.sha256(f"webcompy-display:{display}".encode()).hexdigest()[:8]
+            token = f"wc-{digest}"
+            self._display_class = CssClass(token, rule_css=f":where(.{token}) {{ display: {display}; }}")
+        self._cls_value, self._cls_refs = _compile_static_cls_value(cls)
         self._observed_attributes = observed_attributes
         self._observed_prop_keys: dict[str, str] = {attr: attr.replace("-", "_") for attr in observed_attributes}
         self._try_register()
@@ -414,7 +424,7 @@ class ComponentGenerator(Generic[PropsType]):
         from webcompy.di import inject
         from webcompy.utils import is_live_client
 
-        if not is_live_client():
+        if not is_live_client() or not self._style:
             return
         css = self.scoped_style
         if not css:
@@ -703,6 +713,9 @@ def define_component(
     if display is not None and (not isinstance(display, str) or not _is_component_display(display)):
         valid = ", ".join(get_args(ComponentDisplay))
         raise WebComPyComponentException(f"Invalid display value: {display!r}. Valid values: {valid}")
+    from webcompy.elements._dsl import _compile_static_cls_value
+
+    _compile_static_cls_value(cls)
 
     def _decorator(component_def: FuncComponentDef[PropsType]) -> ComponentGenerator[PropsType]:
         if isinstance(component_def, ComponentGenerator):

@@ -281,6 +281,37 @@ def _compile_cls_attr(prefix: str, value: Any) -> Any:
     return static_cls
 
 
+def _compile_static_cls_value(raw_cls: Any) -> tuple[Any, tuple[Any, ...]]:
+    static_cls, factory, refs = _compile_cls_value(raw_cls)
+    if factory is not None:
+        raise TypeError("cls must be a static ClassValue without SignalBase values")
+    return static_cls, refs
+
+
+def _compile_cls_evaluator(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...]]:
+    refs: list[Any] = []
+    node, has_signal = _normalize_cls_node(raw_cls, refs)
+    unique_refs: list[Any] = []
+    seen_refs: set[str] = set()
+    for ref in refs:
+        token = str(ref)
+        if token not in seen_refs:
+            seen_refs.add(token)
+            unique_refs.append(ref)
+    refs_tuple = tuple(unique_refs)
+    if not has_signal:
+        tokens: dict[str, None] = {}
+        _eval_static_cls_node(node, tokens)
+        return (" ".join(tokens) if tokens else None), None, refs_tuple
+
+    def _eval() -> str | bool:
+        tokens: dict[str, None] = {}
+        _eval_runtime_cls_node(node, tokens)
+        return " ".join(tokens) if tokens else False
+
+    return None, _eval, refs_tuple
+
+
 def _normalize_css_prop(name: str) -> str:
     if name.startswith("--"):
         return name

@@ -103,8 +103,8 @@ def test_subrouter_layout_and_not_found_cls_reach_host_wrappers() -> None:
         layout = result.query_selector("docs-layout")
         assert layout is not None
         assert "docs-shell" in (layout.getAttribute("class") or "").split()
-        article = result.query_selector("article-page")
-        assert article is not None
+        article = result.query_selector("docs-slug-page")
+        assert article is not None and result.find_by_text("article") is not None
         router.__set_path__("/unknown", None)
         missing = result.query_selector("not-found-page")
         assert missing is not None
