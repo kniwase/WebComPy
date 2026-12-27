@@ -77,9 +77,6 @@ check-return-types = false
 # Property-based accessors confuse DOC010's attribute detection, so class
 # attribute completeness is left to AI code review instead of pydoclint.
 check-class-attributes = false
-# _css_parser.parse_css raises transitively via helpers; DOC502 only sees direct
-# raise statements, so that file is excluded from pydoclint (docstring presence
-# there is still enforced by scripts/check-docstrings.py).
 # di/__init__.inject raises LookupError solely as an internal control-flow
 # signal that is caught in the same function; DOC503 miscounts it as a contract
 # exception, so the file is excluded from pydoclint.
@@ -89,7 +86,7 @@ check-class-attributes = false
 # wrapping each middleware layer; DOC502 only sees direct raise statements.
 # webcompy/data/contracts.py raises transitively via validation helpers and
 # Procedure/StreamingProcedure; DOC502 only sees direct raise statements.
-exclude = "(?x)packages/webcompy/src/webcompy/template/_css_parser\\.py|packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy/src/webcompy/data/contracts\\.py"
+exclude = "(?x)packages/webcompy/src/webcompy/di/__init__\\.py|packages/webcompy/src/webcompy/resources\\.py|packages/webcompy/src/webcompy/rpc/_middleware\\.py|packages/webcompy/src/webcompy/data/contracts\\.py"
 
 [tool.ty.environment]
 python-version = "3.12"

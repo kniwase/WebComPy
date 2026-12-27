@@ -1,11 +1,9 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
-from typing import NotRequired, TypedDict
+from typing import Any, ClassVar, NotRequired, TypedDict
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import a, div, h2, iframe, slot
 from webcompy.signal import use_state
 from webcompy.ui.code_block import CodeBlock
@@ -31,8 +29,8 @@ def _demo_iframe(app_name: str, title: str):
     )
 
 
-class DemoDisplayStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DemoDisplayStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".demo-display-root": {"padding-top": "var(--space-3)"},
         ".demo-display-title": {
             "padding-bottom": "var(--space-2)",

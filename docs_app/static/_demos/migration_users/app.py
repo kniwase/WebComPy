@@ -1,13 +1,11 @@
 import json
 from dataclasses import dataclass
-from typing import Any, TypedDict
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, header, input_, main, p, span
 from webcompy.ports import (
     ByteFetchStream,
@@ -66,8 +64,8 @@ class PageShellProps(TypedDict):
     title: str
 
 
-class PageShellStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class PageShellStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".page-shell": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",
@@ -106,8 +104,8 @@ def PageShell(context: ComponentContext[PageShellProps]):
     ]
 
 
-class UserDirectoryStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class UserDirectoryStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".controls": {"display": "flex", "gap": "var(--space-2)", "margin-bottom": "var(--space-2)"},
         ".search-input": {
             "flex": "1",

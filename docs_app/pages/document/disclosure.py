@@ -1,10 +1,9 @@
 """Disclosure & feedback components documentation page."""
 
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h3, input_, p, slot, span
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
@@ -14,8 +13,8 @@ from webcompy.ui import Accordion, Alert, Badge, Card, Collapse, Progress, Skele
 from ...components.docs_page import docs_page_template
 
 
-class DisclosureDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DisclosureDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".disclosure-demo": {"display": "grid", "gap": "var(--space-3)", "margin": "var(--space-4) 0"},
         ".disclosure-demo-row": {
             "display": "flex",

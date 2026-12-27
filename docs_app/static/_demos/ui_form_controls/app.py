@@ -1,12 +1,10 @@
 """Standalone docs demo: a complete form built from ui form controls."""
 
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, p
 from webcompy.elements import form as form_el
 from webcompy.forms import email, min_length, required, use_field, use_form
@@ -14,8 +12,8 @@ from webcompy.signal import use_computed, use_state
 from webcompy.ui import Checkbox, FileDropzone, FormField, Input, RadioGroup, Select, Switch, Textarea
 
 
-class UiFormControlsDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class UiFormControlsDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ufc-demo": {
             "font-family": "var(--font-sans)",
             "color": "var(--color-fg)",

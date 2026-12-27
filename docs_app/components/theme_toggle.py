@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, raw_html
 from webcompy.signal import use_computed
 from webcompy.ui.theme import Theme, use_theme
@@ -38,8 +37,8 @@ _MONITOR_SVG = (
 )
 
 
-class ThemeToggleStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class ThemeToggleStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".theme-toggle": {
             "display": "inline-flex",
             "align-items": "center",

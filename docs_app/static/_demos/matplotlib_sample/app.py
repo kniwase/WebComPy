@@ -1,20 +1,19 @@
 import base64
 from io import BytesIO
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 from matplotlib import pyplot as plt
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import DOMEvent, DomNodeRef, button, div, h5, img, input_, p
 from webcompy.signal import use_computed, use_state
 
 
-class MatplotlibSampleStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class MatplotlibSampleStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".matplotlib-demo": {"padding": "var(--space-3)", "color": "var(--color-fg)"},
         "button": {
             "display": "inline-block",

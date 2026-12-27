@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import code, div, h1, h2, li, p, section, slot, ul
 from webcompy.router import RouterContext, RouterLink
 
@@ -10,8 +9,8 @@ from ...components.ui import DocsCard, DocsLink
 from ...docs_manifest import DOCS_SECTIONS
 
 
-class DocumentHomePageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocumentHomePageStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".docs-index": {"max-width": "1200px"},
         ".docs-index-intro": {"color": "var(--color-fg-muted)"},
         ".docs-cheat-sheet-list": {

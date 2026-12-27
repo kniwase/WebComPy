@@ -1,9 +1,8 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import Teleport, button, div, h1, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
@@ -37,14 +36,14 @@ def _dropdown():
     )
 
 
-class TeleportDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TeleportDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "font-family": "var(--font-sans)",
         "color": "var(--color-fg)",
         "padding": "var(--space-4)",
     }
-    controls: _WCClassVar[_WCAny] = {"display": "flex", "gap": "0.5rem", "margin-top": "1rem"}
-    button: _WCClassVar[_WCAny] = {
+    controls: ClassVar[Any] = {"display": "flex", "gap": "0.5rem", "margin-top": "1rem"}
+    button: ClassVar[Any] = {
         "padding": "0.5rem 1rem",
         "border": "1px solid var(--color-border)",
         "border-radius": "var(--radius-sm)",
@@ -52,7 +51,7 @@ class TeleportDemoStyles(_WCStyleSheet):
         "color": "var(--color-fg)",
         "cursor": "pointer",
     }
-    modal_backdrop: _WCClassVar[_WCAny] = {
+    modal_backdrop: ClassVar[Any] = {
         "position": "fixed",
         "inset": "0",
         "background": "rgba(0, 0, 0, 0.5)",
@@ -61,7 +60,7 @@ class TeleportDemoStyles(_WCStyleSheet):
         "justify-content": "center",
         "z-index": "1000",
     }
-    modal: _WCClassVar[_WCAny] = {
+    modal: ClassVar[Any] = {
         "background": "var(--color-bg-card)",
         "color": "var(--color-fg)",
         "border": "1px solid var(--color-border)",
@@ -70,7 +69,7 @@ class TeleportDemoStyles(_WCStyleSheet):
         "border-radius": "var(--radius-md)",
         "min-width": "min(20rem, calc(100vw - 2rem))",
     }
-    dropdown: _WCClassVar[_WCAny] = {
+    dropdown: ClassVar[Any] = {
         "position": "fixed",
         "top": "6rem",
         "left": "1rem",
@@ -85,7 +84,7 @@ class TeleportDemoStyles(_WCStyleSheet):
         "margin": "0",
         "min-width": "12rem",
     }
-    dropdown_item: _WCClassVar[_WCAny] = {"padding": "0.25rem 0.5rem"}
+    dropdown_item: ClassVar[Any] = {"padding": "0.25rem 0.5rem"}
 
 
 @define_component("teleport-demo-app")

@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component, on_mounted
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import div, h1, p, pre, section
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
@@ -10,8 +9,8 @@ from webcompy.signal import use_state
 from ..components.ui import DocsButton
 
 
-class NotFoundStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class NotFoundStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".not-found-card": {
             "max-width": "36rem",
             "margin": "var(--space-7) auto",

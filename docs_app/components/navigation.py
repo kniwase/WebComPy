@@ -1,9 +1,7 @@
-from typing import Any, TypedDict
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.di import InjectionError, inject
 from webcompy.elements import button, div, hr, li, nav, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY
@@ -35,8 +33,8 @@ class Page(_PageRequired, total=False):
     groups: list[_NavGroup]
 
 
-class DocsNavbarStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsNavbarStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".navbar": {
             "display": "flex",
             "align-items": "center",

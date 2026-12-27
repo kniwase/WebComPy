@@ -1,10 +1,8 @@
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, p, span
 from webcompy.i18n import I18N_KEY, I18nManager, use_i18n
 from webcompy.signal import use_computed, use_state
@@ -40,8 +38,8 @@ def make_i18n_manager() -> I18nManager:
     )
 
 
-class I18nPlaygroundAppStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class I18nPlaygroundAppStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".i18n-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

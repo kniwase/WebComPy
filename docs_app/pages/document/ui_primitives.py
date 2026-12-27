@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import div, span
 from webcompy.router import RouterContext
 from webcompy.template import load_markdown_document
@@ -12,8 +11,8 @@ from webcompy.ui.headless import Spinner as HeadlessSpinner
 from ...components.docs_page import docs_page_template
 
 
-class SpinnerShowcaseStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class SpinnerShowcaseStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".spinner-showcase": {
             "display": "grid",
             "gap": "var(--space-4)",

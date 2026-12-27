@@ -1,11 +1,9 @@
-from typing import Any, cast
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, cast
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.data import (
     DataSource,
     MutationContract,
@@ -146,8 +144,8 @@ def _format_usd(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
-class LocalSqliteAnalyticsDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class LocalSqliteAnalyticsDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".lsa-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

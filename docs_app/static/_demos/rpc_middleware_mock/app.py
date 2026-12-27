@@ -1,12 +1,10 @@
 from dataclasses import dataclass
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, h2, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcContext, RpcHttpClient, RpcMiddleware, add_rpc_middleware, batch
@@ -82,8 +80,8 @@ def create_rpc_mock(call_log: ReactiveList[str]) -> RpcMiddleware:
     return rpc_mock
 
 
-class RpcMiddlewareDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class RpcMiddlewareDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".rpc-mw-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

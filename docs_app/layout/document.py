@@ -1,9 +1,8 @@
 from contextlib import suppress
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import aside, button, div, nav, span
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext, RouterLink, RouterView, use_router
@@ -13,8 +12,8 @@ from ..components.docs_sidebar import DocsSidebar
 from ..docs_manifest import prev_next
 
 
-class DocsLayoutStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsLayoutStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".docs-layout": {
             "display": "grid",
             "grid-template-columns": "16rem minmax(0, 1fr)",

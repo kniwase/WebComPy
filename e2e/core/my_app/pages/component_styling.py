@@ -1,14 +1,13 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 
 
-class ScopedStylePageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class ScopedStylePageStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".styled-text": {"color": "red", "font-weight": "bold"},
         ".media-text": {"color": "blue", "@media (max-width: 768px)": {"color": "green"}},
         ".hover-text": {"color": "purple", ":hover": {"background-color": "yellow"}},

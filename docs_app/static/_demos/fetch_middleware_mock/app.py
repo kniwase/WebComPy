@@ -1,14 +1,12 @@
 import json
 from dataclasses import dataclass
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, use_async_result
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, h2, input_, li, p, span, ul
 from webcompy.ports import (
     ByteFetchStream,
@@ -90,8 +88,8 @@ def create_trace_middleware(trace_log: ReactiveList[str]) -> FetchMiddleware:
     return trace_middleware
 
 
-class FetchMiddlewareDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class FetchMiddlewareDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".fetch-mw-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

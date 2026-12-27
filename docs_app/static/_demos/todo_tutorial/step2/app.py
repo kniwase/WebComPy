@@ -1,10 +1,8 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
-from typing import TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, li, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, SignalBase, use_computed, use_reactive_list, use_state
@@ -20,8 +18,8 @@ class ToolbarProps(TypedDict):
     remaining: SignalBase[int]
 
 
-class TodoItemStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoItemStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".todo-item": {
             "padding": "var(--space-2) var(--space-3)",
             "border": "1px solid var(--color-border)",
@@ -41,8 +39,8 @@ def TodoItem(context: ComponentContext[TaskItem]):
         return li(cls={"todo-item": True, "done": task["done"].value})[span[task["title"]]]
 
 
-class TodoToolbarStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoToolbarStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".toolbar": {
             "display": "flex",
             "justify-content": "space-between",
@@ -78,8 +76,8 @@ def TodoToolbar(context: ComponentContext[ToolbarProps]):
         ]
 
 
-class TodoAppStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoAppStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".todo-shell": {
             "max-width": "32rem",
             "padding": "var(--space-3)",

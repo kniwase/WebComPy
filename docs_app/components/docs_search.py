@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, TypedDict
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.di import inject
 from webcompy.elements import button, div, input_, kbd, li, p, raw_html, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
@@ -119,8 +117,8 @@ def _is_editable_element(element: Any) -> bool:
     return bool(getattr(element, "isContentEditable", False))
 
 
-class DocsSearchStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsSearchStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".docs-search-root": {"display": "inline-flex", "align-items": "center"},
         ".docs-search-trigger": {
             "display": "inline-flex",

@@ -1,10 +1,8 @@
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, input_, p
 from webcompy.signal import use_computed, use_state
 from webcompy.storage import use_local_storage
@@ -20,8 +18,8 @@ def _default_payload() -> dict[str, Any]:
     }
 
 
-class StorageSyncDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class StorageSyncDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".storage-sync-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

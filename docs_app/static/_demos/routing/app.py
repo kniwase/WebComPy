@@ -1,11 +1,9 @@
 from dataclasses import dataclass
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_before_rendering
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import aside, button, div, h1, h2, h3, header, main, nav, p, section, span
 from webcompy.router import Router, RouterContext, RouterLink, RouterView, use_router
 from webcompy.signal import use_computed, use_state
@@ -80,8 +78,8 @@ def _auth_guard(_from_path: str, to_path: str) -> str | None:
     return None
 
 
-class HomeViewStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class HomeViewStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".route-card": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -117,8 +115,8 @@ def HomeView(_: ComponentContext[RouterContext]):
     ]
 
 
-class WorkspaceOverviewStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WorkspaceOverviewStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".leaf-panel": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -139,8 +137,8 @@ def WorkspaceOverview(_: ComponentContext[RouterContext]):
     ]
 
 
-class WorkspaceSettingsStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WorkspaceSettingsStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".leaf-panel": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -161,8 +159,8 @@ def WorkspaceSettings(_: ComponentContext[RouterContext]):
     ]
 
 
-class WorkspaceItemStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WorkspaceItemStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".leaf-panel": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -184,8 +182,8 @@ def WorkspaceItem(context: ComponentContext[RouterContext]):
     ]
 
 
-class WorkspaceLayoutStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WorkspaceLayoutStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".workspace-shell": {
             "display": "grid",
             "grid-template-columns": "12rem minmax(0, 1fr)",
@@ -254,8 +252,8 @@ def WorkspaceLayout(_: ComponentContext[RouterContext]):
     ]
 
 
-class LoginViewStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class LoginViewStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".route-card": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -294,8 +292,8 @@ def LoginView(_: ComponentContext[RouterContext]):
     ]
 
 
-class AdminViewStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class AdminViewStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".route-card": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -331,8 +329,8 @@ def AdminView(_: ComponentContext[RouterContext]):
     ]
 
 
-class NotFoundViewStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class NotFoundViewStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".route-card": {
             "border": "1px solid var(--color-border)",
             "border-radius": "var(--radius-sm)",
@@ -364,8 +362,8 @@ def NotFoundView(context: ComponentContext[RouterContext]):
     ]
 
 
-class RoutingDemoAppStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class RoutingDemoAppStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".routing-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "color": "var(--color-fg)",

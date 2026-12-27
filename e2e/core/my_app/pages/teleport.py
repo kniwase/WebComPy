@@ -1,16 +1,15 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import Teleport, div, switch
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 
 
-class TeleportModalStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TeleportModalStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "position": "fixed",
         "top": "1rem",
         "right": "1rem",

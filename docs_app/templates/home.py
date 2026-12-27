@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import br, div, h1, p, section, slot
 from webcompy.ui.code_block import CodeBlock
 from webcompy.utils import strip_multiline_text
@@ -15,8 +14,8 @@ def _code(code: str) -> str:
     return strip_multiline_text(code).strip()
 
 
-class HomeContentStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class HomeContentStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".page-container": {"max-width": "1200px", "margin": "0 auto", "padding": "var(--space-4)"},
         ".hero": {"text-align": "center", "padding": "var(--space-5) 0"},
         ".hero-subtitle": {"color": "var(--color-fg)", "font-size": "var(--font-size-xl)"},
@@ -67,7 +66,7 @@ def HomeContent(_: ComponentContext[None]):
             DocsCard(title="Components & Router")[
                 slot(
                     lambda: (
-                        "Function-style components with props, slots, and scoped CSS, plus client-side routing in history or hash mode."
+                        "Function-style components with props, slots, and webcompy.css styling, plus client-side routing in history or hash mode."
                     )
                 )
             ],

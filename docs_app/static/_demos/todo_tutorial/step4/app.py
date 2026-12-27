@@ -1,10 +1,8 @@
-from typing import Any, TypedDict
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, form, h1, li, main, nav, p, span, ul
 from webcompy.forms import min_length, required, use_field, use_form
 from webcompy.reactive_view import reactive_view
@@ -34,8 +32,8 @@ def _seed_tasks() -> list[TaskItem]:
 tasks: ReactiveList[TaskItem] = ReactiveList(_seed_tasks())
 
 
-class TodoItemStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoItemStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".todo-item": {
             "display": "flex",
             "align-items": "center",
@@ -61,8 +59,8 @@ def TodoItem(context: ComponentContext[TaskItem]):
         ]
 
 
-class TodoToolbarStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoToolbarStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".toolbar": {
             "display": "flex",
             "justify-content": "space-between",
@@ -116,8 +114,8 @@ def _render_task_list(mode: str):
         return ul(cls="task-list")[[TodoItem(task, key=task["id"]) for task in filtered.value]]
 
 
-class TodoAllPageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
+class TodoAllPageStyles(StyleSheet):
+    root: ClassVar[Any] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
 
 
 @define_component(cls=TodoAllPageStyles.root)
@@ -125,8 +123,8 @@ def TodoAllPage(_: ComponentContext[RouterContext]):
     return _render_task_list("all")
 
 
-class TodoActivePageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
+class TodoActivePageStyles(StyleSheet):
+    root: ClassVar[Any] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
 
 
 @define_component(cls=TodoActivePageStyles.root)
@@ -134,8 +132,8 @@ def TodoActivePage(_: ComponentContext[RouterContext]):
     return _render_task_list("active")
 
 
-class TodoDonePageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
+class TodoDonePageStyles(StyleSheet):
+    root: ClassVar[Any] = {".task-list": {"list-style": "none", "padding": "0", "margin": "0"}}
 
 
 @define_component(cls=TodoDonePageStyles.root)
@@ -143,8 +141,8 @@ def TodoDonePage(_: ComponentContext[RouterContext]):
     return _render_task_list("done")
 
 
-class TodoNotFoundPageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoNotFoundPageStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".not-found": {"color": "var(--color-fg)"},
         ".not-found a": {"color": "var(--color-link)"},
     }
@@ -158,8 +156,8 @@ def TodoNotFoundPage(_: ComponentContext[RouterContext]):
     ]
 
 
-class TodoAppStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoAppStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".todo-shell": {
             "max-width": "32rem",
             "padding": "var(--space-3)",

@@ -1,11 +1,9 @@
 import uuid
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
-from typing import TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import (
     DOMEvent,
     DomNodeRef,
@@ -33,8 +31,8 @@ class TaskItem(TypedDict):
     done: Signal[bool]
 
 
-class TodoPanelStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class TodoPanelStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".todo-panel": {
             "max-width": "34rem",
             "border": "1px solid var(--color-border)",
@@ -88,7 +86,7 @@ class TodoPanelStyles(_WCStyleSheet):
         "button:hover": {"background": "var(--color-accent)", "color": "var(--color-on-accent)"},
     }
 
-    input: _WCClassVar[_WCAny] = {
+    input: ClassVar[Any] = {
         "padding": "0.35rem 0.5rem",
         "border": "1px solid var(--color-border)",
         "border-radius": "var(--radius-sm)",
@@ -105,8 +103,8 @@ def TodoPanel(context: ComponentContext[None]):
     ]
 
 
-class ToDoItemStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class ToDoItemStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "li": {
             "color": "var(--color-fg)",
             "border": "1px solid var(--color-border)",
@@ -145,8 +143,8 @@ def ToDoItem(context: ComponentContext[TaskItem]):
         ]
 
 
-class TodoAppStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".todo-demo": {"padding": "var(--space-3)", "color": "var(--color-fg)"}}
+class TodoAppStyles(StyleSheet):
+    root: ClassVar[Any] = {".todo-demo": {"padding": "var(--space-3)", "color": "var(--color-fg)"}}
 
 
 @define_component(cls=TodoAppStyles.root)

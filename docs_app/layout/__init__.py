@@ -1,9 +1,8 @@
 import os
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.di import inject
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements import a, article, div, footer, main, span
@@ -33,8 +32,8 @@ def _dev_banner():
     ]
 
 
-class DocsRootStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsRootStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".skip-link": {
             "position": "fixed",
             "top": "var(--space-3)",

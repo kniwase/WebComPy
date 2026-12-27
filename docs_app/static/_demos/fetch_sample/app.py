@@ -1,12 +1,11 @@
 from dataclasses import dataclass
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.ajax import HttpClient
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import code, div, h5, li, pre, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_reactive_list, use_state
@@ -23,8 +22,8 @@ class UsersResponse:
     data: list[User]
 
 
-class FetchSampleStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class FetchSampleStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".fetch-sample": {"padding": "var(--space-3)", "color": "var(--color-fg)"},
         ".user-data": {
             "margin": "var(--space-2) 0",

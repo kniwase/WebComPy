@@ -1,9 +1,7 @@
-from typing import Any, TypedDict
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import a, button, code, div, h2, section, slot
 from webcompy.router import RouterLink
 from webcompy.ui import Card
@@ -13,8 +11,8 @@ class InlineCodeProps(TypedDict, total=False):
     text: str
 
 
-class InlineCodeStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class InlineCodeStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ui-inline-code": {
             "font-family": "var(--font-mono)",
             "font-size": "0.9em",
@@ -36,8 +34,8 @@ class CardProps(TypedDict, total=False):
     title: str
 
 
-class DocsCardStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".ui-card": {"margin": "var(--space-5) 0"}}
+class DocsCardStyles(StyleSheet):
+    root: ClassVar[Any] = {".ui-card": {"margin": "var(--space-5) 0"}}
 
 
 @define_component(cls=DocsCardStyles.root)
@@ -57,8 +55,8 @@ class SectionProps(TypedDict, total=False):
     heading: str
 
 
-class DocsSectionStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsSectionStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ui-section": {
             "margin": "var(--space-5) auto",
             "padding": "var(--space-4) var(--space-5)",
@@ -92,8 +90,8 @@ class LinkProps(TypedDict, total=False):
     text: str
 
 
-class DocsLinkStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsLinkStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ui-link": {"color": "var(--color-link)", "text-decoration": "none", "transition": "color 0.15s ease"},
         ".ui-link:hover": {"color": "var(--color-link-hover)", "text-decoration": "underline"},
     }
@@ -125,8 +123,8 @@ class ButtonProps(TypedDict, total=False):
     onclick: object
 
 
-class DocsButtonStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsButtonStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ui-button": {
             "display": "inline-block",
             "padding": "var(--space-2) var(--space-4)",

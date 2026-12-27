@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import Teleport, Transition, div
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
@@ -17,8 +16,8 @@ def _slide_box():
     return div(data_testid="slide-box", cls=["e2e-slide-box", SlideBoxStyles.root])["slide content"]
 
 
-class CompBoxStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class CompBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "transition": "opacity 500ms ease",
         "&.fade-enter-from": {"opacity": "0"},
         "&.fade-enter-active": {"opacity": "1"},
@@ -32,8 +31,8 @@ def CompBox(context):
     return html.SPAN({"data-testid": "comp-box"}, "comp content")
 
 
-class BlockBoxStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class BlockBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "transition": "opacity 500ms ease",
         "&.fade-enter-from": {"opacity": "0"},
         "&.fade-enter-active": {"opacity": "1"},
@@ -47,8 +46,8 @@ def BlockBox(context):
     return html.SPAN({"data-testid": "block-box"}, "block content")
 
 
-class FadeBoxStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class FadeBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "transition": "opacity 500ms ease",
         "&.fade-enter-from": {"opacity": "0"},
         "&.fade-enter-active": {"transition": "opacity 500ms ease"},
@@ -59,8 +58,8 @@ class FadeBoxStyles(_WCStyleSheet):
     }
 
 
-class SlideBoxStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class SlideBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "transform": "translateX(0)",
         "&.slide-enter-from": {"transform": "translateX(100%)"},
         "&.slide-enter-active": {"transition": "transform 500ms ease"},

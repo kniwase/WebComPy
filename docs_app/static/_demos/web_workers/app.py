@@ -1,12 +1,10 @@
 from dataclasses import dataclass
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, h2, li, p, section, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcStream, StreamingProcedure
@@ -66,8 +64,8 @@ xor_mask = Procedure("compute.xor_mask", MaskJob, MaskResult)
 compute = WebWorker("compute", script="/_demos/web_workers/worker.py")
 
 
-class WebWorkersDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WebWorkersDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".ww-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

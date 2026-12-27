@@ -1,13 +1,11 @@
 import sys
 from dataclasses import dataclass
-from typing import Any
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component, on_after_rendering
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import DOMEvent, DomNodeRef, button, div, h1, h2, img, input_, label, p, section, span
 from webcompy.files import download_bytes, use_blob_url
 from webcompy.reactive_view import reactive_view
@@ -47,8 +45,8 @@ def _main_has_heavy_modules() -> str:
     return str("numpy" in sys.modules or "matplotlib" in sys.modules)
 
 
-class ChartPanelStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class ChartPanelStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".wm-panel": {"margin": "var(--space-3) 0 0 0"},
         ".wm-status": {"margin": "0 0 var(--space-2) 0", "font-weight": "600", "color": "var(--color-fg)"},
         ".wm-chart": {
@@ -133,8 +131,8 @@ def ChartPanel(context: ComponentContext[dict]):
     ]
 
 
-class WorkerMatplotlibDemoStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class WorkerMatplotlibDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".wm-demo": {
             "font-family": "var(--font-sans, sans-serif)",
             "padding": "var(--space-3)",

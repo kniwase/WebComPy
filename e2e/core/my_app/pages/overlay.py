@@ -1,11 +1,9 @@
 """Overlay components E2E page."""
 
-from typing import Any, cast
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar, cast
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
@@ -13,8 +11,8 @@ from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
 from webcompy.ui.composables import use_toast
 
 
-class OverlayPageStyles(_WCStyleSheet):
-    modal_panel: _WCClassVar[_WCAny] = {"padding": "1rem"}
+class OverlayPageStyles(StyleSheet):
+    modal_panel: ClassVar[Any] = {"padding": "1rem"}
 
 
 @define_component()

@@ -1,8 +1,7 @@
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, li, nav, ul
 from webcompy.router import RouterLink
 from webcompy.signal import Signal, use_computed
@@ -31,8 +30,8 @@ def _render_section_items(pages: list[DocsPageEntry]):
     return tuple(items)
 
 
-class DocsSidebarStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class DocsSidebarStyles(StyleSheet):
+    root: ClassVar[Any] = {
         ".docs-sidebar-nav": {"font-size": "var(--font-size-sm)"},
         ".docs-sidebar-section": {"margin-bottom": "var(--space-4)"},
         ".docs-sidebar-section-toggle": {

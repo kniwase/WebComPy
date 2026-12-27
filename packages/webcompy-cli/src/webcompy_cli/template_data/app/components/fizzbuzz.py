@@ -1,22 +1,21 @@
 """Template FizzBuzz demo component."""
 
-from typing import Any as _WCAny
-from typing import ClassVar as _WCClassVar
+from typing import Any, ClassVar
 
 from webcompy.components import (
     ComponentContext,
     define_component,
     on_before_rendering,
 )
-from webcompy.css import StyleSheet as _WCStyleSheet
+from webcompy.css import StyleSheet
 from webcompy.elements import DOMEvent, button, div, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_computed, use_state
 
 
-class FizzbuzzListStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {
+class FizzbuzzListStyles(StyleSheet):
+    root: ClassVar[Any] = {
         "ul": {"border": "dashed 2px #668ad8", "background": "#f1f8ff", "padding": "0.5em 0.5em 0.5em 2em"},
         "ul > li:nth-child(3n)": {"color": "red"},
         "ul > li:nth-child(5n)": {"color": "blue"},
