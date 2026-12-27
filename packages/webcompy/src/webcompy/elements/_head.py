@@ -88,6 +88,7 @@ class HeadElement(ElementWithChildren):
         self._pre_paint_callbacks: dict[int, CallbackConsumerNode] = {}
         self._html_attrs: dict[str, str | Computed[str]] = {}
         self._callback_consumers: dict[str, CallbackConsumerNode] = {}
+        self._critical_css_unsubscribe: Callable[[], None] | None = None
         self._app_meta_id = uuid4()
 
         if is_live_client():
@@ -326,16 +327,19 @@ class HeadElement(ElementWithChildren):
 
         collector = inject(_CRITICAL_CSS_KEY, default=None)
         if isinstance(collector, CriticalCssCollector):
-            existing_text = str(critical_el.textContent or "") if critical_el is not None else ""
-            merged_text = collector.render_css_with_existing(existing_text)
-            if critical_el is None:
-                if merged_text:
-                    new_style = _dom.create_element("style")
-                    new_style.setAttribute("data-webcompy-css", "")
-                    new_style.textContent = merged_text
-                    head_el.appendChild(new_style)
-            elif merged_text != existing_text:
-                critical_el.textContent = merged_text
+            self._reconcile_critical_css(_dom, head_el, collector)
+            if self._critical_css_unsubscribe is None:
+
+                def _on_critical_css_changed(
+                    _dom: Any = _dom,
+                    collector: CriticalCssCollector = collector,
+                ) -> None:
+                    head_node = _dom.query_selector("head")
+                    if head_node is None:
+                        return
+                    self._reconcile_critical_css(_dom, head_node, collector)
+
+                self._critical_css_unsubscribe = collector.add_listener(_on_critical_css_changed)
 
         for idx, content in enumerate(self._styles):
             selector_attr = f'style[data-webcompy-dynamic="{idx}"]'
@@ -353,6 +357,19 @@ class HeadElement(ElementWithChildren):
                 existing.textContent = resolved
 
         self._reconcile_html_attrs(_dom)
+
+    def _reconcile_critical_css(self, _dom: Any, head_el: Any, collector: Any) -> None:
+        critical_el = _find_critical_style(_dom)
+        existing_text = str(critical_el.textContent or "") if critical_el is not None else ""
+        merged_text = collector.render_css_with_existing(existing_text)
+        if critical_el is None:
+            if merged_text:
+                new_style = _dom.create_element("style")
+                new_style.setAttribute("data-webcompy-css", "")
+                new_style.textContent = merged_text
+                head_el.appendChild(new_style)
+        elif merged_text != existing_text:
+            critical_el.textContent = merged_text
 
     def _reconcile_html_attrs(self, _dom):
         html_el = _dom.query_selector("html")
@@ -419,6 +436,10 @@ class HeadElement(ElementWithChildren):
 
     def _cleanup_consumers(self):
         from webcompy.signal._graph import consumer_destroy
+
+        if self._critical_css_unsubscribe is not None:
+            self._critical_css_unsubscribe()
+            self._critical_css_unsubscribe = None
 
         if is_live_client():
             for consumer in self._callback_consumers.values():

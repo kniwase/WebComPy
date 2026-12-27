@@ -220,7 +220,7 @@ app.append_style(":root { --color-accent: #2563eb; }")
 ## Notes & caveats
 
 - Use `cls` rather than `class` / `class_` on DSL elements and components; `class_` remains available on HTML elements as an alias for `class` when needed, and legacy `class_name` / `class_*` props on `webcompy.ui` and `CodeBlock` raise `TypeError`.
-- `webcompy.css` rules are based on immutable `CssClass` tokens and plain CSS selectors. Author a nested selector under a `StyleSheet` class or use `GlobalStyleSheet` when you need descendant or element selectors.
+- `webcompy.css` rules are based on immutable `CssClass` tokens and plain CSS selectors. Author a nested selector under a `StyleSheet` class or use `GlobalStyleSheet` when you need descendant or element selectors. Descendant selectors match the entire DOM subtree below the class token, including elements owned by nested components; prefer direct `cls=Styles.token` assignments on each element when strict component boundaries are required.
 - `use_theme()` requires WebComPy's theme manager to be active in the app DI scope (provided automatically by `WebComPyApp` unless explicitly disabled in `WebComPyAppConfig(theme=...)`).
 
 ## Next steps

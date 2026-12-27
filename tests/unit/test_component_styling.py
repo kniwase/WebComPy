@@ -47,6 +47,12 @@ def test_css_hashes_declarations_into_deterministic_class_and_emits_in_app_layer
     assert isinstance(first, CssClass)
     assert first == second
     assert re.fullmatch(r"wc-[0-9a-f]{8}", str(first))
+    import copy
+    import pickle
+
+    assert copy.copy(first) == first
+    assert copy.deepcopy(first) == first
+    assert pickle.loads(pickle.dumps(first)) == first
 
     empty = css()
     assert empty == ""
@@ -484,6 +490,119 @@ def _empty_component_store() -> Any:
     from webcompy.components._generator import ComponentStore
 
     return ComponentStore()
+
+
+def test_live_head_injects_new_critical_css_rules_without_rerender(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from webcompy.components._component import HeadPropsStore
+    from webcompy.css import css
+    from webcompy.css._collector import CriticalCssCollector
+    from webcompy.di._keys import _COMPONENT_STORE_KEY, _CRITICAL_CSS_KEY
+    from webcompy.di._scope import DIScope, _active_di_scope
+    from webcompy.elements._head import HeadElement
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy_testing._ports import FakeBrowserDOMPort
+
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    port = FakeBrowserDOMPort()
+    head_el = port.query_selector("head")
+    assert head_el is not None
+    head_node: Any = head_el
+    collector = CriticalCssCollector()
+    scope = DIScope()
+    scope.provide(DOM_PORT_KEY, port)
+    scope.provide(_COMPONENT_STORE_KEY, _empty_component_store())
+    scope.provide(_CRITICAL_CSS_KEY, collector)
+    token = _active_di_scope.set(scope)
+
+    def critical_styles() -> list[Any]:
+        return [
+            head_node.childNodes[i]
+            for i in range(head_node.childNodes.length)
+            if head_node.childNodes[i].nodeName == "STYLE"
+            and head_node.childNodes[i].getAttribute("data-webcompy-css") is not None
+        ]
+
+    try:
+        head = HeadElement(HeadPropsStore())
+        asyncio.run(head._render())
+        assert critical_styles() == []
+
+        first = css(gap="4px")
+        collector.collect_css_class(first)
+        styles = critical_styles()
+        assert len(styles) == 1
+        first_text = styles[0].textContent or ""
+        assert "@layer app" in first_text
+        assert f".{first} {{ gap: 4px; }}" in first_text
+
+        second = css(gap="8px")
+        collector.collect_css_class(second)
+        styles = critical_styles()
+        assert len(styles) == 1
+        second_text = styles[0].textContent or ""
+        assert second_text.count(str(first)) == 1
+        assert second_text.count(str(second)) == 1
+
+        collector.collect_css_class(second)
+        assert (critical_styles()[0].textContent or "") == second_text
+
+        head._cleanup_consumers()
+        third = css(gap="12px")
+        collector.collect_css_class(third)
+        assert str(third) not in (critical_styles()[0].textContent or "")
+    finally:
+        _active_di_scope.reset(token)
+
+
+def test_live_head_adopts_escaped_ssr_critical_css_without_duplication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from webcompy.components._component import HeadPropsStore
+    from webcompy.css import css
+    from webcompy.css._collector import CriticalCssCollector
+    from webcompy.di._keys import _COMPONENT_STORE_KEY, _CRITICAL_CSS_KEY
+    from webcompy.di._scope import DIScope, _active_di_scope
+    from webcompy.elements._head import HeadElement
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy_testing._ports import FakeBrowserDOMPort
+
+    monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
+    port = FakeBrowserDOMPort()
+    head_el = port.query_selector("head")
+    assert head_el is not None
+    rule = css(content="'</style>'")
+    collector = CriticalCssCollector()
+    collector.collect_css_class(rule)
+    existing = port.create_element("style")
+    existing.setAttribute("data-webcompy-css", "")
+    existing.textContent = collector.render_css().replace("</style>", "<\\/style>")
+    head_el.appendChild(existing)
+    expected = existing.textContent
+
+    scope = DIScope()
+    scope.provide(DOM_PORT_KEY, port)
+    scope.provide(_COMPONENT_STORE_KEY, _empty_component_store())
+    scope.provide(_CRITICAL_CSS_KEY, collector)
+    token = _active_di_scope.set(scope)
+    try:
+        head = HeadElement(HeadPropsStore())
+        asyncio.run(head._render())
+        styles = [
+            head_el.childNodes[i]
+            for i in range(head_el.childNodes.length)
+            if head_el.childNodes[i].nodeName == "STYLE"
+            and head_el.childNodes[i].getAttribute("data-webcompy-css") is not None
+        ]
+        assert len(styles) == 1
+        assert styles[0].textContent == expected
+    finally:
+        _active_di_scope.reset(token)
 
 
 def test_reactive_custom_property_updates_inline_style_without_touching_critical_css() -> None:

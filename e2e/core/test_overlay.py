@@ -139,13 +139,14 @@ def test_modal_and_drawer_dark_mode_backdrop_and_panel_styles(page, page_on):
         "() => {"
         "  const b = getComputedStyle(document.querySelector('.webcompy-modal-backdrop'));"
         "  const p = getComputedStyle(document.querySelector('.webcompy-modal-panel'));"
-        "  return { bBg: b.backgroundColor, bOp: b.opacity, pBg: p.backgroundColor, pFg: p.color, pShadow: p.boxShadow };"
+        "  return { bBg: b.backgroundColor, bOp: b.opacity, pBg: p.backgroundColor, pFg: p.color, pShadow: p.boxShadow, pPadTop: parseFloat(p.paddingTop) };"
         "}"
     )
     assert modal_styles["bOp"] == "1"
     assert modal_styles["bBg"] in ("rgba(0, 0, 0, 0.5)", "rgb(0, 0, 0)")
     assert modal_styles["pShadow"] != "none"
     assert modal_styles["pBg"] != modal_styles["pFg"]
+    assert modal_styles["pPadTop"] == 16
     page.keyboard.press("Escape")
     expect(page.locator("[role='dialog']")).to_have_count(0)
 

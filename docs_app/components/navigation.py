@@ -250,7 +250,7 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
         div(cls="navbar-inner")[
             RouterLink(
                 to="/",
-                attrs={"class": "navbar-brand"},
+                cls="navbar-brand",
                 active_class="",
                 on_click=lambda _ev: _close_all(),
             )["WebComPy"],

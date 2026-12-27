@@ -275,7 +275,7 @@ def DocsSearch(_: ComponentContext[None]):
                                 div(cls="docs-search-result-main")[
                                     RouterLink(
                                         to=item["path"],
-                                        attrs={"class": "docs-search-result-link"},
+                                        cls="docs-search-result-link",
                                         active_class="",
                                     )[item["label"]],
                                     span(cls="docs-search-result-desc")[item["description"]]

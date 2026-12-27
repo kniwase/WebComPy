@@ -105,7 +105,7 @@ def DocsLink(context: ComponentContext[LinkProps]):
     if "to" in props:
         return RouterLink(
             to=props["to"],
-            attrs={"class": "ui-link"},
+            cls="ui-link",
             active_class="",
         )[props.get("text", "")]
     return a(cls="ui-link", href=props.get("href", "#"))[props.get("text", "")]
@@ -166,7 +166,7 @@ def DocsButton(context: ComponentContext[ButtonProps]):
     classes = "ui-button" + (f" ui-button-{variant}" if variant != "default" else "")
 
     kwargs: dict[str, Any] = {"cls": classes}
-    link_attrs: dict[str, Any] = {"class": classes}
+    link_attrs: dict[str, Any] = {}
 
     if "href" in props:
         kwargs["href"] = props["href"]
@@ -191,6 +191,7 @@ def DocsButton(context: ComponentContext[ButtonProps]):
     if "to" in props:
         return RouterLink(
             to=props["to"],
+            cls=classes,
             attrs=link_attrs,
             active_class="",
         )[props.get("text", "")]

@@ -62,19 +62,17 @@ class TodoPanelStyles(_WCStyleSheet):
             "gap": "var(--space-2)",
             "margin": "0 0 var(--space-3) 0",
         },
-        ".panel-body input": {
-            "padding": "0.35rem 0.5rem",
-            "border": "1px solid var(--color-border)",
-            "border-radius": "var(--radius-sm)",
-            "background": "var(--color-bg)",
-            "color": "var(--color-fg)",
-        },
         ".filter-bar": {"display": "flex", "gap": "var(--space-2)", "margin": "0 0 var(--space-3) 0"},
         ".panel-body ul": {"padding": "0", "margin": "0"},
         ".empty-state": {
             "color": "var(--color-fg-muted)",
             "font-size": "var(--font-size-sm)",
             "margin": "var(--space-2) 0 0 0",
+        },
+        ".filter-btn.active": {
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "font-weight": "600",
         },
         "button": {
             "display": "inline-block",
@@ -88,11 +86,14 @@ class TodoPanelStyles(_WCStyleSheet):
             "cursor": "pointer",
         },
         "button:hover": {"background": "var(--color-accent)", "color": "var(--color-on-accent)"},
-        ".filter-btn.active": {
-            "background": "var(--color-accent)",
-            "color": "var(--color-on-accent)",
-            "font-weight": "600",
-        },
+    }
+
+    input: _WCClassVar[_WCAny] = {
+        "padding": "0.35rem 0.5rem",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-sm)",
+        "background": "var(--color-bg)",
+        "color": "var(--color-fg)",
     }
 
 
@@ -214,7 +215,7 @@ def TodoApp(_: ComponentContext[None]):
             ],
             p[
                 "Title: ",
-                input_(ref=input_ref),
+                input_(ref=input_ref, cls=TodoPanelStyles.input),
                 button(type="button", on_click=append_item)["Add ToDo"],
                 button(type="button", on_click=remove_done_items)["Remove Done Items"],
             ],

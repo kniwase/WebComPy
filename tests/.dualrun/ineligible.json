@@ -58,7 +58,7 @@
   "tests/unit/test_app_instance.py": "module-scope side-effecting call at line 14",
   "tests/unit/test_asgi_embed.py": "top-level import from 'webcompy_cli._build' at line 13",
   "tests/unit/test_asgi_mount.py": "top-level import from 'webcompy_cli._build' at line 16",
-  "tests/unit/test_asset_cache_busting.py": "top-level import from 'webcompy_cli._build' at line 19",
+  "tests/unit/test_asset_cache_busting.py": "top-level import from 'webcompy_cli._build' at line 20",
   "tests/unit/test_async_component_setup.py": "top-level import of unmounted module 'tests.unit.conftest' at line 7",
   "tests/unit/test_audit_specs.py": "module-scope side-effecting call at line 13",
   "tests/unit/test_base_elements.py": "top-level import of unmounted module 'tests.unit.conftest' at line 1",

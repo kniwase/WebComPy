@@ -111,8 +111,8 @@ def HomeView(_: ComponentContext[RouterContext]):
         h2["Home View"],
         p["Use the navigation bar to switch between nested workspace routes or trigger the guarded /admin route."],
         div(cls="route-actions")[
-            RouterLink(to="/workspace", attrs={"class": "action-link"})["Open Workspace"],
-            RouterLink(to="/admin", attrs={"class": "action-link"})["Try Protected Admin"],
+            RouterLink(to="/workspace", cls="action-link")["Open Workspace"],
+            RouterLink(to="/admin", cls="action-link")["Try Protected Admin"],
         ],
     ]
 
@@ -360,7 +360,7 @@ def NotFoundView(context: ComponentContext[RouterContext]):
     return div(cls="route-card")[
         h2["Not Found"],
         p[f"No route matched {context.props.path!r}."],
-        RouterLink(to="/", attrs={"class": "action-link"})["Return Home"],
+        RouterLink(to="/", cls="action-link")["Return Home"],
     ]
 
 

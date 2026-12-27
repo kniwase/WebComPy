@@ -14,10 +14,10 @@ from webcompy.ui.composables import use_toast
 
 
 class OverlayPageStyles(_WCStyleSheet):
-    root: _WCClassVar[_WCAny] = {".webcompy-modal-panel": {"padding": "1rem"}}
+    modal_panel: _WCClassVar[_WCAny] = {"padding": "1rem"}
 
 
-@define_component(cls=OverlayPageStyles.root)
+@define_component()
 def OverlayPage(context: ComponentContext[RouterContext]):
     """E2E page for overlay components."""
 
@@ -61,7 +61,12 @@ def OverlayPage(context: ComponentContext[RouterContext]):
         html.H2({}, "Overlay Tests"),
         html.BUTTON({"data-testid": "open-modal", "@click": _open_modal}, "Open Modal"),
         Modal(
-            {"open": modal_open, "on_close": _close_modal, "aria_label": "Test modal"},
+            {
+                "open": modal_open,
+                "on_close": _close_modal,
+                "aria_label": "Test modal",
+                "cls_panel": OverlayPageStyles.modal_panel,
+            },
             slots={
                 "default": lambda: html.DIV(
                     {"data-testid": "modal-content"},

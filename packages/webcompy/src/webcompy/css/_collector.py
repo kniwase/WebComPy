@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import re
+from collections.abc import Callable
 from typing import Any
 
 from webcompy.css._class import CssClass
 from webcompy.css._keyframes import _collect_referenced_keyframes
+
+_CLOSING_STYLE_RE = re.compile(r"</(style)", re.IGNORECASE)
+
+
+def _escape_style_text(css: str) -> str:
+    return _CLOSING_STYLE_RE.sub(lambda match: f"<\\/{match.group(1)}", css)
 
 
 class CriticalCssCollector:
@@ -15,6 +23,30 @@ class CriticalCssCollector:
     def __init__(self) -> None:
         self._rules: dict[str, str] = {}
         self._keyframes: dict[str, str] = {}
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Register a callback invoked when a new rule is collected.
+
+        Args:
+            listener: Zero-argument callback notified after a new rule is
+                added to the collector.
+
+        Returns:
+            A callable that removes the listener.
+
+        """
+        self._listeners.append(listener)
+
+        def _remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return _remove
+
+    def _notify_listeners(self) -> None:
+        for listener in tuple(self._listeners):
+            listener()
 
     def collect_css_class(self, css_class: Any) -> None:
         """Record a referenced ``CssClass`` rule in first-seen order.
@@ -66,6 +98,7 @@ class CriticalCssCollector:
             kf_key = f"keyframes:{name}"
             if kf_key not in self._rules:
                 self._rules[kf_key] = keyframes_css
+        self._notify_listeners()
 
     def has_rules(self) -> bool:
         """Return whether any rule has been collected.
@@ -107,7 +140,11 @@ class CriticalCssCollector:
             return existing_css
         if not existing_css:
             return self.render_css()
-        missing = [body for body in self._rules.values() if body not in existing_css]
+        missing = [
+            body
+            for body in self._rules.values()
+            if body not in existing_css and _escape_style_text(body) not in existing_css
+        ]
         if not missing:
             return existing_css
         return f"{existing_css} @layer app {{ {' '.join(missing)} }}"

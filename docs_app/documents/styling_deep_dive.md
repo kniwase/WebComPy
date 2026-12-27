@@ -157,7 +157,7 @@ class ProgressStyles(StyleSheet):
 
 @define_component()
 def ProgressMeter(context: ComponentContext[None]):
-    percent = use_state(lambda: 40)
+    percent = use_state(lambda: "40%")
     return div(cls=ProgressStyles.track)[
         div(cls=ProgressStyles.fill, style={"--fill-width": percent})
     ]
