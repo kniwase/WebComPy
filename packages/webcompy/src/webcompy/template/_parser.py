@@ -116,7 +116,7 @@ _GENERIC_DIRECTIVE_RE = re.compile(rf"\{{%\s*(?P<name>[a-zA-Z_][a-zA-Z0-9_]*)\b{
 
 def _reject_tag(tag: str) -> None:
     raise WebComPyException(
-        f"<{tag}> is not allowed in templates. Use scoped_style() for CSS or raw_html() for controlled HTML insertion."
+        f"<{tag}> is not allowed in templates. Use webcompy.css for CSS or raw_html() for controlled HTML insertion."
     )
 
 
@@ -543,22 +543,13 @@ def _build_static_spec(
             materialize_children=_make_materializer(children_tuple),
             fenced_code=None,
         )
-    if len(inner_chunks) <= 1:
-        html_unscoped = inner_chunks[0] if inner_chunks else ""
-        scoped_factory = None
-    else:
-        html_unscoped = "".join(inner_chunks)
-
-        def _scoped_factory(cid: str, pieces: tuple[str, ...] = inner_chunks) -> str:
-            return f' webcompy-cid-{cid}=""'.join(pieces)
-
-        scoped_factory = _scoped_factory
+    html_unscoped = "".join(inner_chunks)
 
     fenced_code = _extract_fenced_code(node.children) if node.tag_name == "pre" else None
     return _StaticChildrenSpec(
         spec_id=next_static_spec_id(),
         html_unscoped=html_unscoped,
-        html_scoped_factory=scoped_factory,
+        html_scoped_factory=None,
         single_text=None,
         plain_text=inner_plain,
         subtree_tags=inner_tags,

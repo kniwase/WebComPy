@@ -1,17 +1,30 @@
 """Template FizzBuzz demo component."""
 
+from typing import Any as _WCAny
+from typing import ClassVar as _WCClassVar
+
 from webcompy.components import (
     ComponentContext,
     define_component,
     on_before_rendering,
 )
+from webcompy.css import StyleSheet as _WCStyleSheet
 from webcompy.elements import DOMEvent, button, div, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
 from webcompy.signal import Signal, use_computed, use_state
 
 
-@define_component()
+class FizzbuzzListStyles(_WCStyleSheet):
+    root: _WCClassVar[_WCAny] = {
+        "ul": {"border": "dashed 2px #668ad8", "background": "#f1f8ff", "padding": "0.5em 0.5em 0.5em 2em"},
+        "ul > li:nth-child(3n)": {"color": "red"},
+        "ul > li:nth-child(5n)": {"color": "blue"},
+        "ul > li:nth-child(15n)": {"color": "purple"},
+    }
+
+
+@define_component(cls=FizzbuzzListStyles.root)
 def FizzbuzzList(context: ComponentContext[Signal[int]]):
     @use_computed
     def numbers():
@@ -29,24 +42,6 @@ def FizzbuzzList(context: ComponentContext[Signal[int]]):
 
     with reactive_view:
         return div[ul[[li[s] for s in numbers.value]]]
-
-
-FizzbuzzList.scoped_style = {
-    "ul": {
-        "border": "dashed 2px #668ad8",
-        "background": "#f1f8ff",
-        "padding": "0.5em 0.5em 0.5em 2em",
-    },
-    "ul > li:nth-child(3n)": {
-        "color": "red",
-    },
-    "ul > li:nth-child(5n)": {
-        "color": "blue",
-    },
-    "ul > li:nth-child(15n)": {
-        "color": "purple",
-    },
-}
 
 
 @define_component()

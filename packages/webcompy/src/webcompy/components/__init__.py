@@ -1,4 +1,4 @@
-"""Component system: definitions, lifecycle hooks, context, and scoped styles."""
+"""Component system: definitions, lifecycle hooks, context, and host styling hooks."""
 
 from webcompy.components._component import Component
 from webcompy.components._context_manager import (
@@ -26,10 +26,6 @@ from webcompy.components._libs import (
     ComponentProperty,
     WebComPyComponentException,
 )
-from webcompy.components._reactive_scoped_style import (
-    ReactiveScopedStyle,
-    reactive_scoped_style,
-)
 
 __all__ = [
     "Component",
@@ -38,7 +34,6 @@ __all__ = [
     "ComponentGenerator",
     "ComponentProperty",
     "ComponentRenderState",
-    "ReactiveScopedStyle",
     "WebComPyComponentException",
     "_active_component_context",
     "component_context",
@@ -49,7 +44,6 @@ __all__ = [
     "on_error_captured",
     "on_mounted",
     "on_unmounted",
-    "reactive_scoped_style",
     "use_async",
     "use_async_result",
 ]

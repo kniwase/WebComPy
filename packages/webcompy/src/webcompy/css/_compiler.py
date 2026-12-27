@@ -24,7 +24,7 @@ def _format_scalar(value: Any, *, context: str) -> str:
     return str(value).strip()
 
 
-def _canonical_style_node(style: Mapping[str, Any], *, depth: int = 0) -> dict[str, Any]:
+def _canonical_style_node(style: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(style, Mapping):
         raise TypeError(f"style declarations must be a mapping (got {type(style).__name__})")
     normalized: dict[str, Any] = {}
@@ -32,12 +32,10 @@ def _canonical_style_node(style: Mapping[str, Any], *, depth: int = 0) -> dict[s
         if not isinstance(raw_key, str):
             raise TypeError(f"style property keys must be str (got {type(raw_key).__name__})")
         if isinstance(raw_value, Mapping):
-            if depth > 0:
-                raise TypeError(f"nested declarations under {raw_key!r} are not supported here")
             nested_key = raw_key.strip()
             if not nested_key:
                 raise ValueError("style selector keys must be non-empty strings")
-            normalized[nested_key] = _canonical_style_node(raw_value, depth=depth + 1)
+            normalized[nested_key] = _canonical_style_node(raw_value)
         else:
             prop = _normalize_property_name(raw_key)
             if not prop:
@@ -83,9 +81,25 @@ def _render_style_node(selector: str, node: Mapping[str, Any]) -> list[str]:
     for key in sorted(nested):
         nested_node = nested[key]
         if key.startswith("@"):
-            inner = _render_style_node(selector, nested_node)
-            if inner:
-                parts.append(f"{key} {{ {' '.join(inner)} }}")
+            lower = key.lower()
+            if "keyframes" in lower:
+                stops: list[str] = []
+                for stop in sorted(nested_node):
+                    frame = nested_node[stop]
+                    if isinstance(frame, Mapping):
+                        stop_decls = {k: str(v) for k, v in frame.items() if not isinstance(v, Mapping)}
+                        if stop_decls:
+                            stops.append(f"{stop} {{ {_format_declarations(stop_decls)} }}")
+                if stops:
+                    parts.append(f"{key} {{ {' '.join(stops)} }}")
+            elif lower.startswith(("@font-face", "@property", "@page", "@counter-style")):
+                direct = {k: str(v) for k, v in nested_node.items() if not isinstance(v, Mapping)}
+                if direct:
+                    parts.append(f"{key} {{ {_format_declarations(direct)} }}")
+            else:
+                inner = _render_style_node(selector, nested_node)
+                if inner:
+                    parts.append(f"{key} {{ {' '.join(inner)} }}")
         else:
             nested_selector = _resolve_nested_selector(selector, key)
             parts.extend(_render_style_node(nested_selector, nested_node))

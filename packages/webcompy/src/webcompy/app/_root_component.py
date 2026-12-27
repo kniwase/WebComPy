@@ -284,19 +284,6 @@ class AppDocumentRoot(Component):
         else:
             return None
 
-    @property
-    def scoped_styles(self):
-        from webcompy.di import inject
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
-
-        store = inject(_COMPONENT_STORE_KEY)
-        result: dict[str, str] = {}
-        for _name, component in sorted(store.components.items()):
-            style = component.scoped_style
-            if style:
-                result[component._id] = style
-        return result
-
     def set_html_attr(self, key: str, value: str | Computed[str]):
         self._head_element.set_html_attr(key, value)
 

@@ -23,18 +23,6 @@ _WEBCOMPY_COMPONENT_DEFAULT_ID = "webcompy-component-defaults"
 _WEBCOMPY_COMPONENT_DEFAULT_CSS = "@layer components { [webcompy-component] { display: contents; } }"
 
 
-def _first_component_style_index(head_el: DOMNode) -> int:
-    for i in range(head_el.childNodes.length):
-        child = head_el.childNodes[i]
-        if child.nodeName != "STYLE":
-            continue
-        attr = child.getAttribute("data-webcompy-cid")
-        attr_rx = child.getAttribute("data-webcompy-cid-rx")
-        if attr is not None or attr_rx is not None:
-            return i
-    return -1
-
-
 _CLOSING_STYLE_RE = re.compile(r"</(style)", re.IGNORECASE)
 _CLOSING_SCRIPT_RE = re.compile(r"</(script)", re.IGNORECASE)
 
@@ -439,7 +427,6 @@ class HeadElement(ElementWithChildren):
             for consumer in self._style_callbacks.values():
                 consumer_destroy(consumer)
             self._style_callbacks.clear()
-            self._remove_emitted_style_elements()
 
         for idx, consumer in self._pre_paint_callbacks.items():
             consumer_destroy(consumer)
@@ -448,30 +435,6 @@ class HeadElement(ElementWithChildren):
                 if isinstance(style_item, Computed):
                     consumer_destroy(style_item)
         self._pre_paint_callbacks.clear()
-
-    def _remove_emitted_style_elements(self) -> None:
-        """Remove all <style data-webcompy-cid> and <style data-webcompy-cid-rx> elements that this head element emitted into the document <head>. Called on render-context disposal to prevent orphaned style elements from accumulating across app lifecycle events (re-render, navigation, etc.)."""
-        from webcompy.di import inject
-        from webcompy.ports._keys import DOM_PORT_KEY
-
-        _dom = inject(DOM_PORT_KEY, default=None)
-        if _dom is None:
-            return
-        head_el = _dom.query_selector("head")
-        if head_el is None:
-            return
-
-        to_remove: list[DOMNode] = []
-        for i in range(head_el.childNodes.length):
-            child = head_el.childNodes[i]
-            if child.nodeName != "STYLE":
-                continue
-            attr = child.getAttribute("data-webcompy-cid")
-            attr_rx = child.getAttribute("data-webcompy-cid-rx")
-            if attr is not None or attr_rx is not None:
-                to_remove.append(child)
-        for el in to_remove:
-            el.remove()
 
     @property
     def html_attrs(self) -> dict[str, str]:
@@ -570,7 +533,7 @@ class HeadElement(ElementWithChildren):
 
         return "\n".join(parts)
 
-    def get_scoped_styles_html(self) -> str:
+    def get_layered_styles_html(self) -> str:
         """Render the component default style and collected Critical CSS as HTML.
 
         Returns:

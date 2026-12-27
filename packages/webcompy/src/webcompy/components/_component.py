@@ -785,6 +785,7 @@ class Component(ElementBase):
         self._bind_custom_element(node)
 
     def _adopt_node(self, node: DOMNode) -> None:
+        self._ensure_setup()
         super()._adopt_node(node)
         self._bind_custom_element(node)
 

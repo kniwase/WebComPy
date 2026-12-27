@@ -88,8 +88,6 @@ class RenderContext(ABC):
         router_mode: Mode of the context's router, or ``None`` when
             there is no router.
         head: Reactive head data aggregated for this context.
-        scoped_styles: Scoped styles registered through this context,
-            keyed by component id.
         scripts: Script tuples appended through this context.
         html_attrs: Document-level attributes managed by this context.
         config: The application configuration this context renders with.
@@ -384,18 +382,6 @@ class RenderContext(ABC):
         self._check_disposed()
         assert self._root is not None
         return self._root.head
-
-    @property
-    def scoped_styles(self):
-        """Return the scoped styles registered through this context.
-
-        Returns:
-            Mapping of component ids to their scoped CSS rules.
-
-        """
-        self._check_disposed()
-        assert self._root is not None
-        return self._root.scoped_styles
 
     @property
     def scripts(self):

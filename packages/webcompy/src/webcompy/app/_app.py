@@ -57,8 +57,6 @@ class WebComPyApp:
         router_mode: Router mode of the active render context, falling
             back to the configured router's mode.
         head: Reactive head data of the active render context.
-        scoped_styles: Scoped styles collected by the active render
-            context, keyed by component id.
         scripts: Script tuples appended through the active render context.
         html_attrs: Attributes managed on the document element; raises
             ``AttributeError`` without an active ``RenderContext``.
@@ -382,22 +380,6 @@ class WebComPyApp:
         if ctx is not None:
             return ctx.head
         raise AttributeError("WebComPyApp.head is not available without a RenderContext.")
-
-    @property
-    def scoped_styles(self):
-        """Return the scoped styles collected by the active render context.
-
-        Returns:
-            Mapping of component ids to their scoped CSS rules.
-
-        Raises:
-            AttributeError: When no render context is active.
-
-        """
-        ctx = self._render_context_cv.get()
-        if ctx is not None:
-            return ctx.scoped_styles
-        raise AttributeError("WebComPyApp.scoped_styles is not available without a RenderContext.")
 
     @property
     def scripts(self):
