@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 from webcompy.di._key import InjectKey
 
@@ -17,6 +18,12 @@ class Theme(StrEnum):
     DARK = "dark"
     SYSTEM = "system"
 
+
+ThemePreset = Literal["default", "slate", "scientific"]
+"""Built-in theme preset name."""
+
+Density = Literal["comfortable", "compact"]
+"""Built-in density mode name."""
 
 THEME_KEY: InjectKey[object] = InjectKey[object]("webcompy-ui-theme")
 """DI key under which an application provides its ``ThemeManager``."""

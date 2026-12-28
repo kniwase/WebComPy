@@ -11,7 +11,7 @@ import importlib as _importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from webcompy.ui import code_block, components, headless, theme
+    from webcompy.ui import code_block, components, headless, theme, tokens
     from webcompy.ui.components import (
         Accordion,
         Alert,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
         ToastHost,
     )
 
-_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "theme"})
+_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "theme", "tokens"})
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": (".components", "Accordion"),
@@ -120,4 +120,5 @@ __all__ = [
     "components",
     "headless",
     "theme",
+    "tokens",
 ]

@@ -8,10 +8,11 @@ from webcompy.di import inject
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import MEDIA_QUERY_PORT_KEY
 from webcompy.signal import Signal
+from webcompy.signal._readonly import ReadonlySignal, readonly
 from webcompy.ui.theme._cookie import (
     write_theme_cookie_value,
 )
-from webcompy.ui.theme._theme import THEME_COOKIE_NAME, Theme
+from webcompy.ui.theme._theme import THEME_COOKIE_NAME, Density, Theme, ThemePreset
 
 if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
@@ -31,17 +32,34 @@ class ThemeManager:
         render_context: Active render context.
         initial: Starting preference; a ``Theme`` member, a matching
             string, or any other value normalized to ``Theme.SYSTEM``.
+        preset: Starting theme preset, or ``None`` for the default preset.
+        density: Starting density, or ``None`` for the default density.
 
     Attributes:
         signal: Reactive signal holding the current theme.
         value: Current theme.
+        preset_signal: Read-only reactive view of the active preset.
+        density_signal: Read-only reactive view of the active density.
+        preset: Active theme preset.
+        density: Active density.
 
     """
 
-    def __init__(self, app: WebComPyApp, render_context: Any, initial: Theme) -> None:
+    def __init__(
+        self,
+        app: WebComPyApp,
+        render_context: Any,
+        initial: Theme,
+        preset: ThemePreset | None = None,
+        density: Density | None = None,
+    ) -> None:
         self._app = app
         self._render_context = render_context
         self._signal: Signal[Theme] = Signal(_normalize_initial(initial))
+        self._preset_signal: Signal[ThemePreset] = Signal(preset if preset is not None else "default")
+        self._density_signal: Signal[Density] = Signal(density if density is not None else "comfortable")
+        self._preset_readonly: ReadonlySignal[ThemePreset] = readonly(self._preset_signal)
+        self._density_readonly: ReadonlySignal[Density] = readonly(self._density_signal)
         from webcompy.signal import Computed
 
         self._css = Computed(self._build_theme_css)
@@ -55,6 +73,50 @@ class ThemeManager:
     def value(self) -> Theme:
         """Current theme."""
         return self._signal.value
+
+    @property
+    def preset_signal(self) -> ReadonlySignal[ThemePreset]:
+        """Read-only reactive view of the active preset."""
+        return self._preset_readonly
+
+    @property
+    def density_signal(self) -> ReadonlySignal[Density]:
+        """Read-only reactive view of the active density."""
+        return self._density_readonly
+
+    @property
+    def preset(self) -> ThemePreset:
+        """Active theme preset."""
+        return self._preset_signal.value
+
+    @property
+    def density(self) -> Density:
+        """Active density."""
+        return self._density_signal.value
+
+    def set_preset(self, preset: ThemePreset) -> None:
+        """Set the active preset.
+
+        Args:
+            preset: Preset to activate.
+
+        Raises:
+            NotImplementedError: Always in this stub.
+
+        """
+        raise NotImplementedError("Red stub")
+
+    def set_density(self, density: Density) -> None:
+        """Set the active density.
+
+        Args:
+            density: Density to activate.
+
+        Raises:
+            NotImplementedError: Always in this stub.
+
+        """
+        raise NotImplementedError("Red stub")
 
     def register_style(self) -> None:
         """Register the reactive theme CSS with the app.
