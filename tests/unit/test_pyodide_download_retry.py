@@ -55,6 +55,21 @@ class TestUrlopenWithRetry:
         assert mock_urlopen.call_count == 2
         mock_sleep.assert_called_once_with(1.0)
 
+    def test_closes_retryable_http_error_before_sleeping(self):
+        err = _http_error(503)
+        with (
+            patch.object(err, "close") as mock_close,
+            patch("webcompy_cli._runtime_downloader.urllib.request.urlopen") as mock_urlopen,
+            patch("webcompy_cli._runtime_downloader.time.sleep") as mock_sleep,
+        ):
+            mock_urlopen.side_effect = [err, _FakeResponse(b"payload")]
+
+            data = _urlopen_with_retry("https://example.com/asset", timeout=30)
+
+        assert data == b"payload"
+        mock_close.assert_called_once_with()
+        mock_sleep.assert_called_once_with(1.0)
+
     def test_does_not_retry_http_404(self):
         with (
             patch("webcompy_cli._runtime_downloader.urllib.request.urlopen") as mock_urlopen,

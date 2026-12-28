@@ -78,6 +78,7 @@ def _urlopen_with_retry(
             if e.code == 429 or 500 <= e.code <= 599:
                 if attempt == max_attempts - 1:
                     raise
+                e.close()
                 time.sleep(base_delay * (2**attempt))
             else:
                 raise

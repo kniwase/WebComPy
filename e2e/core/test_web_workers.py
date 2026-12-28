@@ -617,11 +617,7 @@ def _verify_isolated_worker_page(page: Page, base_url: str, console_messages: li
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_worker_per_worker_deps_isolated_modes(
-    serving_mode: str,
-    page: Page,
-    console_messages,
-) -> None:
+def test_worker_per_worker_deps_isolated_modes(serving_mode: str, page: Page, console_messages) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     iso_root = tmp_base / "isolated"
     if iso_root.exists():
@@ -634,16 +630,7 @@ def test_worker_per_worker_deps_isolated_modes(
         if serving_mode == "static":
             dist_dir = iso_root / "dist"
             res = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "webcompy",
-                    "generate",
-                    "--config",
-                    "iso_config",
-                    "--dist",
-                    str(dist_dir),
-                ],
+                [sys.executable, "-m", "webcompy", "generate", "--config", "iso_config", "--dist", str(dist_dir)],
                 cwd=str(iso_root),
                 env=env,
                 capture_output=True,
@@ -665,16 +652,7 @@ def test_worker_per_worker_deps_isolated_modes(
 
         prod_port = _free_port()
         prod_proc = _start_custom_server(
-            [
-                sys.executable,
-                "-m",
-                "webcompy",
-                "start",
-                "--config",
-                "iso_config",
-                "--port",
-                str(prod_port),
-            ],
+            [sys.executable, "-m", "webcompy", "start", "--config", "iso_config", "--port", str(prod_port)],
             cwd=iso_root,
             env=env,
             probe_url=f"http://127.0.0.1:{prod_port}/",
@@ -1161,11 +1139,7 @@ def _verify_external_workspace_page(
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_external_worker_package_workspace_modes(
-    serving_mode: str,
-    page: Page,
-    console_messages,
-) -> None:
+def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, console_messages) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     ext_root = tmp_base / "ext_workspace"
     if ext_root.exists():
@@ -1178,16 +1152,7 @@ def test_external_worker_package_workspace_modes(
         if serving_mode == "static":
             dist_dir = ext_root / "dist"
             res = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "webcompy",
-                    "generate",
-                    "--config",
-                    "ext_config",
-                    "--dist",
-                    str(dist_dir),
-                ],
+                [sys.executable, "-m", "webcompy", "generate", "--config", "ext_config", "--dist", str(dist_dir)],
                 cwd=str(ext_root),
                 env=env,
                 capture_output=True,
@@ -1211,16 +1176,7 @@ def test_external_worker_package_workspace_modes(
 
         prod_port = _free_port()
         prod_proc = _start_custom_server(
-            [
-                sys.executable,
-                "-m",
-                "webcompy",
-                "start",
-                "--config",
-                "ext_config",
-                "--port",
-                str(prod_port),
-            ],
+            [sys.executable, "-m", "webcompy", "start", "--config", "ext_config", "--port", str(prod_port)],
             cwd=ext_root,
             env=env,
             probe_url=f"http://127.0.0.1:{prod_port}/",

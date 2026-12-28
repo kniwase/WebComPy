@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 import e2e.conftest as e2e_conftest
+import e2e.core.conftest as e2e_core_conftest
 from webcompy_server._html import PYODIDE_VERSION
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -161,3 +162,25 @@ class TestWarmPyodideCacheScript:
         )
         assert result.returncode == 0
         assert result.stdout.strip() == PYODIDE_VERSION
+
+
+class TestSeedRuntimeCache:
+    def test_replaces_dangling_symlink(self, tmp_path: pathlib.Path) -> None:
+        cache_dir = tmp_path / "cache"
+        source = cache_dir / "runtime-assets" / "314.0.3" / "pyodide"
+        source.mkdir(parents=True)
+        (source / "pyodide.mjs").write_bytes(b"ok")
+
+        target_modules_dir = tmp_path / "app" / ".webcompy_modules"
+        target = target_modules_dir / "runtime-assets" / "314.0.3" / "pyodide"
+        target.parent.mkdir(parents=True)
+        target.symlink_to(tmp_path / "nonexistent-old-cache")
+        assert target.is_symlink()
+        assert not target.exists()
+
+        e2e_core_conftest._seed_runtime_cache(target_modules_dir, cache_dir, "314.0.3")
+
+        assert target.is_symlink()
+        assert target.exists()
+        assert target.resolve() == source.resolve()
+        assert (target / "pyodide.mjs").read_bytes() == b"ok"

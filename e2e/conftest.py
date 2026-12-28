@@ -4,6 +4,7 @@ import os
 import pathlib
 import re
 import tempfile
+import weakref
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -125,17 +126,24 @@ def browser(launch_browser: Any, pytestconfig: pytest.Config) -> Iterator[Browse
     browser_instance: Browser = launch_browser()
     if _is_pyodide_cache_enabled(pytestconfig):
         cache_dir = pathlib.Path(os.environ["WEBCOMPY_E2E_PYODIDE_CACHE_DIR"].strip())
+        intercepted: weakref.WeakSet[BrowserContext] = weakref.WeakSet()
         original_new_context = browser_instance.new_context
         original_new_page = browser_instance.new_page
 
+        def _ensure_intercepted(context: BrowserContext) -> None:
+            if context in intercepted:
+                return
+            _install_pyodide_cache_interception(context, cache_dir)
+            intercepted.add(context)
+
         def _new_context(*args: Any, **kwargs: Any) -> BrowserContext:
             context = original_new_context(*args, **kwargs)
-            _install_pyodide_cache_interception(context, cache_dir)
+            _ensure_intercepted(context)
             return context
 
         def _new_page(*args: Any, **kwargs: Any) -> Page:
             page = original_new_page(*args, **kwargs)
-            _install_pyodide_cache_interception(page.context, cache_dir)
+            _ensure_intercepted(page.context)
             return page
 
         browser_instance.new_context = _new_context

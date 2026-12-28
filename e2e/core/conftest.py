@@ -65,8 +65,10 @@ CONSOLE_LOG_DIR = os.environ.get("CONSOLE_LOG_DIR")
 def _seed_runtime_cache(target_modules_dir: pathlib.Path, cache_dir: pathlib.Path, pyodide_version: str) -> None:
     source = cache_dir / "runtime-assets" / pyodide_version / "pyodide"
     target = target_modules_dir / "runtime-assets" / pyodide_version / "pyodide"
-    if not source.exists() or target.exists() or target.is_symlink():
+    if not source.exists() or target.exists():
         return
+    if target.is_symlink():
+        target.unlink()
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         target.symlink_to(source.resolve(), target_is_directory=True)

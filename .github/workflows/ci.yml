@@ -384,7 +384,7 @@ jobs:
           path: ci-wheel-build.log
 
   pyodide-cache:
-    if: ${{ ((needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') || (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true')) && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
     needs: [detect-scope]
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -50,9 +50,12 @@ def _run_cli_prebuild(
 ) -> None:
     resolved_runtime_args = runtime_args or []
     if config_attr == "config_all":
-        runtime_serving_assign = (
-            f"cfg.runtime_serving = {resolved_runtime_args[-1]!r}; " if resolved_runtime_args else ""
-        )
+        runtime_serving: str | None = None
+        for idx, arg in enumerate(resolved_runtime_args):
+            if arg == "--runtime-serving" and idx + 1 < len(resolved_runtime_args):
+                runtime_serving = resolved_runtime_args[idx + 1]
+                break
+        runtime_serving_assign = f"cfg.runtime_serving = {runtime_serving!r}; " if runtime_serving else ""
         code = (
             "from prebuild_config import config_all as cfg; "
             + runtime_serving_assign
