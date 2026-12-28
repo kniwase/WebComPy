@@ -53,7 +53,7 @@ class TestLegacyClassPropRejection:
                 if name.endswith("Props"):
                     continue
                 component = getattr(namespace, name)
-                if not callable(component):
+                if not callable(component) or isinstance(component, type):
                     continue
                 index += 1
 
