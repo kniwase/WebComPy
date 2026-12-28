@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 from webcompy.files._local_file import LocalFile
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
 from webcompy.ports._blob_url import BlobUrlPort
+from webcompy.ports._clipboard import ClipboardPort
 from webcompy.ports._custom_element import CustomElementBinding, CustomElementPort
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode
 from webcompy.ports._download import DownloadPort
@@ -2013,6 +2014,42 @@ class FakeDownloadPort(DownloadPort):
         """
         raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         self.downloads.append(DownloadRecord(filename=filename, data=raw_bytes, mime_type=mime_type))
+
+
+class FakeClipboardPort(ClipboardPort):
+    """In-memory ``ClipboardPort`` recording written text for assertions.
+
+    Args:
+        fail_with: Optional exception raised by ``write_text`` without
+            recording the attempted text.
+
+    Attributes:
+        noop: Always ``False`` unless overridden for testing.
+        written: Ordered list of text payloads passed to ``write_text``.
+        fail_with: Optional exception raised by ``write_text`` without
+            recording the attempted text.
+
+    """
+
+    def __init__(self, *, fail_with: Exception | None = None) -> None:
+        self.noop: bool = False
+        self.written: list[str] = []
+        self.fail_with: Exception | None = fail_with
+
+    async def write_text(self, text: str) -> None:
+        """Record text in ``written`` unless ``fail_with`` is configured.
+
+        Args:
+            text: Text to record.
+
+        Raises:
+            Exception: The configured ``fail_with`` exception, without
+                appending to ``written``.
+
+        """
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.written.append(text)
 
 
 class FakeIndexedDBPort(IndexedDBPort):

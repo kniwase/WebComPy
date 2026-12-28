@@ -789,6 +789,7 @@ class BrowserRenderContext(RenderContext):
         from webcompy.ports._keys import (
             ASYNC_SCHEDULER_PORT_KEY,
             BLOB_URL_PORT_KEY,
+            CLIPBOARD_PORT_KEY,
             COOKIE_PORT_KEY,
             CUSTOM_ELEMENT_PORT_KEY,
             DOM_PORT_KEY,
@@ -908,6 +909,11 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserDownloadPort()
 
+        def _make_clipboard_port():
+            from webcompy.ports._browser._clipboard import BrowserClipboardPort
+
+            return BrowserClipboardPort()
+
         def _make_indexed_db_port():
             from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
 
@@ -937,6 +943,15 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
+        _parent_scope = self._di_scope._parent
+        _has_parent_clipboard = False
+        while _parent_scope is not None:
+            if CLIPBOARD_PORT_KEY in _parent_scope._providers:
+                _has_parent_clipboard = True
+                break
+            _parent_scope = _parent_scope._parent
+        if not _has_parent_clipboard and CLIPBOARD_PORT_KEY not in self._di_scope._providers:
+            self._di_scope.provide(CLIPBOARD_PORT_KEY, _make_clipboard_port)
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)

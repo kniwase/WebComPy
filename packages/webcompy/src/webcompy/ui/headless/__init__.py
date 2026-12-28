@@ -18,7 +18,9 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._code import Code
     from webcompy.ui.headless._collapse import Collapse
     from webcompy.ui.headless._container import Container
+    from webcompy.ui.headless._copy_button import CopyButton, CopyButtonProps
     from webcompy.ui.headless._divider import Divider
+    from webcompy.ui.headless._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
@@ -57,7 +59,11 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
     "Container": ("._container", "Container"),
+    "CopyButton": ("._copy_button", "CopyButton"),
+    "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
     "Divider": ("._divider", "Divider"),
+    "DownloadButton": ("._download_button", "DownloadButton"),
+    "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
@@ -116,7 +122,11 @@ __all__ = [
     "Code",
     "Collapse",
     "Container",
+    "CopyButton",
+    "CopyButtonProps",
     "Divider",
+    "DownloadButton",
+    "DownloadButtonProps",
     "Drawer",
     "Dropdown",
     "FileDropzone",

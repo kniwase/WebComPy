@@ -2,6 +2,7 @@
 
 from webcompy_server.ports._async_scheduler import ServerAsyncSchedulerPort
 from webcompy_server.ports._blob_url import ServerBlobUrlPort
+from webcompy_server.ports._clipboard import ServerClipboardPort
 from webcompy_server.ports._cookie import ServerCookiePort
 from webcompy_server.ports._custom_element import ServerCustomElementPort
 from webcompy_server.ports._dom import ServerDOMPort
@@ -25,6 +26,7 @@ __all__ = [
     "InMemoryServerResourcePort",
     "ServerAsyncSchedulerPort",
     "ServerBlobUrlPort",
+    "ServerClipboardPort",
     "ServerCookiePort",
     "ServerCustomElementPort",
     "ServerDOMPort",

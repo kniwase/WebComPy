@@ -9,6 +9,7 @@ from webcompy.di import InjectKey
 if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
     from webcompy.ports._blob_url import BlobUrlPort
+    from webcompy.ports._clipboard import ClipboardPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
     from webcompy.ports._dom import DOMPort
@@ -71,3 +72,5 @@ DOWNLOAD_PORT_KEY: InjectKey[DownloadPort] = InjectKey("webcompy-port-download")
 """Injection key for the ``DownloadPort`` implementation."""
 INDEXED_DB_PORT_KEY: InjectKey[IndexedDBPort] = InjectKey("webcompy-port-indexed-db")
 """Injection key for the ``IndexedDBPort`` implementation."""
+CLIPBOARD_PORT_KEY: InjectKey[ClipboardPort] = InjectKey("webcompy-port-clipboard")
+"""Injection key for the ``ClipboardPort`` implementation."""

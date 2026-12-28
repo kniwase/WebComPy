@@ -9,6 +9,12 @@ class PyodideFfi(Protocol):
 class PyodideModule(Protocol):
     ffi: PyodideFfi
 
+class Clipboard(Protocol):
+    def writeText(self, data: str) -> Any: ...
+
+class Navigator(Protocol):
+    clipboard: Clipboard
+
 class BrowserModule(Protocol):
     def __getattr__(self, name: str) -> Any: ...
     def __setattr__(self, name: str, obj: Any) -> Any: ...
@@ -77,7 +83,7 @@ class BrowserModule(Protocol):
     moveBy: Any
     moveTo: Any
     name: Any
-    navigator: Any
+    navigator: Navigator
     object_entries: Any
     object_keys: Any
     object_values: Any
