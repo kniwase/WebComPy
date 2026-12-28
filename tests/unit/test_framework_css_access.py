@@ -11,6 +11,7 @@ def test_get_styles_files_returns_all_files() -> None:
         "index.css",
         "tokens.css",
         "reset.css",
+        "layout.css",
         "components.css",
         "primitives.css",
         "code-block.css",
