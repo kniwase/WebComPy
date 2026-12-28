@@ -1,7 +1,7 @@
 # ui-composables Specification
 
 ## Purpose
-This specification defines `use_theme()`, the composable that component setup functions use to obtain the reactive theme signal and a `ThemeController` bound to the application's theme manager; it is importable from `webcompy.ui.composables` and `webcompy.ui.theme`. Through the controller, components set, toggle, and cycle the active theme: the change updates the reactive `<style data-webcompy-dynamic>` element and, when persistence is enabled, the `webcompy-theme` cookie, and never sets a `data-theme` attribute. The toast queue composable `use_toast()` is a separate component-scoped composable governed together with the toast host components, not part of this theme specification.
+This specification defines `use_theme()`, the composable that component setup functions use to obtain the reactive theme signal and a `ThemeController` bound to the application's theme manager; it is importable from `webcompy.ui.composables` and `webcompy.ui.theme`. Through the controller, components set, toggle, and cycle the active theme: the change updates the reactive `<style data-webcompy-dynamic>` element and, when persistence is enabled, the `webcompy-theme` cookie, and never sets a `data-theme` attribute. The toast queue composable `use_toast()` is a separate component-scoped composable governed together with the toast host components, not part of this theme specification. Lifecycle-safe composables `use_id()`, `use_outside_click()`, `use_focus_trap()`, and `use_media_query()` are also defined in `webcompy.ui.composables`: `use_id()` returns hydration-stable identifiers, `use_outside_click()` and `use_focus_trap()` register listeners only inside component setup with cleanup on async failure, cancellation, and unmount and no listeners during SSR, and `use_media_query()` returns a `ReadonlySignal[bool]` tracking `MediaQueryPort.subscribe()` and returning its `default` during SSR.
 ## Requirements
 
 ### Requirement: The framework SHALL provide a `use_theme()` composable [REQ-UICOMP-001]
@@ -56,3 +56,14 @@ This specification defines `use_theme()`, the composable that component setup fu
 
 - **WHEN** the current theme is `Theme.LIGHT` and `controller.cycle()` is called three times
 - **THEN** the theme sequence SHALL be `LIGHT` → `DARK` → `SYSTEM` → `LIGHT`
+
+### Requirement: webcompy.ui.composables SHALL export lifecycle-safe UI composables [REQ-UICOMP-005]
+
+- **Boundary**: `api`
+
+`webcompy.ui.composables` SHALL export `use_id(prefix="wc") -> str` (hydration-stable from `transfer_id` + ordinal, no global counter), `use_outside_click(ref, handler, *, enabled=True, capture=True)`, `use_focus_trap(ref, *, enabled=True)`, and `use_media_query(query, *, default=False) -> ReadonlySignal[bool]`. Outside setup warns (`UserWarning`, no listeners); async failure/cancel cleans up; SSR skips listeners and seeds `default`.
+
+#### Scenario: [API] Composables enforce setup guards, async cleanup, SSR fallback, and MediaQueryPort backing
+
+- **WHEN** `use_outside_click` (defaulting to capture phase) or `use_focus_trap` runs outside setup, in failing/cancelled async setup, or in SSR, `use_id` runs multiple times in one component, and `use_media_query("(max-width: 640px)", default=True)` runs under `FakeMediaQueryPort` and SSR
+- **THEN** outside-setup calls SHALL emit `UserWarning` without listeners, async failure/cancel SHALL tear down listeners, `use_outside_click` SHALL register in capture phase by default (`capture=True`), `use_id` SHALL return deterministic prefixed ids derived from `transfer_id` and call ordinal (zero module-level counter), and `use_media_query` SHALL return `ReadonlySignal[bool]` tracking `MediaQueryPort.subscribe` (returning `default` in SSR)
