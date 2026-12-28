@@ -1307,4 +1307,170 @@
       transition: none;
     }
   }
+
+  .webcompy-date-input {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-date-input-input,
+  .webcompy-date-range-input-start,
+  .webcompy-date-range-input-end,
+  .webcompy-color-input-text {
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-date-input-input:focus-visible,
+  .webcompy-date-range-input-start:focus-visible,
+  .webcompy-date-range-input-end:focus-visible,
+  .webcompy-color-input-text:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-date-input-input:disabled,
+  .webcompy-date-range-input-start:disabled,
+  .webcompy-date-range-input-end:disabled,
+  .webcompy-color-input-text:disabled,
+  .webcompy-color-input-color:disabled {
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg-muted);
+    cursor: not-allowed;
+  }
+
+  .webcompy-date-input-input[data-state="invalid"],
+  .webcompy-date-range-input-start[data-state="invalid"],
+  .webcompy-date-range-input-end[data-state="invalid"],
+  .webcompy-color-input-text[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  .webcompy-date-range-input {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-color-input {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-color-input-color {
+    width: var(--control-height-md);
+    min-width: var(--control-height-md);
+    height: auto;
+    padding: var(--space-1);
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-color-input-color:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+  }
+
+  .webcompy-parameter-form-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .webcompy-parameter-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: flex-end;
+  }
+
+  .webcompy-parameter-form-apply,
+  .webcompy-parameter-form-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-parameter-form-apply {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form-apply:hover:not(:disabled),
+  .webcompy-parameter-form-reset:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form-apply:hover:not(:disabled) {
+    background-color: var(--color-link-hover);
+  }
+
+  .webcompy-parameter-form-apply:focus-visible,
+  .webcompy-parameter-form-reset:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-parameter-form-apply:disabled,
+  .webcompy-parameter-form-reset:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-parameter-form[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-date-input-input,
+    .webcompy-date-range-input-start,
+    .webcompy-date-range-input-end,
+    .webcompy-color-input-color,
+    .webcompy-color-input-text,
+    .webcompy-parameter-form-apply,
+    .webcompy-parameter-form-reset {
+      transition: none;
+    }
+  }
 }

@@ -17,8 +17,11 @@ if TYPE_CHECKING:
     from webcompy.ui.components._checkbox import Checkbox
     from webcompy.ui.components._code import Code
     from webcompy.ui.components._collapse import Collapse
+    from webcompy.ui.components._color_input import ColorInput, ColorInputProps
     from webcompy.ui.components._container import Container
     from webcompy.ui.components._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.components._date_input import DateInput, DateInputProps
+    from webcompy.ui.components._date_range_input import DateRangeInput, DateRangeInputProps
     from webcompy.ui.components._divider import Divider
     from webcompy.ui.components._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.components._drawer import Drawer
@@ -33,6 +36,11 @@ if TYPE_CHECKING:
     from webcompy.ui.components._kbd import Kbd
     from webcompy.ui.components._modal import Modal
     from webcompy.ui.components._number_input import NumberInput, NumberInputProps
+    from webcompy.ui.components._parameter_form import (
+        ParameterForm,
+        ParameterFormController,
+        ParameterFormProps,
+    )
     from webcompy.ui.components._progress import Progress
     from webcompy.ui.components._radio import Radio, RadioGroup
     from webcompy.ui.components._segmented_control import SegmentedControl, SegmentedControlProps
@@ -62,9 +70,15 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Checkbox": ("._checkbox", "Checkbox"),
     "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
+    "ColorInput": ("._color_input", "ColorInput"),
+    "ColorInputProps": ("._color_input", "ColorInputProps"),
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DateInput": ("._date_input", "DateInput"),
+    "DateInputProps": ("._date_input", "DateInputProps"),
+    "DateRangeInput": ("._date_range_input", "DateRangeInput"),
+    "DateRangeInputProps": ("._date_range_input", "DateRangeInputProps"),
     "Divider": ("._divider", "Divider"),
     "DownloadButton": ("._download_button", "DownloadButton"),
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
@@ -83,6 +97,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
+    "ParameterForm": ("._parameter_form", "ParameterForm"),
+    "ParameterFormController": ("._parameter_form", "ParameterFormController"),
+    "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
@@ -133,9 +150,15 @@ __all__ = [
     "Checkbox",
     "Code",
     "Collapse",
+    "ColorInput",
+    "ColorInputProps",
     "Container",
     "CopyButton",
     "CopyButtonProps",
+    "DateInput",
+    "DateInputProps",
+    "DateRangeInput",
+    "DateRangeInputProps",
     "Divider",
     "DownloadButton",
     "DownloadButtonProps",
@@ -154,6 +177,9 @@ __all__ = [
     "Modal",
     "NumberInput",
     "NumberInputProps",
+    "ParameterForm",
+    "ParameterFormController",
+    "ParameterFormProps",
     "Progress",
     "Radio",
     "RadioGroup",
