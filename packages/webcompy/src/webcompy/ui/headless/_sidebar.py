@@ -66,7 +66,8 @@ def Sidebar(context: ComponentContext[SidebarProps]) -> Any:
     Args:
         context: Component context carrying the ``collapsed``,
             ``on_toggle``, ``drawer_mode``, ``aria_label``, and class
-            pass-through props plus the ``default`` slot.
+            pass-through props plus the optional ``toggle`` and
+            ``default`` slots.
 
     Returns:
         The rendered headless sidebar element.
@@ -199,7 +200,12 @@ def Sidebar(context: ComponentContext[SidebarProps]) -> Any:
         "class": cls_attr(_TOGGLE_CLASS, cls_toggle),
         event("click"): _toggle,
     }
-    toggle_btn = create_element("button", toggle_attrs)
+    toggle_slot = context.slots("toggle", fallback=lambda: None)
+    if toggle_slot is not None:
+        toggle_children = list(toggle_slot) if isinstance(toggle_slot, (list, tuple)) else [toggle_slot]
+    else:
+        toggle_children = [use_computed(lambda: "»" if bool(collapsed_computed.value) else "«")]
+    toggle_btn = create_element("button", toggle_attrs, *toggle_children)
 
     content_slot = context.slots("default", fallback=lambda: None)
     region_children: list[Any] = []

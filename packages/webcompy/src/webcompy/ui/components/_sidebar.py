@@ -45,7 +45,8 @@ def Sidebar(context: ComponentContext[ThemedSidebarProps]) -> Any:
     Args:
         context: Component context carrying the ``collapsed``,
             ``on_toggle``, ``drawer_mode``, ``aria_label``, and class
-            pass-through props plus the ``default`` slot.
+            pass-through props plus the optional ``toggle`` and
+            ``default`` slots.
 
     Returns:
         The rendered themed sidebar element.
@@ -64,8 +65,11 @@ def Sidebar(context: ComponentContext[ThemedSidebarProps]) -> Any:
         headless_props["collapsed"] = props["collapsed"]
     if (on_toggle := props.get("on_toggle")) is not None:
         headless_props["on_toggle"] = on_toggle
-    content = context.slots("default", fallback=lambda: None)
     slots: dict[str, Any] = {}
+    toggle_content = context.slots("toggle", fallback=lambda: None)
+    if toggle_content is not None:
+        slots["toggle"] = lambda c=toggle_content: c
+    content = context.slots("default", fallback=lambda: None)
     if content is not None:
         slots["default"] = lambda c=content: c
     return HeadlessSidebar(headless_props, slots=slots)  # type: ignore[call-arg, arg-type]
