@@ -621,7 +621,6 @@ def test_worker_per_worker_deps_isolated_modes(
     serving_mode: str,
     page: Page,
     console_messages,
-    pytestconfig: pytest.Config,
 ) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     iso_root = tmp_base / "isolated"
@@ -630,7 +629,6 @@ def test_worker_per_worker_deps_isolated_modes(
     iso_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_isolated_worker_project(iso_root)
     env = _custom_project_env(iso_root, site_dir)
-    runtime_args = _maybe_local_runtime_args(pytestconfig, iso_root / "iso_app" / ".webcompy_modules")
 
     try:
         if serving_mode == "static":
@@ -645,7 +643,6 @@ def test_worker_per_worker_deps_isolated_modes(
                     "iso_config",
                     "--dist",
                     str(dist_dir),
-                    *runtime_args,
                 ],
                 cwd=str(iso_root),
                 env=env,
@@ -677,7 +674,6 @@ def test_worker_per_worker_deps_isolated_modes(
                 "iso_config",
                 "--port",
                 str(prod_port),
-                *runtime_args,
             ],
             cwd=iso_root,
             env=env,
@@ -702,7 +698,6 @@ def test_worker_per_worker_deps_isolated_modes(
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
-                *runtime_args,
             ],
             cwd=str(iso_root),
             env=env,
@@ -1170,7 +1165,6 @@ def test_external_worker_package_workspace_modes(
     serving_mode: str,
     page: Page,
     console_messages,
-    pytestconfig: pytest.Config,
 ) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     ext_root = tmp_base / "ext_workspace"
@@ -1179,7 +1173,6 @@ def test_external_worker_package_workspace_modes(
     ext_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_external_workspace_project(ext_root)
     env = _external_workspace_env(ext_root, site_dir)
-    runtime_args = _maybe_local_runtime_args(pytestconfig, ext_root / "apps" / "main_app" / ".webcompy_modules")
 
     try:
         if serving_mode == "static":
@@ -1194,7 +1187,6 @@ def test_external_worker_package_workspace_modes(
                     "ext_config",
                     "--dist",
                     str(dist_dir),
-                    *runtime_args,
                 ],
                 cwd=str(ext_root),
                 env=env,
@@ -1228,7 +1220,6 @@ def test_external_worker_package_workspace_modes(
                 "ext_config",
                 "--port",
                 str(prod_port),
-                *runtime_args,
             ],
             cwd=ext_root,
             env=env,
@@ -1253,7 +1244,6 @@ def test_external_worker_package_workspace_modes(
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
-                *runtime_args,
             ],
             cwd=str(ext_root),
             env=env,
