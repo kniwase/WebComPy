@@ -569,7 +569,7 @@ Composes the headless `Sidebar` with the default `webcompy-sidebar` class hooks 
 
 **Args:**
 
-- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the `default` slot.
+- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the optional `toggle` and `default` slots.
 
 **Returns:** The rendered themed sidebar element.
 
@@ -1331,7 +1331,7 @@ The root region carries `data-state="open" | "closed"` and `data-drawer` attribu
 
 **Args:**
 
-- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the `default` slot.
+- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the optional `toggle` and `default` slots.
 
 **Returns:** The rendered headless sidebar element.
 
