@@ -46,10 +46,10 @@ def download_pyodide_wheel(
         cached_path.unlink()
 
     url = PYODIDE_CDN_URL_TEMPLATE.format(version=pyodide_version, file_name=file_name)
+    from webcompy_cli._runtime_downloader import _urlopen_with_retry
+
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "WebComPy/0.1"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = resp.read()
+        data = _urlopen_with_retry(url, timeout=60)
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         raise PyodideDownloadError(
             f"Failed to download {file_name} from Pyodide CDN: {e}. Ensure you have network access."

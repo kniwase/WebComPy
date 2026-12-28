@@ -34,10 +34,10 @@ def fetch_pyodide_lock(pyodide_version: str, modules_dir: pathlib.Path) -> dict:
 
     url = PYODIDE_LOCK_URL_TEMPLATE.format(version=pyodide_version)
     fetch_error: Exception | None = None
+    from webcompy_cli._runtime_downloader import _urlopen_with_retry
+
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "WebComPy/0.1"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = resp.read()
+        data = _urlopen_with_retry(url, timeout=30)
         lock_data = json.loads(data)
     except (urllib.error.URLError, OSError, json.JSONDecodeError, TimeoutError) as e:
         fetch_error = e
