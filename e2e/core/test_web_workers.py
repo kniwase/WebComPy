@@ -14,7 +14,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
 from playwright.sync_api import Page, expect
 
 pytestmark = pytest.mark.e2e
@@ -54,6 +54,7 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
 def _start_prod_server(
     port: int,
     log_dir: pathlib.Path,
+    runtime_args: list[str] | None = None,
 ) -> subprocess.Popen[str]:
     log_path = log_dir / f"worker-prod-{port}.log"
     log_file = log_path.open("w", encoding="utf-8")
@@ -71,6 +72,7 @@ def _start_prod_server(
             "worker_config",
             "--port",
             str(port),
+            *(runtime_args or []),
         ],
         cwd=str(E2E_DIR),
         env=_e2e_env(),
@@ -189,7 +191,13 @@ def _verify_worker_page(
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messages) -> None:
+def test_web_workers_cli_e2e_modes(
+    serving_mode: str,
+    page: Page,
+    console_messages,
+    pytestconfig: pytest.Config,
+) -> None:
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "worker_app" / ".webcompy_modules")
     tmp_base = _resolve_worker_tmp_dir()
     if tmp_base.exists():
         shutil.rmtree(tmp_base)
@@ -212,6 +220,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
                     "worker_config",
                     "--dist",
                     str(dist_dir),
+                    *runtime_args,
                 ],
                 cwd=str(E2E_DIR),
                 env=_e2e_env(),
@@ -244,7 +253,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
             return
 
         prod_port = _free_port()
-        prod_proc = _start_prod_server(prod_port, tmp_base)
+        prod_proc = _start_prod_server(prod_port, tmp_base, runtime_args)
         try:
             _verify_worker_page(
                 page,
@@ -272,6 +281,7 @@ def test_web_workers_cli_e2e_modes(serving_mode: str, page: Page, console_messag
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
+                *runtime_args,
             ],
             cwd=str(E2E_DIR),
             env=_e2e_env(),
@@ -607,7 +617,12 @@ def _verify_isolated_worker_page(page: Page, base_url: str, console_messages: li
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_worker_per_worker_deps_isolated_modes(serving_mode: str, page: Page, console_messages) -> None:
+def test_worker_per_worker_deps_isolated_modes(
+    serving_mode: str,
+    page: Page,
+    console_messages,
+    pytestconfig: pytest.Config,
+) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     iso_root = tmp_base / "isolated"
     if iso_root.exists():
@@ -615,12 +630,23 @@ def test_worker_per_worker_deps_isolated_modes(serving_mode: str, page: Page, co
     iso_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_isolated_worker_project(iso_root)
     env = _custom_project_env(iso_root, site_dir)
+    runtime_args = _maybe_local_runtime_args(pytestconfig, iso_root / "iso_app" / ".webcompy_modules")
 
     try:
         if serving_mode == "static":
             dist_dir = iso_root / "dist"
             res = subprocess.run(
-                [sys.executable, "-m", "webcompy", "generate", "--config", "iso_config", "--dist", str(dist_dir)],
+                [
+                    sys.executable,
+                    "-m",
+                    "webcompy",
+                    "generate",
+                    "--config",
+                    "iso_config",
+                    "--dist",
+                    str(dist_dir),
+                    *runtime_args,
+                ],
                 cwd=str(iso_root),
                 env=env,
                 capture_output=True,
@@ -642,7 +668,17 @@ def test_worker_per_worker_deps_isolated_modes(serving_mode: str, page: Page, co
 
         prod_port = _free_port()
         prod_proc = _start_custom_server(
-            [sys.executable, "-m", "webcompy", "start", "--config", "iso_config", "--port", str(prod_port)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "start",
+                "--config",
+                "iso_config",
+                "--port",
+                str(prod_port),
+                *runtime_args,
+            ],
             cwd=iso_root,
             env=env,
             probe_url=f"http://127.0.0.1:{prod_port}/",
@@ -666,6 +702,7 @@ def test_worker_per_worker_deps_isolated_modes(serving_mode: str, page: Page, co
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
+                *runtime_args,
             ],
             cwd=str(iso_root),
             env=env,
@@ -761,7 +798,7 @@ def _verify_standalone_subpath_page(page: Page, origin: str, console_messages: l
 
 
 @pytest.mark.cdn
-def test_worker_standalone_offline_subpath(page: Page, console_messages) -> None:
+def test_worker_standalone_offline_subpath(page: Page, console_messages, pytestconfig: pytest.Config) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()
     sub_root = tmp_base / "standalone_sub"
@@ -770,13 +807,24 @@ def test_worker_standalone_offline_subpath(page: Page, console_messages) -> None
     sub_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_standalone_sub_project(sub_root)
     env = _custom_project_env(sub_root, site_dir)
+    runtime_args = _maybe_local_runtime_args(pytestconfig, sub_root / "sub_app" / ".webcompy_modules")
 
     try:
         serve_dir = sub_root / "serve_root"
         serve_dir.mkdir(parents=True, exist_ok=True)
         dist_dir = serve_dir / "sub"
         res = subprocess.run(
-            [sys.executable, "-m", "webcompy", "generate", "--config", "sub_config", "--dist", str(dist_dir)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "generate",
+                "--config",
+                "sub_config",
+                "--dist",
+                str(dist_dir),
+                *runtime_args,
+            ],
             cwd=str(sub_root),
             env=env,
             capture_output=True,
@@ -798,7 +846,17 @@ def test_worker_standalone_offline_subpath(page: Page, console_messages) -> None
 
         ssr_port = _free_port()
         ssr_proc = _start_custom_server(
-            [sys.executable, "-m", "webcompy", "start", "--config", "sub_config", "--port", str(ssr_port)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "start",
+                "--config",
+                "sub_config",
+                "--port",
+                str(ssr_port),
+                *runtime_args,
+            ],
             cwd=sub_root,
             env=env,
             probe_url=f"http://127.0.0.1:{ssr_port}/sub/",
@@ -1108,7 +1166,12 @@ def _verify_external_workspace_page(
         page.remove_listener("pageerror", _on_page_error)
 
 
-def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, console_messages) -> None:
+def test_external_worker_package_workspace_modes(
+    serving_mode: str,
+    page: Page,
+    console_messages,
+    pytestconfig: pytest.Config,
+) -> None:
     tmp_base = _resolve_worker_tmp_dir()
     ext_root = tmp_base / "ext_workspace"
     if ext_root.exists():
@@ -1116,12 +1179,23 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
     ext_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_external_workspace_project(ext_root)
     env = _external_workspace_env(ext_root, site_dir)
+    runtime_args = _maybe_local_runtime_args(pytestconfig, ext_root / "apps" / "main_app" / ".webcompy_modules")
 
     try:
         if serving_mode == "static":
             dist_dir = ext_root / "dist"
             res = subprocess.run(
-                [sys.executable, "-m", "webcompy", "generate", "--config", "ext_config", "--dist", str(dist_dir)],
+                [
+                    sys.executable,
+                    "-m",
+                    "webcompy",
+                    "generate",
+                    "--config",
+                    "ext_config",
+                    "--dist",
+                    str(dist_dir),
+                    *runtime_args,
+                ],
                 cwd=str(ext_root),
                 env=env,
                 capture_output=True,
@@ -1145,7 +1219,17 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
 
         prod_port = _free_port()
         prod_proc = _start_custom_server(
-            [sys.executable, "-m", "webcompy", "start", "--config", "ext_config", "--port", str(prod_port)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "start",
+                "--config",
+                "ext_config",
+                "--port",
+                str(prod_port),
+                *runtime_args,
+            ],
             cwd=ext_root,
             env=env,
             probe_url=f"http://127.0.0.1:{prod_port}/",
@@ -1169,6 +1253,7 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
                 str(prebuilt_dir),
                 "--prerender",
                 "none",
+                *runtime_args,
             ],
             cwd=str(ext_root),
             env=env,
@@ -1205,7 +1290,11 @@ def test_external_worker_package_workspace_modes(serving_mode: str, page: Page, 
 
 
 @pytest.mark.cdn
-def test_external_worker_package_standalone_subpath(page: Page, console_messages) -> None:
+def test_external_worker_package_standalone_subpath(
+    page: Page,
+    console_messages,
+    pytestconfig: pytest.Config,
+) -> None:
 
     tmp_base = _resolve_worker_tmp_dir()
     ext_sub_root = tmp_base / "ext_standalone_sub"
@@ -1214,13 +1303,27 @@ def test_external_worker_package_standalone_subpath(page: Page, console_messages
     ext_sub_root.mkdir(parents=True, exist_ok=True)
     site_dir = _create_external_workspace_project(ext_sub_root, base_url="/sub/", standalone=True)
     env = _external_workspace_env(ext_sub_root, site_dir)
+    runtime_args = _maybe_local_runtime_args(
+        pytestconfig,
+        ext_sub_root / "apps" / "main_app" / ".webcompy_modules",
+    )
 
     try:
         serve_dir = ext_sub_root / "serve_root"
         serve_dir.mkdir(parents=True, exist_ok=True)
         dist_dir = serve_dir / "sub"
         res = subprocess.run(
-            [sys.executable, "-m", "webcompy", "generate", "--config", "ext_config", "--dist", str(dist_dir)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "generate",
+                "--config",
+                "ext_config",
+                "--dist",
+                str(dist_dir),
+                *runtime_args,
+            ],
             cwd=str(ext_sub_root),
             env=env,
             capture_output=True,
@@ -1250,7 +1353,17 @@ def test_external_worker_package_standalone_subpath(page: Page, console_messages
 
         ssr_port = _free_port()
         ssr_proc = _start_custom_server(
-            [sys.executable, "-m", "webcompy", "start", "--config", "ext_config", "--port", str(ssr_port)],
+            [
+                sys.executable,
+                "-m",
+                "webcompy",
+                "start",
+                "--config",
+                "ext_config",
+                "--port",
+                str(ssr_port),
+                *runtime_args,
+            ],
             cwd=ext_sub_root,
             env=env,
             probe_url=f"http://127.0.0.1:{ssr_port}/sub/",
