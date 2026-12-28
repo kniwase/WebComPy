@@ -1099,9 +1099,73 @@
     .webcompy-file-dropzone-surface,
     .webcompy-button,
     .webcompy-icon-button,
-    .webcompy-theme-switch {
+    .webcompy-theme-switch,
+    .webcompy-copy-button,
+    .webcompy-download-button {
       transition: none;
     }
+  }
+
+  .webcompy-copy-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .webcompy-copy-button > button,
+  .webcompy-download-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-copy-button > button:hover:not(:disabled),
+  .webcompy-download-button:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-copy-button > button:focus-visible,
+  .webcompy-download-button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-copy-button > button:disabled,
+  .webcompy-download-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-copy-button[data-state="copied"] > button,
+  .webcompy-copy-button > button[data-state="copied"] {
+    color: var(--color-success-fg);
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-copy-button[data-state="error"] > button,
+  .webcompy-copy-button > button[data-state="error"] {
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-copy-button-status {
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
   }
 
   .webcompy-slider {
