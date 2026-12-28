@@ -885,7 +885,7 @@ Tracks the value, touched/dirty flags, and validation errors as signals so form 
 - `value`: The wrapped `Signal[T]` holding the current value.
 - `touched`: `Signal[bool]` — set to true on the field's `blur` event when bound through `:bind`.
 - `dirty`: `Signal[bool]` — set to true when user input is written back to `value` through `:bind`.
-- `errors`: `Computed[list[str]]` — validation messages produced by running the validators on the current value.
+- `errors`: `Computed[list[str]]` — validation messages produced by running the validators on the current value, merged with any transient parse error recorded on the field.
 - `valid`: `Computed[bool]` — true when `errors` is empty.
 - `invalid`: `Computed[bool]` — negation of `valid`.
 
@@ -897,7 +897,7 @@ Tracks the value, touched/dirty flags, and validation errors as signals so form 
 def reset(self) -> None
 ```
 
-Reset the value to the initial value and clear the touched/dirty flags.
+Reset the value to the initial value and clear interaction state.
 
 ### Form
 
