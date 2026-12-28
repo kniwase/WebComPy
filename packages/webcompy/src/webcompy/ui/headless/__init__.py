@@ -32,11 +32,15 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._input import Input
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._modal import Modal
+    from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
+    from webcompy.ui.headless._segmented_control import SegmentedControl, SegmentedControlProps
     from webcompy.ui.headless._select import Select
+    from webcompy.ui.headless._select_slider import SelectSlider, SelectSliderProps
     from webcompy.ui.headless._sidebar import Sidebar
     from webcompy.ui.headless._skeleton import Skeleton
+    from webcompy.ui.headless._slider import Slider, SliderProps
     from webcompy.ui.headless._spinner import Spinner
     from webcompy.ui.headless._stack import Stack
     from webcompy.ui.headless._switch import Switch
@@ -77,12 +81,20 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Input": ("._input", "Input"),
     "Kbd": ("._kbd", "Kbd"),
     "Modal": ("._modal", "Modal"),
+    "NumberInput": ("._number_input", "NumberInput"),
+    "NumberInputProps": ("._number_input", "NumberInputProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
+    "SegmentedControl": ("._segmented_control", "SegmentedControl"),
+    "SegmentedControlProps": ("._segmented_control", "SegmentedControlProps"),
     "Select": ("._select", "Select"),
+    "SelectSlider": ("._select_slider", "SelectSlider"),
+    "SelectSliderProps": ("._select_slider", "SelectSliderProps"),
     "Sidebar": ("._sidebar", "Sidebar"),
     "Skeleton": ("._skeleton", "Skeleton"),
+    "Slider": ("._slider", "Slider"),
+    "SliderProps": ("._slider", "SliderProps"),
     "Spinner": ("._spinner", "Spinner"),
     "Stack": ("._stack", "Stack"),
     "Switch": ("._switch", "Switch"),
@@ -140,12 +152,20 @@ __all__ = [
     "Input",
     "Kbd",
     "Modal",
+    "NumberInput",
+    "NumberInputProps",
     "Progress",
     "Radio",
     "RadioGroup",
+    "SegmentedControl",
+    "SegmentedControlProps",
     "Select",
+    "SelectSlider",
+    "SelectSliderProps",
     "Sidebar",
     "Skeleton",
+    "Slider",
+    "SliderProps",
     "Spinner",
     "Stack",
     "Switch",
