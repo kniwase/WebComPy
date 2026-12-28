@@ -244,3 +244,185 @@ def test_prose_css_overflow_and_responsive_media_rules() -> None:
     img_match = re.search(r"\.prose\s+img\s*\{([^}]*)\}", css, re.DOTALL)
     assert img_match is not None
     assert "max-width: 100%" in img_match.group(1)
+
+
+def test_tokens_006_all_accessors_return_exact_var_strings_matching_tokens_css() -> None:
+    from webcompy.ui.tokens import Tokens
+
+    status_names = ("info", "success", "warning", "danger")
+    expected: dict[str, dict[str, str]] = {
+        "color": {
+            "bg": "--color-bg",
+            "bg_subtle": "--color-bg-subtle",
+            "bg_elevated": "--color-bg-elevated",
+            "bg_hover": "--color-bg-hover",
+            "bg_active": "--color-bg-active",
+            "bg_code": "--color-bg-code",
+            "bg_card": "--color-bg-card",
+            "fg": "--color-fg",
+            "fg_muted": "--color-fg-muted",
+            "fg_subtle": "--color-fg-subtle",
+            "link": "--color-link",
+            "link_hover": "--color-link-hover",
+            "accent": "--color-accent",
+            "on_accent": "--color-on-accent",
+            "border": "--color-border",
+            "border_muted": "--color-border-muted",
+            **{
+                suffix: token_name
+                for status in status_names
+                for suffix, token_name in (
+                    (status, f"--color-{status}"),
+                    (f"{status}_fg", f"--color-{status}-fg"),
+                    (f"{status}_subtle", f"--color-{status}-subtle"),
+                    (f"{status}_border", f"--color-{status}-border"),
+                )
+            },
+            "focus_ring": "--color-focus-ring",
+        },
+        "space": {f"s{index}": f"--space-{index}" for index in range(1, 9)},
+        "radius": {"sm": "--radius-sm", "md": "--radius-md", "lg": "--radius-lg"},
+        "shadow": {"sm": "--shadow-sm", "md": "--shadow-md", "lg": "--shadow-lg"},
+        "font": {
+            "size_sm": "--font-size-sm",
+            "size_base": "--font-size-base",
+            "size_lg": "--font-size-lg",
+            "size_xl": "--font-size-xl",
+            "size_2xl": "--font-size-2xl",
+            "sans": "--font-sans",
+            "mono": "--font-mono",
+        },
+        "z": {
+            "base": "--z-base",
+            "dropdown": "--z-dropdown",
+            "sticky": "--z-sticky",
+            "overlay": "--z-overlay",
+            "modal": "--z-modal",
+            "popover": "--z-popover",
+            "toast": "--z-toast",
+            "tooltip": "--z-tooltip",
+        },
+        "control": {
+            "height_sm": "--control-height-sm",
+            "height_md": "--control-height-md",
+            "height_lg": "--control-height-lg",
+        },
+        "chart": {f"c{index}": f"--color-chart-{index}" for index in range(1, 9)},
+        "syntax": {
+            "kw": "--tok-kw",
+            "str": "--tok-str",
+            "num": "--tok-num",
+            "comment": "--tok-comment",
+            "fn": "--tok-fn",
+            "builtin": "--tok-builtin",
+            "decorator": "--tok-decorator",
+            "op": "--tok-op",
+            "punct": "--tok-punct",
+            "ident": "--tok-ident",
+        },
+    }
+
+    css = _css_text("tokens.css")
+    css_names = set(re.findall(r"(--[a-z0-9-]+):", css))
+    expected_names = {token_name for mapping in expected.values() for token_name in mapping.values()}
+    assert css_names == expected_names, (
+        f"tokens.css / Tokens name parity mismatch: only-in-css={sorted(css_names - expected_names)}, "
+        f"only-in-Tokens={sorted(expected_names - css_names)}"
+    )
+
+    for namespace_name, mapping in expected.items():
+        namespace = getattr(Tokens, namespace_name)
+        for attr_name, token_name in mapping.items():
+            value = getattr(namespace, attr_name)
+            assert value == f"var({token_name})", (
+                f"Tokens.{namespace_name}.{attr_name} must be 'var({token_name})', got {value!r}"
+            )
+
+
+def test_tokens_006_semantic_color_keys_mirrored_in_light_and_dark_tokens() -> None:
+    from webcompy.ui.theme._tokens import DARK_TOKENS, LIGHT_TOKENS
+
+    css = _css_text("tokens.css")
+    css_color_keys = set(re.findall(r"(--color-[a-z0-9-]+):", css))
+    semantic_keys = {
+        "--color-bg-subtle",
+        "--color-bg-hover",
+        "--color-bg-active",
+        "--color-focus-ring",
+        *(f"--color-{status}" for status in ("info", "success", "warning", "danger")),
+        *(
+            f"--color-{status}-{suffix}"
+            for status in ("info", "success", "warning", "danger")
+            for suffix in ("fg", "subtle", "border")
+        ),
+        *(f"--color-chart-{index}" for index in range(1, 9)),
+    }
+    assert semantic_keys <= css_color_keys, (
+        f"tokens.css is missing semantic --color-* tokens: {sorted(semantic_keys - css_color_keys)}"
+    )
+    for label, tokens in (("LIGHT_TOKENS", LIGHT_TOKENS), ("DARK_TOKENS", DARK_TOKENS)):
+        assert css_color_keys <= set(tokens), (
+            f"{label} is missing --color-* keys from tokens.css: {sorted(css_color_keys - set(tokens))}"
+        )
+        assert semantic_keys <= set(tokens), f"{label} is missing semantic keys: {sorted(semantic_keys - set(tokens))}"
+
+
+def _token006_srgb_channel(val: int) -> float:
+    channel = val / 255.0
+    return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def _token006_relative_luminance(hex_color: str) -> float:
+    assert hex_color.startswith("#") and len(hex_color) == 7, f"expected #rrggbb color, got {hex_color!r}"
+    raw = hex_color.lstrip("#")
+    red, green, blue = int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+    return (
+        0.2126 * _token006_srgb_channel(red)
+        + 0.7152 * _token006_srgb_channel(green)
+        + 0.0722 * _token006_srgb_channel(blue)
+    )
+
+
+def _token006_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    fg_luminance = _token006_relative_luminance(fg_hex)
+    bg_luminance = _token006_relative_luminance(bg_hex)
+    hi, lo = max(fg_luminance, bg_luminance), min(fg_luminance, bg_luminance)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_tokens_006_status_fg_on_subtle_contrast_aa_in_light_and_dark() -> None:
+    from webcompy.ui.theme._tokens import DARK_TOKENS, LIGHT_TOKENS
+
+    for label, tokens in (("LIGHT_TOKENS", LIGHT_TOKENS), ("DARK_TOKENS", DARK_TOKENS)):
+        for status in ("info", "success", "warning", "danger"):
+            fg_key = f"--color-{status}-fg"
+            bg_key = f"--color-{status}-subtle"
+            assert fg_key in tokens, f"{label} is missing {fg_key}"
+            assert bg_key in tokens, f"{label} is missing {bg_key}"
+            ratio = _token006_contrast_ratio(tokens[fg_key], tokens[bg_key])
+            assert ratio >= 4.5, f"{label} {fg_key} on {bg_key} contrast {ratio:.2f}:1 < 4.5:1"
+
+
+def test_tokens_006_importing_ui_does_not_load_tokens_submodule() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "import webcompy.ui\n"
+        "assert 'webcompy.ui.tokens' not in sys.modules, 'webcompy.ui.tokens must stay lazy'\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_ui_sources_contain_no_data_theme_attribute_literal() -> None:
+    ui_dir = Path(__file__).resolve().parent.parent.parent / "packages" / "webcompy" / "src" / "webcompy" / "ui"
+    needle = "data" + "-theme"
+    offenders: list[str] = []
+    for path in sorted(ui_dir.rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts:
+            continue
+        if needle in path.read_text(encoding="utf-8", errors="ignore"):
+            offenders.append(str(path.relative_to(ui_dir)))
+    assert offenders == [], f"ui sources must not contain the theme attribute literal: {offenders}"

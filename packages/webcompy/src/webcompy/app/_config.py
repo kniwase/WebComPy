@@ -43,6 +43,9 @@ class PluginScript:
 
 
 _VALID_THEME_DEFAULTS = ("light", "dark", "system")
+_VALID_THEME_PRESETS = ("default", "slate", "scientific")
+_VALID_THEME_DENSITIES = ("comfortable", "compact")
+_VALID_THEME_KEYS = {"default", "persist", "preset", "density"}
 
 _LOADING_STAGE_KEYS = (
     "runtime_prepare",
@@ -84,7 +87,8 @@ class WebComPyAppConfig:
         scroll_restoration: Whether scrolling is managed across navigations.
         scripts: Declarative script elements appended by plugins.
         plugins: Plugin module paths discovered at startup.
-        theme: Theme configuration (``default`` and ``persist`` keys).
+        theme: Theme configuration (``default``, ``persist``, ``preset``,
+            and ``density`` keys).
         loading: Boot-time loading screen configuration.
         compression_threshold: Minimum payload size in bytes before the
             hydration payload is gzip-compressed.
@@ -98,7 +102,8 @@ class WebComPyAppConfig:
         scroll_restoration: Whether scrolling is managed across navigations.
         scripts: Declarative script elements appended by plugins.
         plugins: Plugin module paths discovered at startup.
-        theme: Theme configuration (``default`` and ``persist`` keys).
+        theme: Theme configuration (``default``, ``persist``, ``preset``,
+            and ``density`` keys).
         loading: Boot-time loading screen configuration.
         compression_threshold: Minimum payload size in bytes before the
             hydration payload is gzip-compressed.
@@ -130,6 +135,9 @@ class WebComPyAppConfig:
 def _normalize_theme_config(theme: dict) -> dict:
     if not isinstance(theme, dict):
         raise TypeError(f"WebComPyAppConfig.theme must be a dict or None, got {type(theme).__name__}")
+    unknown = set(theme) - _VALID_THEME_KEYS
+    if unknown:
+        raise ValueError(f"WebComPyAppConfig.theme contains unknown keys: {sorted(unknown)}")
     normalized: dict = {}
     if "default" in theme:
         default = theme["default"]
@@ -147,6 +155,26 @@ def _normalize_theme_config(theme: dict) -> dict:
         normalized["persist"] = persist
     else:
         normalized["persist"] = True
+    if "preset" in theme:
+        preset = theme["preset"]
+        if not isinstance(preset, str):
+            raise TypeError(f"WebComPyAppConfig.theme['preset'] must be a str, got {type(preset).__name__}")
+        if preset not in _VALID_THEME_PRESETS:
+            raise ValueError(f"WebComPyAppConfig.theme['preset'] must be one of {_VALID_THEME_PRESETS}, got {preset!r}")
+        normalized["preset"] = preset
+    else:
+        normalized["preset"] = "default"
+    if "density" in theme:
+        density = theme["density"]
+        if not isinstance(density, str):
+            raise TypeError(f"WebComPyAppConfig.theme['density'] must be a str, got {type(density).__name__}")
+        if density not in _VALID_THEME_DENSITIES:
+            raise ValueError(
+                f"WebComPyAppConfig.theme['density'] must be one of {_VALID_THEME_DENSITIES}, got {density!r}"
+            )
+        normalized["density"] = density
+    else:
+        normalized["density"] = "comfortable"
     return normalized
 
 

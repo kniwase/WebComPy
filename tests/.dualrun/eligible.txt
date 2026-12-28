@@ -128,6 +128,7 @@ tests/unit/test_theme.py
 tests/unit/test_ui_disclosure.py
 tests/unit/test_ui_form_controls.py
 tests/unit/test_ui_overlay.py
+tests/unit/test_ui_typography_actions.py
 tests/unit/test_use_computed.py
 tests/unit/test_use_state.py
 tests/unit/test_utils.py

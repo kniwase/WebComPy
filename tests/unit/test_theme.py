@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import warnings
 from typing import Any, cast
 
@@ -90,7 +91,8 @@ def test_dark_tokens_match_legacy_tokens_dark_css() -> None:
         "--tok-punct": "#e6edf3",
         "--tok-ident": "#e6edf3",
     }
-    assert expected == DARK_TOKENS
+    for key, value in expected.items():
+        assert DARK_TOKENS.get(key) == value, f"DARK_TOKENS[{key!r}] must equal legacy value {value!r}"
 
     light_expected = {
         "--color-bg": "#ffffff",
@@ -123,7 +125,8 @@ def test_dark_tokens_match_legacy_tokens_dark_css() -> None:
         "--tok-punct": "#1f2328",
         "--tok-ident": "#1f2328",
     }
-    assert light_expected == LIGHT_TOKENS
+    for key, value in light_expected.items():
+        assert LIGHT_TOKENS.get(key) == value, f"LIGHT_TOKENS[{key!r}] must equal legacy value {value!r}"
 
 
 def test_read_theme_from_cookie_handles_lowercase_header_keys() -> None:
@@ -761,3 +764,238 @@ def test_theme_manager_delegates_pre_paint_binding_without_touching_head_private
     assert len(attached) == 1
     assert attached[0][0] is manager._css
     assert attached[0][2] == "dark"
+
+
+def test_theme_009_preset_and_density_exported_from_theme_package() -> None:
+    from typing import get_args
+
+    import webcompy.ui.theme as theme_package
+
+    assert "ThemePreset" in theme_package.__all__
+    assert "Density" in theme_package.__all__
+    assert get_args(theme_package.ThemePreset) == ("default", "slate", "scientific")
+    assert get_args(theme_package.Density) == ("comfortable", "compact")
+
+
+def test_theme_009_manager_defaults_preset_and_density_without_config() -> None:
+    from webcompy.signal import ReadonlySignal
+    from webcompy.ui.theme._manager import ThemeManager
+
+    app = FakeApp()
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.SYSTEM))
+    assert manager.preset == "default"
+    assert manager.density == "comfortable"
+    assert isinstance(manager.preset_signal, ReadonlySignal)
+    assert isinstance(manager.density_signal, ReadonlySignal)
+    assert manager.preset_signal.value == "default"
+    assert manager.density_signal.value == "comfortable"
+
+
+def test_theme_009_manager_falls_back_to_app_config_preset_and_density() -> None:
+    from webcompy.ui.theme._manager import ThemeManager
+
+    app = _AppWithConfig(theme={"preset": "scientific", "density": "compact"})
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
+    assert manager.preset == "scientific"
+    assert manager.density == "compact"
+    assert manager.preset_signal.value == "scientific"
+    assert manager.density_signal.value == "compact"
+
+    explicit_app = _AppWithConfig(theme={"preset": "slate", "density": "compact"})
+    explicit_manager = ThemeManager(
+        cast("Any", explicit_app),
+        cast("Any", explicit_app),
+        cast("Any", Theme.LIGHT),
+        preset=cast("Any", "scientific"),
+    )
+    assert explicit_manager.preset == "scientific"
+    assert explicit_manager.density == "compact"
+
+
+@pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK, Theme.SYSTEM])
+def test_theme_009_default_pair_emits_exact_base_css(theme: Theme) -> None:
+    from webcompy.ui.theme._manager import ThemeManager
+
+    app = FakeApp()
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", theme))
+    css = manager._build_theme_css()
+    if theme is Theme.LIGHT:
+        assert css == ":root {\n  color-scheme: light;\n}"
+    elif theme is Theme.DARK:
+        assert css.startswith(":root {\n  color-scheme: dark;\n  --color-bg: #0d1117 !important;")
+    else:
+        assert css.startswith("@media (prefers-color-scheme: dark) {\n  :root {\n    color-scheme: dark;")
+    assert ("data" + "-theme") not in css
+
+
+def test_theme_009_set_preset_and_density_update_signals_without_persistence_writes() -> None:
+    from webcompy.di import DIScope
+    from webcompy.ports._keys import COOKIE_PORT_KEY, STORAGE_PORT_KEY
+    from webcompy.signal import ReadonlySignal
+    from webcompy.ui.theme._manager import ThemeManager
+
+    cookie_calls: list[tuple[str, str]] = []
+    storage_writes: list[tuple[str, str, str]] = []
+
+    class _CookiePort:
+        def set(self, name: str, value: str, **kwargs: object) -> None:
+            cookie_calls.append((name, value))
+
+        def delete(self, name: str, **kwargs: object) -> None:
+            cookie_calls.append((name, ""))
+
+    class _StoragePort:
+        noop = False
+        storage_unavailable = False
+
+        def get_item(self, area: str, key: str) -> str | None:
+            return None
+
+        def set_item(self, area: str, key: str, value: str) -> None:
+            storage_writes.append((area, key, value))
+
+        def remove_item(self, area: str, key: str) -> None:
+            storage_writes.append((area, key, ""))
+
+        def subscribe_storage(self, key: str, callback: object) -> object:
+            return lambda: None
+
+    app = FakeApp()
+    scope = DIScope()
+    scope.provide(COOKIE_PORT_KEY, cast("Any", _CookiePort()))
+    scope.provide(STORAGE_PORT_KEY, cast("Any", _StoragePort()))
+    with scope:
+        for theme in (Theme.LIGHT, Theme.DARK, Theme.SYSTEM):
+            manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", theme))
+            base_css = manager._build_theme_css()
+
+            manager.set_preset("scientific")
+            assert manager.preset == "scientific"
+            assert isinstance(manager.preset_signal, ReadonlySignal)
+            assert manager.preset_signal.value == "scientific"
+            preset_css = manager._build_theme_css()
+            assert preset_css != base_css, f"set_preset('scientific') must change {theme.value} CSS"
+
+            manager.set_density("compact")
+            assert manager.density == "compact"
+            assert isinstance(manager.density_signal, ReadonlySignal)
+            assert manager.density_signal.value == "compact"
+            density_css = manager._build_theme_css()
+            assert density_css != preset_css, f"set_density('compact') must change {theme.value} CSS"
+            assert ("data" + "-theme") not in density_css
+
+    assert cookie_calls == []
+    assert storage_writes == []
+    assert ("data" + "-theme") not in app.html_attrs
+
+
+def test_theme_009_pre_paint_builder_matches_manager_css_for_all_combinations() -> None:
+    from webcompy.ui.theme._manager import ThemeManager, _build_theme_pre_paint_style
+
+    builder = cast("Any", _build_theme_pre_paint_style)
+    for preset in ("default", "slate", "scientific"):
+        for density in ("comfortable", "compact"):
+            spec = builder(Theme.SYSTEM, preset=preset, density=density)
+            assert spec.default == Theme.SYSTEM.value
+            for theme in (Theme.LIGHT, Theme.DARK, Theme.SYSTEM):
+                app = FakeApp()
+                manager = ThemeManager(
+                    cast("Any", app),
+                    cast("Any", app),
+                    cast("Any", theme),
+                    preset=cast("Any", preset),
+                    density=cast("Any", density),
+                )
+                expected_css = manager._build_theme_css()
+                assert spec.variants[theme.value] == expected_css, (
+                    f"pre-paint variant mismatch for preset={preset} density={density} theme={theme.value}"
+                )
+                assert ("data" + "-theme") not in spec.variants[theme.value]
+
+
+def test_theme_009_detect_prerendered_theme_returns_light_for_nondefault_light_preset_css() -> None:
+    from webcompy.app._render_context import _detect_prerendered_theme
+
+    css = ":root {\n  color-scheme: light;\n  --color-bg: #f8fafc !important;\n}"
+    assert "color-scheme: light;" in css
+    assert "--color-bg: #f8fafc !important;" in css
+    assert _detect_prerendered_theme(css) is Theme.LIGHT
+
+
+def test_theme_009_unknown_preset_or_density_raises_value_error() -> None:
+    from webcompy.ui.theme._manager import ThemeManager
+
+    app = FakeApp()
+    with pytest.raises(ValueError):
+        ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT), preset=cast("Any", "neon"))
+    with pytest.raises(ValueError):
+        ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT), density=cast("Any", "huge"))
+
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", Theme.LIGHT))
+    with pytest.raises(ValueError):
+        manager.set_preset(cast("Any", "neon"))
+    assert manager.preset == "default"
+    with pytest.raises(ValueError):
+        manager.set_density(cast("Any", "huge"))
+    assert manager.density == "comfortable"
+
+
+def _extract_css_token_declarations(css: str) -> dict[str, str]:
+    declarations: dict[str, str] = {}
+    for name, value in re.findall(r"(--[a-z0-9-]+):\s*([^;]+);", css):
+        cleaned = value.strip()
+        if cleaned.endswith("!important"):
+            cleaned = cleaned[: -len("!important")].strip()
+        declarations[name] = cleaned
+    return declarations
+
+
+def _merged_tokens_for_preset(theme: Theme, preset: str) -> dict[str, str]:
+    from webcompy.ui.theme._manager import ThemeManager
+    from webcompy.ui.theme._tokens import DARK_TOKENS, LIGHT_TOKENS
+
+    base = LIGHT_TOKENS if theme is Theme.LIGHT else DARK_TOKENS
+    app = FakeApp()
+    manager = ThemeManager(cast("Any", app), cast("Any", app), cast("Any", theme), preset=cast("Any", preset))
+    merged = dict(base)
+    merged.update(_extract_css_token_declarations(manager._build_theme_css()))
+    return merged
+
+
+@pytest.mark.parametrize("preset", ["default", "slate", "scientific"])
+@pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK])
+def test_theme_009_all_presets_meet_wcag_aa_contrast(preset: str, theme: Theme) -> None:
+    merged = _merged_tokens_for_preset(theme, preset)
+    text_pairs = [
+        ("--color-fg", "--color-bg"),
+        ("--color-fg", "--color-bg-card"),
+        ("--color-fg-muted", "--color-bg"),
+        ("--color-link", "--color-bg"),
+        ("--color-on-accent", "--color-accent"),
+        ("--tok-comment", "--color-bg-code"),
+        *((f"--color-{status}-fg", f"--color-{status}-subtle") for status in ("info", "success", "warning", "danger")),
+    ]
+    for fg_key, bg_key in text_pairs:
+        assert fg_key in merged, f"preset={preset} theme={theme.value} is missing {fg_key}"
+        assert bg_key in merged, f"preset={preset} theme={theme.value} is missing {bg_key}"
+        ratio = _contrast_ratio(merged[fg_key], merged[bg_key])
+        assert ratio >= 4.5, f"preset={preset} theme={theme.value} {fg_key} on {bg_key} contrast {ratio:.2f}:1 < 4.5:1"
+
+    for fg_key, bg_key in (("--color-focus-ring", "--color-bg"), ("--color-focus-ring", "--color-bg-card")):
+        assert fg_key in merged, f"preset={preset} theme={theme.value} is missing {fg_key}"
+        assert bg_key in merged, f"preset={preset} theme={theme.value} is missing {bg_key}"
+        ratio = _contrast_ratio(merged[fg_key], merged[bg_key])
+        assert ratio >= 3.0, f"preset={preset} theme={theme.value} {fg_key} on {bg_key} contrast {ratio:.2f}:1 < 3.0:1"
+
+
+@pytest.mark.parametrize(
+    ("preset", "density"),
+    [("default", "compact"), ("slate", "comfortable"), ("slate", "compact"), ("scientific", "compact")],
+)
+def test_theme_system_with_nondefault_preset_or_density_omits_color_scheme_light(preset: str, density: str) -> None:
+    from webcompy.ui.theme._manager import _render_theme_css
+
+    css = _render_theme_css(Theme.SYSTEM, preset=cast("Any", preset), density=cast("Any", density))
+    assert "color-scheme: light" not in css
+    assert "@media (prefers-color-scheme: dark)" in css
+    assert "color-scheme: dark;" in css

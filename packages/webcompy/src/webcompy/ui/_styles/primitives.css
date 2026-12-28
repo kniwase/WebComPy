@@ -853,11 +853,253 @@
     outline-offset: 1px;
   }
 
+  .webcompy-heading {
+    margin: 0;
+    color: var(--color-fg);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .webcompy-heading--1 {
+    font-size: var(--font-size-2xl);
+  }
+
+  .webcompy-heading--2 {
+    font-size: var(--font-size-xl);
+  }
+
+  .webcompy-heading--3 {
+    font-size: var(--font-size-lg);
+  }
+
+  .webcompy-heading--4 {
+    font-size: var(--font-size-base);
+  }
+
+  .webcompy-heading--5,
+  .webcompy-heading--6 {
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-text {
+    margin: 0;
+    color: var(--color-fg);
+    font-size: var(--font-size-base);
+    line-height: 1.5;
+  }
+
+  .webcompy-text--muted {
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-text--caption {
+    color: var(--color-fg-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .webcompy-code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--color-fg);
+    background-color: var(--color-bg-code);
+    border: 1px solid var(--color-border-muted);
+    border-radius: var(--radius-sm);
+    padding: 0.1em 0.35em;
+  }
+
+  .webcompy-kbd {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    line-height: 1.2;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-sm);
+    padding: 0.1em 0.4em;
+  }
+
+  .webcompy-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-bg-subtle);
+    color: var(--color-fg);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .webcompy-avatar--sm {
+    width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    font-size: var(--font-size-sm);
+  }
+
+  .webcompy-avatar--md {
+    width: var(--control-height-md);
+    height: var(--control-height-md);
+    font-size: var(--font-size-sm);
+  }
+
+  .webcompy-avatar--lg {
+    width: var(--control-height-lg);
+    height: var(--control-height-lg);
+    font-size: var(--font-size-base);
+  }
+
+  .webcompy-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .webcompy-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    line-height: 1;
+    user-select: none;
+  }
+
+  .webcompy-button,
+  .webcompy-icon-button,
+  .webcompy-theme-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-button--sm,
+  .webcompy-icon-button--sm {
+    height: var(--control-height-sm);
+    padding: 0 var(--space-2);
+  }
+
+  .webcompy-button--lg,
+  .webcompy-icon-button--lg {
+    height: var(--control-height-lg);
+    padding: 0 var(--space-4);
+    font-size: var(--font-size-base);
+  }
+
+  .webcompy-icon-button {
+    width: var(--control-height-md);
+    padding: 0;
+  }
+
+  .webcompy-icon-button--sm {
+    width: var(--control-height-sm);
+  }
+
+  .webcompy-icon-button--lg {
+    width: var(--control-height-lg);
+  }
+
+  .webcompy-button--primary,
+  .webcompy-icon-button--primary {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-button--primary:hover:not(:disabled),
+  .webcompy-icon-button--primary:hover:not(:disabled) {
+    background-color: var(--color-link-hover);
+    border-color: var(--color-link-hover);
+  }
+
+  .webcompy-button--secondary,
+  .webcompy-icon-button--secondary {
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border-color: var(--color-border);
+  }
+
+  .webcompy-button--secondary:hover:not(:disabled),
+  .webcompy-icon-button--secondary:hover:not(:disabled),
+  .webcompy-theme-switch:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-button--ghost,
+  .webcompy-icon-button--ghost {
+    color: var(--color-fg);
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  .webcompy-button--ghost:hover:not(:disabled),
+  .webcompy-icon-button--ghost:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-button--danger,
+  .webcompy-icon-button--danger {
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-button--danger:hover:not(:disabled),
+  .webcompy-icon-button--danger:hover:not(:disabled) {
+    background-color: var(--color-bg-active);
+    border-color: var(--color-danger);
+  }
+
+  .webcompy-button:focus-visible,
+  .webcompy-icon-button:focus-visible,
+  .webcompy-theme-switch:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-button:disabled,
+  .webcompy-icon-button:disabled,
+  .webcompy-theme-switch:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-button[aria-busy="true"],
+  .webcompy-icon-button[aria-busy="true"] {
+    cursor: wait;
+  }
+
+  .webcompy-button-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-wrap: wrap;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .webcompy-switch-input,
     .webcompy-switch-input::after,
     .webcompy-file-input-trigger,
-    .webcompy-file-dropzone-surface {
+    .webcompy-file-dropzone-surface,
+    .webcompy-button,
+    .webcompy-icon-button,
+    .webcompy-theme-switch {
       transition: none;
     }
   }

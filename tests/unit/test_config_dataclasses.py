@@ -94,15 +94,30 @@ class TestWebComPyAppConfig:
 
     def test_theme_default_only_uses_system(self):
         config = WebComPyAppConfig(theme={"default": "dark"})
-        assert config.theme == {"default": "dark", "persist": True}
+        assert config.theme == {
+            "default": "dark",
+            "persist": True,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_persist_false(self):
         config = WebComPyAppConfig(theme={"default": "light", "persist": False})
-        assert config.theme == {"default": "light", "persist": False}
+        assert config.theme == {
+            "default": "light",
+            "persist": False,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_default_system_when_omitted(self):
         config = WebComPyAppConfig(theme={"persist": False})
-        assert config.theme == {"default": "system", "persist": False}
+        assert config.theme == {
+            "default": "system",
+            "persist": False,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_invalid_default_raises(self):
         import pytest
@@ -522,3 +537,64 @@ class TestWorkerBuildConfig:
                 resolve_worker_dependencies(config, app=mod.app)
         finally:
             sys.modules.pop(mod_name, None)
+
+
+class TestThemeConfigPresetDensity:
+    def test_theme_partial_dict_fills_preset_density_defaults(self):
+        config = WebComPyAppConfig(theme={})
+        assert config.theme == {
+            "default": "system",
+            "persist": True,
+            "preset": "default",
+            "density": "comfortable",
+        }
+
+        partial = WebComPyAppConfig(theme={"default": "dark"})
+        assert partial.theme == {
+            "default": "dark",
+            "persist": True,
+            "preset": "default",
+            "density": "comfortable",
+        }
+
+    def test_theme_full_dict_with_preset_density_normalizes(self):
+        config = WebComPyAppConfig(
+            theme={
+                "default": "light",
+                "persist": False,
+                "preset": "scientific",
+                "density": "compact",
+            }
+        )
+        assert config.theme == {
+            "default": "light",
+            "persist": False,
+            "preset": "scientific",
+            "density": "compact",
+        }
+
+        for preset in ("default", "slate", "scientific"):
+            for density in ("comfortable", "compact"):
+                valid = WebComPyAppConfig(theme={"preset": preset, "density": density})
+                assert cast("Any", valid.theme)["preset"] == preset
+                assert cast("Any", valid.theme)["density"] == density
+
+    def test_theme_invalid_preset_raises_value_error(self):
+        with pytest.raises(ValueError, match="preset"):
+            WebComPyAppConfig(theme={"preset": "neon"})
+
+    def test_theme_invalid_density_raises_value_error(self):
+        with pytest.raises(ValueError, match="density"):
+            WebComPyAppConfig(theme={"density": "huge"})
+
+    def test_theme_unknown_key_raises_value_error(self):
+        with pytest.raises(ValueError, match=r"unknown|extra"):
+            WebComPyAppConfig(theme={"preset": "default", "extra": True})
+
+    def test_theme_preset_wrong_type_raises_type_error(self):
+        with pytest.raises(TypeError, match="preset"):
+            WebComPyAppConfig(theme={"preset": 123})
+
+    def test_theme_density_wrong_type_raises_type_error(self):
+        with pytest.raises(TypeError, match="density"):
+            WebComPyAppConfig(theme={"density": 123})

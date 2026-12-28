@@ -14,6 +14,7 @@ _STYLES_FILES: tuple[str, ...] = (
     "index.css",
     "tokens.css",
     "reset.css",
+    "layout.css",
     "components.css",
     "primitives.css",
     "code-block.css",
