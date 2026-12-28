@@ -34,9 +34,9 @@ def ThemeSwitch(context: ComponentContext[ThemedThemeSwitchProps]) -> Any:
     the themed defaults. The ``mode`` prop (``toggle`` or ``cycle``;
     default ``toggle``) selects how activation advances the theme,
     and the ``aria_label`` prop supplies the accessible name for the
-    control when provided. The control requires a theme manager
-    provided through dependency injection and raises
-    ``LookupError`` when none is provided. The ``default`` slot
+    control when provided. When rendered without a theme manager
+    provided through dependency injection, the composed headless
+    ``ThemeSwitch`` raises ``LookupError``. The ``default`` slot
     supplies any control content.
 
     Args:

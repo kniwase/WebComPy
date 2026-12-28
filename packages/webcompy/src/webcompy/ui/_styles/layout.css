@@ -141,7 +141,6 @@
 
   .webcompy-sidebar[data-drawer='true'][data-state='closed'] .webcompy-sidebar-region {
     display: none;
-    transform: translateX(-100%);
   }
 
   .webcompy-sidebar-toggle {
@@ -204,7 +203,6 @@
 
     .webcompy-sidebar[data-state='closed'] .webcompy-sidebar-region {
       display: none;
-      transform: translateX(-100%);
     }
   }
 
