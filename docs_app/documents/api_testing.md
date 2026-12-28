@@ -556,7 +556,7 @@ Record text in `written` unless `fail_with` is configured.
 
 **Raises:**
 
-- `Exception`: The configured `fail_with` exception, without appending to `written`.
+- `self.fail_with`: The configured `fail_with` exception, without appending to `written`.
 
 ### FakeCustomElementPort
 

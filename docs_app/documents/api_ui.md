@@ -233,11 +233,6 @@ Composes the headless `ColorInput` with the default `webcompy-color-input` class
 
 **Returns:** The rendered themed color-input element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
-
 ### components.Container
 
 ```python
@@ -278,10 +273,6 @@ Composes the headless `CopyButton` with the default `webcompy-copy-button` class
 
 **Returns:** The rendered themed copy button element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-
 ### components.DateInput
 
 ```python
@@ -300,11 +291,6 @@ Composes the headless `DateInput` with the default `webcompy-date-input` class a
 
 **Returns:** The rendered themed date-input element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
-
 ### components.DateRangeInput
 
 ```python
@@ -322,11 +308,6 @@ Composes the headless `DateRangeInput` with the default `webcompy-date-range-inp
 - `context`: Component context carrying the date-range props plus the `cls`, `cls_start`, and `cls_end` props.
 
 **Returns:** The rendered themed date-range-input element.
-
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### components.Divider
 
@@ -370,7 +351,6 @@ Composes the headless `DownloadButton` with the default `webcompy-download-butto
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `ValueError`: If `filename` is missing or blank.
 
 ### components.Drawer
@@ -617,11 +597,6 @@ Decimal stepping, bounds, blur clamping, stepper disabling, and touched-and-inva
 
 **Returns:** The rendered themed number-input element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `ValueError`: When `step` is not positive, `min` exceeds `max`, or a fractional `step` is used with an `int`-valued signal.
-
 ### components.ParameterForm
 
 ```python
@@ -639,10 +614,6 @@ Composes the headless `ParameterForm` with the default `webcompy-parameter-form`
 - `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered themed parameter-form element.
-
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 
 ### components.Progress
 
@@ -714,11 +685,6 @@ Radiogroup semantics and keyboard navigation follow the headless component contr
 
 **Returns:** The rendered themed segmented-control element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `ValueError`: When `options` is empty.
-
 ### components.Select
 
 ```python
@@ -754,11 +720,6 @@ Index-to-option mapping and `aria-valuetext` follow the headless component contr
 - `context`: Component context carrying the select-slider props plus the `cls` and `cls_input` props.
 
 **Returns:** The rendered themed select-slider element.
-
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `ValueError`: When `options` is empty.
 
 ### components.Sidebar
 
@@ -813,11 +774,6 @@ Binding, bounds, marks, readout formatting, and the canonical touched-and-invali
 - `context`: Component context carrying the slider props plus the `cls`, `cls_input`, `cls_marks`, `cls_mark`, and `cls_readout` props.
 
 **Returns:** The rendered themed slider element.
-
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-- `ValueError`: When `min` is not below `max` or `step` is not positive.
 
 ### components.Spinner
 
@@ -1301,7 +1257,6 @@ The inputs bind to either a forms-module `Field` (`field` prop) or a raw `#RRGGB
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### ColorInputProps
@@ -1354,10 +1309,6 @@ Click activation writes the current `text` value through the DI-provided clipboa
 
 **Returns:** The rendered headless copy button element.
 
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
-
 ### CopyButtonProps
 
 ```python
@@ -1388,7 +1339,6 @@ The input binds to either a forms-module `Field` (`field` prop) or a raw ISO `YY
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### DateInputProps
@@ -1421,7 +1371,6 @@ The inputs bind to either a forms-module `Field` (`field` prop) or a raw range v
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### DateRangeInputProps
@@ -1476,7 +1425,6 @@ Click activation evaluates a callable `data` payload at click time, defaults the
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `ValueError`: If `filename` is missing or blank.
 
 ### DownloadButtonProps
@@ -1745,7 +1693,6 @@ The input binds to either a forms-module `Field` (`field` prop) or a raw numeric
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 - `ValueError`: When `step` is not positive, `min` exceeds `max`, or a fractional `step` is used with an `int`-valued signal.
 
@@ -1776,10 +1723,6 @@ The `fields` prop registers committed `Field` or signal targets keyed by name. S
 - `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered headless parameter-form element.
-
-**Raises:**
-
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 
 ### ParameterFormController
 
@@ -1926,7 +1869,6 @@ Options render inside a `role="radiogroup"` container as `role="radio"` items ca
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 - `ValueError`: When `options` is empty.
 
@@ -1982,7 +1924,6 @@ Each index of the non-empty `options` sequence maps onto one position of a nativ
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 - `ValueError`: When `options` is empty.
 
@@ -2052,7 +1993,6 @@ The slider binds to either a forms-module `Field` (`field` prop) or a raw numeri
 
 **Raises:**
 
-- `TypeError`: If a legacy `class_name` or `class_*` prop is present.
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 - `ValueError`: When `min` is not below `max` or `step` is not positive.
 
