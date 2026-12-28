@@ -14,8 +14,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from e2e.conftest import sanitize_console_log_name
+from e2e.conftest import _is_pyodide_cache_enabled, sanitize_console_log_name
 from webcompy_cli._console_types import ConsoleMessage
+from webcompy_server._html import PYODIDE_VERSION
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -59,6 +60,28 @@ def _parse_console_level(value: str | None, default: str) -> str:
 CONSOLE_FILE_LEVEL = _parse_console_level(os.environ.get("CONSOLE_FILE_LEVEL"), "debug")
 CONSOLE_STDOUT_LEVEL = _parse_console_level(os.environ.get("CONSOLE_STDOUT_LEVEL"), "warning")
 CONSOLE_LOG_DIR = os.environ.get("CONSOLE_LOG_DIR")
+
+
+def _seed_runtime_cache(target_modules_dir: pathlib.Path, cache_dir: pathlib.Path, pyodide_version: str) -> None:
+    source = cache_dir / "runtime-assets" / pyodide_version / "pyodide"
+    target = target_modules_dir / "runtime-assets" / pyodide_version / "pyodide"
+    if not source.exists() or target.exists():
+        return
+    if target.is_symlink():
+        target.unlink()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.symlink_to(source.resolve(), target_is_directory=True)
+    except OSError:
+        shutil.copytree(source, target)
+
+
+def _maybe_local_runtime_args(config: pytest.Config, target_modules_dir: pathlib.Path) -> list[str]:
+    if not _is_pyodide_cache_enabled(config):
+        return []
+    cache_dir = pathlib.Path(os.environ["WEBCOMPY_E2E_PYODIDE_CACHE_DIR"].strip())
+    _seed_runtime_cache(target_modules_dir, cache_dir, PYODIDE_VERSION)
+    return ["--runtime-serving", "local"]
 
 
 def _collect_console_messages(page: Page, messages: list[ConsoleMessage]):
@@ -235,9 +258,10 @@ def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessa
 
 
 @pytest.fixture(scope="session")
-def prod_server():
+def prod_server(pytestconfig: pytest.Config):
     env = os.environ.copy()
     env["PYTHONPATH"] = str(E2E_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "my_app" / ".webcompy_modules")
 
     log_file = SERVER_LOG.open("w")
     proc = subprocess.Popen(
@@ -252,6 +276,7 @@ def prod_server():
             "start",
             "--port",
             str(PORT),
+            *runtime_args,
         ],
         cwd=str(E2E_DIR),
         stdout=log_file,
@@ -293,7 +318,7 @@ def prod_server():
 
 
 @pytest.fixture(scope="session")
-def static_site():
+def static_site(pytestconfig: pytest.Config):
     app_dir = E2E_DIR / "my_app"
 
     if TMP_DIR.exists():
@@ -302,6 +327,7 @@ def static_site():
 
     env = os.environ.copy()
     env["PYTHONPATH"] = str(E2E_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "my_app" / ".webcompy_modules")
 
     dist_dir = TMP_DIR / "dist"
 
@@ -317,6 +343,7 @@ def static_site():
             "generate",
             "--dist",
             str(dist_dir),
+            *runtime_args,
         ],
         cwd=str(E2E_DIR),
         env=env,
@@ -340,7 +367,7 @@ def static_site():
 
 
 @pytest.fixture(scope="session")
-def split_static_site():
+def split_static_site(pytestconfig: pytest.Config):
     app_dir = E2E_DIR / "my_app"
 
     split_tmp = TMP_DIR / "e2e-split-static"
@@ -350,6 +377,7 @@ def split_static_site():
 
     env = os.environ.copy()
     env["PYTHONPATH"] = str(E2E_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "my_app" / ".webcompy_modules")
 
     dist_dir = split_tmp / "dist"
 
@@ -367,6 +395,7 @@ def split_static_site():
             str(dist_dir),
             "--wheel-mode",
             "split",
+            *runtime_args,
         ],
         cwd=str(E2E_DIR),
         env=env,

@@ -6,6 +6,7 @@ import hashlib
 import pathlib
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -61,11 +62,36 @@ def _sha256_of_file(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
+def _urlopen_with_retry(
+    url: str,
+    *,
+    timeout: float,
+    max_attempts: int = 3,
+    base_delay: float = 1.0,
+) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "WebComPy/0.1"})
+    for attempt in range(max_attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 429 or 500 <= e.code <= 599:
+                if attempt == max_attempts - 1:
+                    raise
+                e.close()
+                time.sleep(base_delay * (2**attempt))
+            else:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == max_attempts - 1:
+                raise
+            time.sleep(base_delay * (2**attempt))
+    raise AssertionError("unreachable")
+
+
 def _download_file(url: str, dest: pathlib.Path) -> bytes:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "WebComPy/0.1"})
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = resp.read()
+        data = _urlopen_with_retry(url, timeout=120)
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         raise RuntimeDownloadError(f"Failed to download {url}: {e}. Ensure you have network access.") from e
     dest.parent.mkdir(parents=True, exist_ok=True)

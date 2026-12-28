@@ -14,7 +14,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
 from playwright.sync_api import Page, expect
 
 pytestmark = pytest.mark.e2e
@@ -42,11 +42,24 @@ def _e2e_env() -> dict[str, str]:
     return env
 
 
-def _run_cli_prebuild(config_attr: str, out_dir: pathlib.Path, prerender: str) -> None:
+def _run_cli_prebuild(
+    config_attr: str,
+    out_dir: pathlib.Path,
+    prerender: str,
+    runtime_args: list[str] | None = None,
+) -> None:
+    resolved_runtime_args = runtime_args or []
     if config_attr == "config_all":
+        runtime_serving: str | None = None
+        for idx, arg in enumerate(resolved_runtime_args):
+            if arg == "--runtime-serving" and idx + 1 < len(resolved_runtime_args):
+                runtime_serving = resolved_runtime_args[idx + 1]
+                break
+        runtime_serving_assign = f"cfg.runtime_serving = {runtime_serving!r}; " if runtime_serving else ""
         code = (
             "from prebuild_config import config_all as cfg; "
-            "from webcompy_cli import prebuild_app; "
+            + runtime_serving_assign
+            + "from webcompy_cli import prebuild_app; "
             f"prebuild_app(cfg.app, cfg, output_dir={str(out_dir)!r})"
         )
         cmd = ["uv", "run", "--project", str(PROJECT_ROOT), "python", "-c", code]
@@ -66,6 +79,7 @@ def _run_cli_prebuild(config_attr: str, out_dir: pathlib.Path, prerender: str) -
             str(out_dir),
             "--prerender",
             prerender,
+            *resolved_runtime_args,
         ]
     res = subprocess.run(cmd, cwd=str(E2E_DIR), env=_e2e_env(), capture_output=True, text=True, check=False)
     assert res.returncode == 0, f"Prebuild failed:\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}"
@@ -128,7 +142,8 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
 
 
 @pytest.fixture(scope="module")
-def prebuilt_dirs():
+def prebuilt_dirs(pytestconfig: pytest.Config):
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "prebuild_app" / ".webcompy_modules")
     base_dir = _resolve_prebuild_tmp_dir()
     if base_dir.exists():
         shutil.rmtree(base_dir)
@@ -138,9 +153,9 @@ def prebuilt_dirs():
     dir_static = base_dir / "out-static"
     dir_all = base_dir / "out-all"
 
-    _run_cli_prebuild("config", dir_none, "none")
-    _run_cli_prebuild("config", dir_static, "static")
-    _run_cli_prebuild("config_all", dir_all, "all")
+    _run_cli_prebuild("config", dir_none, "none", runtime_args)
+    _run_cli_prebuild("config", dir_static, "static", runtime_args)
+    _run_cli_prebuild("config_all", dir_all, "all", runtime_args)
 
     yield {"base": base_dir, "none": dir_none, "static": dir_static, "all": dir_all}
 

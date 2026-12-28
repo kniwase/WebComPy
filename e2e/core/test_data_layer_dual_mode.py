@@ -13,7 +13,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
 from playwright.sync_api import Page, expect
 
 from webcompy.rpc import WCPB_FRAME_MEDIA_TYPE
@@ -52,7 +52,11 @@ def _stop_proc(proc: subprocess.Popen[str]) -> None:
         proc.wait(timeout=5)
 
 
-def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str]:
+def _start_prod_server(
+    port: int,
+    log_dir: pathlib.Path,
+    runtime_args: list[str] | None = None,
+) -> subprocess.Popen[str]:
     log_path = log_dir / f"data-layer-prod-{port}.log"
     log_file = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(
@@ -69,6 +73,7 @@ def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str
             "data_layer_config",
             "--port",
             str(port),
+            *(runtime_args or []),
         ],
         cwd=str(E2E_DIR),
         env=_e2e_env(),
@@ -93,7 +98,8 @@ def _start_prod_server(port: int, log_dir: pathlib.Path) -> subprocess.Popen[str
 
 
 @pytest.fixture
-def data_layer_url(serving_mode: str):
+def data_layer_url(serving_mode: str, pytestconfig: pytest.Config):
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "data_layer_app" / ".webcompy_modules")
     tmp_base = _resolve_tmp_dir()
     if tmp_base.exists():
         shutil.rmtree(tmp_base)
@@ -101,7 +107,7 @@ def data_layer_url(serving_mode: str):
 
     if serving_mode == "prod":
         port = _free_port()
-        proc = _start_prod_server(port, tmp_base)
+        proc = _start_prod_server(port, tmp_base, runtime_args)
         try:
             yield f"http://127.0.0.1:{port}/"
         finally:
@@ -123,6 +129,7 @@ def data_layer_url(serving_mode: str):
                 "data_layer_config",
                 "--dist",
                 str(dist_dir),
+                *runtime_args,
             ],
             cwd=str(E2E_DIR),
             env=_e2e_env(),

@@ -383,9 +383,35 @@ jobs:
           name: ci-wheel-logs
           path: ci-wheel-build.log
 
+  pyodide-cache:
+    if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
+    needs: [detect-scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.pyodide-ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-environment
+        with:
+          playwright-install: "false"
+      - name: Resolve Pyodide version
+        id: pyodide-ver
+        run: |
+          VERSION=$(uv run python scripts/warm_pyodide_cache.py --print-version | tail -n 1 | tr -d '[:space:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache-pyodide
+        with:
+          path: .tmp/pyodide-e2e-cache
+          key: pyodide-e2e-v1-${{ steps.pyodide-ver.outputs.version }}
+      - name: Warm Pyodide cache
+        if: steps.cache-pyodide.outputs.cache-hit != 'true'
+        run: uv run python scripts/warm_pyodide_cache.py --dest .tmp/pyodide-e2e-cache
+
   e2e-matrix:
     if: ${{ (needs.detect-scope.outputs.has-code-changes == 'true' || needs.detect-scope.outputs.has-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
-    needs: [detect-scope, lint, typecheck, generate, test]
+    needs: [detect-scope, lint, typecheck, generate, test, pyodide-cache]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -533,7 +559,14 @@ jobs:
         with:
           uv-sync-args: "--group docs"
           playwright-install: "true"
+      - uses: actions/cache/restore@v4
+        with:
+          path: .tmp/pyodide-e2e-cache
+          key: pyodide-e2e-v1-${{ needs.pyodide-cache.outputs.version }}
+          fail-on-cache-miss: true
       - name: Run E2E tests
+        env:
+          WEBCOMPY_E2E_PYODIDE_CACHE_DIR: ${{ github.workspace }}/.tmp/pyodide-e2e-cache
         run: |
           : > ci-e2e-results.log
           max_attempts=3
@@ -611,7 +644,7 @@ jobs:
     # Docs E2E tests exercise the generated docs site, so they run only when the
     # site was (re)generated (i.e. docs_app/, docs E2E tests, or the source packages changed).
     if: ${{ (needs.detect-scope.outputs.has-generate-changes == 'true' || needs.detect-scope.outputs.has-docs-e2e-changes == 'true' || needs.detect-scope.outputs.has-runtime-changes == 'true') && !failure() && !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || !github.event.pull_request.draft) }}
-    needs: [detect-scope, generate]
+    needs: [detect-scope, generate, pyodide-cache]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -686,9 +719,15 @@ jobs:
         with:
           name: docs-dist
           path: docs_app/dist/
+      - uses: actions/cache/restore@v4
+        with:
+          path: .tmp/pyodide-e2e-cache
+          key: pyodide-e2e-v1-${{ needs.pyodide-cache.outputs.version }}
+          fail-on-cache-miss: true
       - name: Run E2E tests
         env:
           DOCS_DIST_DIR: ${{ github.workspace }}/docs_app/dist
+          WEBCOMPY_E2E_PYODIDE_CACHE_DIR: ${{ github.workspace }}/.tmp/pyodide-e2e-cache
         run: |
           : > ci-e2e-results.log
           max_attempts=3

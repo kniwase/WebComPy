@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import socket
 import subprocess
 import time
@@ -7,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from conftest import _maybe_local_runtime_args
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
@@ -47,8 +49,9 @@ def _throttle(page, latency_ms, throughput):
 
 
 @pytest.fixture()
-def loading_server_factory():
+def loading_server_factory(pytestconfig: pytest.Config):
     created = []
+    runtime_args = _maybe_local_runtime_args(pytestconfig, E2E_DIR / "loading_app" / ".webcompy_modules")
 
     def _spawn(loading_dict):
         port = _free_port()
@@ -72,6 +75,7 @@ def loading_server_factory():
                 "loading_config",
                 "--port",
                 str(port),
+                *runtime_args,
             ],
             cwd=str(E2E_DIR),
             stdout=log_file,
@@ -147,7 +151,7 @@ def test_staged_status_during_boot(page, server_url):
 def test_watchdog_timeout_message(page, loading_server_factory):
     url = loading_server_factory({"timeout_seconds": 2})
     page.goto(url, wait_until="domcontentloaded")
-    _throttle(page, 8000, 1000 * 1024)
+    _throttle(page, 1500, 350 * 1024)
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("[data-wc-timeout]")).to_be_visible(timeout=20000)
 
@@ -214,7 +218,10 @@ def test_splash_preset_drives_status(page, loading_server_factory):
     _throttle(page, 1500, 700 * 1024)
     page.reload(wait_until="domcontentloaded")
     expect(page.locator(".wc-splash")).to_be_visible()
-    expect(page.locator("[data-wc-status]")).to_have_text("Preparing Python runtime…", timeout=15000)
+    expect(page.locator("[data-wc-status]")).to_have_text(
+        re.compile(r"^(Preparing|Downloading) Python runtime…$"),
+        timeout=15000,
+    )
 
 
 def test_custom_template_hooks_driven(page, loading_server_factory):
@@ -225,13 +232,16 @@ def test_custom_template_hooks_driven(page, loading_server_factory):
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#webcompy-loading")).to_have_attribute("role", "status")
     expect(page.locator(".my-custom-splash")).to_be_visible()
-    expect(page.locator(".my-custom-splash")).to_have_text("Preparing Python runtime…", timeout=15000)
+    expect(page.locator(".my-custom-splash")).to_have_text(
+        re.compile(r"^(Preparing|Downloading) Python runtime…$"),
+        timeout=15000,
+    )
     page.wait_for_selector("#webcompy-loading", state="hidden", timeout=120000)
 
 
 def test_bar_trickles_during_download(page, server_url):
     page.goto(server_url, wait_until="domcontentloaded")
-    _throttle(page, 1500, 700 * 1024)
+    _throttle(page, 1500, 350 * 1024)
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function(
         "() => {"

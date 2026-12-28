@@ -13,6 +13,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import pytest
+from conftest import _maybe_local_runtime_args
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
@@ -21,6 +22,11 @@ PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 E2E_DIR = pathlib.Path(__file__).parent
 TMP_DIR = pathlib.Path(os.environ.get("E2E_TMP_DIR", str(PROJECT_ROOT / ".tmp" / "e2e-pwa")))
 SW_TIMEOUT_MS = 60_000
+
+
+def _pwa_runtime_args(pytestconfig: pytest.Config) -> list[str]:
+    return _maybe_local_runtime_args(pytestconfig, E2E_DIR / "pwa_app" / ".webcompy_modules")
+
 
 _PYTHON_TRACEBACK_PATTERNS = (
     "Traceback (most recent call last):",
@@ -124,7 +130,7 @@ def _wait_url(url: str, proc: subprocess.Popen, log_file, timeout_s: int = 180) 
     pytest.fail(f"Server did not start within {timeout_s}s")
 
 
-def _start_server(config: str, port: int, env_extra: dict[str, str]):
+def _start_server(config: str, port: int, env_extra: dict[str, str], runtime_args: list[str] | None = None):
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     log_file = TMP_DIR / f"pwa-server-{port}.log"
     handle = log_file.open("w")
@@ -142,6 +148,7 @@ def _start_server(config: str, port: int, env_extra: dict[str, str]):
             config,
             "--port",
             str(port),
+            *(runtime_args or []),
         ],
         cwd=str(E2E_DIR),
         stdout=handle,
@@ -151,7 +158,11 @@ def _start_server(config: str, port: int, env_extra: dict[str, str]):
     return proc, handle
 
 
-def _generate(dist_dir: pathlib.Path, env_extra: dict[str, str] | None = None) -> None:
+def _generate(
+    dist_dir: pathlib.Path,
+    env_extra: dict[str, str] | None = None,
+    runtime_args: list[str] | None = None,
+) -> None:
     result = subprocess.run(
         [
             "uv",
@@ -166,6 +177,7 @@ def _generate(dist_dir: pathlib.Path, env_extra: dict[str, str] | None = None) -
             "pwa_config",
             "--dist",
             str(dist_dir),
+            *(runtime_args or []),
         ],
         cwd=str(E2E_DIR),
         capture_output=True,
@@ -198,9 +210,9 @@ def _wait_local(url: str, timeout_s: int = 60) -> None:
 
 
 @pytest.fixture(scope="module")
-def pwa_prod_server():
+def pwa_prod_server(pytestconfig: pytest.Config):
     port = _free_port()
-    proc, handle = _start_server("pwa_config", port, {})
+    proc, handle = _start_server("pwa_config", port, {}, _pwa_runtime_args(pytestconfig))
     base = f"http://localhost:{port}/"
     _wait_url(base + "manifest.webmanifest", proc, handle)
     yield base
@@ -212,12 +224,12 @@ def pwa_prod_server():
 
 
 @pytest.fixture(scope="module")
-def pwa_static_server():
+def pwa_static_server(pytestconfig: pytest.Config):
     dist_dir = TMP_DIR / "static-dist"
     if dist_dir.exists():
         shutil.rmtree(dist_dir)
     dist_dir.mkdir(parents=True)
-    _generate(dist_dir)
+    _generate(dist_dir, runtime_args=_pwa_runtime_args(pytestconfig))
     server, url = _serve_dist(dist_dir)
     yield url
     server.shutdown()
@@ -313,9 +325,9 @@ class TestOfflineBehavior:
 
 class TestPrefixedDeployment:
     @pytest.mark.pwa_transient_asset_errors
-    def test_registration_scope_follows_base_url_prefix(self, page, console_messages):
+    def test_registration_scope_follows_base_url_prefix(self, page, console_messages, pytestconfig: pytest.Config):
         port = _free_port()
-        proc, handle = _start_server("pwa_config", port, {"PWA_BASE_URL": "/pwa/"})
+        proc, handle = _start_server("pwa_config", port, {"PWA_BASE_URL": "/pwa/"}, _pwa_runtime_args(pytestconfig))
         base = f"http://localhost:{port}/pwa/"
         try:
             _wait_url(base + "manifest.webmanifest", proc, handle)
@@ -335,19 +347,20 @@ class TestPrefixedDeployment:
 
 class TestBuildRotation:
     @pytest.mark.pwa_transient_asset_errors
-    def test_new_build_activation_cleans_old_caches(self, page, console_messages):
+    def test_new_build_activation_cleans_old_caches(self, page, console_messages, pytestconfig: pytest.Config):
+        runtime_args = _pwa_runtime_args(pytestconfig)
         dist_dir = TMP_DIR / "rotation-dist"
         if dist_dir.exists():
             shutil.rmtree(dist_dir)
         dist_dir.mkdir(parents=True)
-        _generate(dist_dir, {"PWA_VERSION": "1.0.0"})
+        _generate(dist_dir, {"PWA_VERSION": "1.0.0"}, runtime_args)
         server, url = _serve_dist(dist_dir)
         try:
             _goto_and_wait_worker(page, url)
             first = [n for n in _cache_names(page) if n.startswith("webcompy-pwa-")]
             assert any("1.0.0" in n for n in first), f"first-build caches: {first}"
 
-            _generate(dist_dir, {"PWA_VERSION": "2.0.0"})
+            _generate(dist_dir, {"PWA_VERSION": "2.0.0"}, runtime_args)
 
             page.wait_for_function(
                 """async () => {
