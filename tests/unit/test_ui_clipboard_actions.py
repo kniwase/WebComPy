@@ -171,6 +171,36 @@ class TestCopyButtonClipboardActions:
             reset_signal.value = 1
             assert _data_state(result) == "idle"
 
+    def test_raising_clipboard_factory_sets_error_with_status(self) -> None:
+        from webcompy.ui import CopyButton
+
+        def _boom() -> Any:
+            raise RuntimeError("clipboard unavailable")
+
+        parent = DIScope()
+        parent.provide(CLIPBOARD_PORT_KEY, _boom)
+        page = _copy_page(CopyButton, {"text": "hello"})
+        with TestRenderer.render(page, parent_scope=parent) as result:
+            assert _data_state(result) == "idle"
+            _click(_button(result))
+            assert _data_state(result) == "error"
+            assert _status_text(result) == "Copy failed"
+
+    def test_stale_in_flight_write_ignored_after_reset(self) -> None:
+        from webcompy.ui import CopyButton
+
+        fake = FakeClipboardPort()
+        text_signal: Signal[str] = Signal("hello")
+        page = _copy_page(CopyButton, {"text": text_signal})
+        with TestRenderer.render(page, parent_scope=_parent_with_clipboard(fake)) as result:
+            _click(_button(result))
+            assert fake.written == []
+            text_signal.value = "world"
+            assert _data_state(result) == "idle"
+            _drain(result)
+            assert fake.written == ["hello"]
+            assert _data_state(result) == "idle"
+
     def test_noop_stays_idle_without_writing(self) -> None:
         from webcompy.ui import CopyButton
 

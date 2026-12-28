@@ -45,8 +45,10 @@ def DownloadButton(context: ComponentContext[DownloadButtonProps]) -> Any:
     time, defaults the MIME type to ``text/plain;charset=utf-8`` for
     ``str`` payloads and ``application/octet-stream`` for ``bytes``
     payloads when ``mime_type`` is omitted, and dispatches through the
-    client download helpers. The ``default`` slot supplies the button
-    label, wrapped in a label element targeted by ``cls_label``.
+    client download helpers. A payload that is neither ``str`` nor
+    ``bytes`` (after evaluating a callable) raises ``TypeError`` at
+    click time. The ``default`` slot supplies the button label,
+    wrapped in a label element targeted by ``cls_label``.
 
     Args:
         context: Component context carrying the download props plus

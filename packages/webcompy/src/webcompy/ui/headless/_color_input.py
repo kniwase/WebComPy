@@ -102,7 +102,9 @@ def ColorInput(context: ComponentContext[ColorInputProps]) -> Any:
     the bound value, normalizing uppercase hex to lowercase. Shorthand
     values such as ``"#fff"`` and other invalid strings are rejected
     without overwriting the bound value or the color input, with the
-    typed draft text retained in the text input. In raw mode the
+    typed draft text retained in the text input. The native color
+    picker carries an accessible name derived from ``aria_label`` or
+    the FormField label (``Color picker`` by default). In raw mode the
     invalid state is exposed directly via ``data-state="invalid"`` on
     the text input; inside a ``FormField`` the field-mode invalid state
     follows the canonical touched-and-invalid gating, and blurring the
@@ -231,9 +233,12 @@ def ColorInput(context: ComponentContext[ColorInputProps]) -> Any:
     text_attrs["@blur"] = _on_blur
     text_el = create_element("input", text_attrs)
 
+    base_label = props.get("aria_label") or (ctx.label if ctx is not None and ctx.label else "")
+    color_label = f"{base_label} (color picker)" if base_label else "Color picker"
     color_attrs: dict[str, Any] = {
         "type": "color",
         "class": cls_attr(_COLOR_CLASS, props.get("cls_color", None)),
+        "aria-label": color_label,
         "value": use_computed(_color_display),
         "@input": _on_color_input,
     }

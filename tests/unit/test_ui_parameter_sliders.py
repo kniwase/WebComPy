@@ -228,6 +228,23 @@ class TestSlider:
         factory = _element(Slider, {"value": Signal(0), "min": 0, "max": 10, "step": step})
         _render_raises(factory, ValueError, "step")
 
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"min": float("nan")},
+            {"max": float("inf")},
+            {"step": float("-inf")},
+            {"step": "NaN"},
+        ],
+    )
+    def test_non_finite_bounds_raise_value_error(self, overrides: dict[str, Any]) -> None:
+        from webcompy.ui.headless import Slider
+
+        props: dict[str, Any] = {"value": Signal(0), "min": 0, "max": 10, "step": 1}
+        props.update(overrides)
+        factory = _element(Slider, props)
+        _render_raises(factory, ValueError, "must be a number")
+
     def test_dual_field_and_value_raises(self) -> None:
         from webcompy.ui import Slider
 
@@ -564,6 +581,23 @@ class TestNumberInput:
         factory = _element(NumberInput, {"value": Signal(5), "min": 10, "max": 0, "step": 1})
         _render_raises(factory, ValueError, r"min.*max|max.*min")
 
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"min": float("nan")},
+            {"max": float("inf")},
+            {"step": float("-inf")},
+            {"step": "Infinity"},
+        ],
+    )
+    def test_non_finite_bounds_raise_value_error(self, overrides: dict[str, Any]) -> None:
+        from webcompy.ui.headless import NumberInput
+
+        props: dict[str, Any] = {"value": Signal(5), "min": 0, "max": 10, "step": 1}
+        props.update(overrides)
+        factory = _element(NumberInput, props)
+        _render_raises(factory, ValueError, "must be a number")
+
     def test_dual_field_and_value_raises(self) -> None:
         from webcompy.ui.headless import NumberInput
 
@@ -767,6 +801,16 @@ class TestSegmentedControl:
                 _press_key_on_checked(body, key)
                 assert signal.value == "a"
                 assert _checked_indices(body) == [0]
+
+    def test_disabled_selected_option_falls_back_to_first_enabled_tabbable(self) -> None:
+        from webcompy.ui import SegmentedControl
+
+        signal: Signal[str] = Signal("b")
+        factory = _element(SegmentedControl, {"value": signal, "options": _segmented_options()})
+        with _render(factory) as result:
+            radios = _radios(result.body_node)
+            assert _checked_indices(result.body_node) == [1]
+            assert [r.getAttribute("tabindex") for r in radios] == ["0", "-1", "-1", "-1"]
 
     def test_empty_options_raises_value_error(self) -> None:
         from webcompy.ui.headless import SegmentedControl

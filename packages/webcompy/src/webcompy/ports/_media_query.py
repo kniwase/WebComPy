@@ -7,7 +7,11 @@ from collections.abc import Callable
 
 
 class MediaQueryPort(ABC):
-    """User-preference media queries (dark color scheme and reduced motion)."""
+    """User-preference media queries and arbitrary-query matching.
+
+    Covers dark color scheme and reduced motion preferences plus
+    arbitrary-query matching and change subscription.
+    """
 
     @abstractmethod
     def prefers_dark(self) -> bool:

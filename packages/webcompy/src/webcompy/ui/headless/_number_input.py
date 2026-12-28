@@ -66,9 +66,12 @@ def _unwrap(raw: Any, default: Any = None) -> Any:
 def _to_decimal(value: Any, name: str) -> Decimal:
     """Convert a numeric prop value to ``Decimal``."""
     try:
-        return Decimal(str(value))
+        result = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"{name} must be a number") from exc
+    if not result.is_finite():
+        raise ValueError(f"{name} must be a number")
+    return result
 
 
 def _is_int_typed(value: Any) -> bool:

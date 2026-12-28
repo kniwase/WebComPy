@@ -54,10 +54,12 @@ def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any:
     DI-provided clipboard port scheduled on the async scheduler port,
     exposing ``data-state="idle"``, ``"copied"``, or ``"error"`` on the
     root element with an accessible status announcement for the outcome.
-    Changing ``text`` or ``reset_key`` (plain values or signals) returns
-    the state to ``"idle"``, and a no-op clipboard port keeps the state
-    at ``"idle"`` without error. The ``default`` slot supplies the
-    button label.
+    Changing a ``SignalBase`` ``text`` or ``reset_key`` returns the
+    state to ``"idle"`` (plain values are captured at setup and do not
+    trigger a reset), a failure to resolve the clipboard or scheduler
+    port sets ``"error"`` with a ``"Copy failed"`` announcement, and a
+    no-op clipboard port keeps the state at ``"idle"`` without error.
+    The ``default`` slot supplies the button label.
 
     Args:
         context: Component context carrying the copy props plus the
@@ -75,8 +77,10 @@ def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any:
 
     state = use_state("copy-button-state", lambda: "idle")
     status_message = use_state("copy-button-status", lambda: "")
+    generation = [0]
 
     def _reset_to_idle(_value: Any = None) -> None:
+        generation[0] += 1
         state.value = "idle"
         status_message.value = ""
 
@@ -97,30 +101,48 @@ def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any:
     def _handle_click(_event_obj: Any = None) -> None:
         if _read_bool(disabled_raw):
             return
-        port = inject(CLIPBOARD_PORT_KEY, default=None)
+        try:
+            port = inject(CLIPBOARD_PORT_KEY, default=None)
+        except Exception:
+            state.value = "error"
+            status_message.value = "Copy failed"
+            return
         if port is None or getattr(port, "noop", False):
             return
         text_value = _read_text(text_raw)
+        click_generation = generation[0]
 
         async def _write() -> None:
             try:
                 await port.write_text(text_value)
             except Exception:
+                if generation[0] == click_generation:
+                    state.value = "error"
+                    status_message.value = "Copy failed"
+            else:
+                if generation[0] == click_generation:
+                    state.value = "copied"
+                    status_message.value = "Copied"
+
+        coro = _write()
+        try:
+            scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+        except Exception:
+            with contextlib.suppress(Exception):
+                coro.close()
+            if generation[0] == click_generation:
                 state.value = "error"
                 status_message.value = "Copy failed"
-            else:
-                state.value = "copied"
-                status_message.value = "Copied"
-
-        scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
-        coro = _write()
+            return
         if scheduler is not None:
             try:
                 scheduler.schedule(coro)
             except Exception:
-                coro.close()
-                state.value = "error"
-                status_message.value = "Copy failed"
+                with contextlib.suppress(Exception):
+                    coro.close()
+                if generation[0] == click_generation:
+                    state.value = "error"
+                    status_message.value = "Copy failed"
             return
         try:
             from webcompy.aio._aio import aio_run
@@ -129,8 +151,9 @@ def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any:
         except Exception:
             with contextlib.suppress(Exception):
                 coro.close()
-            state.value = "error"
-            status_message.value = "Copy failed"
+            if generation[0] == click_generation:
+                state.value = "error"
+                status_message.value = "Copy failed"
 
     button_attrs: dict[str, Any] = {
         "type": "button",

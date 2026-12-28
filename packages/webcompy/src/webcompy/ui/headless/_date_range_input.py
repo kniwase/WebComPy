@@ -112,6 +112,19 @@ def _bound_date(raw: Any) -> datetime.date | None:
     return _parse_date(value)
 
 
+def _event_target(ev: Any) -> Any:
+    """Return the input target carried by an event, or ``None``.
+
+    Args:
+        ev: DOM event or event mapping carrying the input target.
+
+    Returns:
+        The event target, or ``None`` when absent.
+
+    """
+    return ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+
+
 def _event_value(ev: Any) -> str:
     """Read the typed text from an input event target.
 
@@ -122,7 +135,7 @@ def _event_value(ev: Any) -> str:
         The target's current value as text, or an empty string.
 
     """
-    target = ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+    target = _event_target(ev)
     if target is None:
         return ""
     raw = getattr(target, "value", None)
@@ -132,6 +145,24 @@ def _event_value(ev: Any) -> str:
             with contextlib.suppress(Exception):
                 raw = getter("value")
     return "" if raw is None else str(raw)
+
+
+def _is_bad_input(ev: Any) -> bool:
+    """Return whether the event target reports bad input.
+
+    Mirrors the ``:bind`` number handling: browsers sanitize unparseable
+    date text to an empty value while reporting
+    ``validity.badInput``, which must not be treated as a genuine clear.
+
+    Args:
+        ev: DOM event or event mapping carrying the input target.
+
+    Returns:
+        ``True`` when the target's validity reports bad input.
+
+    """
+    target = _event_target(ev)
+    return bool(getattr(getattr(target, "validity", None), "badInput", False))
 
 
 def _endpoint_text(value: Any) -> str | None:
@@ -167,8 +198,11 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
     an inverted range (``start`` after ``end``), an impossible calendar
     date, or an endpoint outside the optional ``min``/``max`` bounds is
     flagged invalid without committing, with the typed draft text
-    retained in the edited input. Both date inputs carry the state
-    attributes (``data-state``, ``aria-invalid``, ``aria-describedby``).
+    retained in the edited input. Both date inputs carry distinct
+    accessible names derived from ``aria_label`` or the FormField label
+    with `` (start)`` / `` (end)`` suffixes (``Start date`` / ``End
+    date`` by default) and the state attributes (``data-state``,
+    ``aria-invalid``, ``aria-describedby``).
     In raw mode the invalid state is exposed directly via
     ``data-state="invalid"``; inside a ``FormField`` the field-mode
     invalid state follows the canonical touched-and-invalid gating, and
@@ -221,7 +255,7 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
         committed_start, committed_end = _committed_pair()
         start_text = start_draft.value if start_draft.value is not None else committed_start
         end_text = end_draft.value if end_draft.value is not None else committed_end
-        return (start_text if start_text else None, end_text if end_text else None)
+        return (start_text, end_text)
 
     def _endpoint_is_invalid(text: str | None) -> bool:
         if text is None:
@@ -255,6 +289,16 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
         if _is_disabled():
             return
         raw = _event_value(ev)
+        if _is_bad_input(ev):
+            if index == 0:
+                start_draft.value = raw
+            else:
+                end_draft.value = raw
+            if field is not None:
+                field.dirty.value = True
+                with contextlib.suppress(Exception):
+                    field._set_parse_error("Invalid date range")
+            return
         effective_start, effective_end = _effective_pair()
         if index == 0:
             candidate_start: str | None = raw if raw else None
@@ -326,6 +370,9 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
 
     start_id = compose_control_id(props, ctx)
     end_id = f"{start_id}-end" if start_id else ""
+    base_label = props.get("aria_label") or (ctx.label if ctx is not None and ctx.label else "")
+    start_label = f"{base_label} (start)" if base_label else "Start date"
+    end_label = f"{base_label} (end)" if base_label else "End date"
 
     def _build_input(
         *,
@@ -353,8 +400,7 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
             control_id=control_id_value,
         )
         attrs["class"] = cls_attr(framework_class, user_cls)
-        if index == 1:
-            attrs.pop("aria-label", None)
+        attrs["aria-label"] = start_label if index == 0 else end_label
         attrs["@input"] = handler
         attrs["@blur"] = _on_blur
         return create_element("input", attrs)

@@ -32,6 +32,22 @@ def _resolve_node(ref: Any) -> Any | None:
     return ref
 
 
+def _contains(ancestor: Any, node: Any) -> bool:
+    current = node
+    visited: set[int] = set()
+    while current is not None:
+        if current is ancestor:
+            return True
+        if id(current) in visited:
+            return False
+        visited.add(id(current))
+        try:
+            current = getattr(current, "parentNode", None)
+        except Exception:
+            return False
+    return False
+
+
 def _prevent(event: Any) -> None:
     with suppress(Exception):
         prevent_default = getattr(event, "preventDefault", None)
@@ -46,9 +62,11 @@ def use_focus_trap(ref: Any, *, enabled: bool = True) -> None:
     ``UserWarning`` is emitted and no listener is registered. During
     server rendering no listener is registered either. In a live
     client a document keydown listener wraps ``Tab`` and
-    ``Shift+Tab`` at the boundaries of the referenced element and is
-    removed when the component is destroyed, including when async
-    setup fails or is cancelled.
+    ``Shift+Tab`` at the boundaries of the referenced element,
+    recaptures focus to the first (``Tab``) or last (``Shift+Tab``)
+    focusable element when the active element is outside the
+    referenced element, and is removed when the component is
+    destroyed, including when async setup fails or is cancelled.
 
     Args:
         ref: Reference to the element within which focus is trapped.
@@ -105,6 +123,11 @@ def use_focus_trap(ref: Any, *, enabled: bool = True) -> None:
         elif shift and active is first:
             with suppress(Exception):
                 last.focus()
+            _prevent(event)
+        elif active is not None and not _contains(root, active) and all(active is not item for item in focusable):
+            target_node = last if shift else first
+            with suppress(Exception):
+                target_node.focus()
             _prevent(event)
 
     remove = dom.add_document_event_listener("keydown", _on_keydown)

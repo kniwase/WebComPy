@@ -1247,7 +1247,7 @@ Key: `webcompy.ui.headless._color_input:ColorInput` · Exports: `from webcompy.u
 
 Render a native color input synchronized with a hex text input.
 
-The inputs bind to either a forms-module `Field` (`field` prop) or a raw `#RRGGBB` hex string value (`value` plus optional `on_change`); supplying both is an error. The native color input and the hex text input always show the same value: entering a full `#RRGGBB` hex value in either input updates the other input and the bound value, normalizing uppercase hex to lowercase. Shorthand values such as `"#fff"` and other invalid strings are rejected without overwriting the bound value or the color input, with the typed draft text retained in the text input. In raw mode the invalid state is exposed directly via `data-state="invalid"` on the text input; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring the text input touches the field.
+The inputs bind to either a forms-module `Field` (`field` prop) or a raw `#RRGGBB` hex string value (`value` plus optional `on_change`); supplying both is an error. The native color input and the hex text input always show the same value: entering a full `#RRGGBB` hex value in either input updates the other input and the bound value, normalizing uppercase hex to lowercase. Shorthand values such as `"#fff"` and other invalid strings are rejected without overwriting the bound value or the color input, with the typed draft text retained in the text input. The native color picker carries an accessible name derived from `aria_label` or the FormField label (`Color picker` by default). In raw mode the invalid state is exposed directly via `data-state="invalid"` on the text input; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring the text input touches the field.
 
 **Args:**
 
@@ -1301,7 +1301,7 @@ Key: `webcompy.ui.headless._copy_button:CopyButton` · Exports: `from webcompy.u
 
 Render a button that copies text via the clipboard port.
 
-Click activation writes the current `text` value through the DI-provided clipboard port scheduled on the async scheduler port, exposing `data-state="idle"`, `"copied"`, or `"error"` on the root element with an accessible status announcement for the outcome. Changing `text` or `reset_key` (plain values or signals) returns the state to `"idle"`, and a no-op clipboard port keeps the state at `"idle"` without error. The `default` slot supplies the button label.
+Click activation writes the current `text` value through the DI-provided clipboard port scheduled on the async scheduler port, exposing `data-state="idle"`, `"copied"`, or `"error"` on the root element with an accessible status announcement for the outcome. Changing a `SignalBase` `text` or `reset_key` returns the state to `"idle"` (plain values are captured at setup and do not trigger a reset), a failure to resolve the clipboard or scheduler port sets `"error"` with a `"Copy failed"` announcement, and a no-op clipboard port keeps the state at `"idle"` without error. The `default` slot supplies the button label.
 
 **Args:**
 
@@ -1361,7 +1361,7 @@ Key: `webcompy.ui.headless._date_range_input:DateRangeInput` · Exports: `from w
 
 Render start and end native date inputs bound to an ISO date range.
 
-The inputs bind to either a forms-module `Field` (`field` prop) or a raw range value (`value` plus optional `on_change`); supplying both is an error. The range value is a `(start, end)` pair of ISO `YYYY-MM-DD` strings, where either endpoint may be `None` when cleared. A `start` equal to `end` is valid, while an inverted range (`start` after `end`), an impossible calendar date, or an endpoint outside the optional `min`/`max` bounds is flagged invalid without committing, with the typed draft text retained in the edited input. Both date inputs carry the state attributes (`data-state`, `aria-invalid`, `aria-describedby`). In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring either endpoint touches the field.
+The inputs bind to either a forms-module `Field` (`field` prop) or a raw range value (`value` plus optional `on_change`); supplying both is an error. The range value is a `(start, end)` pair of ISO `YYYY-MM-DD` strings, where either endpoint may be `None` when cleared. A `start` equal to `end` is valid, while an inverted range (`start` after `end`), an impossible calendar date, or an endpoint outside the optional `min`/`max` bounds is flagged invalid without committing, with the typed draft text retained in the edited input. Both date inputs carry distinct accessible names derived from `aria_label` or the FormField label with ` (start)` / ` (end)` suffixes (`Start date` / `End date` by default) and the state attributes (`data-state`, `aria-invalid`, `aria-describedby`). In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring either endpoint touches the field.
 
 **Args:**
 
@@ -1415,7 +1415,7 @@ Key: `webcompy.ui.headless._download_button:DownloadButton` · Exports: `from we
 
 Render a button that downloads a payload on click.
 
-Click activation evaluates a callable `data` payload at click time, defaults the MIME type to `text/plain;charset=utf-8` for `str` payloads and `application/octet-stream` for `bytes` payloads when `mime_type` is omitted, and dispatches through the client download helpers. The `default` slot supplies the button label, wrapped in a label element targeted by `cls_label`.
+Click activation evaluates a callable `data` payload at click time, defaults the MIME type to `text/plain;charset=utf-8` for `str` payloads and `application/octet-stream` for `bytes` payloads when `mime_type` is omitted, and dispatches through the client download helpers. A payload that is neither `str` nor `bytes` (after evaluating a callable) raises `TypeError` at click time. The `default` slot supplies the button label, wrapped in a label element targeted by `cls_label`.
 
 **Args:**
 
@@ -1716,7 +1716,7 @@ Key: `webcompy.ui.headless._parameter_form:ParameterForm` · Exports: `from webc
 
 Render staged parameter controls with explicit Apply and Reset actions.
 
-The `fields` prop registers committed `Field` or signal targets keyed by name. Staged drafts are created from the committed targets and handed to the `builder` prop as a `ParameterFormController`; the builder's return value renders the control body, typically controls bound to `controller.drafts` entries. When no `builder` is given, the `default` slot renders the body instead. The controller tracks `dirty` (any draft differing from its committed value). Apply while clean is a no-op; Apply while any staged draft field is invalid (even untouched) calls `touch_all()` to surface the errors, commits nothing, and does not invoke `on_apply`; a dirty, valid Apply commits every draft and invokes `on_apply` once with the committed values mapping. Reset restores the drafts from the committed values and clears dirty state without invoking `on_apply`. The action buttons use the `apply_label` and `reset_label` props, defaulting to `"Apply"` and `"Reset"`.
+The `fields` prop registers committed `Field` or signal targets keyed by name. Staged drafts are created from the committed targets and handed to the `builder` prop as a `ParameterFormController`; the builder's return value renders the control body, typically controls bound to `controller.drafts` entries. When no `builder` is given, the `default` slot renders the body instead. The controller tracks `dirty` (any draft differing from its committed value). Apply checks invalid drafts first (even untouched or value-equal drafts with parse errors) and calls `touch_all()` to surface the errors, commits nothing, and does not invoke `on_apply`; Apply while clean is then a no-op; a dirty, valid Apply commits every draft and invokes `on_apply` once with the committed values mapping. Reset restores the drafts from the committed values and clears dirty state without invoking `on_apply`. The action buttons use the `apply_label` and `reset_label` props, defaulting to `"Apply"` and `"Reset"`.
 
 **Args:**
 
@@ -1751,6 +1751,10 @@ Instances are created by `ParameterForm` (not by callers) and passed to the `bui
 - `drafts`: Staged draft `Field` or signal per committed key.
 - `dirty`: True while any draft value differs from its committed value.
 
+**Raises:**
+
+- `WebComPyException`: When a committed target is neither a `Field` nor a plain writable `Signal` (for example a `Computed` or read-only signal).
+
 #### Members
 
 **`apply`** (method)
@@ -1760,6 +1764,14 @@ def apply(self) -> None
 ```
 
 Commit staged drafts when dirty and valid, otherwise block.
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Destroy reactive subscriptions owned by this controller.
 
 **`reset`** (method)
 
@@ -2490,7 +2502,7 @@ Key: `webcompy.ui.composables._focus_trap:use_focus_trap` · Exports: `from webc
 
 Trap keyboard focus within a referenced element.
 
-Must be called inside component setup. Outside setup a `UserWarning` is emitted and no listener is registered. During server rendering no listener is registered either. In a live client a document keydown listener wraps `Tab` and `Shift+Tab` at the boundaries of the referenced element and is removed when the component is destroyed, including when async setup fails or is cancelled.
+Must be called inside component setup. Outside setup a `UserWarning` is emitted and no listener is registered. During server rendering no listener is registered either. In a live client a document keydown listener wraps `Tab` and `Shift+Tab` at the boundaries of the referenced element, recaptures focus to the first (`Tab`) or last (`Shift+Tab`) focusable element when the active element is outside the referenced element, and is removed when the component is destroyed, including when async setup fails or is cancelled.
 
 **Args:**
 

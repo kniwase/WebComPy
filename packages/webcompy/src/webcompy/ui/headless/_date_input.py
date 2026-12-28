@@ -111,6 +111,19 @@ def _bound_date(raw: Any) -> datetime.date | None:
     return _parse_date(value)
 
 
+def _event_target(ev: Any) -> Any:
+    """Return the input target carried by an event, or ``None``.
+
+    Args:
+        ev: DOM event or event mapping carrying the input target.
+
+    Returns:
+        The event target, or ``None`` when absent.
+
+    """
+    return ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+
+
 def _event_value(ev: Any) -> str:
     """Read the typed text from an input event target.
 
@@ -121,7 +134,7 @@ def _event_value(ev: Any) -> str:
         The target's current value as text, or an empty string.
 
     """
-    target = ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+    target = _event_target(ev)
     if target is None:
         return ""
     raw = getattr(target, "value", None)
@@ -131,6 +144,24 @@ def _event_value(ev: Any) -> str:
             with contextlib.suppress(Exception):
                 raw = getter("value")
     return "" if raw is None else str(raw)
+
+
+def _is_bad_input(ev: Any) -> bool:
+    """Return whether the event target reports bad input.
+
+    Mirrors the ``:bind`` number handling: browsers sanitize unparseable
+    date text to an empty value while reporting
+    ``validity.badInput``, which must not be treated as a genuine clear.
+
+    Args:
+        ev: DOM event or event mapping carrying the input target.
+
+    Returns:
+        ``True`` when the target's validity reports bad input.
+
+    """
+    target = _event_target(ev)
+    return bool(getattr(getattr(target, "validity", None), "badInput", False))
 
 
 @define_component(custom_element_name="headless-date-input")
@@ -202,6 +233,9 @@ def DateInput(context: ComponentContext[DateInputProps]) -> Any:
         if _is_disabled():
             return
         raw = _event_value(ev)
+        if _is_bad_input(ev):
+            _mark_invalid(raw)
+            return
         if raw == "":
             _apply_valid(None)
             return

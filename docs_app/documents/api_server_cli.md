@@ -4780,7 +4780,9 @@ class MediaQueryPort(ABC)
 
 Key: `webcompy.ports._media_query:MediaQueryPort` · Exports: `from webcompy.ports import MediaQueryPort`
 
-User-preference media queries (dark color scheme and reduced motion).
+User-preference media queries and arbitrary-query matching.
+
+Covers dark color scheme and reduced motion preferences plus arbitrary-query matching and change subscription.
 
 #### Members
 

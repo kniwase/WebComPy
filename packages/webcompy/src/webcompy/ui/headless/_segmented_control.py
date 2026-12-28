@@ -122,7 +122,7 @@ def SegmentedControl(context: ComponentContext[SegmentedControlProps]) -> Any:
 
     def _tabbable_index() -> int:
         selected = _selected_index()
-        if selected is not None:
+        if selected is not None and not _option_disabled(selected):
             return selected
         enabled = _enabled_indices()
         return enabled[0] if enabled else 0

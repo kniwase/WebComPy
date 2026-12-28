@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -45,6 +46,13 @@ def _dispatch(node: Any, event_type: str, key: str | None = None) -> None:
 
 def _type_into(node: Any, value: Any) -> None:
     node.value = value
+    _dispatch(node, "input")
+    _dispatch(node, "change")
+
+
+def _type_empty_with_validity(node: Any, bad_input: bool) -> None:
+    node.value = ""
+    node.validity = SimpleNamespace(badInput=bad_input)
     _dispatch(node, "input")
     _dispatch(node, "change")
 
@@ -183,6 +191,31 @@ class TestDateInput:
             _type_into(node, "")
             assert signal.value is None
             assert node.getAttribute("data-state") == "valid"
+
+    def test_bad_input_empty_retains_invalid_draft_without_committing(self) -> None:
+        from webcompy.ui.headless import DateInput
+
+        signal: Signal[Any] = Signal("2026-01-15")
+        changes: list[Any] = []
+        props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+        with _render(_element(DateInput, props)) as result:
+            node = _date_input(result.body_node)
+            _type_empty_with_validity(node, True)
+            assert signal.value == "2026-01-15"
+            assert changes == []
+            assert node.getAttribute("data-state") == "invalid"
+            _type_empty_with_validity(node, False)
+            assert signal.value is None
+            assert changes == [None]
+            assert node.getAttribute("data-state") == "valid"
+
+        field = use_field(Signal("2026-01-15"))
+        with _render(_element(DateInput, {"field": field})) as result:
+            node = _date_input(result.body_node)
+            _type_empty_with_validity(node, True)
+            assert field.value.value == "2026-01-15"
+            assert field.invalid.value is True
+            assert "Invalid date" in field.errors.value
 
     @pytest.mark.parametrize("typed", ["2025-12-31", "2027-01-01"])
     def test_min_max_bounds_flag_invalid_without_committing(self, typed: str) -> None:
@@ -332,6 +365,51 @@ class TestDateRangeInput:
             _type_into(_date_input(body, 1), "")
             assert signal.value == (None, None)
             assert _date_input(body, 0).getAttribute("data-state") == "valid"
+
+    def test_bad_input_empty_retains_invalid_draft_without_committing(self) -> None:
+        from webcompy.ui.headless import DateRangeInput
+
+        signal: Signal[Any] = Signal(("2026-01-01", "2026-01-31"))
+        changes: list[Any] = []
+        props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+        with _render(_element(DateRangeInput, props)) as result:
+            body = result.body_node
+            start = _date_input(body, 0)
+            end = _date_input(body, 1)
+            _type_empty_with_validity(start, True)
+            assert signal.value == ("2026-01-01", "2026-01-31")
+            assert changes == []
+            assert start.getAttribute("data-state") == "invalid"
+            _type_empty_with_validity(start, False)
+            assert signal.value == (None, "2026-01-31")
+            assert changes == [(None, "2026-01-31")]
+            assert start.getAttribute("data-state") == "valid"
+            _type_empty_with_validity(end, True)
+            assert signal.value == (None, "2026-01-31")
+            assert changes == [(None, "2026-01-31")]
+            assert end.getAttribute("data-state") == "invalid"
+            _type_empty_with_validity(end, False)
+            assert signal.value == (None, None)
+            assert changes == [(None, "2026-01-31"), (None, None)]
+
+    def test_accessible_names_default_to_start_and_end_date(self) -> None:
+        from webcompy.ui.headless import DateRangeInput
+
+        signal: Signal[Any] = Signal(("2026-01-01", "2026-01-31"))
+        with _render(_element(DateRangeInput, {"value": signal})) as result:
+            body = result.body_node
+            assert _date_input(body, 0).getAttribute("aria-label") == "Start date"
+            assert _date_input(body, 1).getAttribute("aria-label") == "End date"
+
+    def test_accessible_names_derived_from_aria_label(self) -> None:
+        from webcompy.ui.headless import DateRangeInput
+
+        signal: Signal[Any] = Signal(("2026-01-01", "2026-01-31"))
+        props = {"value": signal, "aria_label": "Travel"}
+        with _render(_element(DateRangeInput, props)) as result:
+            body = result.body_node
+            assert _date_input(body, 0).getAttribute("aria-label") == "Travel (start)"
+            assert _date_input(body, 1).getAttribute("aria-label") == "Travel (end)"
 
     @pytest.mark.parametrize("layer", ["headless", "themed"])
     def test_formfield_touched_and_invalid_gating(self, layer: str) -> None:
@@ -502,6 +580,23 @@ class TestColorInput:
             assert text_node.getAttribute("aria-invalid") is None
             assert text_node.getAttribute("aria-describedby") is None
 
+    def test_color_picker_accessible_name_defaults(self) -> None:
+        from webcompy.ui.headless import ColorInput
+
+        signal: Signal[Any] = Signal("#112233")
+        with _render(_element(ColorInput, {"value": signal})) as result:
+            body = result.body_node
+            assert _typed_input(body, "color").getAttribute("aria-label") == "Color picker"
+
+    def test_color_picker_accessible_name_derived_from_aria_label(self) -> None:
+        from webcompy.ui.headless import ColorInput
+
+        signal: Signal[Any] = Signal("#112233")
+        props = {"value": signal, "aria_label": "Theme"}
+        with _render(_element(ColorInput, props)) as result:
+            body = result.body_node
+            assert _typed_input(body, "color").getAttribute("aria-label") == "Theme (color picker)"
+
     def test_dual_field_and_value_raises(self) -> None:
         from webcompy.ui import ColorInput
 
@@ -559,6 +654,16 @@ def _controller_dirty(controller: Any) -> bool:
     if hasattr(dirty, "value"):
         return bool(dirty.value)
     return bool(dirty)
+
+
+def _consumer_count(signal: Any) -> int:
+    count = 0
+    edge = signal.consumers
+    while edge is not None:
+        if edge.active:
+            count += 1
+        edge = edge.next_consumer
+    return count
 
 
 def _parameter_form_setup(component: Any) -> dict[str, Any]:
@@ -624,6 +729,51 @@ class TestParameterForm:
             assert setup["calls"] == []
             assert setup["committed_field"].value.value == 5
             assert setup["committed_name"].value == "alpha"
+
+    def test_value_equal_invalid_draft_touches_all_without_on_apply(self) -> None:
+        from webcompy.ui import ParameterForm
+
+        setup = _parameter_form_setup(ParameterForm)
+        with _render(setup["factory"]) as result:
+            controller = setup["captured"]["controller"]
+            draft_field = controller.drafts["count"]
+            node = _typed_input(result.body_node, "number")
+            _type_into(node, "-")
+            assert draft_field.value.value == 5
+            assert _controller_dirty(controller) is False
+            assert "Invalid number" in draft_field.errors.value
+            assert draft_field.touched.value is False
+            _dispatch(_button_by_label(result.body_node, "Apply"), "click")
+            assert setup["calls"] == []
+            assert draft_field.touched.value is True
+            assert setup["committed_field"].value.value == 5
+
+    def test_committed_consumers_return_to_baseline_after_unmount(self) -> None:
+        from webcompy.ui import ParameterForm
+
+        setup = _parameter_form_setup(ParameterForm)
+        committed_name = setup["committed_name"]
+        committed_value = setup["committed_field"].value
+        baseline_name = _consumer_count(committed_name)
+        baseline_value = _consumer_count(committed_value)
+        with _render(setup["factory"]) as result:
+            assert result.body_node is not None
+            assert _consumer_count(committed_name) > baseline_name
+            assert _consumer_count(committed_value) > baseline_value
+            result._instance._remove_element()
+            assert _consumer_count(committed_name) == baseline_name
+            assert _consumer_count(committed_value) == baseline_value
+
+    def test_non_writable_committed_targets_raise(self) -> None:
+        from webcompy.signal import Computed, readonly
+        from webcompy.ui.headless import ParameterFormController
+
+        with pytest.raises(WebComPyException, match="writable Signal"):
+            ParameterFormController({"count": Computed(lambda: 5)})
+        with pytest.raises(WebComPyException, match="writable Signal"):
+            ParameterFormController({"name": readonly(Signal("alpha"))})
+        with pytest.raises(WebComPyException, match="writable Signal"):
+            ParameterFormController({"count": cast("Any", 5)})
 
     def test_invalid_untouched_apply_touches_all_and_blocks(self) -> None:
         from webcompy.ui import ParameterForm

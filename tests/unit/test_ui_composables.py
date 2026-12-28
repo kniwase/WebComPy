@@ -346,6 +346,107 @@ class TestUseFocusTrap:
             assert dom._document_listeners.get("keydown", []) == []
             assert [h for et, h in getattr(panel, "_event_listeners", []) if et == "keydown"] == []
 
+    def test_tab_and_shift_tab_wrap_at_boundaries(self):
+        ref = DomNodeRef()
+
+        @define_component()
+        def ComposablesPage(context):
+            use_focus_trap(ref)
+            return html.DIV(
+                {noderef: ref, "data-testid": "panel"},
+                html.BUTTON({}, "first"),
+                html.BUTTON({}, "last"),
+            )
+
+        with TestRenderer.render(ComposablesPage) as result:
+            dom = result._scope.inject(DOM_PORT_KEY)
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            panel = result.find_by_attribute("data-testid", "panel")
+            assert panel is not None
+            first = panel.childNodes[0]
+            last = panel.childNodes[1]
+
+            def active() -> Any:
+                if host_port is None:
+                    return None
+                getter = host_port.create_js_global_getter(
+                    "document",
+                    wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+                )
+                return getter()
+
+            prevented: list[bool] = []
+
+            def tab_event(shift: bool) -> Any:
+                return SimpleNamespace(
+                    key="Tab",
+                    shiftKey=shift,
+                    preventDefault=lambda: prevented.append(True),
+                )
+
+            last.focus()
+            assert active() is last
+            dom.dispatch_document_event("keydown", tab_event(False))
+            assert active() is first
+            assert prevented == [True]
+
+            first.focus()
+            assert active() is first
+            dom.dispatch_document_event("keydown", tab_event(True))
+            assert active() is last
+            assert prevented == [True, True]
+
+    def test_outside_focus_recaptured_to_first_and_last(self):
+        ref = DomNodeRef()
+
+        @define_component()
+        def ComposablesPage(context):
+            use_focus_trap(ref)
+            return html.DIV(
+                {noderef: ref, "data-testid": "panel"},
+                html.BUTTON({}, "first"),
+                html.BUTTON({}, "last"),
+            )
+
+        with TestRenderer.render(ComposablesPage) as result:
+            dom = result._scope.inject(DOM_PORT_KEY)
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            panel = result.find_by_attribute("data-testid", "panel")
+            assert panel is not None
+            assert result.body_node is not None
+            first = panel.childNodes[0]
+            last = panel.childNodes[1]
+
+            def active() -> Any:
+                if host_port is None:
+                    return None
+                getter = host_port.create_js_global_getter(
+                    "document",
+                    wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+                )
+                return getter()
+
+            prevented: list[bool] = []
+
+            def tab_event(shift: bool) -> Any:
+                return SimpleNamespace(
+                    key="Tab",
+                    shiftKey=shift,
+                    preventDefault=lambda: prevented.append(True),
+                )
+
+            result.body_node.focus()
+            assert active() is result.body_node
+            dom.dispatch_document_event("keydown", tab_event(False))
+            assert active() is first
+            assert prevented == [True]
+
+            result.body_node.focus()
+            assert active() is result.body_node
+            dom.dispatch_document_event("keydown", tab_event(True))
+            assert active() is last
+            assert prevented == [True, True]
+
     def test_enabled_false_registers_no_listener(self):
         ref = DomNodeRef()
 

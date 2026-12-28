@@ -7,11 +7,15 @@ from collections.abc import Callable, Mapping
 from typing import Any, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.elements import ClassValue
+from webcompy.elements._bind import is_bind_target
 from webcompy.elements.raw import create_element
+from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
 from webcompy.signal import Computed, Signal, use_computed
 from webcompy.signal._base import SignalBase
+from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 __all__ = ["ParameterForm", "ParameterFormController", "ParameterFormProps"]
@@ -68,6 +72,11 @@ class ParameterFormController:
         dirty: True while any draft value differs from its committed
             value.
 
+    Raises:
+        WebComPyException: When a committed target is neither a
+            ``Field`` nor a plain writable ``Signal`` (for example a
+            ``Computed`` or read-only signal).
+
     """
 
     drafts: dict[str, Field[Any] | SignalBase[Any]]
@@ -79,6 +88,13 @@ class ParameterFormController:
         on_apply: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self._fields: dict[str, Field[Any] | SignalBase[Any]] = dict(fields)
+        for key, target in self._fields.items():
+            if isinstance(target, Field):
+                continue
+            if not is_bind_target(target):
+                raise WebComPyException(
+                    f"ParameterForm field '{key}' must be a Field or writable Signal (got {type(target).__name__})"
+                )
         self._on_apply: Callable[[dict[str, Any]], None] | None = on_apply
         self.drafts: dict[str, Field[Any] | SignalBase[Any]] = {}
         for key, target in self._fields.items():
@@ -119,19 +135,22 @@ class ParameterFormController:
     def apply(self) -> None:
         """Commit staged drafts when dirty and valid, otherwise block.
 
-        A clean (``dirty is False``) Apply is a no-op. When any staged
-        draft field is invalid, Apply touches all draft fields to
-        surface the errors and commits nothing. A dirty, valid Apply
-        copies every draft value into its committed target and invokes
-        the ``on_apply`` callback once with the committed values.
+        Invalid drafts are checked first: when any staged draft field
+        is invalid (including parse errors), Apply touches all draft
+        fields to surface the errors and commits nothing, even when
+        the draft value still equals the committed value. A clean
+        (``dirty is False``) Apply is then a no-op. A dirty, valid
+        Apply copies every draft value into its committed target and
+        invokes the ``on_apply`` callback once with the committed
+        values.
 
         """
-        if not self.dirty.value:
-            return
         for draft in self.drafts.values():
             if isinstance(draft, Field) and bool(draft.invalid.value):
                 self.touch_all()
                 return
+        if not self.dirty.value:
+            return
         committed_values: dict[str, Any] = {}
         for key, committed in self._fields.items():
             value = _target_value(self.drafts[key])
@@ -168,6 +187,24 @@ class ParameterFormController:
             else:
                 _set_target_value(draft, committed_value)
 
+    def dispose(self) -> None:
+        """Destroy reactive subscriptions owned by this controller.
+
+        Destroying the ``dirty`` computed detaches it from every
+        committed target, and destroying draft ``Field`` computeds
+        detaches them from their draft signals, so unmounting the
+        form returns committed-signal consumer counts to their
+        pre-mount baseline. Safe to call repeatedly.
+
+        """
+        with contextlib.suppress(Exception):
+            consumer_destroy(self.dirty)
+        for draft in self.drafts.values():
+            if isinstance(draft, Field):
+                for computed in (draft.errors, draft.valid, draft.invalid):
+                    with contextlib.suppress(Exception):
+                        consumer_destroy(computed)
+
 
 class ParameterFormProps(TypedDict, total=False):
     """Props accepted by the headless ``ParameterForm`` component."""
@@ -203,11 +240,12 @@ def ParameterForm(context: ComponentContext[ParameterFormProps]) -> Any:
     controls bound to ``controller.drafts`` entries. When no ``builder``
     is given, the ``default`` slot renders the body instead. The
     controller tracks ``dirty`` (any draft differing from its committed
-    value). Apply while clean is a no-op; Apply while any staged draft
-    field is invalid (even untouched) calls ``touch_all()`` to surface
-    the errors, commits nothing, and does not invoke ``on_apply``; a
-    dirty, valid Apply commits every draft and invokes ``on_apply``
-    once with the committed values mapping. Reset restores the drafts
+    value). Apply checks invalid drafts first (even untouched or
+    value-equal drafts with parse errors) and calls ``touch_all()``
+    to surface the errors, commits nothing, and does not invoke
+    ``on_apply``; Apply while clean is then a no-op; a dirty, valid
+    Apply commits every draft and invokes ``on_apply`` once with the
+    committed values mapping. Reset restores the drafts
     from the committed values and clears dirty state without invoking
     ``on_apply``. The action buttons use the ``apply_label`` and
     ``reset_label`` props, defaulting to ``"Apply"`` and ``"Reset"``.
@@ -227,6 +265,7 @@ def ParameterForm(context: ComponentContext[ParameterFormProps]) -> Any:
     fields_value: Mapping[str, Field[Any] | SignalBase[Any]] = props.get("fields") or {}
     on_apply = props.get("on_apply")
     controller = ParameterFormController(fields_value, on_apply)
+    _register_before_destroy_chained(controller.dispose)
     disabled_raw = props.get("disabled", False)
 
     def _is_disabled() -> bool:
