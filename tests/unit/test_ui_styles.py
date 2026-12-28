@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 STYLES_DIR = (
@@ -406,6 +404,9 @@ def test_tokens_006_status_fg_on_subtle_contrast_aa_in_light_and_dark() -> None:
 
 
 def test_tokens_006_importing_ui_does_not_load_tokens_submodule() -> None:
+    import subprocess
+    import sys
+
     code = (
         "import sys\n"
         "import webcompy.ui\n"

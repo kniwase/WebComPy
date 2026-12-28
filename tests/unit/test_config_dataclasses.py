@@ -94,15 +94,30 @@ class TestWebComPyAppConfig:
 
     def test_theme_default_only_uses_system(self):
         config = WebComPyAppConfig(theme={"default": "dark"})
-        assert config.theme == {"default": "dark", "persist": True}
+        assert config.theme == {
+            "default": "dark",
+            "persist": True,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_persist_false(self):
         config = WebComPyAppConfig(theme={"default": "light", "persist": False})
-        assert config.theme == {"default": "light", "persist": False}
+        assert config.theme == {
+            "default": "light",
+            "persist": False,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_default_system_when_omitted(self):
         config = WebComPyAppConfig(theme={"persist": False})
-        assert config.theme == {"default": "system", "persist": False}
+        assert config.theme == {
+            "default": "system",
+            "persist": False,
+            "preset": "default",
+            "density": "comfortable",
+        }
 
     def test_theme_invalid_default_raises(self):
         import pytest

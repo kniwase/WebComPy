@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from webcompy.di import inject
 from webcompy.exception import WebComPyException
@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from webcompy.app._app import WebComPyApp
     from webcompy.app.styles import PrePaintStyle
 
+_VALID_PRESETS: tuple[ThemePreset, ...] = ("default", "slate", "scientific")
+_VALID_DENSITIES: tuple[Density, ...] = ("comfortable", "compact")
+
 
 class ThemeManager:
     """Reactive theme state holding a ``Signal[Theme]`` and a derived CSS style.
@@ -32,8 +35,10 @@ class ThemeManager:
         render_context: Active render context.
         initial: Starting preference; a ``Theme`` member, a matching
             string, or any other value normalized to ``Theme.SYSTEM``.
-        preset: Starting theme preset, or ``None`` for the default preset.
-        density: Starting density, or ``None`` for the default density.
+        preset: Starting theme preset, or ``None`` to fall back to the
+            app config preset, else the default preset.
+        density: Starting density, or ``None`` to fall back to the
+            app config density, else the default density.
 
     Attributes:
         signal: Reactive signal holding the current theme.
@@ -56,8 +61,14 @@ class ThemeManager:
         self._app = app
         self._render_context = render_context
         self._signal: Signal[Theme] = Signal(_normalize_initial(initial))
-        self._preset_signal: Signal[ThemePreset] = Signal(preset if preset is not None else "default")
-        self._density_signal: Signal[Density] = Signal(density if density is not None else "comfortable")
+        resolved_preset: Any = preset if preset is not None else _config_theme_value(app, "preset")
+        resolved_density: Any = density if density is not None else _config_theme_value(app, "density")
+        self._preset_signal: Signal[ThemePreset] = Signal(
+            _validate_preset(resolved_preset if resolved_preset is not None else "default")
+        )
+        self._density_signal: Signal[Density] = Signal(
+            _validate_density(resolved_density if resolved_density is not None else "comfortable")
+        )
         self._preset_readonly: ReadonlySignal[ThemePreset] = readonly(self._preset_signal)
         self._density_readonly: ReadonlySignal[Density] = readonly(self._density_signal)
         from webcompy.signal import Computed
@@ -101,10 +112,10 @@ class ThemeManager:
             preset: Preset to activate.
 
         Raises:
-            NotImplementedError: Always in this stub.
+            ValueError: If ``preset`` is not a known theme preset.
 
         """
-        raise NotImplementedError("Red stub")
+        self._preset_signal.value = _validate_preset(preset)
 
     def set_density(self, density: Density) -> None:
         """Set the active density.
@@ -113,10 +124,10 @@ class ThemeManager:
             density: Density to activate.
 
         Raises:
-            NotImplementedError: Always in this stub.
+            ValueError: If ``density`` is not a known density.
 
         """
-        raise NotImplementedError("Red stub")
+        self._density_signal.value = _validate_density(density)
 
     def register_style(self) -> None:
         """Register the reactive theme CSS with the app.
@@ -135,7 +146,11 @@ class ThemeManager:
             if attach is not None:
                 attach(
                     self._css,
-                    _build_theme_pre_paint_style(self._default_theme()),
+                    _build_theme_pre_paint_style(
+                        self._default_theme(),
+                        preset=self.preset,
+                        density=self.density,
+                    ),
                     self._signal.value.value,
                 )
 
@@ -192,26 +207,83 @@ class ThemeManager:
         self._signal.value = theme
 
     def _build_theme_css(self) -> str:
-        return _render_theme_css(self._signal.value)
+        return _render_theme_css(
+            self._signal.value,
+            preset=self._preset_signal.value,
+            density=self._density_signal.value,
+        )
 
 
-def _render_theme_css(theme: Theme) -> str:
-    from webcompy.ui.theme._tokens import DARK_TOKENS, render_tokens_css
+def _validate_preset(preset: Any) -> ThemePreset:
+    if preset not in _VALID_PRESETS:
+        raise ValueError(f"Unknown theme preset: {preset!r}. Valid presets: {_VALID_PRESETS}")
+    return cast("ThemePreset", preset)
 
+
+def _validate_density(density: Any) -> Density:
+    if density not in _VALID_DENSITIES:
+        raise ValueError(f"Unknown theme density: {density!r}. Valid densities: {_VALID_DENSITIES}")
+    return cast("Density", density)
+
+
+def _config_theme_value(app: Any, key: str) -> Any:
+    config = getattr(app, "_config", None)
+    theme_cfg = getattr(config, "theme", None) if config is not None else None
+    if isinstance(theme_cfg, dict) and key in theme_cfg:
+        return theme_cfg[key]
+    return None
+
+
+def _render_theme_css(theme: Theme, preset: ThemePreset = "default", density: Density = "comfortable") -> str:
+    from webcompy.ui.theme._tokens import (
+        DARK_TOKENS,
+        DENSITY_OVERRIDES,
+        PRESET_DARK_OVERRIDES,
+        PRESET_LIGHT_OVERRIDES,
+        render_tokens_css,
+    )
+
+    valid_preset = _validate_preset(preset)
+    valid_density = _validate_density(density)
+    light_overrides: dict[str, str] = {
+        **PRESET_LIGHT_OVERRIDES[valid_preset],
+        **DENSITY_OVERRIDES[valid_density],
+    }
     if theme is Theme.LIGHT:
-        return ":root {\n  color-scheme: light;\n}"
-    dark_body = render_tokens_css(DARK_TOKENS, important=True)
+        if not light_overrides:
+            return ":root {\n  color-scheme: light;\n}"
+        light_body = render_tokens_css(light_overrides, important=True)
+        return f":root {{\n  color-scheme: light;\n  {light_body}\n}}"
+    dark_tokens: dict[str, str] = {
+        **DARK_TOKENS,
+        **PRESET_DARK_OVERRIDES[valid_preset],
+        **DENSITY_OVERRIDES[valid_density],
+    }
+    dark_body = render_tokens_css(dark_tokens, important=True)
     if theme is Theme.DARK:
         return f":root {{\n  color-scheme: dark;\n  {dark_body}\n}}"
-    return f"@media (prefers-color-scheme: dark) {{\n  :root {{\n    color-scheme: dark;\n    {dark_body}\n  }}\n}}"
+    media_body = (
+        f"@media (prefers-color-scheme: dark) {{\n  :root {{\n    color-scheme: dark;\n    {dark_body}\n  }}\n}}"
+    )
+    if not light_overrides:
+        return media_body
+    light_body = render_tokens_css(light_overrides, important=True)
+    return f":root {{\n  color-scheme: light;\n  {light_body}\n}}\n{media_body}"
 
 
-def _build_theme_pre_paint_style(default_theme: Theme) -> PrePaintStyle:
+def _build_theme_pre_paint_style(
+    default_theme: Theme,
+    preset: ThemePreset = "default",
+    density: Density = "comfortable",
+) -> PrePaintStyle:
     from webcompy.app.styles import PrePaintStyle
 
     return PrePaintStyle(
         key=THEME_COOKIE_NAME,
-        variants={theme.value: _render_theme_css(theme) for theme in (Theme.LIGHT, Theme.DARK, Theme.SYSTEM)},
+        variants={
+            theme.value: _render_theme_css(theme, preset=preset, density=density)
+            for theme in (Theme.LIGHT, Theme.DARK, Theme.SYSTEM)
+        },
         default=default_theme.value,
         storage="cookie",
         case_insensitive=True,

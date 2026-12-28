@@ -91,7 +91,8 @@ def test_dark_tokens_match_legacy_tokens_dark_css() -> None:
         "--tok-punct": "#e6edf3",
         "--tok-ident": "#e6edf3",
     }
-    assert expected == DARK_TOKENS
+    for key, value in expected.items():
+        assert DARK_TOKENS.get(key) == value, f"DARK_TOKENS[{key!r}] must equal legacy value {value!r}"
 
     light_expected = {
         "--color-bg": "#ffffff",
@@ -124,7 +125,8 @@ def test_dark_tokens_match_legacy_tokens_dark_css() -> None:
         "--tok-punct": "#1f2328",
         "--tok-ident": "#1f2328",
     }
-    assert light_expected == LIGHT_TOKENS
+    for key, value in light_expected.items():
+        assert LIGHT_TOKENS.get(key) == value, f"LIGHT_TOKENS[{key!r}] must equal legacy value {value!r}"
 
 
 def test_read_theme_from_cookie_handles_lowercase_header_keys() -> None:

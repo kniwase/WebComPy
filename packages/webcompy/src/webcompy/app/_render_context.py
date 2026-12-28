@@ -53,10 +53,10 @@ def _detect_prerendered_theme(style_css: str) -> Any:
 
     if "@media (prefers-color-scheme: dark)" in style_css:
         return Theme.SYSTEM
-    if "color-scheme: dark" in style_css or "--color-bg:" in style_css:
-        return Theme.DARK
     if "color-scheme: light" in style_css or style_css.strip() == "":
         return Theme.LIGHT
+    if "color-scheme: dark" in style_css or "--color-bg:" in style_css:
+        return Theme.DARK
     return None
 
 
