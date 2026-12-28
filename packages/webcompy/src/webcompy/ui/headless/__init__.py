@@ -9,9 +9,13 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._accordion import Accordion
     from webcompy.ui.headless._alert import Alert
     from webcompy.ui.headless._app_shell import AppShell
+    from webcompy.ui.headless._avatar import Avatar
     from webcompy.ui.headless._badge import Badge
+    from webcompy.ui.headless._button import Button
+    from webcompy.ui.headless._button_group import ButtonGroup
     from webcompy.ui.headless._card import Card
     from webcompy.ui.headless._checkbox import Checkbox
+    from webcompy.ui.headless._code import Code
     from webcompy.ui.headless._collapse import Collapse
     from webcompy.ui.headless._container import Container
     from webcompy.ui.headless._divider import Divider
@@ -21,7 +25,10 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._file_input import FileInput, FileInputProps
     from webcompy.ui.headless._form_field import FormField
     from webcompy.ui.headless._grid import Grid
+    from webcompy.ui.headless._heading import Heading
+    from webcompy.ui.headless._icon_button import IconButton
     from webcompy.ui.headless._input import Input
+    from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
@@ -32,16 +39,22 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._stack import Stack
     from webcompy.ui.headless._switch import Switch
     from webcompy.ui.headless._tabs import Tabs
+    from webcompy.ui.headless._text import Text
     from webcompy.ui.headless._textarea import Textarea
+    from webcompy.ui.headless._theme_switch import ThemeSwitch
     from webcompy.ui.headless._toast import ToastHost
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
     "Alert": ("._alert", "Alert"),
     "AppShell": ("._app_shell", "AppShell"),
+    "Avatar": ("._avatar", "Avatar"),
     "Badge": ("._badge", "Badge"),
+    "Button": ("._button", "Button"),
+    "ButtonGroup": ("._button_group", "ButtonGroup"),
     "Card": ("._card", "Card"),
     "Checkbox": ("._checkbox", "Checkbox"),
+    "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
     "Container": ("._container", "Container"),
     "Divider": ("._divider", "Divider"),
@@ -53,7 +66,10 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "FileInputProps": ("._file_input", "FileInputProps"),
     "FormField": ("._form_field", "FormField"),
     "Grid": ("._grid", "Grid"),
+    "Heading": ("._heading", "Heading"),
+    "IconButton": ("._icon_button", "IconButton"),
     "Input": ("._input", "Input"),
+    "Kbd": ("._kbd", "Kbd"),
     "Modal": ("._modal", "Modal"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
@@ -65,7 +81,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Stack": ("._stack", "Stack"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
+    "Text": ("._text", "Text"),
     "Textarea": ("._textarea", "Textarea"),
+    "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
     "ToastHost": ("._toast", "ToastHost"),
 }
 
@@ -89,9 +107,13 @@ __all__ = [
     "Accordion",
     "Alert",
     "AppShell",
+    "Avatar",
     "Badge",
+    "Button",
+    "ButtonGroup",
     "Card",
     "Checkbox",
+    "Code",
     "Collapse",
     "Container",
     "Divider",
@@ -103,7 +125,10 @@ __all__ = [
     "FileInputProps",
     "FormField",
     "Grid",
+    "Heading",
+    "IconButton",
     "Input",
+    "Kbd",
     "Modal",
     "Progress",
     "Radio",
@@ -115,6 +140,8 @@ __all__ = [
     "Stack",
     "Switch",
     "Tabs",
+    "Text",
     "Textarea",
+    "ThemeSwitch",
     "ToastHost",
 ]
