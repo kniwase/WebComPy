@@ -986,3 +986,16 @@ def test_theme_009_all_presets_meet_wcag_aa_contrast(preset: str, theme: Theme) 
         assert bg_key in merged, f"preset={preset} theme={theme.value} is missing {bg_key}"
         ratio = _contrast_ratio(merged[fg_key], merged[bg_key])
         assert ratio >= 3.0, f"preset={preset} theme={theme.value} {fg_key} on {bg_key} contrast {ratio:.2f}:1 < 3.0:1"
+
+
+@pytest.mark.parametrize(
+    ("preset", "density"),
+    [("default", "compact"), ("slate", "comfortable"), ("slate", "compact"), ("scientific", "compact")],
+)
+def test_theme_system_with_nondefault_preset_or_density_omits_color_scheme_light(preset: str, density: str) -> None:
+    from webcompy.ui.theme._manager import _render_theme_css
+
+    css = _render_theme_css(Theme.SYSTEM, preset=cast("Any", preset), density=cast("Any", density))
+    assert "color-scheme: light" not in css
+    assert "@media (prefers-color-scheme: dark)" in css
+    assert "color-scheme: dark;" in css

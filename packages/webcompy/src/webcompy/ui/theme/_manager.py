@@ -262,7 +262,7 @@ def _render_theme_css(theme: Theme, preset: ThemePreset = "default", density: De
     if not light_overrides:
         return media_body
     light_body = render_tokens_css(light_overrides, important=True)
-    return f":root {{\n  color-scheme: light;\n  {light_body}\n}}\n{media_body}"
+    return f":root {{\n  {light_body}\n}}\n{media_body}"
 
 
 def _build_theme_pre_paint_style(

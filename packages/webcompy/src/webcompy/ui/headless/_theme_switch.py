@@ -52,6 +52,7 @@ def ThemeSwitch(context: ComponentContext[ThemeSwitchProps]) -> Any:
 
     Raises:
         ValueError: If ``mode`` is not a supported value.
+        LookupError: If no ``ThemeManager`` is provided in the active DI scope.
 
     """
     props = context.props or {}
@@ -59,7 +60,10 @@ def ThemeSwitch(context: ComponentContext[ThemeSwitchProps]) -> Any:
     mode = props.get("mode", "toggle")
     if mode not in _MODES:
         raise ValueError(f"mode must be one of 'toggle', 'cycle', got {mode!r}")
-    signal, controller = use_theme()
+    try:
+        signal, controller = use_theme()
+    except LookupError:
+        raise
     aria_label = props.get("aria_label")
 
     def _handle_click(_event_obj: Any = None) -> None:

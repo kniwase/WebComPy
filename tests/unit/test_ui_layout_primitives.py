@@ -569,3 +569,65 @@ class TestUiLayoutNamespaceAndClsParity:
 
                 with pytest.raises(TypeError, match=key), TestRenderer.render(Page):
                     pass
+
+
+class TestRound1ReviewRegressions:
+    def test_layout_css_keeps_sidebar_toggle_reachable_and_combined_app_shell_rules(self) -> None:
+        css = (STYLES_DIR / "layout.css").read_text(encoding="utf-8")
+        assert ".webcompy-sidebar[data-drawer='true'][data-state='closed'] .webcompy-sidebar-toggle" in css
+        assert ".webcompy-sidebar[data-drawer='true'][data-state='closed'] .webcompy-sidebar-region" in css
+        assert "pointer-events: none;" in css
+        assert ".webcompy-app-shell[data-has-header='false'][data-has-main='false']" in css
+        assert ".webcompy-app-shell[data-has-sidebar='false'][data-has-main='false']" in css
+        drawer_closed = re.search(
+            r"\.webcompy-sidebar\[data-drawer='true'\]\[data-state='closed'\]\s*\{([^}]*)\}",
+            css,
+        )
+        assert drawer_closed is not None
+        assert "translateX(-100%)" not in drawer_closed.group(1)
+
+    def test_sidebar_controlled_plain_bool_keeps_escape_listener_while_open(self) -> None:
+        from webcompy.ui.headless import Sidebar as HeadlessSidebar
+
+        events: list[bool] = []
+
+        @define_component(custom_element_name="test-sidebar-esc-persist")
+        def Page(context: ComponentContext[None]) -> Any:
+            return HeadlessSidebar(
+                {"collapsed": False, "drawer_mode": True, "on_toggle": events.append},
+                slots={"default": lambda: "Nav"},
+            )
+
+        with TestRenderer.render(Page) as result:
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom_port is not None
+            assert len(dom_port._document_listeners.get("keydown", [])) == 1
+            dom_port.dispatch_document_event("keydown", {"key": "Escape"})
+            dom_port.dispatch_document_event("keydown", {"key": "Escape"})
+            assert events == [True, True]
+            assert len(dom_port._document_listeners.get("keydown", [])) == 1
+
+    def test_sidebar_drawer_unmount_cleans_document_listener_and_consumer(self) -> None:
+        from webcompy.elements import div, switch
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import Sidebar as HeadlessSidebar
+
+        show = Signal(True)
+        collapsed = Signal(False)
+
+        @define_component(custom_element_name="test-sidebar-unmount-page")
+        def Page(context: ComponentContext[None]) -> Any:
+            return switch(
+                {"case": show, "generator": lambda: HeadlessSidebar({"collapsed": collapsed, "drawer_mode": True})},
+                default=lambda: div["gone"],
+            )
+
+        with TestRenderer.render(Page) as result:
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom_port is not None
+            assert len(dom_port._document_listeners.get("keydown", [])) == 1
+            show.value = False
+            assert len(dom_port._document_listeners.get("keydown", [])) == 0
+            collapsed.value = True
+            collapsed.value = False
+            assert len(dom_port._document_listeners.get("keydown", [])) == 0

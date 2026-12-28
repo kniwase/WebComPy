@@ -784,3 +784,20 @@ class TestUiLayout008ValidationParity:
 
                 with pytest.raises(TypeError, match=key), TestRenderer.render(Page):
                     pass
+
+    @pytest.mark.parametrize("name", ["Code", "Container", "Grid", "Heading", "Kbd", "Stack", "Text"])
+    def test_headless_components_flatten_tuple_slots(self, name: str) -> None:
+        import webcompy.ui.headless as headless_ns
+        from webcompy.elements import span
+
+        component = getattr(headless_ns, name)
+
+        @define_component(custom_element_name=_next_page_name(f"test-tuple-slot-{name.lower()}"))
+        def Page(ctx: ComponentContext[None], _component: Any = component) -> Any:
+            return _component({}, slots={"default": lambda: (span["a"], span["b"])})
+
+        with TestRenderer.render(Page) as result:
+            spans = _find_all(result.body_node, lambda n: getattr(n, "nodeName", "") == "SPAN")
+            assert len(spans) == 2
+            assert spans[0].textContent == "a"
+            assert spans[1].textContent == "b"

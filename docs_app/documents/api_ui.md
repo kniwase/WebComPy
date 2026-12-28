@@ -1500,6 +1500,7 @@ The `mode` prop (`toggle` or `cycle`; default `toggle`) selects how activation a
 **Raises:**
 
 - `ValueError`: If `mode` is not a supported value.
+- `LookupError`: If no `ThemeManager` is provided in the active DI scope.
 
 ### headless.ToastHost
 

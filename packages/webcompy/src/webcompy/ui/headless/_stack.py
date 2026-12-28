@@ -79,7 +79,7 @@ def Stack(context: ComponentContext[StackProps]) -> Any:
     children: list[Any] = []
     content = context.slots("default", fallback=lambda: None)
     if content is not None:
-        if isinstance(content, list):
+        if isinstance(content, (list, tuple)):
             children.extend(content)
         else:
             children.append(content)

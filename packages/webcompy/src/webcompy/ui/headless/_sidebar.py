@@ -14,6 +14,7 @@ from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
+from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 from webcompy.ui.headless._overlay_utils import _resolve_port
@@ -158,7 +159,8 @@ def Sidebar(context: ComponentContext[SidebarProps]) -> Any:
         if bool(collapsed_computed.value):
             return
         _set_collapsed(True)
-        _clear_document_listener()
+        if bool(collapsed_computed.value):
+            _clear_document_listener()
         _restore_toggle_focus()
 
     def _sync_document_listener() -> None:
@@ -178,12 +180,13 @@ def Sidebar(context: ComponentContext[SidebarProps]) -> Any:
         def _on_collapsed_change(_new_val: bool) -> None:
             _sync_document_listener()
 
-        collapsed_computed.on_after_updating(_on_collapsed_change)
+        collapsed_consumer = collapsed_computed.on_after_updating(_on_collapsed_change)
         _sync_document_listener()
 
         def _on_destroy() -> None:
             destroyed[0] = True
             _clear_document_listener()
+            consumer_destroy(collapsed_consumer)
 
         _register_before_destroy_chained(_on_destroy)
 
