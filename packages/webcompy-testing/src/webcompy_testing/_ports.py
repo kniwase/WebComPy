@@ -2043,7 +2043,7 @@ class FakeClipboardPort(ClipboardPort):
             text: Text to record.
 
         Raises:
-            Exception: The configured ``fail_with`` exception, without
+            self.fail_with: The configured ``fail_with`` exception, without
                 appending to ``written``.
 
         """

@@ -61,12 +61,6 @@ def NumberInput(context: ComponentContext[ThemedNumberInputProps]) -> Any:
     Returns:
         The rendered themed number-input element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-        ValueError: When ``step`` is not positive, ``min`` exceeds
-            ``max``, or a fractional ``step`` is used with an
-            ``int``-valued signal.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

@@ -54,10 +54,6 @@ def SegmentedControl(context: ComponentContext[ThemedSegmentedControlProps]) -> 
     Returns:
         The rendered themed segmented-control element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-        ValueError: When ``options`` is empty.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

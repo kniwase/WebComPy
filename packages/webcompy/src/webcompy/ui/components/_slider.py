@@ -64,11 +64,6 @@ def Slider(context: ComponentContext[ThemedSliderProps]) -> Any:
     Returns:
         The rendered themed slider element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-        ValueError: When ``min`` is not below ``max`` or ``step`` is not
-            positive.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

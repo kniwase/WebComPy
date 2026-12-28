@@ -23,13 +23,7 @@ def _clipboard_or_raise() -> Any:
 
 
 class BrowserClipboardPort(ClipboardPort):
-    """Main-thread browser ``ClipboardPort`` using ``navigator.clipboard.writeText``.
-
-    Raises:
-        WebComPyException: If constructed outside the browser main
-            environment or when ``navigator.clipboard`` is unavailable.
-
-    """
+    """Main-thread browser ``ClipboardPort`` using ``navigator.clipboard.writeText``."""
 
     def __init__(self) -> None:
         _clipboard_or_raise()
@@ -39,9 +33,6 @@ class BrowserClipboardPort(ClipboardPort):
 
         Args:
             text: Text to place on the clipboard.
-
-        Raises:
-            WebComPyException: If ``navigator.clipboard`` is unavailable.
 
         """
         clipboard = _clipboard_or_raise()

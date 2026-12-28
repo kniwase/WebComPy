@@ -56,11 +56,6 @@ def DateInput(context: ComponentContext[ThemedDateInputProps]) -> Any:
     Returns:
         The rendered themed date-input element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-        WebComPyException: When both binding modes are supplied or
-            ``on_change`` is given without a bound value.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

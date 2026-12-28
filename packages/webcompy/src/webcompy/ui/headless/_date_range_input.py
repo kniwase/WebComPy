@@ -182,7 +182,6 @@ def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any:
         The rendered headless date-range-input element.
 
     Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
         WebComPyException: When both binding modes are supplied or
             ``on_change`` is given without a bound value.
 

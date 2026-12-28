@@ -48,9 +48,6 @@ def CopyButton(context: ComponentContext[ThemedCopyButtonProps]) -> Any:
     Returns:
         The rendered themed copy button element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

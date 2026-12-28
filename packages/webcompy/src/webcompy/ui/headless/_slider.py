@@ -93,7 +93,6 @@ def Slider(context: ComponentContext[SliderProps]) -> Any:
         The rendered headless slider element.
 
     Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
         WebComPyException: When both binding modes are supplied or
             ``on_change`` is given without a bound value.
         ValueError: When ``min`` is not below ``max`` or ``step`` is not

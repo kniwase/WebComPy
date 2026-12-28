@@ -66,9 +66,6 @@ def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any:
     Returns:
         The rendered headless copy button element.
 
-    Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)

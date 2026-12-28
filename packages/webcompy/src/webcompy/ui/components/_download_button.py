@@ -51,7 +51,6 @@ def DownloadButton(context: ComponentContext[ThemedDownloadButtonProps]) -> Any:
         The rendered themed download button element.
 
     Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
         ValueError: If ``filename`` is missing or blank.
 
     """

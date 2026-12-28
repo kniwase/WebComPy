@@ -104,7 +104,6 @@ def NumberInput(context: ComponentContext[NumberInputProps]) -> Any:
         The rendered headless number-input element.
 
     Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
         WebComPyException: When both binding modes are supplied or
             ``on_change`` is given without a bound value.
         ValueError: When ``step`` is not positive, ``min`` exceeds

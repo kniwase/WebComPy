@@ -57,7 +57,6 @@ def DownloadButton(context: ComponentContext[DownloadButtonProps]) -> Any:
         The rendered headless download button element.
 
     Raises:
-        TypeError: If a legacy ``class_name`` or ``class_*`` prop is present.
         ValueError: If ``filename`` is missing or blank.
 
     """
