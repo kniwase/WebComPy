@@ -60,6 +60,18 @@ def _detect_prerendered_theme(style_css: str) -> Any:
     return None
 
 
+def _provide_if_absent(scope: Any, key: object, factory: Callable[[], Any]) -> None:
+    parent_scope = getattr(scope, "_parent", None)
+    while isinstance(parent_scope, DIScope):
+        if key in parent_scope._providers:
+            return
+        parent_scope = parent_scope._parent
+    local_providers = getattr(scope, "_providers", None)
+    if isinstance(local_providers, dict) and key in local_providers:
+        return
+    scope.provide(key, factory)
+
+
 class RenderContext(ABC):
     """Per-render context encapsulating one application render operation.
 
@@ -943,19 +955,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
-        from webcompy.di._scope import DIScope
-
-        _parent_scope = getattr(self._di_scope, "_parent", None)
-        _has_parent_clipboard = False
-        while isinstance(_parent_scope, DIScope):
-            if CLIPBOARD_PORT_KEY in _parent_scope._providers:
-                _has_parent_clipboard = True
-                break
-            _parent_scope = _parent_scope._parent
-        _local_providers = getattr(self._di_scope, "_providers", None)
-        _has_local_clipboard = isinstance(_local_providers, dict) and CLIPBOARD_PORT_KEY in _local_providers
-        if not _has_parent_clipboard and not _has_local_clipboard:
-            self._di_scope.provide(CLIPBOARD_PORT_KEY, _make_clipboard_port)
+        _provide_if_absent(self._di_scope, CLIPBOARD_PORT_KEY, _make_clipboard_port)
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)

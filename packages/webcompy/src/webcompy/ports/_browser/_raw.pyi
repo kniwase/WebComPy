@@ -13,7 +13,7 @@ class Clipboard(Protocol):
     def writeText(self, data: str) -> Any: ...
 
 class Navigator(Protocol):
-    clipboard: Clipboard
+    clipboard: Clipboard | None
 
 class BrowserModule(Protocol):
     def __getattr__(self, name: str) -> Any: ...

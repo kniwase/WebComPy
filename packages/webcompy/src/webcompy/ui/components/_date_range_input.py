@@ -26,7 +26,7 @@ class ThemedDateRangeInputProps(TypedDict, total=False):
     max: str | SignalBase[Any] | None
     aria_label: str
     name: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     required: bool
     cls: ClassValue
     cls_start: ClassValue

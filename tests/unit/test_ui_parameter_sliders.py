@@ -967,6 +967,24 @@ class TestSegmentedControl:
         factory = _element(SegmentedControl, {"value": Signal("a"), "options": _segmented_options(), key: "legacy"})
         _render_raises(factory, TypeError, key)
 
+    def test_signal_write_exception_propagates_on_select(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from webcompy.ui.headless import SegmentedControl
+
+        signal: Signal[str] = Signal("a")
+
+        def _fail_select(value: str, force: bool = False) -> None:
+            raise RuntimeError("boom-select")
+
+        monkeypatch.setattr(signal, "set_value", _fail_select)
+        with _render(_element(SegmentedControl, {"value": signal, "options": _segmented_options()})) as result:
+            radios = _radios(result.body_node)
+            with caplog.at_level("ERROR"):
+                _dispatch(radios[2], "click")
+        assert "boom-select" in caplog.text
+        assert signal.value == "a"
+
 
 @pytest.mark.spec("TEST-UIPARAM-010")
 class TestParameterSlidersValidationAndParity:

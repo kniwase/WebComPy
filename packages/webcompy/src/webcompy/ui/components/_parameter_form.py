@@ -25,7 +25,7 @@ class ThemedParameterFormProps(TypedDict, total=False):
     on_apply: Callable[[dict[str, Any]], None]
     apply_label: str
     reset_label: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     cls: ClassValue
     cls_body: ClassValue
     cls_actions: ClassValue

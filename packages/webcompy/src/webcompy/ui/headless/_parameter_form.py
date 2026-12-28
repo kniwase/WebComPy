@@ -47,8 +47,7 @@ def _set_target_value(target: Field[Any] | SignalBase[Any], value: Any) -> None:
     if isinstance(target, Field):
         target.value.value = value
         return
-    with contextlib.suppress(Exception):
-        cast("Signal[Any]", target).value = value
+    cast("Signal[Any]", target).value = value
 
 
 class ParameterFormController:
@@ -214,7 +213,7 @@ class ParameterFormProps(TypedDict, total=False):
     on_apply: Callable[[dict[str, Any]], None]
     apply_label: str
     reset_label: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     cls: ClassValue
     cls_body: ClassValue
     cls_actions: ClassValue

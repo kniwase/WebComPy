@@ -40,7 +40,7 @@ class SliderProps(TypedDict, total=False):
     id: str
     aria_label: str
     name: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     required: bool
     cls: ClassValue
     cls_input: ClassValue

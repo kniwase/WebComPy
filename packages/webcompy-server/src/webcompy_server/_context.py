@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from webcompy.app._render_context import RenderContext
+from webcompy.app._render_context import RenderContext, _provide_if_absent
 from webcompy.ports._keys import (
     ASYNC_SCHEDULER_PORT_KEY,
     BLOB_URL_PORT_KEY,
@@ -168,19 +168,7 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
-        from webcompy.di._scope import DIScope
-
-        _parent_scope = getattr(self._di_scope, "_parent", None)
-        _has_parent_clipboard = False
-        while isinstance(_parent_scope, DIScope):
-            if CLIPBOARD_PORT_KEY in _parent_scope._providers:
-                _has_parent_clipboard = True
-                break
-            _parent_scope = _parent_scope._parent
-        _local_providers = getattr(self._di_scope, "_providers", None)
-        _has_local_clipboard = isinstance(_local_providers, dict) and CLIPBOARD_PORT_KEY in _local_providers
-        if not _has_parent_clipboard and not _has_local_clipboard:
-            self._di_scope.provide(CLIPBOARD_PORT_KEY, _make_clipboard_port)
+        _provide_if_absent(self._di_scope, CLIPBOARD_PORT_KEY, _make_clipboard_port)
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)

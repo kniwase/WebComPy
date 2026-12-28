@@ -43,7 +43,7 @@ class SegmentedControlProps(TypedDict, total=False):
     id: str
     aria_label: str
     name: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     required: bool
     cls: ClassValue
     cls_option: ClassValue
@@ -132,8 +132,7 @@ def SegmentedControl(context: ComponentContext[SegmentedControlProps]) -> Any:
             bind.field.dirty.value = True
             with contextlib.suppress(Exception):
                 bind.field._clear_parse_error()
-        with contextlib.suppress(Exception):
-            effective_signal.value = value
+        effective_signal.value = value
         if on_change is not None:
             on_change(value)
 

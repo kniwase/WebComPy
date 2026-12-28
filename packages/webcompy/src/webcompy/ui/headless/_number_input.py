@@ -42,7 +42,7 @@ class NumberInputProps(TypedDict, total=False):
     aria_label: str
     name: str
     placeholder: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     required: bool
     cls: ClassValue
     cls_input: ClassValue

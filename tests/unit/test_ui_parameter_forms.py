@@ -880,6 +880,30 @@ class TestParameterForm:
         }
         _render_raises(_element(ParameterForm, props), TypeError, key)
 
+    def test_signal_write_exception_propagates_on_apply_and_reset(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        committed: Signal[int] = Signal(1)
+        controller = ParameterFormController({"count": committed})
+        draft = cast("Signal[int]", controller.drafts["count"])
+        draft.value = 2
+
+        def _fail_apply(value: int, force: bool = False) -> None:
+            raise RuntimeError("boom-apply")
+
+        monkeypatch.setattr(committed, "set_value", _fail_apply)
+        with pytest.raises(RuntimeError, match="boom-apply"):
+            controller.apply()
+
+        def _fail_reset(value: int, force: bool = False) -> None:
+            raise RuntimeError("boom-reset")
+
+        monkeypatch.setattr(draft, "set_value", _fail_reset)
+        with pytest.raises(RuntimeError, match="boom-reset"):
+            controller.reset()
+
+        controller.dispose()
+
 
 def _segmented_options() -> list[dict[str, Any]]:
     return [
