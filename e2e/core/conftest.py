@@ -9,7 +9,7 @@ import time
 import urllib.request
 from collections.abc import Callable
 from functools import partial
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
 import pytest
@@ -435,7 +435,7 @@ def static_server(static_site):
     dist_dir, _, _ = static_site
 
     handler_class = partial(_QuietHandler, directory=str(dist_dir))
-    server = HTTPServer(("127.0.0.1", 0), handler_class)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
     port = server.server_address[1]
 
     thread = threading.Thread(target=server.serve_forever, daemon=True)
