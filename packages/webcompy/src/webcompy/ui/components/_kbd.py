@@ -6,7 +6,9 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
-from webcompy.ui._class_utils import reject_legacy_class_props
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._kbd import Kbd as HeadlessKbd
+from webcompy.ui.headless._kbd import KbdProps as HeadlessKbdProps
 
 __all__ = ["Kbd", "KbdProps", "ThemedKbdProps"]
 
@@ -35,11 +37,14 @@ def Kbd(context: ComponentContext[ThemedKbdProps]) -> Any:
     Returns:
         The rendered themed kbd element.
 
-    Raises:
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
-        NotImplementedError: Always, while this component is a stub.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)
-    raise NotImplementedError("Red stub")
+    headless_props: HeadlessKbdProps = {
+        "cls": cls_attr("webcompy-kbd", props.get("cls", None)),
+    }
+    content = context.slots("default", fallback=lambda: None)
+    slots: dict[str, Any] = {}
+    if content is not None:
+        slots["default"] = lambda c=content: c
+    return HeadlessKbd(headless_props, slots=slots)

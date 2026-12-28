@@ -6,7 +6,10 @@ from typing import Any, Literal, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
-from webcompy.ui._class_utils import reject_legacy_class_props
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._avatar import _SIZES
+from webcompy.ui.headless._avatar import Avatar as HeadlessAvatar
+from webcompy.ui.headless._avatar import AvatarProps as HeadlessAvatarProps
 
 __all__ = ["Avatar", "AvatarProps", "ThemedAvatarProps"]
 
@@ -43,11 +46,22 @@ def Avatar(context: ComponentContext[ThemedAvatarProps]) -> Any:
     Returns:
         The rendered themed avatar element.
 
-    Raises:
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
-        NotImplementedError: Always, while this component is a stub.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)
-    raise NotImplementedError("Red stub")
+    size_value = props.get("size", "md")
+    if size_value not in _SIZES:
+        size_value = "md"
+    headless_props: HeadlessAvatarProps = {
+        "size": size_value,
+        "cls": cls_attr(f"webcompy-avatar webcompy-avatar--{size_value}", props.get("cls", None)),
+        "cls_img": cls_attr("webcompy-avatar-img", props.get("cls_img", None)),
+        "cls_fallback": cls_attr("webcompy-avatar-fallback", props.get("cls_fallback", None)),
+    }
+    if props.get("src") is not None:
+        headless_props["src"] = props["src"]
+    if props.get("name") is not None:
+        headless_props["name"] = props["name"]
+    if props.get("alt") is not None:
+        headless_props["alt"] = props["alt"]
+    return HeadlessAvatar(headless_props)

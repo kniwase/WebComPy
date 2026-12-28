@@ -6,7 +6,9 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
-from webcompy.ui._class_utils import reject_legacy_class_props
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._code import Code as HeadlessCode
+from webcompy.ui.headless._code import CodeProps as HeadlessCodeProps
 
 __all__ = ["Code", "CodeProps", "ThemedCodeProps"]
 
@@ -35,11 +37,14 @@ def Code(context: ComponentContext[ThemedCodeProps]) -> Any:
     Returns:
         The rendered themed code element.
 
-    Raises:
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
-        NotImplementedError: Always, while this component is a stub.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)
-    raise NotImplementedError("Red stub")
+    headless_props: HeadlessCodeProps = {
+        "cls": cls_attr("webcompy-code", props.get("cls", None)),
+    }
+    content = context.slots("default", fallback=lambda: None)
+    slots: dict[str, Any] = {}
+    if content is not None:
+        slots["default"] = lambda c=content: c
+    return HeadlessCode(headless_props, slots=slots)

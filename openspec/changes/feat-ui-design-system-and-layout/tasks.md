@@ -18,7 +18,7 @@
 
 - [x] **3.1 (Red)** Add `TypedDict` props and custom-element stubs for `Heading`, `Text`, `Code`, `Kbd`, `Avatar`, `Button`, `IconButton`, `ButtonGroup`, and `ThemeSwitch` passing `uv run ty check`, plus failing tests in `tests/unit/test_ui_typography_actions.py` (new) covering `TEST-UILAYOUT-004`..`008` (`bool` heading level, `"A"` avatar, `IconButton` loading/blank `aria_label`, `ThemeSwitch` `LookupError`, `cls`/`cls_*`, `class_name`/`class_*` `TypeError`, 3-namespace parity).
   - Verify: `uv run ty check && uv run python -m pytest tests/unit/test_ui_typography_actions.py` (expected Red).
-- [ ] **3.2 (Green)** Implement Light DOM headless (`headless-*`) + themed (`webcompy-*`) pairs for `Heading`, `Text`, `Code`, `Kbd`, `Avatar`, `Button`, `IconButton`, `ButtonGroup`, and `ThemeSwitch`, wiring lazy exports across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui` (`_SUBMODULES`/`_LAZY_ATTRS`/`__all__`).
+- [x] **3.2 (Green)** Implement Light DOM headless (`headless-*`) + themed (`webcompy-*`) pairs for `Heading`, `Text`, `Code`, `Kbd`, `Avatar`, `Button`, `IconButton`, `ButtonGroup`, and `ThemeSwitch`, wiring lazy exports across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui` (`_SUBMODULES`/`_LAZY_ATTRS`/`__all__`).
   - Verify: `uv run python -m pytest tests/unit/test_ui_typography_actions.py && uv run ty check`
 
 ## 4. Docs, Governance Sync & Full Suite Verification (<= 1h)

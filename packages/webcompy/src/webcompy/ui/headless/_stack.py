@@ -47,7 +47,6 @@ def Stack(context: ComponentContext[StackProps]) -> Any:
 
     Raises:
         ValueError: If ``direction`` is not ``vertical`` or ``horizontal``.
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
 
     """
     props = context.props or {}

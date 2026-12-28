@@ -42,7 +42,6 @@ def Divider(context: ComponentContext[ThemedDividerProps]) -> Any:
 
     Raises:
         ValueError: If ``orientation`` is not ``horizontal`` or ``vertical``.
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
 
     """
     props = context.props or {}

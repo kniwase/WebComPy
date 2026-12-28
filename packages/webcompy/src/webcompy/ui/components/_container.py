@@ -42,7 +42,6 @@ def Container(context: ComponentContext[ThemedContainerProps]) -> Any:
 
     Raises:
         ValueError: If ``size`` is not a supported preset.
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
 
     """
     props = context.props or {}

@@ -106,25 +106,19 @@ class ThemeManager:
         return self._density_signal.value
 
     def set_preset(self, preset: ThemePreset) -> None:
-        """Set the active preset.
+        """Set the active preset, raising ``ValueError`` for unknown names.
 
         Args:
             preset: Preset to activate.
-
-        Raises:
-            ValueError: If ``preset`` is not a known theme preset.
 
         """
         self._preset_signal.value = _validate_preset(preset)
 
     def set_density(self, density: Density) -> None:
-        """Set the active density.
+        """Set the active density, raising ``ValueError`` for unknown names.
 
         Args:
             density: Density to activate.
-
-        Raises:
-            ValueError: If ``density`` is not a known density.
 
         """
         self._density_signal.value = _validate_density(density)

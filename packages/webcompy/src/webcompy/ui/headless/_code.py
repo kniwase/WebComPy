@@ -6,7 +6,8 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
-from webcompy.ui._class_utils import reject_legacy_class_props
+from webcompy.elements.raw import create_element
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 __all__ = ["Code", "CodeProps"]
 
@@ -15,6 +16,9 @@ class CodeProps(TypedDict, total=False):
     """Props accepted by the headless ``Code`` component."""
 
     cls: ClassValue
+
+
+_FRAMEWORK_CLASS = "webcompy-headless-code"
 
 
 @define_component(custom_element_name="headless-code")
@@ -30,11 +34,17 @@ def Code(context: ComponentContext[CodeProps]) -> Any:
     Returns:
         The rendered headless code element.
 
-    Raises:
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
-        NotImplementedError: Always, while this component is a stub.
-
     """
     props = context.props or {}
     reject_legacy_class_props(props)
-    raise NotImplementedError("Red stub")
+    attrs: dict[str, Any] = {
+        "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
+    }
+    children: list[Any] = []
+    content = context.slots("default", fallback=lambda: None)
+    if content is not None:
+        if isinstance(content, list):
+            children.extend(content)
+        else:
+            children.append(content)
+    return create_element("code", attrs, *children)

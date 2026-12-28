@@ -41,7 +41,6 @@ def Grid(context: ComponentContext[GridProps]) -> Any:
 
     Raises:
         ValueError: If ``columns`` is not a positive integer.
-        TypeError: If a legacy ``class_name``/``class_*`` prop is passed.
 
     """
     props = context.props or {}
