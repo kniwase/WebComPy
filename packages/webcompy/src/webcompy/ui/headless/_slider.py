@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from decimal import Decimal, InvalidOperation
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
@@ -15,7 +14,6 @@ from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
-    bound_value,
     compose_attrs,
     compose_control_id,
     control_state,
@@ -23,6 +21,7 @@ from webcompy.ui.headless._form_utils import (
     optional_text_attrs,
     resolve_bind_target,
 )
+from webcompy.ui.headless._numeric_utils import _dispatch_on_change, _to_decimal, _unwrap
 
 __all__ = ["Slider", "SliderProps"]
 
@@ -55,24 +54,6 @@ _INPUT_CLASS = "webcompy-headless-slider-input"
 _MARKS_CLASS = "webcompy-headless-slider-marks"
 _MARK_CLASS = "webcompy-headless-slider-mark"
 _READOUT_CLASS = "webcompy-headless-slider-readout"
-
-
-def _unwrap(raw: Any, default: Any = None) -> Any:
-    """Return a signal's current value, or the raw value when not a signal."""
-    if isinstance(raw, SignalBase):
-        return raw.value
-    return default if raw is None else raw
-
-
-def _to_decimal(value: Any, name: str) -> Decimal:
-    """Convert a numeric prop value to ``Decimal`` for validation."""
-    try:
-        result = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"{name} must be a number") from exc
-    if not result.is_finite():
-        raise ValueError(f"{name} must be a number")
-    return result
 
 
 @define_component(custom_element_name="headless-slider")
@@ -141,7 +122,7 @@ def Slider(context: ComponentContext[SliderProps]) -> Any:
     if bind.target is not None:
         attrs[":bind"] = bind.target
     if on_change is not None:
-        attrs["@input"] = lambda ev: on_change(bound_value(bind, 0))
+        attrs["@input"] = lambda ev: _dispatch_on_change(bind, ev, on_change)
     input_el = create_element("input", attrs)
 
     signal = bind.signal

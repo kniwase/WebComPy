@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from math import isfinite
 from typing import Any, TypedDict
 
@@ -17,7 +17,6 @@ from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
-    bound_value,
     compose_attrs,
     compose_control_id,
     control_state,
@@ -25,6 +24,7 @@ from webcompy.ui.headless._form_utils import (
     optional_text_attrs,
     resolve_bind_target,
 )
+from webcompy.ui.headless._numeric_utils import _dispatch_on_change, _to_decimal, _unwrap
 
 __all__ = ["NumberInput", "NumberInputProps"]
 
@@ -54,24 +54,6 @@ _FRAMEWORK_CLASS = "webcompy-headless-number-input"
 _INPUT_CLASS = "webcompy-headless-number-input-input"
 _STEP_UP_CLASS = "webcompy-headless-number-input-step-up"
 _STEP_DOWN_CLASS = "webcompy-headless-number-input-step-down"
-
-
-def _unwrap(raw: Any, default: Any = None) -> Any:
-    """Return a signal's current value, or the raw value when not a signal."""
-    if isinstance(raw, SignalBase):
-        return raw.value
-    return default if raw is None else raw
-
-
-def _to_decimal(value: Any, name: str) -> Decimal:
-    """Convert a numeric prop value to ``Decimal``."""
-    try:
-        result = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"{name} must be a number") from exc
-    if not result.is_finite():
-        raise ValueError(f"{name} must be a number")
-    return result
 
 
 def _is_int_typed(value: Any) -> bool:
@@ -251,7 +233,7 @@ def NumberInput(context: ComponentContext[NumberInputProps]) -> Any:
     if bind.target is not None:
         attrs[":bind"] = bind.target
     if on_change is not None:
-        attrs["@input"] = lambda ev: on_change(bound_value(bind, 0))
+        attrs["@input"] = lambda ev: _dispatch_on_change(bind, ev, on_change)
     attrs["@blur"] = _on_blur
     input_el = create_element("input", attrs)
 

@@ -6,30 +6,7 @@ import warnings
 from contextlib import suppress
 from typing import Any
 
-from webcompy.elements.types._refference import DomNodeRef
-
-
-def _active_context() -> Any | None:
-    from webcompy.components._hooks import _active_component_context
-
-    try:
-        return _active_component_context.get()
-    except LookupError:
-        return None
-
-
-def _resolve_node(ref: Any) -> Any | None:
-    if ref is None:
-        return None
-    if isinstance(ref, DomNodeRef):
-        return ref._node
-    current = getattr(ref, "current", None)
-    if current is not None:
-        return current
-    element = getattr(ref, "element", None)
-    if element is not None and not callable(element):
-        return element
-    return ref
+from webcompy.ui.composables._common import _active_context, _resolve_node
 
 
 def _contains(ancestor: Any, node: Any) -> bool:

@@ -2,16 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-
-def _active_context() -> Any | None:
-    from webcompy.components._hooks import _active_component_context
-
-    try:
-        return _active_component_context.get()
-    except LookupError:
-        return None
+from webcompy.ui.composables._common import _active_context
 
 
 def use_id(prefix: str = "wc") -> str:

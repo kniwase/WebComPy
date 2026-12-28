@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -149,6 +150,50 @@ class TestSlider:
             _set_and_dispatch(_range_input(body), "0.8")
             assert signal.value == 0.8
             assert readout[0].textContent.strip() == "0.8"
+
+    def test_on_change_not_called_for_invalid_input(self) -> None:
+        from webcompy.ui.headless import Slider
+
+        signal: Signal[int] = Signal(5)
+        changes: list[Any] = []
+        props = {"value": signal, "min": 0, "max": 10, "step": 1, "on_change": changes.append}
+        with _render(_element(Slider, props)) as result:
+            node = _range_input(result.body_node)
+            for text in ("", "NaN", "-"):
+                _set_and_dispatch(node, text)
+                assert changes == []
+                assert signal.value == 5
+            node.value = "7"
+            node.validity = SimpleNamespace(badInput=True)
+            _dispatch(node, "input")
+            assert changes == []
+            assert signal.value == 5
+            node.validity = SimpleNamespace(badInput=False)
+            _set_and_dispatch(node, "7")
+            assert changes == [7]
+            assert signal.value == 7
+
+    def test_field_on_change_not_called_for_invalid_input(self) -> None:
+        from webcompy.ui.headless import Slider
+
+        field = use_field(Signal(5))
+        changes: list[Any] = []
+        props = {"field": field, "min": 0, "max": 10, "step": 1, "on_change": changes.append}
+        with _render(_element(Slider, props)) as result:
+            node = _range_input(result.body_node)
+            for text in ("", "NaN", "-"):
+                _set_and_dispatch(node, text)
+                assert changes == []
+                assert field.value.value == 5
+            node.value = "7"
+            node.validity = SimpleNamespace(badInput=True)
+            _dispatch(node, "input")
+            assert changes == []
+            assert field.value.value == 5
+            node.validity = SimpleNamespace(badInput=False)
+            _set_and_dispatch(node, "7")
+            assert changes == [7]
+            assert field.value.value == 7
 
     def test_field_binding_write_back_and_blur_touched(self) -> None:
         from webcompy.ui.headless import Slider
@@ -535,6 +580,69 @@ class TestNumberInput:
             assert node.value == text
             _dispatch(node, "blur")
             assert signal.value == 5
+
+    def test_raw_on_change_not_called_for_invalid_input(self) -> None:
+        from webcompy.ui.headless import NumberInput
+
+        signal: Signal[int] = Signal(5)
+        changes: list[Any] = []
+        props = {"value": signal, "min": 0, "max": 10, "step": 1, "on_change": changes.append}
+        with _render(_element(NumberInput, props)) as result:
+            node = _number_input(result.body_node)
+            for text in ("", "-", "NaN"):
+                _set_and_dispatch(node, text)
+                assert changes == []
+                assert signal.value == 5
+            node.value = "7"
+            node.validity = SimpleNamespace(badInput=True)
+            _dispatch(node, "input")
+            assert changes == []
+            assert signal.value == 5
+            node.validity = SimpleNamespace(badInput=False)
+            _set_and_dispatch(node, "7")
+            assert changes == [7]
+            assert signal.value == 7
+
+    def test_field_on_change_not_called_for_invalid_input(self) -> None:
+        from webcompy.ui.headless import NumberInput
+
+        field = use_field(Signal(5))
+        changes: list[Any] = []
+        props = {"field": field, "min": 0, "max": 10, "step": 1, "on_change": changes.append}
+        with _render(_element(NumberInput, props)) as result:
+            node = _number_input(result.body_node)
+            for text in ("", "-", "NaN"):
+                _set_and_dispatch(node, text)
+                assert changes == []
+                assert field.value.value == 5
+            node.value = "7"
+            node.validity = SimpleNamespace(badInput=True)
+            _dispatch(node, "input")
+            assert changes == []
+            assert field.value.value == 5
+            node.validity = SimpleNamespace(badInput=False)
+            _set_and_dispatch(node, "7")
+            assert changes == [7]
+            assert field.value.value == 7
+
+    def test_on_change_called_for_stepping_and_blur_clamping(self) -> None:
+        from webcompy.ui.headless import NumberInput
+
+        signal: Signal[int] = Signal(5)
+        changes: list[Any] = []
+        props = {"value": signal, "min": 0, "max": 10, "step": 1, "on_change": changes.append}
+        with _render(_element(NumberInput, props)) as result:
+            body = result.body_node
+            _dispatch(_stepper(body, "up"), "click")
+            assert changes == [6]
+            _dispatch(_stepper(body, "down"), "click")
+            assert changes == [6, 5]
+            node = _number_input(body)
+            _set_and_dispatch(node, "99")
+            assert changes == [6, 5, 99]
+            _dispatch(node, "blur")
+            assert signal.value == 10
+            assert changes == [6, 5, 99, 10]
 
     def test_formfield_touched_and_invalid_gating(self) -> None:
         from webcompy.ui.headless import FormField, NumberInput

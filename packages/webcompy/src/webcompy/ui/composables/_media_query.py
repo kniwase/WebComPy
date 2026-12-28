@@ -6,15 +6,7 @@ import warnings
 from typing import Any
 
 from webcompy.signal import ReadonlySignal, Signal, readonly
-
-
-def _active_context() -> Any | None:
-    from webcompy.components._hooks import _active_component_context
-
-    try:
-        return _active_component_context.get()
-    except LookupError:
-        return None
+from webcompy.ui.composables._common import _active_context
 
 
 def _is_server_media_port(port: Any) -> bool:
