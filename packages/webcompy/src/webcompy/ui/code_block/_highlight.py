@@ -109,11 +109,7 @@ def _build_static_token_spec(tokens: tuple[Token, ...]) -> _StaticChildrenSpec:
         pending_close = f">{escaped}</span>"
         plain_parts.append(token.value)
     chunks.append(pending_close)
-    chunk_tuple = tuple(chunks)
-    html_unscoped = "".join(chunk_tuple)
-
-    def _scoped_factory(cid: str, pieces: tuple[str, ...] = chunk_tuple) -> str:
-        return f' webcompy-cid-{cid}=""'.join(pieces)
+    html_unscoped = "".join(chunks)
 
     def _materialize(toks: tuple[Token, ...] = tokens) -> list[ElementChildren]:
         return [Element("span", {"class": _token_span_classes(t.type)}, {}, None, [t.value]) for t in toks]
@@ -121,7 +117,7 @@ def _build_static_token_spec(tokens: tuple[Token, ...]) -> _StaticChildrenSpec:
     return _StaticChildrenSpec(
         spec_id=next_static_spec_id(),
         html_unscoped=html_unscoped,
-        html_scoped_factory=_scoped_factory,
+        html_scoped_factory=None,
         single_text=None,
         plain_text="".join(plain_parts),
         subtree_tags=_SPAN_TAGS,

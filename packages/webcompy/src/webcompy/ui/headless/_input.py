@@ -6,9 +6,11 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
+from webcompy.ui._class_utils import reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
     bound_value,
     compose_attrs,
@@ -37,7 +39,7 @@ class InputProps(TypedDict, total=False):
     name: str
     disabled: bool
     required: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="headless-input")
@@ -66,6 +68,7 @@ def Input(context: ComponentContext[InputProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     input_type = props.get("input_type", "text")
     if input_type not in _TEXT_TYPES:
         raise WebComPyException(

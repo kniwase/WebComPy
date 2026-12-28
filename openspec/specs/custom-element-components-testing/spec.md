@@ -23,8 +23,8 @@ Verification specification for custom-element components: each requirement trace
 
 - **Traces**: `REQ-CE-002`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`; single `display: contents` default rule, defaults element preceding scoped styles, `display="block"` author override
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: the `display: contents` rule text occurs once per document, the defaults style element precedes every component scoped style element, and a declared `display` value is present as an author override rule.
+- **Boundary-Classes**: `end-user`; single `display: contents` default rule, defaults element preceding `<style data-webcompy-css>`, `display="block"` `@layer app` author override
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: the `display: contents` rule text occurs once per document, the defaults style element precedes `<style data-webcompy-css>`, and a declared `display` value is present as an `@layer app` author override rule.
 
 #### Scenario: Traced requirement 002 holds
 

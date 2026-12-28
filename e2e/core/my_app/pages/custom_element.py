@@ -3,15 +3,18 @@ from webcompy.components import (
     define_component,
     on_mounted,
     on_unmounted,
-    reactive_scoped_style,
 )
+from webcompy.css import css
 from webcompy.elements import raw as html
 from webcompy.elements import repeat, switch
 from webcompy.router import RouterContext
 from webcompy.signal import use_computed, use_reactive_list, use_state
 
 
-@define_component(observed_attributes=("theme-color",))
+@define_component(
+    observed_attributes=("theme-color",),
+    cls=css(color="blue", display="block"),
+)
 def E2eCard(context: ComponentContext[dict]):
     theme = use_computed(lambda: context.props["theme_color"] or "none")
 
@@ -22,8 +25,6 @@ def E2eCard(context: ComponentContext[dict]):
     @on_unmounted
     def unmounted():
         context.props["unmounted_total"].value += 1
-
-    context.use_reactive_scoped_style(reactive_scoped_style(lambda: {":host": {"color": "blue", "display": "block"}}))
 
     return [
         html.HEADER({}, html.SPAN({"data-testid": "card-theme"}, theme)),

@@ -1,4 +1,7 @@
+from typing import Any, ClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import code, div, h1, h2, li, p, section, slot, ul
 from webcompy.router import RouterContext, RouterLink
 
@@ -6,7 +9,26 @@ from ...components.ui import DocsCard, DocsLink
 from ...docs_manifest import DOCS_SECTIONS
 
 
-@define_component()
+class DocumentHomePageStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".docs-index": {"max-width": "1200px"},
+        ".docs-index-intro": {"color": "var(--color-fg-muted)"},
+        ".docs-cheat-sheet-list": {
+            "margin": "var(--space-2) 0 0 0",
+            "padding-left": "var(--space-5)",
+            "line-height": "1.6",
+        },
+        ".docs-index-section": {"margin-top": "var(--space-5)"},
+        ".docs-index-cards": {
+            "display": "grid",
+            "grid-template-columns": "repeat(auto-fill, minmax(14rem, 1fr))",
+            "gap": "var(--space-4)",
+            "margin-top": "var(--space-3)",
+        },
+    }
+
+
+@define_component(cls=DocumentHomePageStyles.root)
 def DocumentHomePage(context: ComponentContext[RouterContext]):
     context.set_title("Documents - WebComPy Docs")
 
@@ -96,27 +118,3 @@ def DocumentHomePage(context: ComponentContext[RouterContext]):
             for sec in DOCS_SECTIONS
         ),
     ]
-
-
-DocumentHomePage.scoped_style = {
-    " .docs-index": {
-        "max-width": "1200px",
-    },
-    " .docs-index-intro": {
-        "color": "var(--color-fg-muted)",
-    },
-    " .docs-cheat-sheet-list": {
-        "margin": "var(--space-2) 0 0 0",
-        "padding-left": "var(--space-5)",
-        "line-height": "1.6",
-    },
-    " .docs-index-section": {
-        "margin-top": "var(--space-5)",
-    },
-    " .docs-index-cards": {
-        "display": "grid",
-        "grid-template-columns": "repeat(auto-fill, minmax(14rem, 1fr))",
-        "gap": "var(--space-4)",
-        "margin-top": "var(--space-3)",
-    },
-}

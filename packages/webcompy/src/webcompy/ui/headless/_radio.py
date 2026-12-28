@@ -6,17 +6,18 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
 from webcompy.signal import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 from webcompy.ui.headless._form_utils import (
     bound_value,
     compose_attrs,
     control_state,
     form_field_context,
-    join_classes,
     optional_text_attrs,
     resolve_bind_target,
 )
@@ -42,7 +43,7 @@ class RadioProps(TypedDict, total=False):
     id: str
     aria_label: str
     disabled: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="headless-radio")
@@ -71,6 +72,7 @@ def Radio(context: ComponentContext[RadioProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     bind = resolve_bind_target(props, "Radio")
     if bind.target is None:
         raise WebComPyException("Radio requires a 'field' or a shared group 'value' Signal")
@@ -118,10 +120,10 @@ class RadioGroupProps(TypedDict, total=False):
     aria_label: str
     disabled: bool
     required: bool
-    class_name: str
-    class_input: str
-    class_label: str
-    class_legend: str
+    cls: ClassValue
+    cls_input: ClassValue
+    cls_label: ClassValue
+    cls_legend: ClassValue
 
 
 @define_component(custom_element_name="headless-radio-group")
@@ -141,8 +143,8 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
 
     Args:
         context: Component context with the radio group props.
-            ``class_name`` targets the fieldset root, ``class_legend``
-            the legend, ``class_input`` the radios, and ``class_label``
+            ``cls`` targets the fieldset root, ``cls_legend``
+            the legend, ``cls_input`` the radios, and ``cls_label``
             the option labels.
 
     Returns:
@@ -154,6 +156,7 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     options = props.get("options") or []
     ctx = form_field_context()
     bind = resolve_bind_target(props, "RadioGroup")
@@ -171,13 +174,13 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
         state=state,
         control_id="",
     )
-    fieldset_attrs["class"] = join_classes(_FIELDSET_CLASS, _FRAMEWORK_CLASS, props.get("class_name", ""))
+    fieldset_attrs["class"] = cls_attr(_FIELDSET_CLASS, _FRAMEWORK_CLASS, props.get("cls", None))
 
     children: list[Any] = []
     legend = props.get("legend", "")
     if legend:
         children.append(
-            create_element("legend", {"class": join_classes(_LEGEND_CLASS, props.get("class_legend", ""))}, legend)
+            create_element("legend", {"class": cls_attr(_LEGEND_CLASS, props.get("cls_legend", None))}, legend)
         )
     for option in options:
         option_value = option.get("value", "")
@@ -186,7 +189,7 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
             "name": group_name,
             "value": option_value,
             ":bind": bind.target,
-            "class": join_classes(_INPUT_CLASS, props.get("class_input", "")),
+            "class": cls_attr(_INPUT_CLASS, props.get("cls_input", None)),
         }
         if props.get("disabled"):
             input_attrs["disabled"] = True
@@ -197,7 +200,7 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
         children.append(
             create_element(
                 "label",
-                {"class": join_classes(_ITEM_CLASS, props.get("class_label", ""))},
+                {"class": cls_attr(_ITEM_CLASS, props.get("cls_label", None))},
                 input_el,
                 item_label,
             )

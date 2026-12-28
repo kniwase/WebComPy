@@ -13,6 +13,7 @@ from webcompy.di._scope import _active_di_scope
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
 from webcompy.signal import Computed, Signal, SignalBase, use_computed, use_state
+from webcompy.ui._class_utils import cls_attr
 from webcompy.ui.headless._form_field_context import FORM_FIELD_CONTEXT_KEY, FormFieldContext
 
 
@@ -173,9 +174,9 @@ def compose_attrs(
 ) -> dict[str, Any]:
     """Assemble the common attribute set for a native control element.
 
-    Adds the framework class plus user ``class_name``, the reactive state
-    attributes, the resolved ``id`` (when present), and the optional
-    ``aria_label``.
+    Adds the framework class plus user ``cls`` ``ClassValue`` classes, the
+    reactive state attributes, the resolved ``id`` (when present), and the
+    optional ``aria_label``.
 
     Args:
         base: Control-specific attributes applied first.
@@ -189,12 +190,9 @@ def compose_attrs(
         The merged attribute mapping for ``create_element``.
 
     """
-    parts = [framework_class]
-    user_class = props.get("class_name", "")
-    if user_class:
-        parts.append(user_class)
+
     attrs: dict[str, Any] = dict(base)
-    attrs["class"] = " ".join(parts)
+    attrs["class"] = cls_attr(framework_class, props.get("cls", None))
     attrs["data-state"] = state.data_state
     attrs["aria-invalid"] = state.aria_invalid
     attrs["aria-describedby"] = state.aria_describedby
@@ -236,16 +234,3 @@ def compose_control_id(props: Mapping[str, Any], ctx: FormFieldContext | None) -
     if explicit:
         return explicit
     return ctx.control_id if ctx is not None else ""
-
-
-def join_classes(*parts: str) -> str:
-    """Join non-empty class names into a single attribute value.
-
-    Args:
-        *parts: Class name fragments; empty strings are dropped.
-
-    Returns:
-        The space-joined class attribute value.
-
-    """
-    return " ".join(part for part in parts if part)

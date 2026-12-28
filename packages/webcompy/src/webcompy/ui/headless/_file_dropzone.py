@@ -9,7 +9,7 @@ from typing import Any, TypedDict, cast
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
-from webcompy.elements import DOMEvent, switch
+from webcompy.elements import ClassValue, DOMEvent, switch
 from webcompy.elements.raw import create_element, noderef
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._local_file import LocalFile
@@ -17,6 +17,7 @@ from webcompy.forms._field import Field
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import Signal, SignalBase, use_computed, use_state
 from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._file_utils import (
     apply_file_selection,
     clear_file_selection,
@@ -29,7 +30,7 @@ from webcompy.ui.headless._file_utils import (
     resolve_file_port,
     watch_empty_reset,
 )
-from webcompy.ui.headless._form_utils import form_field_context, join_classes
+from webcompy.ui.headless._form_utils import form_field_context
 
 _FRAMEWORK_CLASS = "webcompy-headless-file-dropzone"
 _DROPZONE_CLASS = "webcompy-headless-file-dropzone-surface"
@@ -58,12 +59,12 @@ class FileDropzoneProps(TypedDict, total=False):
     id: str
     name: str
     aria_label: str
-    class_name: str
-    class_dropzone: str
-    class_prompt: str
-    class_hint: str
-    class_file_list: str
-    class_clear_button: str
+    cls: ClassValue
+    cls_dropzone: ClassValue
+    cls_prompt: ClassValue
+    cls_hint: ClassValue
+    cls_file_list: ClassValue
+    cls_clear_button: ClassValue
 
 
 @define_component(custom_element_name="headless-file-dropzone")
@@ -90,6 +91,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     ctx = form_field_context()
     control_id = resolve_file_control_id(props, ctx, "file-dropzone", context)
     bind = resolve_file_bind_target(props, "FileDropzone", control_id=control_id)
@@ -231,7 +233,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         surface_children.append(
             create_element(
                 "span",
-                {"class": join_classes(_PROMPT_CLASS, props.get("class_prompt", ""))},
+                {"class": cls_attr(_PROMPT_CLASS, props.get("cls_prompt", None))},
                 placeholder,
             )
         )
@@ -239,7 +241,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
             surface_children.append(
                 create_element(
                     "span",
-                    {"class": join_classes(_HINT_CLASS, props.get("class_hint", ""))},
+                    {"class": cls_attr(_HINT_CLASS, props.get("cls_hint", None))},
                     hint,
                 )
             )
@@ -249,7 +251,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
                     "case": has_summary,
                     "generator": lambda: create_element(
                         "span",
-                        {"class": join_classes(_FILE_LIST_CLASS, props.get("class_file_list", ""))},
+                        {"class": cls_attr(_FILE_LIST_CLASS, props.get("cls_file_list", None))},
                         summary,
                     ),
                 }
@@ -261,7 +263,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         {
             "for": label_for,
             "aria-disabled": aria_disabled,
-            "class": join_classes(_DROPZONE_CLASS, props.get("class_dropzone", "")),
+            "class": cls_attr(_DROPZONE_CLASS, props.get("cls_dropzone", None)),
             "@dragenter": _on_dragenter,
             "@dragover": _on_dragover,
             "@dragleave": _on_dragleave,
@@ -277,7 +279,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
                 "button",
                 {
                     "type": "button",
-                    "class": join_classes(_CLEAR_CLASS, props.get("class_clear_button", "")),
+                    "class": cls_attr(_CLEAR_CLASS, props.get("cls_clear_button", None)),
                     "aria-label": clear_label,
                     "@click": lambda _ev: clear_file_selection(bind, input_ref),
                 },
@@ -294,7 +296,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
     return create_element(
         "div",
         {
-            "class": join_classes(_FRAMEWORK_CLASS, props.get("class_name", "")),
+            "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
             "data-state": state.data_state,
             "data-dragging": data_dragging,
             "data-has-files": has_files,
@@ -306,19 +308,3 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         surface,
         clear_button,
     )
-
-
-FileDropzone.scoped_style = {
-    f".{_SR_ONLY_CLASS}": {
-        "position": "absolute",
-        "width": "1px",
-        "height": "1px",
-        "padding": "0",
-        "margin": "-1px",
-        "overflow": "hidden",
-        "clip": "rect(0, 0, 0, 0)",
-        "clip-path": "inset(50%)",
-        "white-space": "nowrap",
-        "border": "0",
-    },
-}

@@ -62,6 +62,15 @@ RETIRED_API_NAMES = [
     "RemoteDownloadPort",
     "MessagePortRemoteTransport",
     "micropython-worker",
+    "scoped_style",
+    "ReactiveScopedStyle",
+    "reactive_scoped_style",
+    "use_reactive_scoped_style",
+    "remove_reactive_scoped_style",
+    "css_text",
+    "css_text_template",
+    "get_scoped_styles_html",
+    "scoped_styles",
 ]
 
 RETIRED_PATTERNS = [
@@ -76,6 +85,8 @@ RETIRED_PATTERNS = [
     r"\bRpcWsClient\.subscribe\b",
     r"\bwebcompy_data\b",
     r"\bwebcompy_data_server\b",
+    r"\bwebcompy-cid-",
+    r"\bwebcompy-scope\b",
 ]
 
 SPEC_REF_RE = re.compile(r"openspec/specs/([\w-]+)(?:/spec\.md)?")

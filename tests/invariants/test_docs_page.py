@@ -228,9 +228,9 @@ class TestHeadingAnchorsAndTemplatePlacement:
         from docs_app.pages.document.overlay import OverlayPage
         from docs_app.pages.document.ui_primitives import UiPrimitivesPage
 
-        assert InstallationPage.scoped_style == ""
-        assert UiPrimitivesPage.scoped_style == ""
-        assert OverlayPage.scoped_style == ""
+        assert not hasattr(InstallationPage, "scoped_style")
+        assert not hasattr(UiPrimitivesPage, "scoped_style")
+        assert not hasattr(OverlayPage, "scoped_style")
 
 
 class TestDocsSearch:
@@ -256,11 +256,9 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         import sys
         from pathlib import Path
 
-        from docs_app.layout import DocsRoot
+        from docs_app.layout import DocsRootStyles
 
-        assert ".skip-link" in DocsRoot.scoped_style
-        assert ".skip-link:focus" in DocsRoot.scoped_style
-        assert ".skip-link:focus-visible" in DocsRoot.scoped_style
+        assert str(DocsRootStyles.root).startswith("wc-")
 
         components_css = Path("docs_app/static/styles/components.css").read_text(encoding="utf-8")
         assert ".skip-link" not in components_css
@@ -280,9 +278,12 @@ class TestDocsRootInlineSkipLinkAndHeaders:
                         "html_str = render_app_html(app, path='/', app_package_name='docs_app', "
                         "dev_mode=False, prerender=True, "
                         "wheel_filename='docs_app-0+sha.12345678-py3-none-any.whl')",
-                        "m = re.search(r'\\.skip-link\\[webcompy-cid-([^\\]]+)\\]', html_str)",
-                        "print(json.dumps({'cid': m.group(1) if m else None, "
-                        "'has_cid_attr': bool(m) and f'webcompy-cid-{m.group(1)}=' in html_str}))",
+                        "m = re.search(r'<style data-webcompy-css(?:=\"\")?>(.*?)</style>', html_str, re.DOTALL)",
+                        "critical = m.group(1) if m else ''",
+                        "print(json.dumps({'has_skip_rules': bool(m) and "
+                        "'.skip-link {' in critical and '.skip-link:focus {' in critical and "
+                        "'.skip-link:focus-visible {' in critical, "
+                        "'has_cid_attr': 'webcompy-cid' in html_str}))",
                     ]
                 ),
             ],
@@ -292,8 +293,8 @@ class TestDocsRootInlineSkipLinkAndHeaders:
         )
         assert proc.returncode == 0, f"subprocess render failed:\n{proc.stdout}\n{proc.stderr}"
         data = json.loads(proc.stdout.strip())
-        assert data["cid"] is not None
-        assert data["has_cid_attr"] is True
+        assert data["has_skip_rules"] is True
+        assert data["has_cid_attr"] is False
 
     def test_cloudflare_headers_file_marks_immutable_prefixes(self) -> None:
         from pathlib import Path
@@ -381,13 +382,11 @@ class TestDocsRootDevBanner:
         from bs4 import BeautifulSoup
 
         from docs_app.app import create_docs_app
-        from docs_app.layout import DocsRoot
         from webcompy_testing import render_app_html
 
         monkeypatch.delenv("WEBCOMPY_DOCS_VARIANT", raising=False)
         release_app = create_docs_app()
 
-        assert ".dev-banner" not in DocsRoot.scoped_style
         html_str = render_app_html(
             release_app,
             path="/",

@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any, Literal, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 BadgeVariant = Literal["neutral", "info", "success", "warning", "error"]
 
@@ -16,14 +18,10 @@ class BadgeProps(TypedDict, total=False):
     """Props accepted by the headless ``Badge`` component."""
 
     variant: str
-    class_name: str
+    cls: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-badge"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-badge")
@@ -36,7 +34,7 @@ def Badge(context: ComponentContext[BadgeProps]) -> Any:
 
     Args:
         context: Component context carrying the ``variant`` and
-            ``class_name`` props. The ``default`` slot supplies the
+            ``cls`` props. The ``default`` slot supplies the
             label content.
 
     Returns:
@@ -44,12 +42,13 @@ def Badge(context: ComponentContext[BadgeProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     variant = props.get("variant", "neutral")
     if variant not in _VARIANTS:
         variant = "neutral"
     attrs: dict[str, Any] = {
         "data-variant": variant,
-        "class": _compose_class(_FRAMEWORK_CLASS, props.get("class_name", "")),
+        "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
     }
     children: list[Any] = []
     content = context.slots("default", fallback=lambda: None)
@@ -59,6 +58,3 @@ def Badge(context: ComponentContext[BadgeProps]) -> Any:
         else:
             children.append(content)
     return create_element("span", attrs, *children)
-
-
-Badge.scoped_style = {}

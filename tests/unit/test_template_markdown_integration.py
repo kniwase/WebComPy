@@ -173,14 +173,14 @@ class TestMarkdownForLoopReactiveItems:
         result = TestRenderer.render(MarkdownRefreshPage, parent_scope=_markdown_parent_scope())
         try:
             html_str = result.to_html()
-            assert html_str.count("<li ") == 2
+            assert html_str.count("<li>") == 2
 
             btn = result.find_by_attribute("data-testid", "add")
             assert btn is not None
             btn.dispatchEvent(VirtualDOMEvent("click"))
 
             html_str = result.to_html()
-            assert html_str.count("<li ") == 3
+            assert html_str.count("<li>") == 3
         finally:
             result.close()
 
@@ -312,7 +312,7 @@ class TestMarkdownSSR:
             wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
         )
         assert html_str.count("<ul") == 1
-        assert html_str.count("<li ") == 3
+        assert html_str.count("<li>") == 3
         assert html_str.count(">alpha<") == 1
         assert html_str.count(">beta<") == 1
         assert html_str.count(">gamma<") == 1

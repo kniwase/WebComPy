@@ -121,12 +121,27 @@ import uuid
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import DOMEvent, DomNodeRef, button, div, input_, label, li, p, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import Signal, use_reactive_dict, use_state
 
 
-@define_component()
+class ToDoItemStyles(StyleSheet):
+    root = {
+        "li": {
+            "color": "#2d8fdd",
+            "border-left": "solid 6px #2d8fdd",
+            "background": "#f1f8ff",
+            "line-height": "1.5",
+            "margin": "5px",
+            "padding": "5px",
+            "list-style-type": "none",
+        }
+    }
+
+
+@define_component(cls=ToDoItemStyles.root)
 def ToDoItem(context: ComponentContext[dict]):
     input_ref = DomNodeRef()
 
@@ -147,19 +162,6 @@ def ToDoItem(context: ComponentContext[dict]):
                 style="text-decoration: line-through;" if context.props["done"].value else ""
             )[context.props["title"]],
         ]
-
-
-ToDoItem.scoped_style = {
-    "li": {
-        "color": "#2d8fdd",
-        "border-left": "solid 6px #2d8fdd",
-        "background": "#f1f8ff",
-        "line-height": "1.5",
-        "margin": "5px",
-        "padding": "5px",
-        "list-style-type": "none",
-    }
-}
 
 
 @define_component()

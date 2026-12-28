@@ -19,6 +19,7 @@ def test_examples_teleport_demo_modal_under_body(docs_page_on, assert_no_console
     frame.locator("#open-modal").click()
     modal = frame.locator(".demo-modal")
     expect(modal).to_be_visible()
+    assert frame.locator(".demo-modal-backdrop").evaluate("el => getComputedStyle(el).position") == "fixed"
     assert frame.evaluate("document.querySelector('.demo-modal-backdrop').parentElement.tagName") == "BODY"
     frame.locator("#close-modal").click()
     expect(modal).to_have_count(0)
@@ -30,4 +31,5 @@ def test_examples_teleport_demo_dropdown(docs_page_on, assert_no_console_errors)
     frame.locator("#toggle-dropdown").click()
     dropdown = frame.locator(".demo-dropdown")
     expect(dropdown).to_be_visible()
+    assert dropdown.evaluate("el => getComputedStyle(el).position") == "fixed"
     assert frame.evaluate("document.querySelector('.demo-dropdown').parentElement.tagName") == "BODY"

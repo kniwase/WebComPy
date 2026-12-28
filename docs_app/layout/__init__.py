@@ -1,6 +1,8 @@
 import os
+from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.di import inject
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements import a, article, div, footer, main, span
@@ -30,7 +32,36 @@ def _dev_banner():
     ]
 
 
-@define_component()
+class DocsRootStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".skip-link": {
+            "position": "fixed",
+            "top": "var(--space-3)",
+            "left": "var(--space-3)",
+            "z-index": "2000",
+            "padding": "var(--space-2) var(--space-4)",
+            "background-color": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "border-radius": "var(--radius-sm)",
+            "font-weight": "600",
+            "text-decoration": "none",
+            "transform": "translateY(-200%)",
+            "transition": "transform 0.15s ease",
+        },
+        ".skip-link:focus": {
+            "transform": "translateY(0)",
+            "outline": "2px solid var(--color-fg)",
+            "outline-offset": "2px",
+        },
+        ".skip-link:focus-visible": {
+            "transform": "translateY(0)",
+            "outline": "2px solid var(--color-fg)",
+            "outline-offset": "2px",
+        },
+    }
+
+
+@define_component(cls=DocsRootStyles.root)
 def DocsRoot(_: ComponentContext[None]):
     router = inject(_ROUTER_KEY, default=None)
 
@@ -81,31 +112,3 @@ def DocsRoot(_: ComponentContext[None]):
             span(cls="footer-note")["WebComPy is developed in the open — discussions and pull requests are welcome."],
         ],
     ]
-
-
-DocsRoot.scoped_style = {
-    ".skip-link": {
-        "position": "fixed",
-        "top": "var(--space-3)",
-        "left": "var(--space-3)",
-        "z-index": "2000",
-        "padding": "var(--space-2) var(--space-4)",
-        "background-color": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "border-radius": "var(--radius-sm)",
-        "font-weight": "600",
-        "text-decoration": "none",
-        "transform": "translateY(-200%)",
-        "transition": "transform 0.15s ease",
-    },
-    ".skip-link:focus": {
-        "transform": "translateY(0)",
-        "outline": "2px solid var(--color-fg)",
-        "outline-offset": "2px",
-    },
-    ".skip-link:focus-visible": {
-        "transform": "translateY(0)",
-        "outline": "2px solid var(--color-fg)",
-        "outline-offset": "2px",
-    },
-}

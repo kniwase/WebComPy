@@ -29,7 +29,6 @@ from webcompy.template._ast import (
 )
 from webcompy.template._binder import _to_element, bind_children
 from webcompy.template._cache import _get_or_render_markdown_segment, get_or_compile
-from webcompy.template._css_template import css_text, css_text_template
 from webcompy.template._holes import (
     Hole,
     LiteralText,
@@ -192,8 +191,6 @@ __all__ = [
     "TemplateElement",
     "TemplateNode",
     "TemplateText",
-    "css_text",
-    "css_text_template",
     "format_value",
     "kebab_to_pascal",
     "kebab_to_snake",

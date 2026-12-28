@@ -13,12 +13,7 @@ StrAttr: TypeAlias = str | SignalBase[Any] | None
 IntAttr: TypeAlias = int | str | SignalBase[Any] | None
 BoolAttr: TypeAlias = bool | SignalBase[bool] | None
 ClassValue: TypeAlias = (
-    str
-    | SignalBase[Any]
-    | Sequence[str | SignalBase[Any] | Literal[False] | None]
-    | Mapping[str, bool | SignalBase[Any]]
-    | Literal[False]
-    | None
+    str | SignalBase[Any] | Sequence["ClassValue"] | Mapping[str, bool | SignalBase[bool]] | Literal[False] | None
 )
 StyleScalar: TypeAlias = str | int | float | Literal[False] | None
 StyleValue: TypeAlias = str | SignalBase[Any] | Mapping[str, StyleScalar | SignalBase[Any]] | Literal[False] | None

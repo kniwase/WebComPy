@@ -1,11 +1,11 @@
 ---
 title: Teleport
-description: Relocate modals and floating dropdowns into document.body using Teleport while preserving component signals, event handlers, and scoped CSS.
+description: Relocate modals and floating dropdowns into document.body using Teleport while preserving component signals, event handlers, and webcompy.css classes.
 ---
 
 # Teleport
 
-This example demonstrates `Teleport` mounting a modal dialog and a floating menu directly under `<body>` while defining their state, event handlers, and scoped CSS styles inside `TeleportDemo`.
+This example demonstrates `Teleport` mounting a modal dialog and a floating menu directly under `<body>` while defining their state, event handlers, and `webcompy.css` component styles inside `TeleportDemo`.
 
 Use `Teleport` whenever overlays must escape ancestor `overflow: hidden`, `transform`, or `z-index` clipping containers without breaking Python parent-child communication.
 
@@ -13,7 +13,7 @@ Use `Teleport` whenever overlays must escape ancestor `overflow: hidden`, `trans
 
 - **DOM relocation (`to="body"`)**: Wrapping the backdrop in `Teleport({"to": "body"}, ...)` leaves a single `<!--webcompy-teleport-anchor-->` comment inside `.teleport-demo` while placing `.demo-modal-backdrop` and `.demo-dropdown` as direct children of `<body>`.
 - **Reactive signal continuity**: Clicking `"Close"` inside the teleported modal mutates `modal_open.value` cleanly in the originating component scope, unmounting both the teleported overlay and its nodes.
-- **Scoped style portability**: `TeleportDemo.scoped_style` rules match elements even after relocation to `<body>` because WebComPy stamps `webcompy-cid-*` attributes before moving nodes.
+- **Portable component styling**: `webcompy.css` `cls` tokens (`.wc-<hash8>` classes) travel with relocated DOM nodes, so `@layer app` rules from `StyleSheet`/`css()` continue matching under `<body>` without legacy CID attributes.
 
 ## Key mechanisms and how to adapt
 

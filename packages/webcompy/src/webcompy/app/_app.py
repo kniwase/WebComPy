@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from webcompy.app._render_context import RenderContext
     from webcompy.app.styles import PrePaintStyle
+    from webcompy.css import GlobalStyleSheet
     from webcompy.rpc._registry import ProcedureRegistry
     from webcompy.signal import Computed
     from webcompy.worker._definition import WorkerRegistry
@@ -56,8 +57,6 @@ class WebComPyApp:
         router_mode: Router mode of the active render context, falling
             back to the configured router's mode.
         head: Reactive head data of the active render context.
-        scoped_styles: Scoped styles collected by the active render
-            context, keyed by component id.
         scripts: Script tuples appended through the active render context.
         html_attrs: Attributes managed on the document element; raises
             ``AttributeError`` without an active ``RenderContext``.
@@ -90,6 +89,7 @@ class WebComPyApp:
         self._router_base_url = router.__base_url__ if router else None
         self._component_generators: dict[str, ComponentGenerator[Any]] = {}
         self._deferred_ops: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+        self._global_style_sheets: dict[str, str] = {}
         self._context_init_hooks: dict[Hashable, Callable[[RenderContext], None]] = {}
         self._plugin_manager = PluginManager(self)
         if self._config.plugins:
@@ -101,6 +101,25 @@ class WebComPyApp:
         self._ssg_full_text_resources: dict[str, bytes] | None = None
         self._rpc_registry: ProcedureRegistry | None = None
         self._worker_registry: WorkerRegistry | None = None
+
+    def _global_style_sheet_css(self) -> tuple[str, ...]:
+        return tuple(self._global_style_sheets.values())
+
+    def _register_global_style_sheet(self, sheet: Any) -> str:
+        from webcompy.css._stylesheet import GlobalStyleSheet, _compile_global_stylesheet
+
+        is_global_sheet = (isinstance(sheet, type) and issubclass(sheet, GlobalStyleSheet)) or isinstance(
+            sheet, GlobalStyleSheet
+        )
+        if not is_global_sheet:
+            raise TypeError(f"Expected a GlobalStyleSheet subclass or instance (got {type(sheet).__name__})")
+        css_text = _compile_global_stylesheet(sheet)
+        if css_text and css_text not in self._global_style_sheets:
+            self._global_style_sheets[css_text] = css_text
+            ctx = self._render_context_cv.get()
+            if ctx is not None:
+                ctx._add_global_style_sheet(css_text)
+        return css_text
 
     @property
     def _hydrate(self) -> bool:
@@ -363,22 +382,6 @@ class WebComPyApp:
         raise AttributeError("WebComPyApp.head is not available without a RenderContext.")
 
     @property
-    def scoped_styles(self):
-        """Return the scoped styles collected by the active render context.
-
-        Returns:
-            Mapping of component ids to their scoped CSS rules.
-
-        Raises:
-            AttributeError: When no render context is active.
-
-        """
-        ctx = self._render_context_cv.get()
-        if ctx is not None:
-            return ctx.scoped_styles
-        raise AttributeError("WebComPyApp.scoped_styles is not available without a RenderContext.")
-
-    @property
     def scripts(self):
         """Return the scripts appended by the active render context.
 
@@ -502,14 +505,39 @@ class WebComPyApp:
             return ctx.remove_html_attr(key)
         self._deferred_ops.append(("remove_html_attr", (key,), {}))
 
-    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
+    def append_style(
+        self, content: str | Computed[str] | PrePaintStyle | type[GlobalStyleSheet] | GlobalStyleSheet
+    ) -> None:
         """Inject an app-level style, deferring the call until a render context exists.
 
+        ``GlobalStyleSheet`` subclasses or instances are stored deduplicated
+        on the application instance and emitted into ``@layer app`` for each
+        render context of this app.
+
         Args:
-            content: CSS content, a reactive ``Computed`` producing it, or a
-                declarative ``PrePaintStyle`` descriptor.
+            content: CSS content, a reactive ``Computed`` producing it, a
+                declarative ``PrePaintStyle`` descriptor, or a
+                ``GlobalStyleSheet`` subclass or instance.
+
+        Raises:
+            TypeError: If ``content`` is not one of the accepted style types.
 
         """
+        from webcompy.app.styles import PrePaintStyle
+        from webcompy.css._stylesheet import GlobalStyleSheet
+        from webcompy.signal import Computed
+
+        is_global_sheet = (isinstance(content, type) and issubclass(content, GlobalStyleSheet)) or isinstance(
+            content, GlobalStyleSheet
+        )
+        if is_global_sheet:
+            self._register_global_style_sheet(content)
+            return None
+        if not isinstance(content, (str, Computed, PrePaintStyle)):
+            raise TypeError(
+                "append_style() expects str, Computed[str], PrePaintStyle, or GlobalStyleSheet "
+                f"(got {type(content).__name__})"
+            )
         ctx = self._render_context_cv.get()
         if ctx is not None:
             ctx.append_style(content)

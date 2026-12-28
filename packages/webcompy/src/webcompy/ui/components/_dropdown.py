@@ -6,7 +6,9 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dropdown import Dropdown as HeadlessDropdown
 from webcompy.ui.headless._dropdown import DropdownProps as HeadlessDropdownProps
 
@@ -17,16 +19,12 @@ class DropdownProps(TypedDict, total=False):
     open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     transition_name: str | None
-    class_name: str
-    class_trigger: str
-    class_menu: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_menu: ClassValue
     render_closed: bool
     align: str
     positioning: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="webcompy-dropdown")
@@ -47,6 +45,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     # Collect slots
     trigger_content = context.slots("trigger", fallback=lambda: None)
     default_content = context.slots("default", fallback=lambda: None)
@@ -58,9 +57,9 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     headless_props: HeadlessDropdownProps = {
         "open": props.get("open", False),
         "transition_name": props.get("transition_name", "webcompy-dropdown"),
-        "class_name": _compose_class("webcompy-dropdown", props.get("class_name", "")),
-        "class_trigger": _compose_class("webcompy-dropdown-trigger", props.get("class_trigger", "")),
-        "class_menu": _compose_class("webcompy-dropdown-menu", props.get("class_menu", "")),
+        "cls": cls_attr("webcompy-dropdown", props.get("cls", None)),
+        "cls_trigger": cls_attr("webcompy-dropdown-trigger", props.get("cls_trigger", None)),
+        "cls_menu": cls_attr("webcompy-dropdown-menu", props.get("cls_menu", None)),
         "render_closed": bool(props.get("render_closed", False)),
         "align": props.get("align", "start"),
         "positioning": props.get("positioning", "anchor"),

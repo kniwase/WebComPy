@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._checkbox import Checkbox as HeadlessCheckbox
 from webcompy.ui.headless._checkbox import CheckboxProps as HeadlessCheckboxProps
-from webcompy.ui.headless._form_utils import join_classes
 
 
 class CheckboxProps(TypedDict, total=False):
@@ -22,9 +23,9 @@ class CheckboxProps(TypedDict, total=False):
     label: str
     disabled: bool
     required: bool
-    class_name: str
-    class_input: str
-    class_label: str
+    cls: ClassValue
+    cls_input: ClassValue
+    cls_label: ClassValue
 
 
 @define_component(custom_element_name="webcompy-checkbox")
@@ -43,6 +44,7 @@ def Checkbox(context: ComponentContext[CheckboxProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessCheckboxProps = {
         "value": props.get("value"),  # type: ignore[typeddict-item]
         "id": props.get("id", ""),
@@ -50,9 +52,9 @@ def Checkbox(context: ComponentContext[CheckboxProps]) -> Any:
         "label": props.get("label", ""),
         "disabled": props.get("disabled", False),
         "required": props.get("required", False),
-        "class_name": join_classes("webcompy-checkbox", props.get("class_name", "")),
-        "class_input": join_classes("webcompy-checkbox-input", props.get("class_input", "")),
-        "class_label": join_classes("webcompy-checkbox-label", props.get("class_label", "")),
+        "cls": cls_attr("webcompy-checkbox", props.get("cls", None)),
+        "cls_input": cls_attr("webcompy-checkbox-input", props.get("cls_input", None)),
+        "cls_label": cls_attr("webcompy-checkbox-label", props.get("cls_label", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field

@@ -42,7 +42,7 @@ async def test_switch_default_state():
 
 
 @pytest.mark.asyncio
-@pytest.mark.spec("TEST-COMP-009")
+@pytest.mark.spec("TEST-ELEM-006")
 async def test_repeat_initial_empty():
     from my_app.pages.repeat import RepeatPage
 
@@ -59,7 +59,7 @@ async def test_repeat_initial_empty():
 
 
 @pytest.mark.asyncio
-@pytest.mark.spec("TEST-COMP-009")
+@pytest.mark.spec("TEST-ELEM-006")
 async def test_keyed_repeat_initial_empty():
     from my_app.pages.keyed_repeat import KeyedRepeatPage
 
@@ -76,7 +76,7 @@ async def test_keyed_repeat_initial_empty():
 
 
 @pytest.mark.asyncio
-@pytest.mark.spec("TEST-COMP-009")
+@pytest.mark.spec("TEST-LIST-006")
 async def test_dict_repeat_initial_empty():
     from my_app.pages.dict_repeat import DictRepeatPage
 
@@ -93,7 +93,7 @@ async def test_dict_repeat_initial_empty():
 
 
 @pytest.mark.asyncio
-@pytest.mark.spec("TEST-COMP-005")
+@pytest.mark.spec("TEST-ELEM-045")
 async def test_nested_repeat_in_switch_initial_list_view():
     from my_app.pages.nested_dynamic import NestedDynamicPage
 

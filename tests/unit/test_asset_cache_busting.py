@@ -15,6 +15,7 @@ import pytest
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import PluginScript, WebComPyAppConfig
 from webcompy.components._generator import define_component
+from webcompy.elements import ClassValue
 from webcompy.elements import raw as html
 from webcompy_cli._build import BuildArtifacts, _compute_asset_hashes, resolve_build_artifacts
 from webcompy_cli.config._build_config import WebComPyBuildConfig
@@ -43,8 +44,6 @@ def _make_static_app(
     @define_component()
     def SampleRoot(_):
         return html.DIV({"class": "root"}, "hello")
-
-    SampleRoot.scoped_style = {".root": {"padding": "1rem"}}
 
     app = WebComPyApp(
         root_component=SampleRoot,
@@ -91,11 +90,17 @@ class TestGenerateHtmlAssetCacheBusting:
             assert f'href="{expected_prefix}?v=abcd1234"' in html_str
 
     def test_scoped_styles_follow_versioned_index_css_with_escapable_base_url(self) -> None:
-        @define_component()
+        from typing import ClassVar, cast
+
+        from webcompy.css import StyleSheet
+
+        class RootStyles(StyleSheet):
+            root: ClassVar[dict[str, str]] = {"color": "red"}
+
+        @define_component(custom_element_name="styled-cache-root", cls=cast("ClassValue", RootStyles.root))
         def StyledRoot(_):
             return html.DIV({"class": "box"}, "styled")
 
-        StyledRoot.scoped_style = {".box": {"color": "red"}}
         app = create_test_app(root_component=StyledRoot, base_url="/a&b/")
         html_str = render_app_html(
             app,
@@ -107,11 +112,12 @@ class TestGenerateHtmlAssetCacheBusting:
         )
         link_pos = html_str.find('href="/a&amp;b/_webcompy-ui/index.css?v=deadbeef"')
         default_pos = html_str.find('id="webcompy-component-defaults"')
-        cid_pos = html_str.find('data-webcompy-cid="')
+        critical_pos = html_str.find("<style data-webcompy-css")
         assert link_pos != -1
         assert default_pos != -1
-        assert cid_pos != -1
-        assert link_pos < default_pos < cid_pos
+        assert critical_pos != -1
+        assert link_pos < default_pos < critical_pos
+        assert 'data-webcompy-cid="' not in html_str
 
     def test_rewrites_matching_links_and_scripts_and_preserves_exclusions(self) -> None:
         @define_component()

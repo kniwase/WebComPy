@@ -648,7 +648,7 @@ class TestBadgeSkeletonCard:
             return html.DIV(
                 {},
                 Card(
-                    {"class_name": "mine"},
+                    {"cls": "mine"},
                     slots={
                         "header": lambda: "H",
                         "default": lambda: "B",

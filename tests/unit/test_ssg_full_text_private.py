@@ -3,11 +3,7 @@ from __future__ import annotations
 import base64
 import html as html_module
 import json
-import re
-import sys
-import types
 import zlib
-from typing import Any, cast
 
 import pytest
 
@@ -18,7 +14,6 @@ from webcompy.di import inject
 from webcompy.elements import raw as html
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.router import Router, RouterView
-from webcompy.router._lazy import lazy
 from webcompy_server import configure_server_context
 from webcompy_server._html import generate_html
 from webcompy_server.ports._resource import ServerResourcePort
@@ -38,65 +33,6 @@ async def _render_html(app: WebComPyApp, path: str) -> str:
         )
     finally:
         ctx.dispose()
-
-
-def _make_isolation_app() -> WebComPyApp:
-    """Build an app whose nested layout route lazily imports a styled component.
-
-    The layout module is only reachable through the nested ``/docs`` route, so it
-    is first imported while a render context is active (via the RouterView
-    preload) — the exact pattern that previously left the imported component's
-    generator invisible to every later render context.
-    """
-
-    @define_component()
-    def IsoSidebar(context):
-        return html.DIV({}, "sidebar")
-
-    IsoSidebar.scoped_style = {".iso-sidebar": {"color": "red"}}
-
-    sidebar_mod = types.ModuleType("iso_sidebar_mod")
-    cast("Any", sidebar_mod).IsoSidebar = IsoSidebar
-    sys.modules["iso_sidebar_mod"] = sidebar_mod
-
-    layout_mod = types.ModuleType("iso_layout_mod")
-    exec(
-        "from webcompy.components import define_component\n"
-        "from webcompy.elements import raw as html\n"
-        "from iso_sidebar_mod import IsoSidebar\n"
-        "@define_component()\n"
-        "def IsoLayout(context):\n"
-        "    return html.DIV({}, IsoSidebar(None))\n"
-        "IsoLayout.scoped_style = {'.iso-layout': {'color': 'blue'}}\n",
-        layout_mod.__dict__,
-    )
-    sys.modules["iso_layout_mod"] = layout_mod
-
-    @define_component()
-    def IsoHome(context):
-        return html.DIV({}, "home", RouterView())
-
-    @define_component()
-    def IsoChild(context):
-        return html.DIV({}, "child")
-
-    router = Router(
-        {"path": "/", "component": IsoHome},
-        {
-            "path": "/docs",
-            "component": lazy("iso_layout_mod:IsoLayout", __file__),
-            "children": [{"path": "child", "component": IsoChild}],
-        },
-        mode="history",
-        base_url="",
-    )
-    app = WebComPyApp(root_component=IsoHome, router=router, config=WebComPyAppConfig(base_url="/"))
-    configure_server_context(app)
-    return app
-
-
-def _style_cids(html: str) -> set[str]:
-    return set(re.findall(r'data-webcompy-cid="([^"]+)"', html))
 
 
 def _decode_payload(html_str: str) -> dict:

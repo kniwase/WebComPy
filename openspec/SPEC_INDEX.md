@@ -56,7 +56,7 @@ the per-area reference.
 - **Transition Sequence Contract** — `transition/spec.md`
 - **FragmentElement** — `elements/spec.md`
 - **Composable Usage** — `composables/spec.md`
-- **Scoped CSS** — `reactive-scoped-style/spec.md`, `css-architecture-invariants/spec.md`
+- **Unified Component Styling & Critical CSS** — `component-styling/spec.md`, `component-styling-testing/spec.md`, `css-architecture-invariants/spec.md`, `ui-primitives/spec.md`, `code-block/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `loading-screen/spec.md`, `prebuild/spec.md`, `release-process-invariants/spec.md`
@@ -66,7 +66,6 @@ the per-area reference.
 - **Testing Module** — `testing-module/spec.md`
 - **Inspect CLI Independence** — `inspect-cli/spec.md`
 - **Template Engine** — `template-engine/spec.md`
-- **CSS Text Templates** — `template-engine/spec.md`
 - **Markdown Port & Default Parser** — `template-engine/spec.md`, `markdown-conformance/spec.md`
 - **GFM Conformance Harness** — `markdown-conformance/spec.md`
 - **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `markdown-document/spec.md`
@@ -112,22 +111,21 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/files/` | `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `readonly-signal/spec.md` |
 | `webcompy/storage/` | `composables/spec.md`, `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
-| `webcompy/ui/_styles/` | `css-architecture-invariants/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
+| `webcompy/ui/_styles/` | `css-architecture-invariants/spec.md`, `component-styling/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md` |
+| `webcompy/css/` | `component-styling/spec.md`, `component-styling-testing/spec.md`, `css-architecture-invariants/spec.md` |
 | `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md` |
-| `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md` |
+| `webcompy/ui/headless/`, `webcompy/ui/components/` | `ui-primitives/spec.md`, `component-styling/spec.md` |
 | `webcompy/ui/headless/_overlay_utils.py`, `webcompy/ui/headless/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/components/_modal.py`, `_drawer.py`, `_dropdown.py`, `_toast.py`, `webcompy/ui/composables/_toast.py` | `ui-overlay/spec.md`, `ui-primitives/spec.md` |
 | `webcompy/ui/headless/_input.py`, `_textarea.py`, `_select.py`, `_checkbox.py`, `_switch.py`, `_radio.py`, `_form_field.py`, `_form_field_context.py`, `_form_utils.py`, `webcompy/ui/components/_input.py`, `_textarea.py`, `_select.py`, `_checkbox.py`, `_switch.py`, `_radio.py`, `_form_field.py` | `ui-form-controls/spec.md`, `ui-primitives/spec.md`, `forms/spec.md`, `elements/spec.md` |
 | `webcompy/ui/headless/_file_utils.py`, `_file_input.py`, `_file_dropzone.py`, `webcompy/ui/components/_file_input.py`, `_file_dropzone.py` | `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`, `file-io/spec.md`, `forms/spec.md` |
 | `webcompy/ui/headless/_dom_id.py`, `_tabs.py`, `_collapse.py`, `_accordion.py`, `_alert.py`, `_progress.py`, `_badge.py`, `_skeleton.py`, `_card.py`, `webcompy/ui/components/_tabs.py`, `_collapse.py`, `_accordion.py`, `_alert.py`, `_progress.py`, `_badge.py`, `_skeleton.py`, `_card.py`, `webcompy/ui/_styles/primitives.css` | `ui-disclosure/spec.md`, `ui-primitives/spec.md`, `transition/spec.md` |
-| `webcompy/ui/code_block/` | `code-block/spec.md`, `syntax-highlight-lexers/spec.md` |
-| `webcompy/template/_css_parser.py`, `webcompy/template/_css_template.py` | `template-engine/spec.md` |
+| `webcompy/ui/code_block/` | `code-block/spec.md`, `syntax-highlight-lexers/spec.md`, `component-styling/spec.md` |
 | `webcompy/template/`, `webcompy/template/_expression.py` | `template-engine/spec.md`, `markdown-document/spec.md` |
 | `webcompy/template/_markdown_default.py` | `template-engine/spec.md`, `markdown-conformance/spec.md` |
 | `webcompy/template/_markdown_for.py` | `template-engine/spec.md` |
 | `tests/conformance/` | `markdown-conformance/spec.md`, `template-engine/spec.md`, `test-execution-paths-invariants/spec.md` |
-| `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `reactive-scoped-style/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
-| `webcompy/components/_css_utils.py` | `components/spec.md`, `reactive-scoped-style/spec.md`, `custom-element-components/spec.md` |
-| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `reactive-scoped-style/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
+| `webcompy/components/` | `components/spec.md`, `composables/spec.md`, `async-rendering/spec.md`, `component-styling/spec.md`, `async-component-setup/spec.md`, `signal-value-transfer/spec.md`, `typed-api-client/spec.md`, `error-handling/spec.md`, `custom-element-components/spec.md` |
+| `webcompy/app/` | `app/spec.md`, `app-lifecycle/spec.md`, `app-config/spec.md`, `render-context/spec.md`, `port-provisioning/spec.md`, `component-styling/spec.md`, `async-rendering/spec.md`, `app-styles/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `loading-screen/spec.md`, `theme-system/spec.md` |
 | `webcompy/elements/` | `elements/spec.md`, `list-reconciliation/spec.md`, `head-vdom/spec.md`, `async-rendering/spec.md`, `client-only/spec.md`, `suspense/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `app-styles/spec.md`, `plugin-script/spec.md`, `port-abstraction/spec.md` |
 | `webcompy/elements/_dsl.py` | `html-dsl/spec.md`, `elements/spec.md` |
 | `webcompy/elements/_tags.py` | `html-dsl/spec.md`, `elements/spec.md` |
@@ -147,7 +145,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/forms/` | `forms/spec.md` |
 | `webcompy/i18n/` | `i18n/spec.md`, `di-injection/spec.md`, `port-abstraction/spec.md`, `reactive/spec.md`, `template-engine/spec.md` |
 | `webcompy/hydration/` | `hydration-data-transfer/spec.md`, `transfer-codec/spec.md`, `signal-value-transfer/spec.md`, `payload-compression/spec.md`, `typed-api-client/spec.md`, `typed-response/spec.md`, `async-rendering/spec.md` |
-| `webcompy/router/` | `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`, `error-handling/spec.md`, `prebuild/spec.md` |
+| `webcompy/router/` | `router/spec.md`, `router-hooks/spec.md`, `router-testing/spec.md`, `component-styling/spec.md`, `error-handling/spec.md`, `prebuild/spec.md` |
 | `webcompy/router/_sub_router.py` | `router/spec.md`, `router-testing/spec.md`, `custom-element-components/spec.md`, `components/spec.md` |
 | `webcompy/router/_scroll.py` | `scroll-restoration/spec.md` |
 | `webcompy/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-contracts/spec.md`, `rpc-middleware/spec.md` |
@@ -175,7 +173,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_server/_static_route.py`, `webcompy_server/_prebuild.py`, `webcompy_server/_asgi.py` | `prebuild/spec.md`, `asgi-embed/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `server-fetch-asgi/spec.md`, `pwa/spec.md`, `app-config/spec.md`, `web-workers/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md` |
 | `runtime/`, `webcompy_server/_runtime/` | `ts-runtime/spec.md`, `loading-screen/spec.md`, `release-process-invariants/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy_server/_runtime_assets.py` | `ts-runtime/spec.md`, `prebuild/spec.md`, `pwa/spec.md`, `cli/spec.md` |
-| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture-invariants/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md`, `single-file-html-output/spec.md` |
+| `webcompy_server/_context.py`, `webcompy_server/_html.py`, `webcompy_server/_teleport_emission.py` | `teleport/spec.md`, `virtual-dom/spec.md`, `elements/spec.md`, `async-scheduler/spec.md`, `app-lifecycle/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `cli/spec.md`, `prebuild/spec.md`, `resource-port/spec.md`, `css-architecture-invariants/spec.md`, `component-styling/spec.md`, `head-vdom/spec.md`, `plugin-script/spec.md`, `plugin-system/spec.md`, `ts-runtime/spec.md`, `web-workers/spec.md`, `server-fetch-asgi/spec.md`, `single-file-html-output/spec.md` |
 | `webcompy_server/contrib/` | `typed-response/spec.md`, `plugin-system/spec.md` |
 | `webcompy_server/rpc/` | `json-rpc/spec.md`, `rpc-websocket/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
 | `webcompy_server/rpc/_dispatcher.py` | `json-rpc/spec.md`, `rpc-streaming/spec.md`, `rpc-middleware/spec.md`, `di-injection/spec.md` |
@@ -231,7 +229,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `reactive-invariants` | Permanent epoch/dirty discipline and edge-active snapshot invariants |
 | `effect` | Side-effecting functions with automatic reactive dependency tracking |
 | `effect-testing` | Verification specification tracing every requirement in `effect` to deterministic tier-3 pass criteria |
-| `components` | Component definition styles, props, slots, scoped CSS, lifecycle |
+| `components` | Component definition styles, props, slots, `cls` / `display=` styling hooks, critical CSS integration, lifecycle |
 | `components-testing` | Verification specification tracing every requirement in `components` to deterministic tier-1/tier-2 pass criteria |
 | `custom-element-components` | Named Light DOM custom elements (`BrowserCustomElementPort`): wrapper boundaries, multiple roots, document-connection hooks, observed attributes, non-`eval` registration (`Reflect.construct`), synchronous boot-conflict detection, hydration ordering |
 | `custom-element-components-testing` | Verification specification tracing every requirement in `custom-element-components` to deterministic tier-1/tier-2 pass criteria |
@@ -347,11 +345,11 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `loading-screen-testing` | Verification specification tracing every requirement in `loading-screen` to deterministic pass criteria |
 | `ts-runtime` | TypeScript runtime (`runtime/`): 3-pass Vite single-file bundles committed under `webcompy_server/_runtime/` with SHA-256 manifest, immutable `/_webcompy-runtime/` serving, direct Pyodide loader with parallel `loadAsset`, `#wc-pre-paint` manifest + synchronous `pre-paint.<hash>.js`, eval-free `defineCustomElement` host bridge, `WorkerHost` + `worker-entry.<hash>.js` with built-in `"executor"` role and `runtime: "js"` extension hook, and Strict CSP compatibility |
 | `ts-runtime-testing` | Verification specification tracing every requirement in `ts-runtime` to deterministic pass criteria |
-| `reactive-scoped-style` | Per-component reactive scoped style via dedicated style element |
-| `reactive-scoped-style-testing` | Verification specification tracing every requirement in `reactive-scoped-style` to deterministic pass criteria |
+| `component-styling` | Unified pure-Python CSS authoring (`webcompy.css`: `css`, `css.raw`, `StyleSheet`, `GlobalStyleSheet`, `keyframes`), recursive `ClassValue`/`cls` hooks, per-`RenderContext` critical CSS, reactive CSS custom properties, and `display=` host rules |
+| `component-styling-testing` | Verification specification tracing every requirement in `component-styling` to deterministic tier-1 pass criteria |
 | `app-styles` | App-level reactive style injection via unlayered dynamic styles and declarative zero-JS pre-paint variants (`PrePaintStyle`, `pre_paint_vars`, `use_pre_paint_style`) rendered via `#wc-pre-paint` JSON + synchronous `pre-paint.<hash>.js` |
 | `app-styles-testing` | Verification specification tracing every requirement in `app-styles` to deterministic pass criteria |
-| `css-architecture-invariants` | Fixed CSS `@layer` order (`reset, tokens, components, prose, webcompy-scope`), layered reset/components/code-block stylesheets, unlayered dynamic styles, and layer-declaration placement before scoped styles (external `index.css` link or single-file inline `<style data-webcompy-index-css>`) |
+| `css-architecture-invariants` | Fixed six-layer CSS order (`reset, tokens, layout, components, prose, app`), layered reset/components/code-block stylesheets, `webcompy.css` rules wrapped in `app`, unlayered dynamic styles, and layer-declaration placement before layered rules (external `index.css` link or single-file inline `<style data-webcompy-index-css>`) |
 | `design-tokens` | Light/dark CSS custom property token system (`tokens.css` / `_tokens.py`), WCAG 2.1 AA contrast, `:root` `color-scheme` and native form control defaults |
 | `design-tokens-testing` | Verification specification tracing every requirement in `design-tokens` to deterministic pass criteria |
 | `theme-system` | Reactive `ThemeManager`, explicit `color-scheme` declarations, `webcompy-theme` cookie persistence with synchronous pre-paint resolution, and static/SSG theme hydration parity |
@@ -404,7 +402,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `api-docstrings-invariants` | Docstring coverage and Google-style structure for public interfaces of all six published packages; ban on OpenSpec artifact references in docstrings and comments; stdlib-only strict checker with migration baseline (`scripts/check-docstrings.py`); same-PR docstring-implementation sync with must-fix inconsistency blocking approval |
 | `code-block` | `CodeBlock` component rendering syntax-highlighted code as framework-managed token spans (direct children of `<code>`, wrapper-free static token batching, and zero-signal `DomNodeRef` copy button updates), plus the `highlight()` HTML-string API with dual `tok-*`/Pygments classes |
 | `code-block-testing` | Verification specification tracing every requirement in `code-block` to deterministic pass criteria |
-| `ui-primitives` | Two-layer first-party UI components: headless contract (behavior-only with structural CSS, `data-state` vocabularies, `class_name` pass-through), themed composition with token-based defaults, three import paths, stylesheet delivery through `/_webcompy-ui/`, and the Spinner pair |
+| `ui-primitives` | Two-layer first-party UI components: headless contract (behavior-only with structural CSS, `data-state` vocabularies, `cls` / `cls_*` `ClassValue` pass-through rejecting legacy class-name props), themed composition with token-based defaults, three import paths, stylesheet delivery through `/_webcompy-ui/`, and the Spinner pair |
 | `ui-primitives-testing` | Verification specification tracing every requirement in `ui-primitives` to deterministic pass criteria |
 | `ui-composables` | Theme composable (`use_theme()` returning `(Signal[Theme], ThemeController)`) under `webcompy.ui.composables` |
 | `ui-composables-testing` | Verification specification tracing every requirement in `ui-composables` to deterministic pass criteria |
@@ -440,7 +438,7 @@ Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<N
 | :--- | :--- | :--- |
 | W1 | Invariants, Test Harness & Docs/Demo | `ARCH`, `PKGTOP`, `CSSARCH`, `DOCSTR`, `RELEASE`, `DOCREF`, `TESTPATH`, `TESTMOD`, `E2ETEST`, `BHARNESS`, `BDUALRUN`, `BPROBES`, `DOCSSITE`, `DOCSAPI`, `DOCSLLMS`, `DOCSE2E`, `DEMOISO` |
 | W2 | Core, Ports & TS Runtime | `APP`, `CONFIG`, `PROJCFG`, `LIFECYCLE`, `CTX`, `DI`, `PORT`, `PORTPROV`, `RESPORT`, `BAPI`, `ERR`, `PLUGIN`, `PLGSCR`, `ASYNC`, `ASCHED`, `WORKER`, `TSRT` |
-| W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `RVIEW`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS` |
+| W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `RVIEW`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS`, `CSSSTYLE` |
 | W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
 | W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `SSEPARSE`, `WS`, `TAPI`, `TREAL`, `TRESP`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
 | W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER` |

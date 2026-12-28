@@ -1,13 +1,18 @@
 """Overlay components E2E page."""
 
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
 from webcompy.ui.composables import use_toast
+
+
+class OverlayPageStyles(StyleSheet):
+    modal_panel: ClassVar[Any] = {"padding": "1rem"}
 
 
 @define_component()
@@ -54,7 +59,12 @@ def OverlayPage(context: ComponentContext[RouterContext]):
         html.H2({}, "Overlay Tests"),
         html.BUTTON({"data-testid": "open-modal", "@click": _open_modal}, "Open Modal"),
         Modal(
-            {"open": modal_open, "on_close": _close_modal, "aria_label": "Test modal"},
+            {
+                "open": modal_open,
+                "on_close": _close_modal,
+                "aria_label": "Test modal",
+                "cls_panel": OverlayPageStyles.modal_panel,
+            },
             slots={
                 "default": lambda: html.DIV(
                     {"data-testid": "modal-content"},
@@ -123,8 +133,3 @@ def OverlayPage(context: ComponentContext[RouterContext]):
         ToastHost({"toasts": toast_state.toasts, "on_dismiss": toast_state.dismiss, "on_remove": toast_state._remove}),
         html.DIV({"data-testid": "outside-area", "style": "height:100px;background:#eee;"}, "Outside"),
     )
-
-
-OverlayPage.scoped_style = {
-    " .webcompy-modal-panel": {"padding": "1rem"},
-}

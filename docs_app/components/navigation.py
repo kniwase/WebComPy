@@ -1,6 +1,7 @@
-from typing import Any, TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
+from webcompy.css import StyleSheet
 from webcompy.di import InjectionError, inject
 from webcompy.elements import button, div, hr, li, nav, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY
@@ -32,7 +33,105 @@ class Page(_PageRequired, total=False):
     groups: list[_NavGroup]
 
 
-@define_component()
+class DocsNavbarStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".navbar": {
+            "display": "flex",
+            "align-items": "center",
+            "justify-content": "space-between",
+            "padding": "var(--space-3) var(--space-5)",
+            "background-color": "var(--color-bg)",
+            "border-bottom": "1px solid var(--color-border)",
+            "box-shadow": "var(--shadow-sm)",
+            "position": "relative",
+        },
+        ".navbar-inner": {
+            "display": "flex",
+            "align-items": "center",
+            "justify-content": "space-between",
+            "width": "100%",
+            "max-width": "1200px",
+            "margin": "0 auto",
+        },
+        ".navbar-brand": {
+            "font-size": "var(--font-size-xl)",
+            "font-weight": "700",
+            "color": "var(--color-fg)",
+            "margin-right": "var(--space-6)",
+            "letter-spacing": "-0.02em",
+            "text-decoration": "none",
+        },
+        ".navbar-right": {"display": "flex", "align-items": "center", "gap": "var(--space-3)", "margin-left": "auto"},
+        ".navbar-mobile-toggle": {
+            "display": "none",
+            "align-items": "center",
+            "justify-content": "center",
+            "background": "none",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "padding": "0",
+            "width": "2.25rem",
+            "height": "2.25rem",
+            "font-size": "var(--font-size-lg)",
+            "cursor": "pointer",
+            "color": "var(--color-fg)",
+            "transition": "background-color 0.2s ease",
+            "text-align": "center",
+            "line-height": "1",
+        },
+        ".navbar-mobile-toggle:hover": {"background-color": "var(--color-bg-elevated)"},
+        ".navbar-mobile-toggle:focus-visible": {"outline": "2px solid var(--color-accent)", "outline-offset": "2px"},
+        ".navbar-list": {
+            "display": "flex",
+            "list-style": "none",
+            "margin": "0",
+            "padding": "0",
+            "gap": "var(--space-1)",
+            "align-items": "center",
+        },
+        ".navbar-item": {"position": "relative"},
+        ".navbar-item-dropdown": {"position": "relative"},
+        ".navbar-list a": {
+            "display": "block",
+            "padding": "var(--space-2)",
+            "text-decoration": "none",
+            "color": "var(--color-fg)",
+            "font-size": "var(--font-size-base)",
+            "font-weight": "500",
+            "cursor": "pointer",
+            "border-radius": "var(--radius-sm)",
+            "transition": "background-color 0.15s ease, color 0.15s ease",
+        },
+        ".navbar-list a:hover": {"background-color": "var(--color-bg-elevated)", "color": "var(--color-fg)"},
+        ".navbar-list a[aria-expanded='true']": {"background-color": "var(--color-bg-elevated)"},
+        "@media (max-width: 768px)": {
+            ".navbar-inner": {"flex-wrap": "wrap"},
+            ".navbar-brand": {"order": "1"},
+            ".navbar-right": {"order": "2"},
+            ".navbar-mobile-toggle": {"display": "inline-flex"},
+            ".navbar-nav": {"display": "none"},
+            ".navbar-nav.open": {"display": "contents"},
+            ".navbar-list": {
+                "flex-direction": "column",
+                "position": "absolute",
+                "top": "calc(100% + 1px)",
+                "left": "0",
+                "right": "0",
+                "background-color": "var(--color-bg)",
+                "border-bottom": "1px solid var(--color-border)",
+                "border-top": "1px solid var(--color-border)",
+                "padding": "var(--space-3) var(--space-5)",
+                "gap": "0",
+                "box-shadow": "var(--shadow-md)",
+                "z-index": "999",
+            },
+            "& .navbar-item, & .navbar-item-dropdown": {"width": "100%"},
+            ".navbar-list a": {"padding": "var(--space-3) 0", "border-radius": "0"},
+        },
+    }
+
+
+@define_component(cls=DocsNavbarStyles.root)
 def DocsNavbar(context: ComponentContext[list[Page]]):
     _open_states: dict[int, Signal[bool]] = {}
     _mobile_open = use_state(lambda: False)
@@ -127,8 +226,8 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
                 Dropdown(
                     open=_get_state(idx),
                     on_close=lambda idx=idx: _close_one(idx),
-                    class_trigger="navbar-dropdown-toggle",
-                    class_menu="navbar-dropdown",
+                    cls_trigger="navbar-dropdown-toggle",
+                    cls_menu="navbar-dropdown",
                     render_closed=True,
                     align="end",
                 )[
@@ -149,7 +248,7 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
         div(cls="navbar-inner")[
             RouterLink(
                 to="/",
-                attrs={"class": "navbar-brand"},
+                cls="navbar-brand",
                 active_class="",
                 on_click=lambda _ev: _close_all(),
             )["WebComPy"],
@@ -171,136 +270,3 @@ def DocsNavbar(context: ComponentContext[list[Page]]):
             ],
         ]
     ]
-
-
-DocsNavbar.scoped_style = {
-    " .navbar": {
-        "display": "flex",
-        "align-items": "center",
-        "justify-content": "space-between",
-        "padding": "var(--space-3) var(--space-5)",
-        "background-color": "var(--color-bg)",
-        "border-bottom": "1px solid var(--color-border)",
-        "box-shadow": "var(--shadow-sm)",
-        "position": "relative",
-    },
-    " .navbar-inner": {
-        "display": "flex",
-        "align-items": "center",
-        "justify-content": "space-between",
-        "width": "100%",
-        "max-width": "1200px",
-        "margin": "0 auto",
-    },
-    " .navbar-brand": {
-        "font-size": "var(--font-size-xl)",
-        "font-weight": "700",
-        "color": "var(--color-fg)",
-        "margin-right": "var(--space-6)",
-        "letter-spacing": "-0.02em",
-        "text-decoration": "none",
-    },
-    " .navbar-right": {
-        "display": "flex",
-        "align-items": "center",
-        "gap": "var(--space-3)",
-        "margin-left": "auto",
-    },
-    " .navbar-mobile-toggle": {
-        "display": "none",
-        "align-items": "center",
-        "justify-content": "center",
-        "background": "none",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "padding": "0",
-        "width": "2.25rem",
-        "height": "2.25rem",
-        "font-size": "var(--font-size-lg)",
-        "cursor": "pointer",
-        "color": "var(--color-fg)",
-        "transition": "background-color 0.2s ease",
-        "text-align": "center",
-        "line-height": "1",
-    },
-    " .navbar-mobile-toggle:hover": {
-        "background-color": "var(--color-bg-elevated)",
-    },
-    " .navbar-mobile-toggle:focus-visible": {
-        "outline": "2px solid var(--color-accent)",
-        "outline-offset": "2px",
-    },
-    " .navbar-list": {
-        "display": "flex",
-        "list-style": "none",
-        "margin": "0",
-        "padding": "0",
-        "gap": "var(--space-1)",
-        "align-items": "center",
-    },
-    " .navbar-item": {
-        "position": "relative",
-    },
-    " .navbar-item-dropdown": {
-        "position": "relative",
-    },
-    " .navbar-list a": {
-        "display": "block",
-        "padding": "var(--space-2)",
-        "text-decoration": "none",
-        "color": "var(--color-fg)",
-        "font-size": "var(--font-size-base)",
-        "font-weight": "500",
-        "cursor": "pointer",
-        "border-radius": "var(--radius-sm)",
-        "transition": "background-color 0.15s ease, color 0.15s ease",
-    },
-    " .navbar-list a:hover": {
-        "background-color": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-    },
-    " .navbar-list a[aria-expanded='true']": {
-        "background-color": "var(--color-bg-elevated)",
-    },
-    " @media (max-width: 768px)": {
-        " .navbar-inner": {
-            "flex-wrap": "wrap",
-        },
-        " .navbar-brand": {
-            "order": "1",
-        },
-        " .navbar-right": {
-            "order": "2",
-        },
-        " .navbar-mobile-toggle": {
-            "display": "inline-flex",
-        },
-        " .navbar-nav": {
-            "display": "none",
-        },
-        " .navbar-nav.open": {
-            "display": "contents",
-        },
-        " .navbar-list": {
-            "flex-direction": "column",
-            "position": "absolute",
-            "top": "calc(100% + 1px)",
-            "left": "0",
-            "right": "0",
-            "background-color": "var(--color-bg)",
-            "border-bottom": "1px solid var(--color-border)",
-            "border-top": "1px solid var(--color-border)",
-            "padding": "var(--space-3) var(--space-5)",
-            "gap": "0",
-            "box-shadow": "var(--shadow-md)",
-            "z-index": "999",
-        },
-        " .navbar-item,  .navbar-item-dropdown": {
-            "width": "100%",
-        },
-        " .navbar-list a": {
-            "padding": "var(--space-3) 0",
-            "border-radius": "0",
-        },
-    },
-}

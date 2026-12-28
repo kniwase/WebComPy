@@ -6,7 +6,9 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._modal import Modal as HeadlessModal
 from webcompy.ui.headless._modal import ModalProps as HeadlessModalProps
 
@@ -21,13 +23,9 @@ class ModalProps(TypedDict, total=False):
     close_on_backdrop: bool
     close_on_escape: bool
     transition_name: str | None
-    class_name: str
-    class_backdrop: str
-    class_panel: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_backdrop: ClassValue
+    cls_panel: ClassValue
 
 
 @define_component(custom_element_name="webcompy-modal")
@@ -42,6 +40,7 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessModalProps = {
         "open": props.get("open", False),
         "aria_label": props.get("aria_label", ""),
@@ -49,9 +48,9 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
         "close_on_backdrop": props.get("close_on_backdrop", True),
         "close_on_escape": props.get("close_on_escape", True),
         "transition_name": props.get("transition_name", "webcompy-modal"),
-        "class_name": _compose_class("webcompy-modal", props.get("class_name", "")),
-        "class_backdrop": _compose_class("webcompy-modal-backdrop", props.get("class_backdrop", "")),
-        "class_panel": _compose_class("webcompy-modal-panel", props.get("class_panel", "")),
+        "cls": cls_attr("webcompy-modal", props.get("cls", None)),
+        "cls_backdrop": cls_attr("webcompy-modal-backdrop", props.get("cls_backdrop", None)),
+        "cls_panel": cls_attr("webcompy-modal-panel", props.get("cls_panel", None)),
     }
     if (on_close := props.get("on_close")) is not None:
         headless_props["on_close"] = on_close

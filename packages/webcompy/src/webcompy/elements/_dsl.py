@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast, overload
 
 from webcompy.elements.typealias._element_property import (
     AttrValue,
@@ -21,6 +21,11 @@ if TYPE_CHECKING:
     from webcompy.signal._computed import _OwnedComputed
 
 NodeGenerator = Callable[[], ElementChildren]
+
+ClassValue: TypeAlias = (
+    str | SignalBase[Any] | Sequence["ClassValue"] | Mapping[str, bool | SignalBase[bool]] | Literal[False] | None
+)
+"""Recursive class attribute value accepted by ``cls`` attributes and styling hooks."""
 
 VOID_TAG_NAMES: frozenset[str] = frozenset(
     {
@@ -124,93 +129,187 @@ def _resolve_owned_computed(value: Any, inner_owned: list[_OwnedComputed[Any]]) 
     return value
 
 
-def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None]:
-    from webcompy.signal._computed import _OwnedComputed
+def _normalize_cls_node(raw: Any, refs: list[Any]) -> tuple[tuple[Any, ...], bool]:
+    from webcompy.css._class import CssClass
 
-    if raw_cls is None or raw_cls is False:
-        return None, None
-    if isinstance(raw_cls, (str, SignalBase)):
-        return raw_cls, None
-    if isinstance(raw_cls, (list, tuple)):
-        items = tuple(raw_cls)
+    if raw is None or raw is False:
+        return ("static", ()), False
+    if raw is True:
+        raise TypeError("cls cannot be boolean True")
+    if isinstance(raw, CssClass):
+        if raw:
+            refs.append(raw)
+        return ("static", tuple(raw.split())), False
+    if isinstance(raw, str):
+        return ("static", tuple(raw.split())), False
+    if isinstance(raw, SignalBase):
+        return ("signal", raw), True
+    if isinstance(raw, (list, tuple)):
+        children: list[tuple[Any, ...]] = []
         has_signal = False
-        for item in items:
-            if item is None or item is False:
-                continue
-            if isinstance(item, SignalBase):
-                has_signal = True
-            elif not isinstance(item, str):
-                raise TypeError(
-                    f"cls sequence items must be str, SignalBase, None, or False (got {type(item).__name__})"
-                )
-        if not has_signal:
-            seen: dict[str, None] = {}
-            for item in items:
-                if isinstance(item, str):
-                    _append_tokens(item, seen)
-            return (" ".join(seen), None) if seen else (None, None)
-
-        def _make_list_computed() -> Any:
-            inner_owned: list[_OwnedComputed[Any]] = []
-            frozen_items = tuple(_resolve_owned_computed(item, inner_owned) for item in items)
-
-            def _eval() -> str | bool:
-                tokens: dict[str, None] = {}
-                for entry in frozen_items:
-                    val = entry.value if isinstance(entry, SignalBase) else entry
-                    if val is None or val is False:
-                        continue
-                    if val is True or not isinstance(val, str):
-                        raise TypeError(
-                            f"Reactive cls sequence item must resolve to str, None, or False (got {type(val).__name__})"
-                        )
-                    _append_tokens(val, tokens)
-                return " ".join(tokens) if tokens else False
-
-            outer: Any = _OwnedComputed(_eval)
-            if inner_owned:
-                outer._inner_owned = tuple(inner_owned)
-            return outer
-
-        return None, _make_list_computed
-    if isinstance(raw_cls, dict):
-        entries = tuple(raw_cls.items())
+        for item in raw:
+            child, child_has_signal = _normalize_cls_node(item, refs)
+            children.append(child)
+            has_signal = has_signal or child_has_signal
+        return ("seq", tuple(children)), has_signal
+    if isinstance(raw, Mapping):
+        entries: list[tuple[str, Any]] = []
         has_signal = False
-        for key, pred in entries:
+        for key, pred in raw.items():
             if not isinstance(key, str):
                 raise TypeError(f"cls dict keys must be str (got {type(key).__name__})")
+            if isinstance(key, CssClass) and (isinstance(pred, SignalBase) or pred):
+                refs.append(key)
             if isinstance(pred, SignalBase):
                 has_signal = True
             elif not isinstance(pred, bool):
                 raise TypeError(f"cls dict values must be bool or SignalBase[bool] (got {type(pred).__name__})")
-        if not has_signal:
-            seen = {}
-            for key, pred in entries:
-                if pred:
-                    _append_tokens(key, seen)
-            return (" ".join(seen), None) if seen else (None, None)
+            entries.append((key, pred))
+        return ("map", tuple(entries)), has_signal
+    raise TypeError(f"Unsupported cls value type: {type(raw).__name__}")
 
-        def _make_dict_computed() -> Any:
-            inner_owned: list[_OwnedComputed[Any]] = []
-            frozen_entries = tuple((key, _resolve_owned_computed(pred, inner_owned)) for key, pred in entries)
 
-            def _eval() -> str | bool:
-                tokens: dict[str, None] = {}
-                for key, pred in frozen_entries:
-                    active = pred.value if isinstance(pred, SignalBase) else pred
-                    if not isinstance(active, bool):
-                        raise TypeError(f"Reactive cls dict values must resolve to bool (got {type(active).__name__})")
-                    if active:
-                        _append_tokens(key, tokens)
-                return " ".join(tokens) if tokens else False
+def _append_cls_tokens(value: str, tokens: dict[str, None]) -> None:
+    for token in value.split():
+        tokens[token] = None
 
-            outer: Any = _OwnedComputed(_eval)
-            if inner_owned:
-                outer._inner_owned = tuple(inner_owned)
-            return outer
 
-        return None, _make_dict_computed
-    raise TypeError(f"Unsupported cls value type: {type(raw_cls).__name__}")
+def _eval_static_cls_node(node: tuple[Any, ...], tokens: dict[str, None]) -> None:
+    kind = node[0]
+    if kind == "static":
+        for token in node[1]:
+            tokens[token] = None
+    elif kind == "seq":
+        for child in node[1]:
+            _eval_static_cls_node(child, tokens)
+    elif kind == "map":
+        for key, pred in node[1]:
+            if pred:
+                _append_cls_tokens(key, tokens)
+
+
+def _eval_runtime_cls_node(node: tuple[Any, ...], tokens: dict[str, None]) -> None:
+    from webcompy.css._class import CssClass
+    from webcompy.css._collector import _record_css_class
+
+    kind = node[0]
+    if kind == "static":
+        for token in node[1]:
+            tokens[token] = None
+    elif kind == "seq":
+        for child in node[1]:
+            _eval_runtime_cls_node(child, tokens)
+    elif kind == "signal":
+        value = node[1].value
+        if value is None or value is False or value == "":
+            return
+        if isinstance(value, bool) or not isinstance(value, str):
+            raise TypeError(f"cls signal must resolve to str, None, or False (got {type(value).__name__})")
+        if isinstance(value, CssClass):
+            _record_css_class(value)
+        _append_cls_tokens(value, tokens)
+    elif kind == "map":
+        for key, pred in node[1]:
+            active = pred.value if isinstance(pred, SignalBase) else pred
+            if not isinstance(active, bool):
+                raise TypeError(f"cls dict predicates must resolve to bool (got {type(active).__name__})")
+            if active:
+                if isinstance(key, CssClass):
+                    _record_css_class(key)
+                _append_cls_tokens(key, tokens)
+
+
+def _freeze_cls_node(node: tuple[Any, ...], inner_owned: list[Any]) -> tuple[Any, ...]:
+    kind = node[0]
+    if kind == "signal":
+        return ("signal", _resolve_owned_computed(node[1], inner_owned))
+    if kind == "seq":
+        return ("seq", tuple(_freeze_cls_node(child, inner_owned) for child in node[1]))
+    if kind == "map":
+        return ("map", tuple((key, _resolve_owned_computed(pred, inner_owned)) for key, pred in node[1]))
+    return node
+
+
+def _dedup_refs(refs: list[Any]) -> tuple[Any, ...]:
+    unique_refs: list[Any] = []
+    seen_refs: set[str] = set()
+    for ref in refs:
+        token = str(ref)
+        if token not in seen_refs:
+            seen_refs.add(token)
+            unique_refs.append(ref)
+    return tuple(unique_refs)
+
+
+def _compile_cls_value(raw_cls: Any) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...]]:
+    from webcompy.signal._computed import _OwnedComputed
+
+    refs: list[Any] = []
+    node, has_signal = _normalize_cls_node(raw_cls, refs)
+    refs_tuple = _dedup_refs(refs)
+    if not has_signal:
+        tokens: dict[str, None] = {}
+        _eval_static_cls_node(node, tokens)
+        if not tokens:
+            return None, None, refs_tuple
+        return " ".join(tokens), None, refs_tuple
+
+    def _make_computed() -> Any:
+        inner_owned: list[Any] = []
+        frozen = _freeze_cls_node(node, inner_owned)
+
+        def _eval() -> str | bool:
+            tokens: dict[str, None] = {}
+            _eval_runtime_cls_node(frozen, tokens)
+            return " ".join(tokens) if tokens else False
+
+        outer: Any = _OwnedComputed(_eval)
+        if inner_owned:
+            outer._inner_owned = tuple(inner_owned)
+        return outer
+
+    return None, _make_computed, refs_tuple
+
+
+def _compile_cls_attr(prefix: str, value: Any) -> Any:
+    raw: Any = [prefix, value] if prefix else value
+    static_cls, factory, refs = _compile_cls_value(raw)
+    if refs:
+        from webcompy.css._collector import _record_css_refs
+
+        _record_css_refs(refs)
+    if factory is not None:
+        return factory()
+    return static_cls
+
+
+def _compile_static_cls_value(raw_cls: Any) -> tuple[Any, tuple[Any, ...]]:
+    static_cls, factory, refs = _compile_cls_value(raw_cls)
+    if factory is not None:
+        raise TypeError("cls must be a static ClassValue without SignalBase values")
+    return static_cls, refs
+
+
+def _compile_cls_evaluator(
+    raw_cls: Any,
+) -> tuple[Any, Callable[[], Any] | None, tuple[Any, ...], tuple[_OwnedComputed[Any], ...]]:
+    refs: list[Any] = []
+    node, has_signal = _normalize_cls_node(raw_cls, refs)
+    refs_tuple = _dedup_refs(refs)
+    inner_owned: list[_OwnedComputed[Any]] = []
+    if not has_signal:
+        tokens: dict[str, None] = {}
+        _eval_static_cls_node(node, tokens)
+        return (" ".join(tokens) if tokens else None), None, refs_tuple, tuple(inner_owned)
+
+    frozen = _freeze_cls_node(node, inner_owned)
+
+    def _eval() -> str | bool:
+        tokens: dict[str, None] = {}
+        _eval_runtime_cls_node(frozen, tokens)
+        return " ".join(tokens) if tokens else False
+
+    return None, _eval, refs_tuple, tuple(inner_owned)
 
 
 def _normalize_css_prop(name: str) -> str:
@@ -382,8 +481,13 @@ def _build_element_from_config(
     attrs = dict(config.attrs)
     deferred_computed_attrs: dict[str, Callable[[], Any]] = {}
 
+    cls_refs: tuple[Any, ...] = ()
     if config.has_cls:
-        static_cls, cls_factory = _compile_cls_value(config.raw_cls)
+        static_cls, cls_factory, cls_refs = _compile_cls_value(config.raw_cls)
+        if cls_refs:
+            from webcompy.css._collector import _record_css_refs
+
+            _record_css_refs(cls_refs)
         if cls_factory is not None:
             deferred_computed_attrs["class"] = cls_factory
         elif static_cls is not None:
@@ -416,7 +520,7 @@ def _build_element_from_config(
         has_children=has_children,
         raw_children=tuple(children),
     )
-    return Element(
+    element = Element(
         cast("HtmlTags", config.tag_name),
         attrs,
         dict(config.events),
@@ -428,6 +532,8 @@ def _build_element_from_config(
         _defer_bind_computed=True,
         _key=config.key,
     )
+    element._pending_css_refs = cls_refs
+    return element
 
 
 def _flatten_children(raw: Any, *, allow_slot_entry: bool = False) -> list[Any]:
@@ -726,6 +832,7 @@ def slot(
 
 __all__ = [
     "VOID_TAG_NAMES",
+    "ClassValue",
     "ElementFactory",
     "SlotEntry",
     "slot",

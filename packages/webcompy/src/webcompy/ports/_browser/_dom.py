@@ -45,15 +45,13 @@ class BrowserDOMPort(DOMPort):
             if single_text:
                 node.textContent = single_text
             return node
-        effective_cid = "" if "webcompy-component" in attrs else belonging_component
-        cid_attr = f"webcompy-cid-{effective_cid}" if effective_cid else ""
-        cache_key = (static_spec.spec_id, effective_cid)
+        cache_key = (static_spec.spec_id, "")
         tpl = self._static_template_cache.get(cache_key)
         if tpl is not None:
             self._static_template_cache.move_to_end(cache_key)
         else:
-            inner_html = static_spec.render_inner_html(effective_cid)
-            full_html = f'<{tag} {cid_attr}="">{inner_html}</{tag}>' if cid_attr else f"<{tag}>{inner_html}</{tag}>"
+            inner_html = static_spec.render_inner_html("")
+            full_html = f"<{tag}>{inner_html}</{tag}>"
             tpl = self._browser.document.createElement("template")
             tpl.innerHTML = full_html
             if len(full_html) <= _STATIC_TEMPLATE_MAX_HTML_CHARS:
@@ -62,7 +60,7 @@ class BrowserDOMPort(DOMPort):
                     self._static_template_cache.popitem(last=False)
         node = tpl.content.firstChild.cloneNode(True)
         for name, value in attrs.items():
-            if value is not None and name != cid_attr:
+            if value is not None:
                 node.setAttribute(name, value)
         return node
 

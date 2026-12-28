@@ -8,12 +8,13 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import Teleport, Transition
+from webcompy.elements import ClassValue, Teleport, Transition
 from webcompy.elements.raw import create_element
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import set_active_consumer
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._overlay_utils import (
     _get_document_active_element,
     _resolve_port,
@@ -35,18 +36,14 @@ class ModalProps(TypedDict, total=False):
     close_on_backdrop: bool
     close_on_escape: bool
     transition_name: str | None
-    class_name: str
-    class_backdrop: str
-    class_panel: str
+    cls: ClassValue
+    cls_backdrop: ClassValue
+    cls_panel: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-modal"
 _BACKDROP_CLASS = "webcompy-headless-modal-backdrop"
 _PANEL_CLASS = "webcompy-headless-modal-panel"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-modal")
@@ -67,6 +64,7 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     open_raw = props.get("open", False)
     on_close = props.get("on_close")
     aria_label = props.get("aria_label", "")
@@ -74,9 +72,9 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
     close_on_backdrop = props.get("close_on_backdrop", True)
     close_on_escape = props.get("close_on_escape", True)
     transition_name = props.get("transition_name")
-    class_name = props.get("class_name", "")
-    class_backdrop = props.get("class_backdrop", "")
-    class_panel = props.get("class_panel", "")
+    cls_value = props.get("cls", None)
+    cls_backdrop = props.get("cls_backdrop", None)
+    cls_panel = props.get("cls_panel", None)
 
     panel_id = overlay_dom_id("modal-panel", context)
     backdrop_id = overlay_dom_id("modal-backdrop", context)
@@ -278,9 +276,9 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
     _register_before_destroy_chained(_on_destroy)
 
     def _build_container() -> Any:
-        backdrop = create_element("div", {"class": _compose_class(_BACKDROP_CLASS, class_backdrop), "id": backdrop_id})
+        backdrop = create_element("div", {"class": cls_attr(_BACKDROP_CLASS, cls_backdrop), "id": backdrop_id})
         panel_attrs: dict[str, Any] = {
-            "class": _compose_class(_PANEL_CLASS, class_panel),
+            "class": cls_attr(_PANEL_CLASS, cls_panel),
             "id": panel_id,
             "data-state": "open",
         }
@@ -297,7 +295,7 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
                 children.append(inner)
         panel = create_element("div", panel_attrs, *children)
         container_attrs: dict[str, Any] = {
-            "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+            "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
             "role": "dialog",
             "aria-modal": "true",
             "data-state": "open",
@@ -336,6 +334,3 @@ def Modal(context: ComponentContext[ModalProps]) -> Any:
         content3: Any = Transition({"name": transition_name}, lambda: inner)
         return Teleport({"to": "body"}, content3)
     return Teleport({"to": "body"}, inner)
-
-
-Modal.scoped_style = {}

@@ -6,9 +6,10 @@ Components are the primary abstraction for building UIs. A component encapsulate
 
 WebComPy uses function-style components defined with `@define_component`. A setup function receives a `ComponentContext` and returns an element tree. Standalone lifecycle decorators (`@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`) register hooks without requiring explicit context access. Composables like `use_async_result` and `use_async` encapsulate stateful logic for reuse across components.
 
-Components also provide scoped CSS to prevent styles from leaking between unrelated parts of the UI, and document head management so that each page component can declare its own title and meta tags.
+Components also provide recursive `cls` / `ClassValue` styling hooks, `display=` zero-specificity host rules, and `webcompy.css` declarative/utility styling collected into per-`RenderContext` critical CSS, plus document head management so that each page component can declare its own title and meta tags.
 
 **What WebComPy does not yet provide:** Component IDs are generated via MD5 hash, which is not collision-proof for very large applications.
+
 ## Requirements
 
 ### Requirement: Components shall be defined as reusable, self-contained units [REQ-COMP-001]
@@ -56,127 +57,6 @@ A parent SHALL pass data by calling a component with props; the child's setup SH
 
 - **WHEN** no content is provided for the `"header"` slot
 - **THEN** the fallback result SHALL be rendered
-
-### Requirement: Scoped CSS shall prevent style leakage between components [REQ-COMP-004]
-
-- **Boundary**: `api`
-
-Assigning `scoped_style` SHALL scope every selector with `[webcompy-cid-{cid}]` and SHALL mark the component root with `webcompy-cid-{cid}`. Component IDs are derived by MD5 hashing the component name, so styles apply only inside that component.
-
-#### Scenario: [API] Defining scoped styles
-
-- **WHEN** a developer sets `scoped_style = {".btn": {"color": "red"}}`
-- **THEN** the generated CSS SHALL be `.btn[webcompy-cid-{cid}] { color: red; }`
-- **AND** the component's root element SHALL carry the `webcompy-cid-{cid}` attribute
-- **AND** the `.btn` rule SHALL NOT apply to `.btn` elements in other components
-
-#### Scenario: [API] Component ID derivation
-
-- **WHEN** two components are defined with different component names
-- **THEN** their IDs SHALL be the MD5 hex digests of their respective component names
-- **AND** the two components SHALL carry different `webcompy-cid-{cid}` attributes
-
-### Requirement: Scoped CSS shall support nested dictionary structures for media queries, at-rules, and pseudo-selectors [REQ-COMP-005]
-
-- **Boundary**: `api`
-
-`scoped_style` dictionaries SHALL support nested at-rule, pseudo, and combinator keys recursively: at-rule keys SHALL NOT receive cid scoping, selectors inside shall, pseudo keys SHALL attach without space, and combinator keys SHALL keep space separation.
-
-#### Scenario: [API] Defining a media query within scoped style
-
-- **WHEN** a developer sets `{".button": {"color": "blue", "@media (max-width: 768px)": {"color": "red"}}}`
-- **THEN** the generated CSS SHALL be `.button[webcompy-cid-{cid}] { color: blue; }` followed by `@media (max-width: 768px) { .button[webcompy-cid-{cid}] { color: red; } }`
-
-#### Scenario: [API] Defining a pseudo-class selector within scoped style
-
-- **WHEN** a developer sets `{".button": {"color": "blue", ":hover": {"background": "yellow"}}}`
-- **THEN** the generated CSS SHALL contain `.button[webcompy-cid-{cid}]:hover { background: yellow; }`
-
-#### Scenario: [API] Defining deeply nested structures
-
-- **WHEN** a developer nests `:hover` inside `@media` inside `.button`
-- **THEN** the generated CSS SHALL wrap the nested rules in the `@media` block with cid-scoped selectors
-
-#### Scenario: [API] Using at-rules as top-level keys
-
-- **WHEN** a developer sets `{"@media (max-width: 768px)": {".button": {"color": "red"}}}`
-- **THEN** the `@media` key SHALL NOT receive a cid attribute
-- **AND** the `.button` selector inside SHALL receive `[webcompy-cid-{cid}]`
-
-#### Scenario: [API] At-rule detection with leading whitespace
-
-- **WHEN** a developer uses `" @media (max-width: 768px)"` as a key
-- **THEN** the key SHALL be classified as an at-rule and SHALL NOT receive cid scoping
-
-### Requirement: Nested scoped style shall maintain type safety with recursive type definition [REQ-COMP-006]
-
-- **Boundary**: `api`
-
-The `scoped_style` type SHALL recursively describe nested style dictionaries so a static type checker accepts valid nested and flat definitions and rejects non-string leaf values.
-
-#### Scenario: [API] Type checking nested style definitions
-
-- **WHEN** a developer defines nested styles with a number instead of a string for a CSS value
-- **THEN** a type checker SHALL report a type error
-
-#### Scenario: [API] Backward compatibility with flat style definitions
-
-- **WHEN** a developer uses the flat structure `{".button": {"color": "blue"}}`
-- **THEN** the code SHALL pass type checking and SHALL generate `.button[webcompy-cid-{cid}] { color: blue; }`
-
-### Requirement: Nested scoped style shall support all CSS at-rules and pseudo-selectors [REQ-COMP-007]
-
-- **Boundary**: `api`
-
-Any string key in a nested style dictionary SHALL be accepted, including `@supports`, `@container`, pseudo-classes, pseudo-elements, and combinator selectors, with cid scoping applied to the resulting selectors.
-
-#### Scenario: [API] Using @supports rule
-
-- **WHEN** a developer sets `{".card": {"padding": "20px", "@supports (display: grid)": {"display": "grid"}}}`
-- **THEN** the generated CSS SHALL contain `@supports (display: grid) { .card[webcompy-cid-{cid}] { display: grid; } }`
-
-#### Scenario: [API] Using pseudo-elements
-
-- **WHEN** a developer sets `{".tooltip": {"position": "relative", "::after": {"content": "attr(data-tip)"}}}`
-- **THEN** the generated CSS SHALL contain `.tooltip[webcompy-cid-{cid}]::after { content: attr(data-tip); }`
-
-#### Scenario: [API] Using combinator selectors in nested structure
-
-- **WHEN** a developer sets `{".menu": {"color": "black", "> li": {"color": "blue"}}}`
-- **THEN** the generated CSS SHALL contain `.menu[webcompy-cid-{cid}] > li { color: blue; }`
-
-### Requirement: Scoped CSS SHALL be injected at browser runtime when SSR is absent [REQ-COMP-008]
-
-- **Boundary**: `contract`
-
-In a live client without server-rendered styles, the document head SHALL contain one `webcompy-scoped-styles` style holding `*[hidden]{display: none;}` and one `style[data-webcompy-cid]` per styled component, skipping identifiers already present. Components registered later SHALL be injected on the next render.
-
-#### Scenario: [Contract] Runtime injection when SSR is absent
-
-- **WHEN** an app runs in a live client with no existing `webcompy-scoped-styles` or `data-webcompy-cid` style elements
-- **THEN** the head SHALL gain one `webcompy-scoped-styles` element and one `style[data-webcompy-cid]` per styled component
-
-#### Scenario: [Contract] No duplicate when SSR has already injected styles
-
-- **WHEN** a hydrated page already contains the framework style and per-component `data-webcompy-cid` elements
-- **THEN** no duplicate `style` elements SHALL be created for those identifiers
-
-#### Scenario: [Contract] Later-registered component styles injected on next render
-
-- **WHEN** a styled component is registered after the initial render in a live client without SSR styles
-- **THEN** its `style[data-webcompy-cid]` element SHALL appear in the head on the next render
-
-### Requirement: AppDocumentRoot SHALL expose scoped_styles as a cid-to-CSS dict [REQ-COMP-009]
-
-- **Boundary**: `contract`
-
-`AppDocumentRoot.scoped_styles` SHALL return a `dict[str, str]` mapping each styled component's cid to its full scoped CSS text, built in sorted component-name order. Components with empty scoped CSS SHALL be excluded.
-
-#### Scenario: [Contract] Accessing scoped_styles
-
-- **WHEN** `scoped_styles` is accessed on the app document root
-- **THEN** the result SHALL map each styled component's cid to its CSS string
-- **AND** entries SHALL be built in sorted component-name order with empty styles excluded
 
 ### Requirement: Components shall manage their lifecycle [REQ-COMP-010]
 
@@ -324,61 +204,13 @@ Each app SHALL own a component registry keyed by component name and custom-eleme
 #### Scenario: [Contract] Per-app component store isolation
 
 - **WHEN** two `WebComPyApp` instances exist with different component sets
-- **THEN** each app's registry SHALL contain only its own components and scoped CSS collection SHALL be isolated per app
+- **THEN** each app's registry SHALL contain only its own components and `webcompy.css` Critical CSS collection SHALL be isolated per app
 
 #### Scenario: [Contract] Import-time registration without DI scope
 
 - **WHEN** a `@define_component` function is defined at module level before any app exists
 - **THEN** registration information SHALL be retained locally and the component SHALL register into the first app whose scope becomes active
 - **AND** it SHALL NOT also register into a second app's registry
-
-### Requirement: Scoped CSS SHALL be wrapped in `@layer webcompy-scope` automatically [REQ-COMP-019]
-
-- **Boundary**: `contract`
-
-Every emitted component style element SHALL contain its rules wrapped once in `@layer webcompy-scope { ... }`, in both server-rendered and runtime-injected output, with no developer opt-in.
-
-#### Scenario: [Contract] SSR output wraps scoped_style in @layer
-
-- **WHEN** a component's `scoped_style = {".btn": {"color": "red"}}` is rendered during SSR
-- **THEN** the `<style data-webcompy-cid="...">` element SHALL contain `@layer webcompy-scope { .btn[webcompy-cid-{cid}] { color: red; } }`
-
-#### Scenario: [Contract] Runtime injection wraps scoped_style in @layer
-
-- **WHEN** a component's `scoped_style` is injected at browser runtime with no SSR
-- **THEN** the injected style element SHALL contain the same `@layer webcompy-scope { ... }` wrapper as SSR
-
-#### Scenario: [Contract] Layer order places components before webcompy-scope
-
-- **WHEN** the framework stylesheet declares its layer order
-- **THEN** the `components` layer SHALL be declared before `webcompy-scope`
-
-### Requirement: ComponentContext shall provide use_reactive_scoped_style [REQ-COMP-020]
-
-- **Boundary**: `api`
-
-`ComponentContext.use_reactive_scoped_style(style)` SHALL register a `ReactiveScopedStyle` created by `reactive_scoped_style` during setup for emission in the document head. Calling it without an active component setup SHALL raise `WebComPyException` mentioning `reactive_scoped_style`.
-
-#### Scenario: [API] Calling use_reactive_scoped_style inside a component setup
-
-- **WHEN** a developer calls `context.use_reactive_scoped_style(reactive_scoped_style(lambda: {".x": {"color": "red"}}))` inside setup
-- **THEN** the style SHALL be registered with the component and emitted into the document head on the next render
-
-#### Scenario: [API] Calling use_reactive_scoped_style outside a component
-
-- **WHEN** a developer calls `use_reactive_scoped_style` outside an active component setup
-- **THEN** `WebComPyException` SHALL be raised mentioning `reactive_scoped_style` and calling from inside a `@define_component` setup
-
-### Requirement: ComponentGenerator shall track reactive styles [REQ-COMP-021]
-
-- **Boundary**: `contract`
-
-A new component generator SHALL start with no reactive styles registered. Each distinct reactive style registered during setup SHALL be retained once, in registration order, for scoped-style emission, and duplicate registration of the same style SHALL NOT add a second entry.
-
-#### Scenario: [Contract] Generator starts with no reactive styles and retains registrations
-
-- **WHEN** a generator is created and a style is registered via `use_reactive_scoped_style`, then the same style is registered again
-- **THEN** the generator SHALL initially have zero registered reactive styles and SHALL afterwards retain exactly one entry for that style
 
 ### Requirement: Components shall restore Signal values via factory-skip during setup [REQ-COMP-022]
 
@@ -400,75 +232,6 @@ During hydration, `use_state`, `use_reactive_list`, and `use_reactive_dict` SHAL
 
 - **WHEN** a component creates a signal directly rather than via a composable
 - **THEN** the signal SHALL NOT be collected for transfer and SHALL NOT be restored from the payload
-
-### Requirement: Selector scoping shall be depth-aware [REQ-COMP-023]
-
-- **Boundary**: `api`
-
-Selector splitting for cid insertion SHALL split only at combinators at depth zero, never inside parentheses, attribute brackets, or quoted strings. Whitespace runs at depth zero SHALL act as descendant combinators.
-
-#### Scenario: [API] Functional pseudo-class preserved
-
-- **WHEN** a scoped style contains `.x:nth-child(2n+1)`
-- **THEN** the generated CSS SHALL be `.x:nth-child(2n+1)[webcompy-cid-{cid}]` and the `+` inside SHALL NOT be treated as a combinator
-
-#### Scenario: [API] Attribute selector value preserved
-
-- **WHEN** a scoped style contains `[data-x="a>b"]` or `[title="Hello, World"]`
-- **THEN** the attribute value SHALL be preserved verbatim and cid SHALL attach without splitting inside the brackets
-
-#### Scenario: [API] Tilde combinator without spaces
-
-- **WHEN** a scoped style contains `a~b`
-- **THEN** the generated CSS SHALL scope both compounds as `a[webcompy-cid-{cid}]~b[webcompy-cid-{cid}]`
-
-#### Scenario: [API] Newline descendant combinator
-
-- **WHEN** a selector contains a newline between two compounds at depth zero
-- **THEN** the newline SHALL be treated as a descendant combinator and both compounds SHALL be scoped
-
-### Requirement: Scoped attribute selector shall be inserted before trailing pseudo-elements [REQ-COMP-024]
-
-- **Boundary**: `api`
-
-When a compound selector ends with a pseudo-element chain, the cid attribute SHALL be inserted before that chain, so `.x::before` SHALL become `.x[webcompy-cid-{cid}]::before`.
-
-#### Scenario: [API] Pseudo-element selector
-
-- **WHEN** a scoped style contains the flat selector `.x::before`
-- **THEN** the generated CSS selector SHALL be `.x[webcompy-cid-{cid}]::before`
-
-#### Scenario: [API] Pseudo-class then pseudo-element
-
-- **WHEN** a scoped style contains `.x:hover::before`
-- **THEN** the generated selector SHALL place the cid attribute before `::before`
-
-### Requirement: Declaration-body at-rules shall be rendered unscoped [REQ-COMP-025]
-
-- **Boundary**: `api`
-
-`@font-face`, `@page`, `@property`, and `@counter-style` SHALL render without cid scoping and without error; keyframes detection SHALL be case-insensitive and SHALL recognize vendor-prefixed `@keyframes` names.
-
-#### Scenario: [API] @font-face rendered unscoped
-
-- **WHEN** a scoped style contains `{"@font-face": {"font-family": "'X'", "src": "url(x.woff2)"}}`
-- **THEN** the generated CSS SHALL contain `@font-face { font-family: 'X'; src: url(x.woff2); }` with no cid attribute and no exception
-
-#### Scenario: [API] Vendor-prefixed keyframes
-
-- **WHEN** a scoped style contains `{"@-webkit-keyframes spin": {"0%": {"opacity": "0"}}}`
-- **THEN** the inner `0%` key SHALL NOT receive a cid attribute and the generated CSS SHALL be valid
-
-### Requirement: CSS nesting parent selector shall be rejected [REQ-COMP-026]
-
-- **Boundary**: `api`
-
-A selector containing a top-level CSS-nesting parent selector `&` SHALL raise `WebComPyException` stating that `&` nesting is not supported in scoped styles and suggesting the nested dictionary form.
-
-#### Scenario: [API] Ampersand selector rejected
-
-- **WHEN** a scoped style contains `.btn { &:hover { color: red; } }`
-- **THEN** `WebComPyException` SHALL be raised naming the `&` selector and suggesting the nested dict form
 
 ### Requirement: Components shall support an on_error_captured setup hook [REQ-COMP-027]
 
@@ -542,27 +305,6 @@ A selector containing a top-level CSS-nesting parent selector `&` SHALL raise `W
 - **WHEN** a developer applies `@define_component(...)` a second time to an already-defined component
 - **THEN** `WebComPyComponentException` SHALL identify the object as already a component definition
 
-### Requirement: define_component shall accept a display keyword argument for the wrapper element [REQ-COMP-029]
-
-- **Boundary**: `api`
-
-`define_component` SHALL accept keyword-only `display` typed as `ComponentDisplay` (`contents`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `flow-root`). An invalid value SHALL raise `WebComPyComponentException` listing valid values. A set value SHALL emit `{tag}[webcompy-cid-{cid}] { display: <value>; }` as the first scoped rule.
-
-#### Scenario: [API] Applying a display value
-
-- **WHEN** a developer writes `@define_component("user-card", display="block")`
-- **THEN** the cid style output SHALL contain `user-card[webcompy-cid-{cid}] { display: block; }` before author scoped rules in both SSR and runtime output
-
-#### Scenario: [API] Rejecting an invalid display value
-
-- **WHEN** a developer writes `@define_component("user-card", display="bolck")`
-- **THEN** `WebComPyComponentException` SHALL be raised listing the valid `ComponentDisplay` values
-
-#### Scenario: [API] Author :host style overrides the kwarg
-
-- **WHEN** a component sets `display="block"` and also `scoped_style = {":host": {"display": "flex"}}`
-- **THEN** the author `:host` rule SHALL be emitted after the kwarg rule and SHALL compute to `display: flex`
-
 ### Requirement: Component setup functions may return multiple renderable roots [REQ-COMP-030]
 
 - **Boundary**: `api`
@@ -610,22 +352,6 @@ Standalone `@on_mounted` and `@on_unmounted` decorators SHALL be usable inside s
 
 - **WHEN** `@on_mounted` or `@on_unmounted` is applied outside a component setup
 - **THEN** `LookupError` SHALL be raised indicating required setup context
-
-### Requirement: Component scoped styles shall support the named host selector [REQ-COMP-033]
-
-- **Boundary**: `api`
-
-Scoped styles SHALL accept `:host` and `:host(<compound>)` as the component's custom-element wrapper, resolved to the wrapper tag with cid scoping in both static and reactive style paths.
-
-#### Scenario: [API] Styling the custom-element wrapper
-
-- **WHEN** a component declares scoped style `{":host": {"display": "block"}}`
-- **THEN** the generated CSS SHALL target the wrapper tag and SHALL include the cid attribute
-
-#### Scenario: [API] Styling a host state
-
-- **WHEN** a component declares scoped style `{":host(.compact)": {"padding": "0"}}`
-- **THEN** the generated CSS SHALL target the named element with `.compact` and SHALL remain cid-scoped
 
 ### Requirement: Components shall support zero-argument and keyword-argument props invocation [REQ-COMP-034]
 
@@ -696,3 +422,24 @@ The public type signature of `ComponentGenerator` calls SHALL keep the positiona
 
 - **WHEN** a static type checker evaluates `Card({"title": "A"})` and `Card({"title": 1})` for a component declared with a `TypedDict` props type requiring `title: str`
 - **THEN** the static type checker SHALL accept the first call and report a type error on the second
+
+### Requirement: define_component shall accept a display keyword argument for the wrapper element [REQ-COMP-038]
+
+- **Boundary**: `api`
+
+`define_component` SHALL accept keyword-only `display` typed as `ComponentDisplay` (`contents`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `flow-root`), raising `WebComPyComponentException` for invalid values. A set value SHALL emit a zero-specificity `@layer app` `:where(.wc-<hash8>)` rule (without `webcompy-cid-*`) so author `cls` rules always win regardless of first-seen order.
+
+#### Scenario: [API] Applying a display value
+
+- **WHEN** a developer writes `@define_component("user-card", display="block")`
+- **THEN** the wrapper SHALL receive a deterministic `@layer app` `:where(.wc-<hash8>)` rule setting `display: block;` identically in SSR and runtime output without `webcompy-cid-*`
+
+#### Scenario: [API] Rejecting an invalid display value
+
+- **WHEN** a developer writes `@define_component("user-card", display="bolck")`
+- **THEN** `WebComPyComponentException` SHALL be raised listing the valid `ComponentDisplay` values
+
+#### Scenario: [API] Author cls style overrides the kwarg
+
+- **WHEN** a component sets `display="block"` and applies a `cls` rule with `display: flex` (even if the `cls` rule was emitted earlier on the page)
+- **THEN** the author `cls` rule SHALL override the zero-specificity `display` kwarg rule and compute to `display: flex`

@@ -16,16 +16,11 @@ class LazyComponentGenerator(ComponentGenerator):
 
     The underlying generator is imported lazily at ``"module:Attribute"``
     on first use, keeping the route module out of the initial bundle.
-    Attribute lookups and style handling delegate to the resolved
-    generator.
+    Attribute lookups delegate to the resolved generator.
 
     Args:
         import_path: ``"module:Attribute"`` path of the generator.
         caller_file: Path of the file that declared the lazy route.
-
-    Attributes:
-        scoped_style: Compiled scoped style declarations, resolved from
-            the underlying generator.
 
     """
 
@@ -42,7 +37,6 @@ class LazyComponentGenerator(ComponentGenerator):
         attr_name = import_path.rsplit(":", 1)[-1]
         self._name = attr_name
         self._cid = generate_id(attr_name)
-        self._style = {}
         self._component_def = None
         self._registered = False
         self._registered_app = None
@@ -58,7 +52,6 @@ class LazyComponentGenerator(ComponentGenerator):
             self._component_def = resolved._component_def
             self._name = resolved._name
             self._cid = resolved._id
-            self._style = resolved._style
             self._registered = resolved._registered
             self._registered_app = resolved._registered_app
             self._display = resolved._display
@@ -84,20 +77,6 @@ class LazyComponentGenerator(ComponentGenerator):
 
     def __getattr__(self, name: str):
         return getattr(self._resolve(), name)
-
-    @property
-    def scoped_style(self):
-        """Scoped component style of the resolved generator.
-
-        Returns:
-            The scoped style mapping of the underlying generator.
-
-        """
-        return self._resolve().scoped_style
-
-    @scoped_style.setter
-    def scoped_style(self, value):
-        self._resolve().scoped_style = value
 
 
 def lazy(import_path: str, caller_file: str) -> ComponentGenerator:

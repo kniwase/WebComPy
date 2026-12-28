@@ -1,90 +1,173 @@
 ---
 title: Styling & Themes
-description: Style components with scoped dicts or css_text(), understand the CSS @layer cascade, register app-level styles, and toggle themes with use_theme().
+description: Style components with webcompy.css (css, StyleSheet, GlobalStyleSheet, keyframes), cls/ClassValue, the six-layer CSS cascade, app-level styles, and theme switching with use_theme().
 ---
 
 # Styling & Themes
 
-WebComPy combines component-scoped CSS with a layered design-token stylesheet so component styles stay isolated while remaining easy to override cleanly — without `!important` wars.
+WebComPy combines pure-Python CSS authoring through `webcompy.css` with a fixed six-layer cascade and semantic design tokens so component styles stay encapsulated while remaining easy to override cleanly — without `!important` wars.
 
 ## At a glance
 
 ```python
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet, css
 from webcompy.elements import div, h3
-from webcompy.template import css_text
 
 
-@define_component(display="block")
+class FeatureBoxStyles(StyleSheet):
+    box = {
+        "padding": "var(--space-4)",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-md)",
+        "background": "var(--color-bg-card)",
+    }
+    title = {
+        "margin": "0",
+        "color": "var(--color-fg)",
+    }
+
+
+@define_component(display="block", cls=[FeatureBoxStyles.box, css(gap="var(--space-2)")])
 def FeatureBox(context: ComponentContext[dict[str, str]]):
-    return div(cls="box")[
-        h3(cls="title")[context.props["title"]],
-    ]
-
-
-FeatureBox.scoped_style = css_text(
-    """
-    :host {
-        padding: var(--space-4);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-bg-card);
-    }
-    .title {
-        margin: 0;
-        color: var(--color-fg);
-    }
-    """
-)
+    return div[h3(cls=FeatureBoxStyles.title)[context.props["title"]]]
 ```
 
-## Scoped styles: Python dicts vs `css_text()`
+`cls` accepts recursive `ClassValue` values (`str`, `SignalBase`, nested sequences, `{class_token: bool | SignalBase[bool]}` mappings, `False`, and `None`) on DSL elements, components, `RouterLink`, `CodeBlock`, and `webcompy.ui` primitives.
 
-Every component accepts a `.scoped_style` attribute holding a `dict[str, StyleDict]`. You can write it either as a Python dictionary or parse standard CSS syntax with `css_text()` from `webcompy.template`:
+## Authoring CSS with `webcompy.css`
+
+Import from `webcompy.css` (`from webcompy import css as ...` is also available lazily). Rules authored with `webcompy.css` always emit inside `@layer app` and are collected per `RenderContext` only when referenced during rendering.
+
+### `css()` — hashed utility classes
 
 ```python
-# Option A: Python dictionary
-FeatureBox.scoped_style = {
-    ".title": {
-        "font-size": "var(--font-size-lg)",
-        "color": "var(--color-accent)",
-    },
-    "@media (max-width: 640px)": {
-        ".title": {"font-size": "var(--font-size-base)"},
-    },
-}
+from webcompy.css import css
 
-# Option B: CSS string parsed via css_text()
-FeatureBox.scoped_style = css_text("""
-    .title {
-        font-size: var(--font-size-lg);
-        color: var(--color-accent);
-    }
-""")
+card_cls = css(display="grid", gap="var(--space-3)", border_color="var(--color-border)")
 ```
 
-WebComPy rewrites selectors under a unique `webcompy-cid-*` attribute automatically so styles apply only inside that component (while `:host` targets the component's custom element tag itself). Notice in [Components](/documents/basic/components) that `display="block"` gives the custom element wrapper a real CSS box instead of the default `display: contents` (precedence: framework `contents` < `display=` argument < `:host` rules).
+- Property keys use `snake_case` and compile to `kebab-case`; custom properties starting with `--` stay verbatim.
+- Keyword arguments override entries from an optional mapping.
+- Output is a deterministic, immutable `CssClass` (`wc-<sha256-8>`) based on canonical declarations; empty input returns `CssClass("")`.
+- Non-mapping inputs, non-string keys, and non-scalar values raise `TypeError`.
+
+### `css.raw()` — verbatim rules in the app layer
+
+```python
+from webcompy import css
+
+css.raw(".custom-grid > :nth-child(2n) { opacity: 0.9; }")
+```
+
+`css.raw()` accepts a CSS string, ignores blank text, deduplicates identical blocks, escapes `</style>` during serialization, and is a no-op outside an active `RenderContext`. Non-string inputs raise `TypeError`. Use `webcompy.css` (`css.raw`) instead of template `<style>` tags.
+
+### `StyleSheet` — declarative component styles
+
+```python
+from webcompy.css import StyleSheet
+
+
+class CardStyles(StyleSheet):
+    card = {
+        "padding": "var(--space-3)",
+        "&:hover": {
+            "border-color": "var(--color-accent)",
+        },
+        "@media (max-width: 640px)": {
+            "padding": "var(--space-2)",
+        },
+    }
+```
+
+Every public class attribute holding a declaration mapping compiles to a deterministic `CssClass` with a `.wc-<hash8>` selector. Nested `&:hover` / `:hover`, `&` parent references, and `@media`, `@container`, and `@supports` blocks are supported; inherited rules are preserved. Methods, docstrings, and underscore-prefixed names are ignored.
+
+### `GlobalStyleSheet` — app-wide rules
+
+```python
+from webcompy.css import GlobalStyleSheet
+
+
+class AppGlobalStyles(GlobalStyleSheet):
+    styles = {
+        "body": {"margin": "0", "background": "var(--color-bg)"},
+        "a:focus-visible": {"outline": "2px solid var(--color-accent)"},
+        "@font-face": {
+            "font-family": "Brand",
+            "src": 'url("/fonts/brand.woff2") format("woff2")',
+            "font-display": "swap",
+        },
+    }
+```
+
+Global selectors (`:root`, `body`, elements, pseudo-classes, and `@font-face`, `@property`, `@page`, and `@counter-style` at-rules) compile verbatim into `@layer app` without class hashing. Register a `GlobalStyleSheet` subclass or instance with `app.append_style(AppGlobalStyles)`; it is deduplicated on the app and emitted in each `RenderContext`.
+
+### `keyframes()` — deterministic animations
+
+```python
+from webcompy.css import css, keyframes
+
+fade = keyframes({"from": {"opacity": "0"}, "to": {"opacity": "1"}})
+animated_cls = css(animation=f"{fade} 150ms ease-out")
+```
+
+`keyframes()` may be called at module scope and returns `wc-kf-<hash8>`. The matching `@keyframes` rule is emitted into `@layer app` when a rendered rule references the name; empty frames raise `ValueError`.
+
+## Host wrappers, `display=`, and critical CSS
+
+`@define_component(display="block")` adds a zero-specificity `:where(.wc-<hash8>) { display: block; }` rule in `@layer app` to the `<component-name webcompy-component="...">` host wrapper. Author classes passed through `@define_component(cls=...)` or element `cls=` are appended after that token, so author rules win regardless of first-seen order. `cls=` on `@define_component` must be static (reactive `SignalBase` values raise `TypeError`) and applies across element, fragment, text, and `Teleport` roots.
+
+Critical CSS collection is per `RenderContext`:
+
+- Referenced `CssClass` rules are collected in deterministic first-seen order.
+- SSR/SSG emits `<style data-webcompy-css>` after the framework stylesheet layer declaration and omits it when no `webcompy.css` rule was referenced.
+- Browser hydration adopts existing rules and CSR injects each rule ID once.
+- No legacy CID DOM attributes or per-component CID style elements are emitted.
+
+## Reactive per-instance styling with CSS custom properties
+
+Bind signals to CSS custom properties through an element's inline `style` mapping:
+
+```python
+from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
+from webcompy.elements import div
+from webcompy.signal import Signal
+
+
+class SwatchStyles(StyleSheet):
+    box = {"background": "var(--swatch-color)", "width": "2rem", "height": "2rem"}
+
+
+@define_component()
+def Swatch(context: ComponentContext[None]):
+    accent = Signal("#2563eb")
+    return div(cls=SwatchStyles.box, style={"--swatch-color": accent})[" "]
+```
+
+Changing the signal updates only the inline custom property. Setting it to `None`, `False`, or `""` removes that property; `<style data-webcompy-css>` is not regenerated. This replaces runtime reactive scoped stylesheets.
 
 ## How the CSS `@layer` cascade works
 
 WebComPy declares an explicit cascade layer order at the top of `/_webcompy-ui/index.css` (and `prose.css`):
 
 ```text
-Lowest priority                                              Highest priority
------------------------------------------------------------------------------
-reset  -->  tokens  -->  components  -->  prose  -->  webcompy-scope  -->  unlayered user CSS
+Lowest priority                                                           Highest priority
+------------------------------------------------------------------------------------------
+reset  -->  tokens  -->  layout  -->  components  -->  prose  -->  app  -->  unlayered CSS
 ```
 
 | Layer | What lives here |
 |---|---|
 | `reset` | Box-sizing and minimal base defaults |
 | `tokens` | Semantic CSS variables (`--color-*`, `--space-*`, `--radius-*`, `--font-*`) |
+| `layout` | Layout primitives and page structure defaults |
 | `components` | First-party `webcompy.ui` themed component styles and `CodeBlock` styles |
 | `prose` | Opt-in `.prose` typography rules (`/_webcompy-ui/prose.css`) |
-| `webcompy-scope` | Component `.scoped_style` rules |
-| Unlayered | Global stylesheets linked after framework styles and `app.append_style(...)` |
+| `app` | All `webcompy.css` rules (`css()`, `css.raw()`, `StyleSheet`, `GlobalStyleSheet`, `keyframes()`) |
+| Unlayered | Global stylesheets linked after framework styles and `app.append_style(str | Computed[str] | PrePaintStyle)` |
 
-Because unlayered CSS always outranks any `@layer` rule regardless of selector specificity, global rules in your static stylesheets or `app.append_style(...)` override framework defaults cleanly without specificity escalation.
+Because unlayered CSS outranks every `@layer` rule regardless of selector specificity, global rules in static stylesheets linked after the framework bundle or injected with `app.append_style(...)` override framework and application defaults cleanly without specificity escalation.
 
 ## Switching light, dark, and system themes with `use_theme()`
 
@@ -101,9 +184,7 @@ from webcompy.ui.theme import Theme, use_theme
 def ThemeSwitchButton(context: ComponentContext[None]):
     theme_signal, controller = use_theme()
 
-    label = use_computed(
-        lambda: f"Theme: {theme_signal.value.value}"
-    )
+    label = use_computed(lambda: f"Theme: {theme_signal.value.value}")
 
     return button(type="button", on_click=lambda _ev: controller.cycle())[label]
 ```
@@ -134,14 +215,17 @@ app.set_head(
 app.append_style(":root { --color-accent: #2563eb; }")
 ```
 
+`str`, `Computed[str]`, and `PrePaintStyle` values emit unlayered `<style data-webcompy-dynamic="{idx}">` elements, while `GlobalStyleSheet` subclasses/instances emit in `@layer app`. Passing any other type raises `TypeError`.
+
 ## Notes & caveats
 
-- Put selectors scoped to `.scoped_style` without manual `cid` prefixes — WebComPy handles scoping automatically (prefix selectors with `" .foo"` or `".foo"` as shown above; use `:host` for the component wrapper element).
+- Use `cls` rather than `class` / `class_` on DSL elements and components; `class_` remains available on HTML elements as an alias for `class` when needed, and legacy `class_name` / `class_*` props on `webcompy.ui` and `CodeBlock` raise `TypeError`.
+- `webcompy.css` rules are based on immutable `CssClass` tokens and plain CSS selectors. Author a nested selector under a `StyleSheet` class or use `GlobalStyleSheet` when you need descendant or element selectors. Descendant selectors match the entire DOM subtree below the class token, including elements owned by nested components; prefer direct `cls=Styles.token` assignments on each element when strict component boundaries are required.
 - `use_theme()` requires WebComPy's theme manager to be active in the app DI scope (provided automatically by `WebComPyApp` unless explicitly disabled in `WebComPyAppConfig(theme=...)`).
 
 ## Next steps
 
 - Review how `webcompy.ui` uses design tokens and cascade layers in [UI Primitives](/documents/basic/ui-primitives).
-- See `:host` and `display` wrapper rules in [Custom Elements](/documents/advanced/custom-elements).
-- Continue to [Styling Deep Dive](/documents/advanced/styling-deep-dive) for `reactive_scoped_style`, `css_text_template`, app-level `reactive_style` / `reactive_block`, and the full cascade model.
-- Full API: [Template & Markdown API](/documents/api/template-and-markdown) and [UI & Theme API](/documents/api/ui).
+- See host wrapper and `display` rules in [Custom Elements](/documents/advanced/custom-elements).
+- Continue to [Styling Deep Dive](/documents/advanced/styling-deep-dive) for `StyleSheet` nesting, reactive custom properties, `GlobalStyleSheet`, pre-paint styles, and the full cascade model.
+- Full API: [App & Components API](/documents/api/app-and-components) and [UI & Theme API](/documents/api/ui).

@@ -5,6 +5,7 @@
 Bootstrapping is the process by which a WebComPy application comes to life. It bridges the gap between the developer's component definitions and the running application in the browser: connecting the root component to the DOM, initializing the router if one exists, setting up reactive head management, and removing the loading screen once the app is ready.
 
 On the server side, bootstrapping enables static site generation — rendering the component tree to HTML strings that can be served without browser execution.
+
 ## Requirements
 
 ### Requirement: The application entry point shall connect a root component to the DOM [REQ-APP-001]
@@ -105,20 +106,20 @@ When components set the document title or meta tags, the changes SHALL be reflec
 
 - **Boundary**: `api`
 
-Scoped CSS from registered components SHALL be injected as per-component `<style data-webcompy-cid="...">` elements, collected in a per-app component store. The framework utility rule `*[hidden]{display: none;}` SHALL live in a separate `<style id="webcompy-scoped-styles">` element.
+Critical CSS collected from `webcompy.css` rules during rendering SHALL be injected into `<style data-webcompy-css>` per `RenderContext`, without `data-webcompy-cid` style elements. The framework utility rule `*[hidden]{display: none;}` SHALL remain available without duplicating rules across lazy route loads.
 
 #### Scenario: [API] Rendering multiple components with scoped styles
 
-- **WHEN** components `A` and `B` each define scoped CSS
-- **THEN** each component CSS SHALL appear in its own `<style data-webcompy-cid="...">` element
-- **AND** the `*[hidden]{display: none;}` rule SHALL appear in `<style id="webcompy-scoped-styles">`
-- **AND** each style SHALL affect only elements within its own component
+- **WHEN** components `A` and `B` each define styles via `webcompy.css`
+- **THEN** their hashed rules SHALL appear once in `<style data-webcompy-css>` under `@layer app`
+- **AND** the `*[hidden]{display: none;}` utility rule SHALL remain active
+- **AND** each hashed class rule SHALL apply only to elements carrying its class
 
 #### Scenario: [API] Lazy component resolved after initial render
 
-- **WHEN** a lazy-loaded component with scoped CSS is resolved during SPA navigation
-- **THEN** its `<style data-webcompy-cid="...">` element SHALL be injected into `<head>` on the next render cycle
-- **AND** no duplicate style elements SHALL be created
+- **WHEN** a lazy-loaded component using `webcompy.css` is resolved during SPA navigation
+- **THEN** its newly referenced rules SHALL be injected into `<style data-webcompy-css>` on render
+- **AND** no duplicate rules SHALL be created
 
 ### Requirement: Multiple WebComPy applications shall coexist without interference [REQ-APP-007]
 

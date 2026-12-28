@@ -39,15 +39,15 @@ def UiFormControlsPage(context: ComponentContext[RouterContext]) -> Any:
         html.FORM(
             {"@submit": form.submit(_on_submit), "data-testid": "ufc-form"},
             FormField(
-                {"field": name_field, "label": "Name", "class_name": "ufc-name-field"},
+                {"field": name_field, "label": "Name", "cls": "ufc-name-field"},
                 slots={"default": lambda: Input({"field": name_field})},  # type: ignore[arg-type]
             ),
             FormField(
-                {"field": bio_field, "label": "Bio", "class_name": "ufc-bio-field"},
+                {"field": bio_field, "label": "Bio", "cls": "ufc-bio-field"},
                 slots={"default": lambda: Textarea({"field": bio_field, "rows": 3})},  # type: ignore[arg-type]
             ),
             FormField(
-                {"field": country_field, "label": "Country", "class_name": "ufc-country-field"},
+                {"field": country_field, "label": "Country", "cls": "ufc-country-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: Select(
                         {
@@ -62,19 +62,19 @@ def UiFormControlsPage(context: ComponentContext[RouterContext]) -> Any:
                 },
             ),
             FormField(
-                {"field": agree_field, "class_name": "ufc-agree-field"},
+                {"field": agree_field, "cls": "ufc-agree-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: Checkbox({"field": agree_field, "label": "I agree"})
                 },
             ),
             FormField(
-                {"field": notify_field, "class_name": "ufc-notify-field"},
+                {"field": notify_field, "cls": "ufc-notify-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: Switch({"field": notify_field, "aria_label": "Email notifications"})
                 },
             ),
             FormField(
-                {"field": plan_field, "class_name": "ufc-plan-field"},
+                {"field": plan_field, "cls": "ufc-plan-field"},
                 slots={  # type: ignore[arg-type]
                     "default": lambda: RadioGroup(
                         {

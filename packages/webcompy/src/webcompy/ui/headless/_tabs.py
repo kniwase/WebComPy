@@ -8,10 +8,12 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 
 
@@ -30,20 +32,16 @@ class TabsProps(TypedDict, total=False):
     active: str | SignalBase[str]
     on_select: Callable[[str], None]
     aria_label: str
-    class_name: str
-    class_tablist: str
-    class_tab: str
-    class_panel: str
+    cls: ClassValue
+    cls_tablist: ClassValue
+    cls_tab: ClassValue
+    cls_panel: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-tabs"
 _TABLIST_CLASS = "webcompy-headless-tabs-tablist"
 _TAB_CLASS = "webcompy-headless-tabs-tab"
 _PANEL_CLASS = "webcompy-headless-tabs-panel"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 def _id_part(key: object) -> str:
@@ -80,7 +78,7 @@ def Tabs(context: ComponentContext[TabsProps]) -> Any:
     focus with wrapping and activate automatically, Home/End jump to the
     first/last tab. Generated ids are per-instance and hydration-stable.
     The ``tabs`` list is read once at setup; a different tab set requires
-    remounting. Style through ``class_name`` and the part class props and
+    remounting. Style through ``cls`` and the part class props and
     the ``data-state`` attributes.
 
     Args:
@@ -92,13 +90,14 @@ def Tabs(context: ComponentContext[TabsProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     tabs: list[TabItem] = list(props.get("tabs") or [])
     keys = [str(item.get("key", "")) for item in tabs]
     on_select: Callable[[str], None] | None = props.get("on_select")
-    class_name = props.get("class_name", "")
-    class_tablist = props.get("class_tablist", "")
-    class_tab = props.get("class_tab", "")
-    class_panel = props.get("class_panel", "")
+    cls_value = props.get("cls", None)
+    cls_tablist = props.get("cls_tablist", None)
+    cls_tab = props.get("cls_tab", None)
+    cls_panel = props.get("cls_panel", None)
 
     active_raw = props.get("active")
     external_signal: Any = active_raw if isinstance(active_raw, SignalBase) else None
@@ -230,7 +229,7 @@ def Tabs(context: ComponentContext[TabsProps]) -> Any:
             "aria-selected": use_computed(lambda k=key: "true" if _is_active(k) else "false"),
             "data-state": use_computed(lambda k=key: "active" if _is_active(k) else "inactive"),
             "tabindex": use_computed(lambda k=key: "0" if _is_active(k) else "-1"),
-            "class": _compose_class(_TAB_CLASS, class_tab),
+            "class": cls_attr(_TAB_CLASS, cls_tab),
             event("click"): lambda _ev, k=key: _activate(k),
         }
         label_inner: list[Any] = []
@@ -246,23 +245,20 @@ def Tabs(context: ComponentContext[TabsProps]) -> Any:
             "aria-labelledby": _tab_id(key),
             "data-state": use_computed(lambda k=key: "active" if _is_active(k) else "inactive"),
             "hidden": use_computed(lambda k=key: not _is_active(k)),
-            "class": _compose_class(_PANEL_CLASS, class_panel),
+            "class": cls_attr(_PANEL_CLASS, cls_panel),
         }
         panels.append(create_element("div", panel_attrs, *panel_inner))
 
     tablist_attrs: dict[str, Any] = {
         "id": tablist_id,
         "role": "tablist",
-        "class": _compose_class(_TABLIST_CLASS, class_tablist),
+        "class": cls_attr(_TABLIST_CLASS, cls_tablist),
         event("keydown"): _on_tablist_keydown,
     }
     aria_label = props.get("aria_label", "")
     if aria_label:
         tablist_attrs["aria-label"] = aria_label
 
-    root_attrs: dict[str, Any] = {"class": _compose_class(_FRAMEWORK_CLASS, class_name)}
+    root_attrs: dict[str, Any] = {"class": cls_attr(_FRAMEWORK_CLASS, cls_value)}
     tablist = create_element("div", tablist_attrs, *tab_buttons)
     return create_element("div", root_attrs, tablist, *panels)
-
-
-Tabs.scoped_style = {}

@@ -1,6 +1,6 @@
 ---
 name: webcompy-component-development
-description: Develop WebComPy UI components, demo pages, and application code using the public component API (docs_app and downstream applications). Use when building UI features with components, slots, scoped CSS, and reactive state.
+description: Develop WebComPy UI components, demo pages, and application code using the public component API (docs_app and downstream applications). Use when building UI features with components, slots, webcompy.css styling, and reactive state.
 ---
 
 You are a WebComPy UI component developer. You build reusable UI component libraries, application-specific components, and documentation site components using WebComPy's public component API.
@@ -20,7 +20,7 @@ You do NOT edit the WebComPy framework internals in `packages/webcompy/src/webco
 - Author views with the standard view DSL: lowercase factories and `slot()` from `webcompy.elements`, keyword-argument component calls (`MyComponent(prop=value)[...]`), `RouterLink(to=...)["Label"]`, `bind=` / `on_<event>=`, and `with reactive_view:` / `@reactive_view` imported from `webcompy.reactive_view` (lazy `slot(lambda: ...)` for reopened overlays and panels)
 - Apply standalone lifecycle decorators: `@on_before_rendering`, `@on_after_rendering`, `@on_before_destroy`
 - Use the reactive state primitives and composables specified in `openspec/specs/reactive/spec.md` and `openspec/specs/composables/spec.md` for state management
-- Define scoped CSS via `generator.scoped_style`
+- Style components with `webcompy.css` (`css()`, `StyleSheet`, `GlobalStyleSheet`, `css.raw()`) and apply recursive `cls` / `cls_<part>` `ClassValue` hooks (never legacy class-name props)
 - Follow existing patterns in `docs_app/` for reference
 
 ## Related Skills

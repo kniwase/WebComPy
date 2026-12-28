@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
-from webcompy.ui.headless._form_utils import join_classes
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._radio import Radio as HeadlessRadio
 from webcompy.ui.headless._radio import RadioGroup as HeadlessRadioGroup
 from webcompy.ui.headless._radio import RadioGroupProps as HeadlessRadioGroupProps
@@ -25,7 +26,7 @@ class RadioProps(TypedDict, total=False):
     id: str
     aria_label: str
     disabled: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="webcompy-radio")
@@ -40,6 +41,7 @@ def Radio(context: ComponentContext[RadioProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessRadioProps = {
         "value": props.get("value"),  # type: ignore[typeddict-item]
         "option_value": props.get("option_value", ""),
@@ -47,7 +49,7 @@ def Radio(context: ComponentContext[RadioProps]) -> Any:
         "id": props.get("id", ""),
         "aria_label": props.get("aria_label", ""),
         "disabled": props.get("disabled", False),
-        "class_name": join_classes("webcompy-radio", props.get("class_name", "")),
+        "cls": cls_attr("webcompy-radio", props.get("cls", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field
@@ -68,10 +70,10 @@ class RadioGroupProps(TypedDict, total=False):
     aria_label: str
     disabled: bool
     required: bool
-    class_name: str
-    class_input: str
-    class_label: str
-    class_legend: str
+    cls: ClassValue
+    cls_input: ClassValue
+    cls_label: ClassValue
+    cls_legend: ClassValue
 
 
 @define_component(custom_element_name="webcompy-radio-group")
@@ -90,6 +92,7 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessRadioGroupProps = {
         "value": props.get("value"),  # type: ignore[typeddict-item]
         "options": props.get("options", []),  # type: ignore[typeddict-item]
@@ -98,10 +101,10 @@ def RadioGroup(context: ComponentContext[RadioGroupProps]) -> Any:
         "aria_label": props.get("aria_label", ""),
         "disabled": props.get("disabled", False),
         "required": props.get("required", False),
-        "class_name": join_classes("webcompy-radio-group", props.get("class_name", "")),
-        "class_input": join_classes("webcompy-radio", props.get("class_input", "")),
-        "class_label": join_classes("webcompy-radio-group-item", props.get("class_label", "")),
-        "class_legend": join_classes("webcompy-radio-group-legend", props.get("class_legend", "")),
+        "cls": cls_attr("webcompy-radio-group", props.get("cls", None)),
+        "cls_input": cls_attr("webcompy-radio", props.get("cls_input", None)),
+        "cls_label": cls_attr("webcompy-radio-group-item", props.get("cls_label", None)),
+        "cls_legend": cls_attr("webcompy-radio-group-legend", props.get("cls_legend", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field

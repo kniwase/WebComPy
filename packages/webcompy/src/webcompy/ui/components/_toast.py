@@ -6,6 +6,8 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._toast import ToastHost as HeadlessToastHost
 from webcompy.ui.headless._toast import ToastHostProps as HeadlessToastHostProps
 
@@ -17,13 +19,9 @@ class ToastHostProps(TypedDict, total=False):
     on_dismiss: Callable[[str], None]
     on_remove: Callable[[str], None]
     transition_name: str | None
-    class_name: str
-    class_item: str
-    class_dismiss: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_item: ClassValue
+    cls_dismiss: ClassValue
 
 
 @define_component(custom_element_name="webcompy-toast-host")
@@ -38,12 +36,13 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessToastHostProps = {  # type: ignore[typeddict-item]
         "toasts": props.get("toasts"),
         "transition_name": props.get("transition_name", "webcompy-toast"),
-        "class_name": _compose_class("webcompy-toast-host", props.get("class_name", "")),
-        "class_item": _compose_class("webcompy-toast", props.get("class_item", "")),
-        "class_dismiss": _compose_class("webcompy-toast-dismiss", props.get("class_dismiss", "")),
+        "cls": cls_attr("webcompy-toast-host", props.get("cls", None)),
+        "cls_item": cls_attr("webcompy-toast", props.get("cls_item", None)),
+        "cls_dismiss": cls_attr("webcompy-toast-dismiss", props.get("cls_dismiss", None)),
     }
     if (on_dismiss := props.get("on_dismiss")) is not None:
         headless_props["on_dismiss"] = on_dismiss

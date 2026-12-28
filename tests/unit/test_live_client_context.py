@@ -16,7 +16,8 @@ from typing import Any, ClassVar, cast
 import pytest
 
 from webcompy.app import RenderContext, WebComPyApp, WebComPyAppConfig
-from webcompy.components import define_component, reactive_scoped_style
+from webcompy.components import define_component
+from webcompy.css import css
 from webcompy.di._keys import (
     _COMPONENT_STORE_KEY,
     HYDRATION_DATA_KEY,
@@ -25,7 +26,7 @@ from webcompy.di._keys import (
     RPC_MIDDLEWARE_KEY,
     RPC_REGISTRY_KEY,
 )
-from webcompy.elements import ClientOnly, ErrorBoundary, Suspense, Teleport
+from webcompy.elements import ClientOnly, ErrorBoundary, Suspense, Teleport, div
 from webcompy.elements import raw as html
 from webcompy.hydration._payload import TransferPayload, deserialize_payload, serialize_payload
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
@@ -222,6 +223,7 @@ class TestLiveClientContextCPython:
         client_only_calls: list[str] = []
         observed_initial: list[str] = []
         rx_color = Signal("blue")
+        rx_rule = css(color="var(--rx-color)")
 
         @define_component()
         async def AsyncLiveChild(context: Any) -> Any:
@@ -236,9 +238,7 @@ class TestLiveClientContextCPython:
         def LiveRoot(context: Any) -> Any:
             state = use_state("s", lambda: "init")
             observed_initial.append(state.value)
-            context.use_reactive_scoped_style(reactive_scoped_style(lambda: {".rx-box": {"color": rx_color.value}}))
-            return html.DIV(
-                {"id": "live-root", "class": "box rx-box"},
+            return div(id="live-root", cls=["box", rx_rule], style={"--rx-color": rx_color})[
                 ClientOnly(
                     children=lambda: client_only_calls.append("client") or html.SPAN({}, "client-only-live"),
                     fallback=lambda: html.SPAN({}, "ssr-fallback"),
@@ -252,9 +252,7 @@ class TestLiveClientContextCPython:
                     children=lambda: BombChild(None),
                     fallback=lambda err, _reset: html.P({"id": "eb-fallback"}, str(err)),
                 ),
-            )
-
-        LiveRoot._style = {".box": {"color": "green"}}
+            ]
 
         dom_port = FakeBrowserDOMPort()
         mount = dom_port.create_element("div")
@@ -303,21 +301,29 @@ class TestLiveClientContextCPython:
             theme_sig.value = "dark"
             assert html_el.getAttribute("data-theme") == "dark"
 
-            cid = LiveRoot._id
-            assert dom_port.query_selector(f'style[data-webcompy-cid="{cid}"]') is not None
-            rx_style_el = dom_port.query_selector(f'style[data-webcompy-cid-rx="{cid}-0"]')
-            assert rx_style_el is not None
-            assert "blue" in (rx_style_el.textContent or "")
+            live_root = dom_port.query_selector("#live-root")
+            assert live_root is not None
+            assert "--rx-color: blue;" in (live_root.getAttribute("style") or "")
+            class_attr = live_root.getAttribute("class")
+            assert class_attr is not None and str(rx_rule) in class_attr.split()
+            critical_el = dom_port.query_selector("style[data-webcompy-css]")
+            assert critical_el is not None
+            critical_before = critical_el.textContent or ""
+            assert "@layer app" in critical_before
+            assert f".{rx_rule}" in critical_before
+            assert dom_port.query_selector("style[data-webcompy-cid]") is None
+            assert dom_port.query_selector("style[data-webcompy-cid-rx]") is None
             rx_color.value = "crimson"
-            assert "crimson" in (rx_style_el.textContent or "")
+            assert "--rx-color: crimson;" in (live_root.getAttribute("style") or "")
+            assert (critical_el.textContent or "") == critical_before
             assert ctx._root._head_element._callback_consumers != {}
         finally:
             ctx.dispose()
 
         assert is_live_client() is False
         assert app._hydrate is False
-        assert dom_port.query_selector(f'style[data-webcompy-cid="{LiveRoot._id}"]') is None
-        assert dom_port.query_selector(f'style[data-webcompy-cid-rx="{LiveRoot._id}-0"]') is None
+        assert dom_port.query_selector("style[data-webcompy-cid]") is None
+        assert dom_port.query_selector("style[data-webcompy-cid-rx]") is None
 
     @pytest.mark.asyncio
     async def test_app_hydrate_override_respected_inside_live_client(

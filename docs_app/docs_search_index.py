@@ -105,14 +105,14 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/basic/components": {
         "description": "Define Light DOM components with @define_component(), "
         "zero-arg/keyword/positional props, slot() projection, lifecycle "
-        "hooks, and scoped styles.",
+        "hooks, and cls/webcompy.css styling.",
         "headings": (
             "Defining components and tag names",
             "Returning multiple roots",
             "Calling components: props and slot() projection",
             "Lifecycle hooks",
-            "Scoped styles and host display",
-            "The display keyword argument and :host",
+            "Component styling and host display",
+            "The display keyword argument and host wrappers",
         ),
     },
     "/documents/basic/template-html": {
@@ -215,11 +215,19 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/basic/styling-and-themes": {
-        "description": "Style components with scoped dicts or css_text(), "
-        "understand the CSS @layer cascade, register app-level "
-        "styles, and toggle themes with use_theme().",
+        "description": "Style components with webcompy.css (css, StyleSheet, "
+        "GlobalStyleSheet, keyframes), cls/ClassValue, the "
+        "six-layer CSS cascade, app-level styles, and theme "
+        "switching with use_theme().",
         "headings": (
-            "Scoped styles: Python dicts vs css_text()",
+            "Authoring CSS with webcompy.css",
+            "css() — hashed utility classes",
+            "css.raw() — verbatim rules in the app layer",
+            "StyleSheet — declarative component styles",
+            "GlobalStyleSheet — app-wide rules",
+            "keyframes() — deterministic animations",
+            "Host wrappers, display=, and critical CSS",
+            "Reactive per-instance styling with CSS custom properties",
             "How the CSS @layer cascade works",
             "Switching light, dark, and system themes with use_theme()",
             "App-level stylesheets and head links",
@@ -523,18 +531,24 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/advanced/styling-deep-dive": {
-        "description": "Master WebComPy's full CSS @layer cascade, "
-        "css_text_template(), reactive component styles, "
-        "unlayered app.append_style() helpers, incremental style "
-        "injection, and :host patterns.",
+        "description": "Master WebComPy's six-layer CSS cascade, webcompy.css "
+        "authoring, reactive CSS custom properties, critical CSS "
+        "collection, unlayered app.append_style(), "
+        "GlobalStyleSheet, pre-paint styles, and component host "
+        "styling.",
         "headings": (
             "The full CSS @layer cascade model",
-            "css_text() and css_text_template()",
-            "Reactive component styles (reactive_scoped_style)",
+            "Authoring styles with webcompy.css",
+            "css() declarations",
+            "css.raw() blocks",
+            "StyleSheet subclasses",
+            "GlobalStyleSheet app-wide rules",
+            "keyframes() animations",
+            "Reactive component styles via CSS custom properties",
             "Unlayered app styles: append_style, reactive_style, reactive_block",
             "Persisted zero-FOIT styles: pre_paint_vars, PrePaintStyle, use_pre_paint_style",
-            "Incremental scoped styles & lazy routes",
-            "Advanced :host host-wrapper patterns",
+            "Incremental critical CSS & lazy routes",
+            "Advanced host-wrapper styling patterns",
             "Pitfalls",
         ),
     },
@@ -677,9 +691,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/advanced/ui-headless-contract": {
         "description": "Understand WebComPy's two-layer UI architecture — "
         "zero-style webcompy.ui.headless behavior primitives, "
-        "data-state vocabularies, class_name pass-through, "
-        "DI-scoped FormField wiring, and custom theme "
-        "authoring.",
+        "data-state vocabularies, cls pass-through, DI-scoped "
+        "FormField wiring, and custom theme authoring.",
         "headings": (
             "When to use",
             "Setup",
@@ -687,7 +700,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Recipes",
             "1. Author a custom themed component pair over a headless core",
             "2. Wire accessible labels and touched-invalid styling via FormField",
-            "3. Override themed primitives cleanly via class_name and part hooks",
+            "3. Override themed primitives cleanly via cls and part hooks",
             "Behavior notes",
             "Pitfalls",
         ),
@@ -696,7 +709,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "description": "Author Light DOM custom-element components with "
         "@define_component() — multi-root wrappers, document "
         "connection hooks, observed attributes, registry reuse, "
-        "hydration upgrade order, and :host styling.",
+        "hydration upgrade order, and host cls styling.",
         "headings": (
             "When to use",
             "Setup",
@@ -704,7 +717,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "1. Return multiple roots with a single parent-facing DOM node",
             "2. Run DOM integration code with on_mounted and on_unmounted",
             "3. Bridge external JavaScript attributes with observed_attributes",
-            "4. Control wrapper layout boxes and :host cascade precedence",
+            "4. Control wrapper layout boxes and host cls cascade precedence",
             "Behavior notes",
             "Pitfalls",
         ),
@@ -964,7 +977,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/examples/teleport": {
         "description": "Relocate modals and floating dropdowns into document.body using "
         "Teleport while preserving component signals, event handlers, and "
-        "scoped CSS.",
+        "webcompy.css classes.",
         "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/examples/i18n-playground": {
@@ -1049,7 +1062,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "1. Routing split: pages vs data routes",
             "2. Context dicts → HttpClient, typed RPC, and hydration baking",
             "3. Forms: POST-Redirect-GET → use_field / use_form + :bind",
-            "4. Global CSS → component scoped_style and cascade layers",
+            "4. Global CSS → webcompy.css and cascade layers",
             "5. Auth and sessions via cookies + middleware headers",
             "6. Reusing FastAPI SSE and WebSocket endpoints",
             "Phased strangler checklist",
@@ -1080,7 +1093,8 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/api/app-and-components": {
         "description": "API reference for webcompy.app, webcompy.components, "
-        "webcompy.plugin, webcompy.exception, and webcompy.utils.",
+        "webcompy.css, webcompy.plugin, webcompy.exception, and "
+        "webcompy.utils.",
         "headings": (
             "Application & Configuration",
             "PluginScript",
@@ -1109,11 +1123,15 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "on_error_captured",
             "on_mounted",
             "on_unmounted",
-            "reactive_scoped_style",
-            "ReactiveScopedStyle",
             "use_async",
             "use_async_result",
             "WebComPyComponentException",
+            "Component Styling (webcompy.css)",
+            "css",
+            "CssClass",
+            "GlobalStyleSheet",
+            "keyframes",
+            "StyleSheet",
             "Plugins",
             "PluginManager",
             "WebComPyPlugin",
@@ -1136,8 +1154,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/api/template-and-markdown": {
         "description": "API reference for webcompy.template including HTML "
-        "template rendering, AST nodes, CSS helpers, and Markdown "
-        "parsing.",
+        "template rendering, AST nodes, and Markdown parsing.",
         "headings": (
             "Template Rendering & AST",
             "AttrSpec",
@@ -1156,9 +1173,6 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "TemplateElement",
             "TemplateNode",
             "TemplateText",
-            "CSS Helpers",
-            "css_text",
-            "css_text_template",
             "Markdown Documents",
             "HeadingInfo",
             "load_markdown_document",
@@ -1200,6 +1214,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": (
             "Elements, Control Flow & Head",
             "AttrValue",
+            "ClassValue",
             "client_only",
             "ClientOnlyElement",
             "DomNodeRef",

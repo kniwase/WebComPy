@@ -276,26 +276,16 @@ class TestHeadElementAppStyle:
         finally:
             _active_di_scope.reset(token)
 
-    def test_cleanup_removes_orphaned_style_elements(self, monkeypatch):
-        """Regression test for PR #178 sixth-round review: when the render
-        context is disposed, ``_cleanup_consumers`` MUST also remove any
-        ``<style data-webcompy-cid>`` and ``<style data-webcompy-cid-rx>``
-        elements that the head element emitted. Without this, the elements
-        accumulate in the document <head> across app lifecycle events
-        (re-renders, navigation, theme toggles that trigger re-renders)."""
+    def test_cleanup_preserves_critical_css_without_cid_elements(self, monkeypatch):
         monkeypatch.setattr("webcompy.utils._environment.IS_BROWSER_MAIN", True)
 
         import asyncio
 
         from webcompy.components._component import HeadPropsStore
-        from webcompy.components._generator import (
-            ComponentGenerator,
-            ComponentStore,
-        )
-        from webcompy.components._reactive_scoped_style import (
-            reactive_scoped_style,
-        )
-        from webcompy.di._keys import _COMPONENT_STORE_KEY
+        from webcompy.components._generator import ComponentStore
+        from webcompy.css import css
+        from webcompy.css._collector import CriticalCssCollector
+        from webcompy.di._keys import _COMPONENT_STORE_KEY, _CRITICAL_CSS_KEY
         from webcompy.di._scope import DIScope, _active_di_scope
         from webcompy.elements._head import HeadElement
         from webcompy.ports._keys import DOM_PORT_KEY
@@ -303,24 +293,14 @@ class TestHeadElementAppStyle:
 
         port = FakeBrowserDOMPort()
         head_props = HeadPropsStore()
-        store = ComponentStore()
-
-        def _noop(_: object) -> None:
-            pass
-
-        gen_static = ComponentGenerator("StaticCid", _noop, custom_element_name="static-cid")
-        gen_static._style = {".x": {"color": "red"}}
-        store.add_component("StaticCid", gen_static)
-
-        gen_rx = ComponentGenerator("ReactiveCid", _noop, custom_element_name="reactive-cid")
-        rx_style = reactive_scoped_style(lambda: {".y": {"color": "blue"}})
-        rx_style._bind(gen_rx._id, host_tag="test-component")
-        gen_rx._reactive_styles.append(rx_style)
-        store.add_component("ReactiveCid", gen_rx)
+        collector = CriticalCssCollector()
+        css_rule = css(color="red")
+        collector.collect_css_class(css_rule)
 
         scope = DIScope()
         scope.provide(DOM_PORT_KEY, port)
-        scope.provide(_COMPONENT_STORE_KEY, store)
+        scope.provide(_COMPONENT_STORE_KEY, ComponentStore())
+        scope.provide(_CRITICAL_CSS_KEY, collector)
         token = _active_di_scope.set(scope)
         try:
             head_element = HeadElement(head_props)
@@ -328,20 +308,29 @@ class TestHeadElementAppStyle:
 
             head_el = port.query_selector("head")
             assert head_el is not None
-            cid_static_el = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid", gen_static._id)
-            assert cid_static_el is not None
-            cid_rx_attr = f"{gen_rx._id}-0"
-            cid_rx_el = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid-rx", cid_rx_attr)
-            assert cid_rx_el is not None
+            critical_styles = [
+                head_el.childNodes[i]
+                for i in range(head_el.childNodes.length)
+                if head_el.childNodes[i].nodeName == "STYLE"
+                and head_el.childNodes[i].getAttribute("data-webcompy-css") is not None
+            ]
+            assert len(critical_styles) == 1
+            assert "color: red;" in (critical_styles[0].textContent or "")
+            for i in range(head_el.childNodes.length):
+                child = head_el.childNodes[i]
+                assert child.getAttribute("data-webcompy-cid") is None
+                assert child.getAttribute("data-webcompy-cid-rx") is None
 
             head_element._cleanup_consumers()
-
             head_el = port.query_selector("head")
             assert head_el is not None
-            cid_static_after = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid", gen_static._id)
-            assert cid_static_after is None
-            cid_rx_after = _find_child_by_tag_attr(head_el, "style", "data-webcompy-cid-rx", cid_rx_attr)
-            assert cid_rx_after is None
+            critical_after = [
+                head_el.childNodes[i]
+                for i in range(head_el.childNodes.length)
+                if head_el.childNodes[i].nodeName == "STYLE"
+                and head_el.childNodes[i].getAttribute("data-webcompy-css") is not None
+            ]
+            assert len(critical_after) == 1
         finally:
             _active_di_scope.reset(token)
 
@@ -946,3 +935,67 @@ def _count_consumers(producer: object) -> int:
         count += 1
         edge = edge.next_consumer
     return count
+
+
+def test_append_style_accepts_four_types_dedups_global_sheet_and_preserves_ids() -> None:
+    from typing import ClassVar, cast
+
+    from webcompy.components import define_component
+    from webcompy.css import GlobalStyleSheet
+    from webcompy.elements import div
+    from webcompy.signal import Computed
+    from webcompy_testing import create_test_app, render_app_html
+
+    class AppGlobalStyles(GlobalStyleSheet):
+        styles: ClassVar[dict[str, dict[str, str]]] = {
+            "body": {"margin": "0"},
+            "a:focus-visible": {"outline": "2px solid var(--color-accent)"},
+        }
+
+    @define_component(custom_element_name="app-style-test-root")
+    def AppStyleRoot(context: Any) -> Any:
+        return div(cls="app-style-root")["styled"]
+
+    @define_component(custom_element_name="app-style-other-root")
+    def OtherRoot(context: Any) -> Any:
+        return div(cls="other-root")["other"]
+
+    app = create_test_app(root_component=AppStyleRoot, base_url="/")
+    app.append_style(AppGlobalStyles)
+    app.append_style(AppGlobalStyles())
+    app.append_style(".dyn-a { color: red; }")
+    app.append_style(Computed(lambda: ".dyn-b { color: blue; }"))
+    app.append_style(".dyn-c { color: green; }")
+    with pytest.raises(TypeError):
+        app.append_style(cast("Any", 123))
+
+    def _html(target_app: Any) -> str:
+        return render_app_html(
+            target_app,
+            "/",
+            app_package_name="test_pkg",
+            dev_mode=False,
+            prerender=True,
+            wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+        )
+
+    html_one = _html(app)
+    html_two = _html(app)
+    for html_str in (html_one, html_two):
+        match = __import__("re").search(
+            r'<style data-webcompy-css(?:="")?>(.*?)</style>', html_str, __import__("re").DOTALL
+        )
+        assert match is not None
+        style_text = match.group(1)
+        assert style_text.count("body { margin: 0; }") == 1
+        assert style_text.count("a:focus-visible {") == 1
+        assert "@layer app" in style_text
+        assert ".dyn-a { color: red; }" in html_str
+        assert ".dyn-b { color: blue; }" in html_str
+        assert ".dyn-c { color: green; }" in html_str
+        assert 'data-webcompy-dynamic="0"' in html_str
+
+    other_app = create_test_app(root_component=OtherRoot, base_url="/")
+    other_html = _html(other_app)
+    assert "a:focus-visible" not in other_html
+    assert "body { margin: 0; }" not in other_html

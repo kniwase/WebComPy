@@ -10,11 +10,12 @@ from typing import Any, TypedDict
 from webcompy.aio._aio import resolve_async
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import Teleport, Transition
+from webcompy.elements import ClassValue, Teleport, Transition
 from webcompy.elements.raw import create_element
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._overlay_utils import overlay_dom_id
 
 
@@ -24,9 +25,9 @@ class DropdownProps(TypedDict, total=False):
     open: bool | SignalBase[bool]
     on_close: Callable[[], None]
     transition_name: str | None
-    class_name: str
-    class_trigger: str
-    class_menu: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_menu: ClassValue
     render_closed: bool
     align: str
     positioning: str
@@ -35,10 +36,6 @@ class DropdownProps(TypedDict, total=False):
 _FRAMEWORK_CLASS = "webcompy-headless-dropdown"
 _TRIGGER_CLASS = "webcompy-headless-dropdown-trigger"
 _MENU_CLASS = "webcompy-headless-dropdown-menu"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-dropdown")
@@ -65,12 +62,13 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     open_raw = props.get("open", False)
     on_close = props.get("on_close")
     transition_name = props.get("transition_name")
-    class_name = props.get("class_name", "")
-    class_trigger = props.get("class_trigger", "")
-    class_menu = props.get("class_menu", "")
+    cls_value = props.get("cls", None)
+    cls_trigger = props.get("cls_trigger", None)
+    cls_menu = props.get("cls_menu", None)
     render_closed = bool(props.get("render_closed", False))
     align = props.get("align", "start")
     positioning = props.get("positioning", "anchor")
@@ -346,7 +344,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         "aria-haspopup": "menu",
         "aria-controls": menu_id,
         "data-state": "open" if is_open() else "closed",
-        "class": _compose_class(_TRIGGER_CLASS, class_trigger),
+        "class": cls_attr(_TRIGGER_CLASS, cls_trigger),
         event("click"): _on_trigger_click,
     }
     # For reactive, aria-expanded and data-state should be computed
@@ -454,7 +452,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         "id": menu_id,
         "role": "menu",
         "data-state": "open" if is_open() else "closed",
-        "class": _compose_class(_MENU_CLASS, class_menu),
+        "class": cls_attr(_MENU_CLASS, cls_menu),
         event("keydown"): _on_menu_keydown,
     }
     if is_open_computed is not None:
@@ -508,7 +506,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             teleported = Teleport({"to": "body"}, inner)
 
     root_attrs: dict[str, Any] = {
-        "class": _compose_class(_FRAMEWORK_CLASS, class_name),
+        "class": cls_attr(_FRAMEWORK_CLASS, cls_value),
         "data-state": "open" if is_open() else "closed",
     }
     if is_open_computed is not None:
@@ -519,6 +517,3 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     if teleported is not None:
         children.append(teleported)
     return create_element("div", root_attrs, *children)
-
-
-Dropdown.scoped_style = {}

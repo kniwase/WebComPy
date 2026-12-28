@@ -43,79 +43,6 @@ Verification specification for `components`: each requirement traces exactly one
 - **WHEN** the same component is rendered with and without a `"header"` slot from the parent
 - **THEN** every stated pass criterion SHALL hold with exact rendered header content in each case
 
-### Requirement: scoped CSS isolation and ID derivation verification [TEST-COMP-004]
-
-- **Traces**: `REQ-COMP-004`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; cid-scoped CSS selector generation, root `webcompy-cid-{cid}` attribute, MD5 name digest uniqueness across components
-- **Pass-Criteria**: SHALL hold exactly: `scoped_style = {".btn": {"color": "red"}}` generates `.btn[webcompy-cid-{cid}] { color: red; }`, the root carries `webcompy-cid-{cid}`, the cid equals the MD5 hex digest of the component name, and two differently named components carry different cids.
-
-#### Scenario: Traced requirement 004 holds
-
-- **WHEN** two differently named components each set the same `.btn` scoped rule and are rendered
-- **THEN** every stated pass criterion SHALL hold with exact CSS text, exact cid attributes, and distinct MD5-derived cids
-
-### Requirement: nested scoped style structure verification [TEST-COMP-005]
-
-- **Traces**: `REQ-COMP-005`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; nested `@media`, `:hover` pseudo-class, combinator space preservation, deep nesting, top-level and leading-whitespace at-rules
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: nested `@media` wraps cid-scoped selectors with no cid on the at-rule key, `:hover` attaches without space, combinator keys keep space separation, deep nesting composes, and a leading-space at-rule key is classified as an at-rule.
-
-#### Scenario: Traced requirement 005 holds
-
-- **WHEN** scoped styles with nested media, pseudo, combinator, deep, top-level at-rule, and leading-space at-rule keys are assigned and rendered
-- **THEN** every stated pass criterion SHALL hold with exact generated CSS text for each case
-
-### Requirement: nested scoped style type safety verification [TEST-COMP-006]
-
-- **Traces**: `REQ-COMP-006`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; flat style backward compatibility, valid recursive nested dict, numeric leaf value type-check rejection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a static type checker accepts the flat `{".button": {"color": "blue"}}` definition and valid nested definitions with zero errors, and reports an error for a numeric CSS leaf value.
-
-#### Scenario: Traced requirement 006 holds
-
-- **WHEN** flat, valid nested, and numeric-leaf scoped style definitions are type-checked
-- **THEN** every stated pass criterion SHALL hold with exact error counts of zero, zero, and at least one respectively
-
-### Requirement: at-rule and pseudo-selector breadth verification [TEST-COMP-007]
-
-- **Traces**: `REQ-COMP-007`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `@supports` at-rule scoping, `::after` pseudo-element scoping, `> li` child combinator scoping
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `@supports` wraps a cid-scoped selector, `::after` generates `.tooltip[webcompy-cid-{cid}]::after`, and a `> li` nested key generates `.menu[webcompy-cid-{cid}] > li`.
-
-#### Scenario: Traced requirement 007 holds
-
-- **WHEN** scoped styles using `@supports`, `::after`, and a child combinator key are assigned
-- **THEN** every stated pass criterion SHALL hold with exact generated CSS text
-
-### Requirement: runtime scoped style injection verification [TEST-COMP-008]
-
-- **Traces**: `REQ-COMP-008`
-- **Tier**: `tier-2`
-- **Boundary-Classes**: `contract`; live client initial head injection, SSR pre-existing style deduplication, deferred component style injection on next render
-- **Pass-Criteria**: SHALL hold: in a live client without SSR styles, the head gains exactly one `webcompy-scoped-styles` element containing `*[hidden]{display: none;}` and one `style[data-webcompy-cid]` per styled component; pre-existing SSR elements are not duplicated.
-
-#### Scenario: Traced requirement 008 holds
-
-- **WHEN** an app renders in a real browser first without SSR styles, then hydrating SSR styles, then with a newly registered styled component
-- **THEN** every stated pass criterion SHALL hold with exact head element counts and identifiers
-- **AND** A later-registered styled component is injected on the next render.
-
-### Requirement: scoped_styles mapping verification [TEST-COMP-009]
-
-- **Traces**: `REQ-COMP-009`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; cid-to-CSS dict mapping, sorted component-name ordering, empty-style component exclusion
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `scoped_styles` returns a `dict[str, str]` mapping each styled component cid to its full CSS, built in sorted component-name order, and components with empty scoped CSS are excluded with an entry count equal to the styled-component count.
-
-#### Scenario: Traced requirement 009 holds
-
-- **WHEN** the app document root exposes `scoped_styles` for styled and unstyled registered components
-- **THEN** every stated pass criterion SHALL hold with exact key set, values, order, and exclusion count
-
 ### Requirement: lifecycle hook registration verification [TEST-COMP-010]
 
 - **Traces**: `REQ-COMP-010`
@@ -225,42 +152,6 @@ Verification specification for `components`: each requirement traces exactly one
 - **THEN** every stated pass criterion SHALL hold with exact exception types, registry key sets, and first-app-only membership
 - **AND** An import-time component deferred without a scope registers only into the first activated app.
 
-### Requirement: layer wrapping verification [TEST-COMP-019]
-
-- **Traces**: `REQ-COMP-019`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; SSR `@layer webcompy-scope` wrapping, browser runtime injection parity, `components` before `webcompy-scope` layer order
-- **Pass-Criteria**: SHALL hold exactly: SSR and runtime-injected `style[data-webcompy-cid]` elements each contain the rules wrapped once in `@layer webcompy-scope { ... }` with identical CSS text, and the framework layer order declares `components` before `webcompy-scope`.
-
-#### Scenario: Traced requirement 019 holds
-
-- **WHEN** the same scoped style is rendered via SSR and injected at runtime and the layer order is read
-- **THEN** every stated pass criterion SHALL hold with exact CSS text equality and exact layer ordering
-
-### Requirement: reactive scoped style registration verification [TEST-COMP-020]
-
-- **Traces**: `REQ-COMP-020`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; inside-setup `use_reactive_scoped_style` registration and head emission, outside-setup `WebComPyException` naming `reactive_scoped_style`
-- **Pass-Criteria**: SHALL hold exactly: `context.use_reactive_scoped_style(reactive_scoped_style(...))` inside setup registers the style for head emission on the next render, and calling it outside setup raises `WebComPyException` mentioning `reactive_scoped_style`.
-
-#### Scenario: Traced requirement 020 holds
-
-- **WHEN** a reactive scoped style is registered inside setup and the method is called outside any setup
-- **THEN** every stated pass criterion SHALL hold with exact emitted CSS presence and exact exception type and message content
-
-### Requirement: reactive style tracking verification [TEST-COMP-021]
-
-- **Traces**: `REQ-COMP-021`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; initial zero reactive styles, deduplicated repeated registration, ordered retention of distinct styles
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a new generator retains zero reactive styles, registering one style retains exactly one entry, registering the same style again still retains exactly one entry, and a second distinct style brings the retained count to two in registration order.
-
-#### Scenario: Traced requirement 021 holds
-
-- **WHEN** a generator is created and one style is registered twice followed by a distinct style
-- **THEN** every stated pass criterion SHALL hold with exact retained counts of zero, one, one, and two
-
 ### Requirement: hydration factory-skip verification [TEST-COMP-022]
 
 - **Traces**: `REQ-COMP-022`
@@ -273,54 +164,6 @@ Verification specification for `components`: each requirement traces exactly one
 - **WHEN** components hydrate with and without payload values and a third creates a direct signal
 - **THEN** every stated pass criterion SHALL hold with exact factory call counts, restored values, and transfer membership
 - **AND** A directly created signal is absent from transfer and restoration.
-
-### Requirement: depth-aware selector scoping verification [TEST-COMP-023]
-
-- **Traces**: `REQ-COMP-023`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; functional pseudo-class parentheses, quoted attribute values with `>`/`,`, spaceless `~` combinator, newline descendant combinator
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `.x:nth-child(2n+1)` scopes to `.x:nth-child(2n+1)[webcompy-cid-{cid}]`, attribute values containing `>` and `,` are preserved verbatim, `a~b` scopes both compounds, and a newline descendant scopes both compounds.
-
-#### Scenario: Traced requirement 023 holds
-
-- **WHEN** scoped styles with functional pseudo-classes, quoted attribute values, spaceless tilde, and newline combinators are assigned
-- **THEN** every stated pass criterion SHALL hold with exact generated selector text
-
-### Requirement: pseudo-element cid insertion verification [TEST-COMP-024]
-
-- **Traces**: `REQ-COMP-024`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; simple `.x::before` cid insertion, chained `.x:hover::before` cid placement before pseudo-element
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `.x::before` generates `.x[webcompy-cid-{cid}]::before`, and `.x:hover::before` places the cid attribute before `::before` with no cid after the pseudo-element.
-
-#### Scenario: Traced requirement 024 holds
-
-- **WHEN** scoped styles with `.x::before` and `.x:hover::before` are assigned
-- **THEN** every stated pass criterion SHALL hold with exact generated selector text
-
-### Requirement: declaration-body at-rule verification [TEST-COMP-025]
-
-- **Traces**: `REQ-COMP-025`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; unscoped `@font-face`/`@page`/`@property`/`@counter-style`, vendor-prefixed `@-webkit-keyframes` unscoped stops
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `@font-face` renders `@font-face { font-family: 'X'; src: url(x.woff2); }` with zero cid attributes and no exception, and `@-webkit-keyframes spin` leaves the inner `0%` key unscoped with valid CSS.
-
-#### Scenario: Traced requirement 025 holds
-
-- **WHEN** scoped styles with `@font-face` and vendor-prefixed keyframes are assigned
-- **THEN** every stated pass criterion SHALL hold with exact CSS text and zero exceptions
-
-### Requirement: nesting parent rejection verification [TEST-COMP-026]
-
-- **Traces**: `REQ-COMP-026`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; top-level `&` nesting selector `WebComPyException`, error message naming `&` and nested-dict guidance, zero emitted CSS
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: a scoped style containing `.btn { &:hover { color: red; } }` raises `WebComPyException` whose message names the `&` selector and suggests the nested dict form, and no CSS is emitted for that style.
-
-#### Scenario: Traced requirement 026 holds
-
-- **WHEN** a scoped style with a top-level `&` selector is assigned
-- **THEN** every stated pass criterion SHALL hold with exact exception type and message content
 
 ### Requirement: error-captured hook verification [TEST-COMP-027]
 
@@ -346,19 +189,6 @@ Verification specification for `components`: each requirement traces exactly one
 - **WHEN** definitions are attempted for derived, acronym, hyphenless, reserved, explicit, keyword, invalid, bare, and repeated decoration cases
 - **THEN** every stated pass criterion SHALL hold with exact retained tag names and exact exception types per case
 - **AND** Invalid explicit tags raise and do not register, bare use fails toward the called factory, and re-decoration raises.
-
-### Requirement: display keyword verification [TEST-COMP-029]
-
-- **Traces**: `REQ-COMP-029`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; valid `display="block"` first-rule SSR/runtime parity, invalid `display` error listing valid values, author `:host` override
-- **Pass-Criteria**: SHALL hold: `display="block"` emits `user-card[webcompy-cid-{cid}] { display: block; }` as the first scoped rule identically in SSR and runtime output.
-
-#### Scenario: Traced requirement 029 holds
-
-- **WHEN** components are defined with a valid display, an invalid display, and a valid display plus author `:host` style
-- **THEN** every stated pass criterion SHALL hold with exact CSS text, exception content, and computed display value
-- **AND** `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `:host` flex rule emitted later computes to `display: flex`.
 
 ### Requirement: multiple roots verification [TEST-COMP-030]
 
@@ -395,18 +225,6 @@ Verification specification for `components`: each requirement traces exactly one
 
 - **WHEN** a named component registers connection hooks via decorators in a real browser and the decorators are applied outside setup
 - **THEN** every stated pass criterion SHALL hold with exact callback counts and exact exception type
-
-### Requirement: host selector verification [TEST-COMP-033]
-
-- **Traces**: `REQ-COMP-033`
-- **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `:host` wrapper selector, `:host(.compact)` compound selector, static vs reactive scoped-style path parity
-- **Pass-Criteria**: SHALL hold exactly: `{":host": {"display": "block"}}` generates a cid-scoped rule targeting the wrapper tag, and `{":host(.compact)": {"padding": "0"}}` generates a cid-scoped rule targeting the named element with the `.compact` class, identically via static and reactive paths.
-
-#### Scenario: Traced requirement 033 holds
-
-- **WHEN** scoped styles with `:host` and `:host(.compact)` are assigned via static and reactive registration
-- **THEN** every stated pass criterion SHALL hold with exact generated selector text in both paths
 
 ### Requirement: Zero-argument and keyword-argument component invocation verification [TEST-COMP-034]
 
@@ -452,3 +270,16 @@ Verification specification for `components`: each requirement traces exactly one
 
 - **WHEN** `ty` runs against positive and negative component invocation fixtures
 - **THEN** positive fixtures SHALL pass with zero errors and every negative fixture SHALL trigger a type error
+
+### Requirement: display keyword verification [TEST-COMP-038]
+
+- **Traces**: `REQ-COMP-038`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; valid `display="block"` `@layer app` class SSR/runtime parity without `webcompy-cid-*`, invalid `display` error listing valid values, author `cls` override
+- **Pass-Criteria**: SHALL hold: `display="block"` emits a deterministic `@layer app` rule setting `display: block;` identically in SSR and runtime output with zero `webcompy-cid-*` attributes.
+
+#### Scenario: Traced requirement 038 holds
+
+- **WHEN** components are defined with a valid display, an invalid display, and a valid display plus author `cls` style
+- **THEN** every stated pass criterion SHALL hold with exact CSS text, exception content, and computed display value
+- **AND** `display="bolck"` raises `WebComPyComponentException` listing all valid values, and an author `cls` flex rule computes to `display: flex`.

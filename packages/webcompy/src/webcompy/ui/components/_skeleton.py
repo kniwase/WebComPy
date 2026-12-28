@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._skeleton import Skeleton as HeadlessSkeleton
 from webcompy.ui.headless._skeleton import SkeletonProps as HeadlessSkeletonProps
 
@@ -15,11 +17,7 @@ class ThemedSkeletonProps(TypedDict, total=False):
     shape: str
     width: str
     height: str
-    class_name: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
 
 
 @define_component(custom_element_name="webcompy-skeleton")
@@ -35,13 +33,14 @@ def Skeleton(context: ComponentContext[ThemedSkeletonProps]) -> Any:
 
     Args:
         context: Component context carrying the ``shape``, ``width``,
-            ``height``, and ``class_name`` props.
+            ``height``, and ``cls`` props.
 
     Returns:
         The rendered themed skeleton element.
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     shape = props.get("shape", "rectangle")
     if shape not in ("rectangle", "line", "circle"):
         shape = "rectangle"
@@ -49,6 +48,6 @@ def Skeleton(context: ComponentContext[ThemedSkeletonProps]) -> Any:
         "shape": shape,
         "width": props.get("width", ""),
         "height": props.get("height", ""),
-        "class_name": _compose_class(f"webcompy-skeleton webcompy-skeleton--{shape}", props.get("class_name", "")),
+        "cls": cls_attr(f"webcompy-skeleton webcompy-skeleton--{shape}", props.get("cls", None)),
     }
     return HeadlessSkeleton(headless_props)

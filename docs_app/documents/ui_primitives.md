@@ -24,7 +24,7 @@ from webcompy.ui import Spinner
 from webcompy.ui.headless import Spinner as HeadlessSpinner
 
 Spinner(label="Loading data", size="sm")
-HeadlessSpinner(label="Loading data", class_name="my-spinner")
+HeadlessSpinner(label="Loading data", cls="my-spinner")
 ```
 
 ## Three import paths
@@ -41,9 +41,9 @@ Importing a name from `webcompy.ui` always yields the themed variant. Use `webco
 
 WebComPy serves the framework UI stylesheets under `/_webcompy-ui/`:
 
-- `/_webcompy-ui/index.css` bundles design tokens (`tokens.css`), CSS reset (`reset.css`), component styles (`components.css`, `primitives.css`, `code-block.css`, `syntax-theme.css`) inside `@layer reset, tokens, components`.
+- `/_webcompy-ui/index.css` bundles the reset, design tokens (`tokens.css`), layout defaults, component styles (`components.css`, `primitives.css`, `code-block.css`, `syntax-theme.css`) inside the fixed six-layer order `@layer reset, tokens, layout, components, prose, app`.
 - Themed components assume `/_webcompy-ui/index.css` (included automatically when the framework CSS assets are loaded).
-- Themed defaults live inside `@layer components`, so unlayered user CSS always overrides them without specificity escalation. User CSS placed inside `@layer components` competes by source order — the framework stylesheets load first, so later rules win without `!important`.
+- Themed defaults live inside `@layer components`, so `webcompy.css` rules in `@layer app` (authored with `css()`, `css.raw()`, `StyleSheet`, `GlobalStyleSheet`, or `keyframes()`) and unlayered user CSS override them without specificity escalation. User CSS placed inside `@layer components` competes by source order — the framework stylesheets load first, so later rules win without `!important`.
 
 ## The headless contract
 
@@ -57,12 +57,12 @@ Headless components expose their interaction state on the DOM through `data-stat
 
 Accessibility is built in: the `label` prop renders visually hidden text (the `webcompy-sr-only` structural style comes from the component itself), and `aria_label` is used as the `aria-label` attribute when `label` is omitted.
 
-Styling hooks: every component accepts a `class_name` prop (named `class_name` because `class` is a Python keyword) applied to its root element, and user classes are appended after the framework classes so user rules win at equal specificity. Multi-part components expose part-specific class props (`class_panel`, `class_trigger`, `class_tab`, etc.).
+Styling hooks: every component accepts a `cls` prop (`ClassValue`: strings, signals, nested sequences, and conditional class mappings) applied to its root element, and user classes are appended after the framework classes so user rules win at equal specificity. Multi-part components expose part-specific props (`cls_panel`, `cls_trigger`, `cls_tab`, etc.). Legacy `class_name` / `class_*` props raise `TypeError`.
 
 ```python
 from webcompy.ui.headless import Spinner
 
-Spinner(label="Loading data", class_name="my-spinner")
+Spinner(label="Loading data", cls="my-spinner")
 ```
 
 ```css
@@ -73,7 +73,7 @@ Spinner(label="Loading data", class_name="my-spinner")
 
 ## The themed layer
 
-Themed components are thin compositions: they forward your `class_name` (and every other prop) to the headless component and add default classes styled by rules inside the `@layer components` cascade of `/_webcompy-ui/index.css`. The rules consume design tokens (`--color-*`, `--space-*`, ...), so themed components follow the light/dark theme automatically.
+Themed components are thin compositions: they forward your `cls` (and every other prop) to the headless component and add default classes styled by rules inside the `@layer components` cascade of `/_webcompy-ui/index.css`. The rules consume design tokens (`--color-*`, `--space-*`, ...), so themed components follow the light/dark theme automatically.
 
 ```python
 from webcompy.ui import Spinner
@@ -86,7 +86,7 @@ The themed `Spinner` draws a token-colored ring and animates it with a CSS rotat
 
 ## Live example
 
-The showcase below is rendered by the page component itself — the themed spinners are the real framework components, and the bottom row is the headless `Spinner` styled entirely by external CSS through `class_name` and `data-state`.
+The showcase below is rendered by the page component itself — the themed spinners are the real framework components, and the bottom row is the headless `Spinner` styled entirely by external CSS through `cls` and `data-state`.
 
 ## Notes & caveats
 
@@ -99,5 +99,5 @@ The showcase below is rendered by the page component itself — the themed spinn
 - Explore tabs, accordions, alerts, progress bars, badges, skeletons, and cards in [Disclosure & Feedback](/documents/basic/disclosure).
 - See first-party form controls integrated with validation in [Forms](/documents/basic/forms).
 - Customize design tokens and themes in [Styling & Themes](/documents/basic/styling-and-themes).
-- Inspect `data-state` contracts, `class_name` / part-class hooks, and headless authoring patterns in [UI Headless Contract](/documents/advanced/ui-headless-contract).
+- Inspect `data-state` contracts, `cls` / part-class hooks, and headless authoring patterns in [UI Headless Contract](/documents/advanced/ui-headless-contract).
 - Full API: [UI & Theme API](/documents/api/ui).

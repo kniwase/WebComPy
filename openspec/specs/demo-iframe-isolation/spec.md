@@ -163,7 +163,7 @@ The demo shell SHALL load `/_webcompy-ui/index.css` and mirror the parent theme 
 
 - **Boundary**: `end-user`
 
-Demo apps SHALL take surface, text, border, and accent colors from theme variables or explicit tokens meeting 4.5:1 contrast. Scoped styles SHALL target the owning component so child routes, slots, and lists receive them.
+Demo apps SHALL take surface, text, border, and accent colors from theme variables or explicit tokens meeting 4.5:1 contrast. Component styles authored with `webcompy.css` SHALL target their owning elements via hashed classes so child routes, slots, and lists receive them reliably.
 
 #### Scenario: [EndUser] Interactive demos stay legible in both themes
 
@@ -173,7 +173,7 @@ Demo apps SHALL take surface, text, border, and accent colors from theme variabl
 #### Scenario: [EndUser] Child routes and slots carry owning styles
 
 - **WHEN** `routing` child views, `migration_users` slotted cards, and tutorial task lists render
-- **THEN** the rendered elements SHALL carry styles from their owning component or the shared demo stylesheet
+- **THEN** the rendered elements SHALL carry styles from their owning `webcompy.css` stylesheet or the shared demo stylesheet
 
 ### Requirement: Demo iframes SHALL size responsively without vertical clipping [REQ-DEMOISO-011]
 

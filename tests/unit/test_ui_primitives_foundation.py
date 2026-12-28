@@ -58,7 +58,7 @@ def test_headless_spinner_label_takes_precedence_over_aria_label() -> None:
 
 def test_headless_spinner_emits_no_visual_styling() -> None:
     """The headless Spinner MUST NOT emit visual styles: no inline style
-    attribute, and its scoped CSS contains only structural properties."""
+    attribute and no component-scoped visual CSS."""
 
     @define_component()
     def SpinnerNoStylePage(context):
@@ -68,9 +68,7 @@ def test_headless_spinner_emits_no_visual_styling() -> None:
         root = result.query_selector("div")
         assert root is not None
         assert root.getAttribute("style") is None
-        css = HeadlessSpinner.scoped_style
-        for forbidden in ("color", "background", "animation", "font", "shadow"):
-            assert forbidden not in css
+        assert not hasattr(HeadlessSpinner, "scoped_style")
 
 
 def test_headless_spinner_appends_user_class_last() -> None:
@@ -79,7 +77,7 @@ def test_headless_spinner_appends_user_class_last() -> None:
 
     @define_component()
     def SpinnerUserClassPage(context):
-        return HeadlessSpinner({"class_name": "my-custom"})
+        return HeadlessSpinner({"cls": "my-custom"})
 
     with TestRenderer.render(SpinnerUserClassPage) as result:
         root = result.query_selector("div")
@@ -93,7 +91,7 @@ def test_themed_spinner_appends_user_class_after_defaults() -> None:
 
     @define_component()
     def SpinnerThemedClassPage(context):
-        return ThemedSpinner({"class_name": "my-custom"})
+        return ThemedSpinner({"cls": "my-custom"})
 
     with TestRenderer.render(SpinnerThemedClassPage) as result:
         root = result.query_selector("div")
@@ -189,3 +187,12 @@ def test_primitives_stylesheet_consumes_tokens_and_honors_reduced_motion() -> No
 
 
 # browser-dualrun: skip
+
+
+def test_primitives_stylesheet_provides_shared_sr_only_utility() -> None:
+    css = get_styles_file("primitives.css")
+    assert css is not None
+    text = css.decode()
+    assert "@layer components" in text
+    assert ".webcompy-sr-only" in text
+    assert "clip-path: inset(50%)" in text

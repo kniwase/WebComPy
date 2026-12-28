@@ -35,8 +35,8 @@ Verification specification for render contexts: each requirement traces exactly 
 
 - **Traces**: `REQ-CTX-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; history-mode route HTML with head and scoped CSS, identical hash-mode HTML, browser render_html WebComPyException
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: history HTML includes the route tree, head, and scoped CSS; hash HTML is identical per request; browser `render_html()` raises `WebComPyException`.
+- **Boundary-Classes**: `api`; history-mode route HTML with head and collected Critical CSS, identical hash-mode HTML, browser render_html WebComPyException
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: history HTML includes the route tree, head, and collected Critical CSS; hash HTML is identical per request; browser `render_html()` raises `WebComPyException`.
 
 #### Scenario: Traced requirement 003 holds
 

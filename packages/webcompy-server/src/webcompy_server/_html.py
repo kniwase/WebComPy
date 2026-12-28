@@ -709,9 +709,9 @@ async def generate_html(
         if single_file and runtime_manifest is not None:
             pre_paint_js = read_runtime_file(runtime_manifest["pre-paint.js"]).decode("utf-8")
             head_content_html = _inject_inline_pre_paint_script(head_content_html, pre_paint_js)
-        scoped_styles_html = ctx._root._head_element.get_scoped_styles_html()
+        layered_styles_html = ctx._root._head_element.get_layered_styles_html()
         html_output = html_output.replace("<head>", f"<head>\n{head_content_html}", 1)
-        if scoped_styles_html:
+        if layered_styles_html:
             if single_file:
                 index_css_open = "<style data-webcompy-index-css>"
                 open_pos = html_output.find(index_css_open)
@@ -719,7 +719,7 @@ async def generate_html(
                 close_pos = html_output.find("</style>", open_pos + len(index_css_open))
                 assert close_pos != -1
                 insert_pos = close_pos + len("</style>")
-                html_output = f"{html_output[:insert_pos]}\n{scoped_styles_html}{html_output[insert_pos:]}"
+                html_output = f"{html_output[:insert_pos]}\n{layered_styles_html}{html_output[insert_pos:]}"
             else:
                 index_css_href = _append_asset_version(
                     f"{ctx.config.base_url}_webcompy-ui/index.css",
@@ -730,7 +730,7 @@ async def generate_html(
                 assert index_css_link_html in html_output
                 html_output = html_output.replace(
                     index_css_link_html,
-                    f"{index_css_link_html}\n{scoped_styles_html}",
+                    f"{index_css_link_html}\n{layered_styles_html}",
                     1,
                 )
         if prerender and ctx._root is not None:

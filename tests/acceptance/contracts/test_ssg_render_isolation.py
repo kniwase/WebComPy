@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import html as html_module
 import json
-import re
 import sys
 import types
 import zlib
@@ -16,6 +16,7 @@ from starlette.routing import Route
 from webcompy import load_text
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
+from webcompy.css import css
 from webcompy.di import inject
 from webcompy.elements import raw as html
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, FETCH_PORT_KEY
@@ -41,35 +42,37 @@ async def _render_html(app: WebComPyApp, path: str) -> str:
 
 
 def _make_isolation_app() -> WebComPyApp:
-    """Build an app whose nested layout route lazily imports a styled component.
+    """Build an app whose nested layout route lazily imports styled components.
 
-    The layout module is only reachable through the nested ``/docs`` route, so it
-    is first imported while a render context is active (via the RouterView
-    preload) — the exact pattern that previously left the imported component's
-    generator invisible to every later render context.
+    The layout module is only reachable through the nested ``/docs`` route, so
+    it is first imported while a render context is active (via the RouterView
+    preload).
     """
 
-    @define_component()
+    sidebar_rule = css(color="red")
+
+    @define_component(cls=sidebar_rule)
     def IsoSidebar(context):
         return html.DIV({}, "sidebar")
-
-    IsoSidebar.scoped_style = {".iso-sidebar": {"color": "red"}}
 
     sidebar_mod = types.ModuleType("iso_sidebar_mod")
     from typing import Any, cast
 
     cast("Any", sidebar_mod).IsoSidebar = IsoSidebar
+    cast("Any", sidebar_mod).sidebar_rule = sidebar_rule
     sys.modules["iso_sidebar_mod"] = sidebar_mod
 
     layout_mod = types.ModuleType("iso_layout_mod")
     exec(
         "from webcompy.components import define_component\n"
+        "from webcompy.css import css\n"
         "from webcompy.elements import raw as html\n"
         "from iso_sidebar_mod import IsoSidebar\n"
-        "@define_component()\n"
+        "from iso_sidebar_mod import sidebar_rule\n"
+        "layout_rule = css(color='blue')\n"
+        "@define_component(cls=layout_rule)\n"
         "def IsoLayout(context):\n"
-        "    return html.DIV({}, IsoSidebar(None))\n"
-        "IsoLayout.scoped_style = {'.iso-layout': {'color': 'blue'}}\n",
+        "    return html.DIV({}, IsoSidebar(None))\n",
         layout_mod.__dict__,
     )
     sys.modules["iso_layout_mod"] = layout_mod
@@ -97,8 +100,12 @@ def _make_isolation_app() -> WebComPyApp:
     return app
 
 
-def _style_cids(html: str) -> set[str]:
-    return set(re.findall(r'data-webcompy-cid="([^"]+)"', html))
+def _critical_css(html: str) -> str:
+    marker = "<style data-webcompy-css"
+    start = html.index(marker)
+    content_start = html.index(">", start) + 1
+    end = html.index("</style>", content_start)
+    return html[content_start:end]
 
 
 def _decode_payload(html_str: str) -> dict:
@@ -115,61 +122,70 @@ def _decode_payload(html_str: str) -> dict:
 @pytest.mark.spec("TEST-CTX-001")
 async def test_lazy_layout_component_registered_in_later_render_contexts():
     app = _make_isolation_app()
+    sidebar_rule = css(color="red")
+    layout_rule = css(color="blue")
 
     await _render_html(app, "/")
 
     docs_html = await _render_html(app, "/docs/child")
-    assert re.search(r"\.iso-sidebar\[webcompy-cid-", docs_html), (
-        "the sidebar's scoped style must appear on a page generated after the "
-        "layout module was first imported with an active DI scope"
-    )
-    assert re.search(r"\.iso-layout\[webcompy-cid-", docs_html)
+    assert "<style data-webcompy-css" in docs_html
+    assert f".{sidebar_rule}" in docs_html
+    assert f".{layout_rule}" in docs_html
+    assert "@layer app" in _critical_css(docs_html)
+    assert "webcompy-cid" not in docs_html
 
 
 @pytest.mark.asyncio
 @pytest.mark.spec("TEST-CTX-004")
 async def test_identical_style_sets_across_render_contexts():
     app = _make_isolation_app()
+    sidebar_rule = css(color="red")
+    layout_rule = css(color="blue")
 
     await _render_html(app, "/")
 
     docs_html_a = await _render_html(app, "/docs/child")
     docs_html_b = await _render_html(app, "/docs/child")
-    assert _style_cids(docs_html_a) == _style_cids(docs_html_b)
-    assert ".iso-sidebar[webcompy-cid-" in docs_html_a
-    assert ".iso-sidebar[webcompy-cid-" in docs_html_b
+    assert _critical_css(docs_html_a) == _critical_css(docs_html_b)
+    for html_str in (docs_html_a, docs_html_b):
+        assert f".{sidebar_rule}" in html_str
+        assert f".{layout_rule}" in html_str
+        assert "webcompy-cid" not in html_str
 
 
 @pytest.mark.asyncio
 @pytest.mark.spec("TEST-SSG-009")
 async def test_component_imported_during_current_render_style_in_same_page_head():
     app = _make_isolation_app()
+    sidebar_rule = css(color="red")
+    layout_rule = css(color="blue")
 
-    home_html = await _render_html(app, "/")
-    assert ".iso-sidebar[webcompy-cid-" in home_html, (
-        "a component whose module is first imported while this very page renders "
-        "(RouterView preload) must still land in the same page's head because "
-        "style collection runs after the render settles"
-    )
-    assert ".iso-layout[webcompy-cid-" in home_html
+    docs_html = await _render_html(app, "/docs/child")
+    critical = _critical_css(docs_html)
+    assert "@layer app" in critical
+    assert f".{sidebar_rule}" in critical
+    assert f".{layout_rule}" in critical
 
 
 @pytest.mark.asyncio
 @pytest.mark.spec("TEST-SSG-008")
 async def test_reactive_scoped_style_from_async_setup_in_ssg_head():
-    from webcompy.components import reactive_scoped_style
+    rule = css(color="var(--rx-color)")
 
-    @define_component()
+    @define_component(cls=rule)
     async def IsoAsyncRx(context):
-        context.use_reactive_scoped_style(reactive_scoped_style(lambda: {".iso-rx-box": {"color": "blue"}}))
-        return html.DIV({"class": "iso-rx-box"}, "rx")
+        await asyncio.sleep(0)
+        return html.DIV({"class": "iso-rx-box", "style": "--rx-color: blue;"}, "rx")
 
     app = WebComPyApp(root_component=IsoAsyncRx, config=WebComPyAppConfig(base_url="/"))
     configure_server_context(app)
 
     html_output = await _render_html(app, "/")
-    assert 'data-webcompy-cid-rx="' in html_output
-    assert ".iso-rx-box[webcompy-cid-" in html_output
+    critical = _critical_css(html_output)
+    assert f".{rule}" in critical
+    assert "var(--rx-color)" in critical
+    assert "--rx-color: blue;" in html_output
+    assert "webcompy-cid" not in html_output
 
 
 @pytest.mark.asyncio

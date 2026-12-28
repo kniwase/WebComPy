@@ -58,7 +58,7 @@ Verification specification for the template engine: each requirement traces exac
 
 - **Traces**: `REQ-TMPL-005`
 - **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; `<script>` rejection recommending `scoped_style`/`raw_html`, `<style>`/`<iframe>`/`<noembed>`/`<noframes>`/`<xmp>` rejections
+- **Boundary-Classes**: `api`; `<script>` rejection recommending `webcompy.css`/`raw_html`, `<style>`/`<iframe>`/`<noembed>`/`<noframes>`/`<xmp>` rejections
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: each listed tag raises WebComPyException and the script message names both alternatives. Rendered HTML and element trees SHALL equal the expected values exactly.
 
 #### Scenario: Traced requirement 005 holds
@@ -352,42 +352,6 @@ Verification specification for the template engine: each requirement traces exac
 #### Scenario: Traced requirement 029 holds
 
 - **WHEN** a typo directive, a raw literal, and an attribute literal are rendered
-- **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
-
-### Requirement: CSS text shall parse into selector-keyed style dictionaries verification [TEST-TMPL-030]
-
-- **Traces**: `REQ-TMPL-030`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; selector/pseudo/combinator rules, nested pseudo/at-rule/keyframes, stripped comments, parenthesized media colon, `load_text` composition
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: parsed dictionaries equal the stated selector, nesting, at-rule, keyframe, and comment-free structures. Rendered HTML and element trees SHALL equal the expected values exactly.
-
-#### Scenario: Traced requirement 030 holds
-
-- **WHEN** selector, pseudo, combinator, nested, at-rule, keyframe, comment, and file-composed CSS are parsed
-- **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
-
-### Requirement: CSS text templates shall resolve holes before parsing verification [TEST-TMPL-031]
-
-- **Traces**: `REQ-TMPL-031`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; synchronous hole resolution before CSS parse, reactive scoped-style wrapper re-evaluation on signal change
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: factory results equal the stated dictionaries before and after a signal change through reactive wrapping. Rendered HTML and element trees SHALL equal the expected values exactly.
-
-#### Scenario: Traced requirement 031 holds
-
-- **WHEN** a CSS factory is called before and after a signal change under reactive wrapping
-- **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
-
-### Requirement: CSS text helpers shall be importable from the template package verification [TEST-TMPL-032]
-
-- **Traces**: `REQ-TMPL-032`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; `css_text` and `css_text_template` imports from `webcompy.template`, callable verification
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: imports resolve to both callable helpers. Rendered HTML and element trees SHALL equal the expected values exactly.
-
-#### Scenario: Traced requirement 032 holds
-
-- **WHEN** both helpers are imported from the template package
 - **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
 
 ### Requirement: Block Markdown shall convert to HTML per CommonMark and GFM blocks verification [TEST-TMPL-033]
@@ -688,18 +652,6 @@ Verification specification for the template engine: each requirement traces exac
 #### Scenario: Traced requirement 057 holds
 
 - **WHEN** dict value loops and for-else structures are rendered
-- **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
-
-### Requirement: Scoped CSS limitations shall be observable in parsed output verification [TEST-TMPL-058]
-
-- **Traces**: `REQ-TMPL-058`
-- **Tier**: `tier-3`
-- **Boundary-Classes**: `api`; inert scoped `:root` selector, last-wins duplicate selector, dropped `@import` statement at-rule
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: parsed output shows the scoped root key, last-wins duplicates, and dropped statement at-rules. Rendered HTML and element trees SHALL equal the expected values exactly.
-
-#### Scenario: Traced requirement 058 holds
-
-- **WHEN** root selectors, duplicates, and statement at-rules are parsed
 - **THEN** every stated pass criterion SHALL hold with exact tree and HTML equality
 
 ### Requirement: HTML parsing limitations shall be observable in output verification [TEST-TMPL-059]

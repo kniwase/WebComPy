@@ -116,7 +116,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Transition Sequence Contract** — `transition/spec.md`, `transition-testing/spec.md`
 - **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
 - **Composable Usage** — `composables/spec.md`, `composables-testing/spec.md`
-- **Scoped CSS** — `reactive-scoped-style/spec.md`, `reactive-scoped-style-testing/spec.md`, `css-architecture-invariants/spec.md`
+- **Unified Component Styling & Critical CSS** — `component-styling/spec.md`, `component-styling-testing/spec.md`, `css-architecture-invariants/spec.md`
 - **Head VDOM** — `head-vdom/spec.md`, `head-vdom-testing/spec.md`, `app-styles/spec.md`, `app-styles-testing/spec.md`, `plugin-script/spec.md`, `plugin-script-testing/spec.md`
 - **Loading Screen DOM Contract** — `loading-screen/spec.md`, `loading-screen-testing/spec.md`
 - **TypeScript Runtime Committed Bundles, Immutable Serving & Host Bridge** — `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `loading-screen/spec.md`, `loading-screen-testing/spec.md`, `prebuild/spec.md`, `prebuild-testing/spec.md`, `release-process-invariants/spec.md`
@@ -126,7 +126,6 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Testing Module** — `testing-module/spec.md`, `testing-module-testing/spec.md`
 - **Inspect CLI Independence** — `inspect-cli/spec.md`, `inspect-cli-testing/spec.md`
 - **Template Engine** — `template-engine/spec.md`, `template-engine-testing/spec.md`
-- **CSS Text Templates** — `template-engine/spec.md`, `template-engine-testing/spec.md`
 - **Markdown Port & Default Parser** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-conformance/spec.md`, `markdown-conformance-testing/spec.md`
 - **GFM Conformance Harness** — `markdown-conformance/spec.md`, `markdown-conformance-testing/spec.md`
 - **Markdown Pipeline (`render_markdown`)** — `template-engine/spec.md`, `template-engine-testing/spec.md`, `markdown-document/spec.md`, `markdown-document-testing/spec.md`
@@ -160,7 +159,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Single-File HTML Isolation & Strict CSP Separation** — `single-file-html-output/spec.md`, `single-file-html-output-testing/spec.md`, `ts-runtime/spec.md`, `ts-runtime-testing/spec.md`, `ssg-via-ssr/spec.md`, `ssg-via-ssr-testing/spec.md`
 - **Reactive View Fast Path, Caching, Closure Reconstruction & Probe Ownership** — `reactive-view/spec.md`, `reactive-view-testing/spec.md`, `reactive-view-invariants/spec.md`
 
-UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` outside scoped CSS reach, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md` and `theme-system/spec.md`, `theme-system-testing/spec.md`.
+UI/theme review guidance (runtime CSS generation, repeated class strings, FOUC via client-side highlighters, `<html>`/`<body>` reach through `GlobalStyleSheet`, DOM re-injection hacks) is covered by `css-architecture-invariants/spec.md`, `component-styling/spec.md`, and `theme-system/spec.md`, `theme-system-testing/spec.md`.
 
 ## General Review Perspectives
 

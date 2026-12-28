@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.components import ComponentContext, define_component, on_before_destroy
+from webcompy.css import StyleSheet
 from webcompy.di import inject
 from webcompy.elements import button, div, input_, kbd, li, p, raw_html, slot, span, ul
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
@@ -116,7 +117,48 @@ def _is_editable_element(element: Any) -> bool:
     return bool(getattr(element, "isContentEditable", False))
 
 
-@define_component()
+class DocsSearchStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".docs-search-root": {"display": "inline-flex", "align-items": "center"},
+        ".docs-search-trigger": {
+            "display": "inline-flex",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "height": "2.25rem",
+            "padding": "0 var(--space-3)",
+            "font-family": "var(--font-sans)",
+            "font-size": "var(--font-size-sm)",
+            "font-weight": "500",
+            "color": "var(--color-fg)",
+            "background-color": "var(--color-bg-elevated)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "cursor": "pointer",
+            "transition": "border-color 0.15s ease, background-color 0.15s ease",
+        },
+        ".docs-search-trigger > span:first-child": {"display": "inline-flex", "align-items": "center"},
+        ".docs-search-trigger svg": {"display": "block"},
+        ".docs-search-trigger:hover": {"border-color": "var(--color-link)", "background-color": "var(--color-bg-card)"},
+        ".docs-search-trigger:focus-visible": {"outline": "2px solid var(--color-accent)", "outline-offset": "2px"},
+        ".docs-search-kbd": {
+            "padding": "0.05rem 0.35rem",
+            "font-family": "var(--font-mono)",
+            "font-size": "0.75rem",
+            "color": "var(--color-fg-muted)",
+            "background-color": "var(--color-bg)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "line-height": "1.2",
+        },
+        "@media (max-width: 520px)": {
+            ".docs-search-trigger-label": {"display": "none"},
+            ".docs-search-kbd": {"display": "none"},
+            ".docs-search-trigger": {"width": "2.25rem", "padding": "0", "justify-content": "center"},
+        },
+    }
+
+
+@define_component(cls=DocsSearchStyles.root)
 def DocsSearch(_: ComponentContext[None]):
     router = use_router()
     is_open: Signal[bool] = Signal(False)
@@ -231,7 +273,7 @@ def DocsSearch(_: ComponentContext[None]):
                                 div(cls="docs-search-result-main")[
                                     RouterLink(
                                         to=item["path"],
-                                        attrs={"class": "docs-search-result-link"},
+                                        cls="docs-search-result-link",
                                         active_class="",
                                     )[item["label"]],
                                     span(cls="docs-search-result-desc")[item["description"]]
@@ -289,68 +331,6 @@ def DocsSearch(_: ComponentContext[None]):
             open=is_open,
             on_close=_close,
             aria_label="Search documentation",
-            class_panel="docs-search-panel",
+            cls_panel="docs-search-panel",
         )[slot(_render_modal_body)],
     ]
-
-
-DocsSearch.scoped_style = {
-    ".docs-search-root": {
-        "display": "inline-flex",
-        "align-items": "center",
-    },
-    ".docs-search-trigger": {
-        "display": "inline-flex",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "height": "2.25rem",
-        "padding": "0 var(--space-3)",
-        "font-family": "var(--font-sans)",
-        "font-size": "var(--font-size-sm)",
-        "font-weight": "500",
-        "color": "var(--color-fg)",
-        "background-color": "var(--color-bg-elevated)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "cursor": "pointer",
-        "transition": "border-color 0.15s ease, background-color 0.15s ease",
-    },
-    ".docs-search-trigger > span:first-child": {
-        "display": "inline-flex",
-        "align-items": "center",
-    },
-    ".docs-search-trigger svg": {
-        "display": "block",
-    },
-    ".docs-search-trigger:hover": {
-        "border-color": "var(--color-link)",
-        "background-color": "var(--color-bg-card)",
-    },
-    ".docs-search-trigger:focus-visible": {
-        "outline": "2px solid var(--color-accent)",
-        "outline-offset": "2px",
-    },
-    ".docs-search-kbd": {
-        "padding": "0.05rem 0.35rem",
-        "font-family": "var(--font-mono)",
-        "font-size": "0.75rem",
-        "color": "var(--color-fg-muted)",
-        "background-color": "var(--color-bg)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "line-height": "1.2",
-    },
-    "@media (max-width: 520px)": {
-        ".docs-search-trigger-label": {
-            "display": "none",
-        },
-        ".docs-search-kbd": {
-            "display": "none",
-        },
-        ".docs-search-trigger": {
-            "width": "2.25rem",
-            "padding": "0",
-            "justify-content": "center",
-        },
-    },
-}

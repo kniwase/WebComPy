@@ -451,7 +451,7 @@ Verification specification for element requirements: each requirement traces exa
 
 - **Traces**: `REQ-ELEM-041`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; bulk DOM creation without Python children, root-only hydration adoption, transparent lazy expansion on child read or mutation
+- **Boundary-Classes**: `contract`; bulk DOM creation without Python children or excess trimming, root-only hydration adoption, transparent lazy expansion on child read or mutation
 - **Pass-Criteria**: The traced behavior SHALL hold exactly: bulk DOM without Python children; root-only adoption; lazy expansion on access.
 
 #### Scenario: Traced requirement 041 holds

@@ -88,12 +88,12 @@ HTML comments SHALL be ignored during parsing and SHALL NOT produce any node in 
 
 - **Boundary**: `api`
 
-`<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` SHALL raise `WebComPyException`. The `<script>` message SHALL recommend the framework raw-body and scoped-style alternatives.
+`<script>`, `<style>`, `<iframe>`, `<noembed>`, `<noframes>`, and `<xmp>` SHALL raise `WebComPyException`. The `<script>` message SHALL recommend `webcompy.css` and `raw_html` alternatives.
 
 #### Scenario: [API] Script rejected with guidance
 
 - **WHEN** the source contains `<script>alert(1)</script>`
-- **THEN** `WebComPyException` SHALL be raised recommending `scoped_style` or `raw_html`
+- **THEN** `WebComPyException` SHALL be raised recommending `webcompy.css` or `raw_html`
 
 #### Scenario: [API] Other listed tags rejected
 
@@ -616,66 +616,6 @@ A directive matching neither the supported set nor the known-unsupported set SHA
 - **WHEN** `{% raw %}{% anything %}{% endraw %}` or `<div title="{% extends %}">` is rendered
 - **THEN** the text SHALL render literally with no directive error
 
-### Requirement: CSS text shall parse into selector-keyed style dictionaries [REQ-TMPL-030]
-
-- **Boundary**: `api`
-
-`css_text(source)` SHALL return selector-keyed nested dictionaries matching the scoped-style type, after dedent. Comments SHALL be stripped; parenthesized colons SHALL NOT split declarations.
-
-| Construct | Key shape |
-| --- | --- |
-| pseudo or combinator rule | full selector key |
-| nested pseudo rule | nested parent key |
-| media, supports, container | at-rule key |
-| keyframes | stops under keyframes key |
-
-#### Scenario: [API] Selectors, pseudo-classes, and combinators
-
-- **WHEN** `css_text` receives `.btn`, `.btn:hover`, and `.a > .b` rules
-- **THEN** each SHALL return its selector key with the exact declarations
-
-#### Scenario: [API] Nested and at-rules
-
-- **WHEN** `css_text` receives an implicit `:hover` nest, nested media plus supports, and `@keyframes spin`
-- **THEN** nested dictionaries SHALL mirror the nesting with exact stop and declaration values
-
-#### Scenario: [API] Comments and parenthesized colons
-
-- **WHEN** `css_text` receives a leading comment and `@media (max-width: 768px)`
-- **THEN** comments SHALL be absent and the media prelude SHALL remain one key
-
-#### Scenario: [API] File composition through load_text
-
-- **WHEN** css text is obtained with `load_text` in an async setup then passed to `css_text`
-- **THEN** the server SHALL record the read for hydration and the browser SHALL resolve the same text from the payload
-
-### Requirement: CSS text templates shall resolve holes before parsing [REQ-TMPL-031]
-
-- **Boundary**: `api`
-
-`css_text_template(source, context)` SHALL return a synchronous factory. Each call SHALL resolve holes by reading signal values, then parse the resolved text. The factory SHALL NOT create its own computed wrapper; wrapping it for reactive scoped styling SHALL make the style update when a referenced signal changes.
-
-#### Scenario: [API] Factory resolves before parsing
-
-- **WHEN** the factory for `.btn { color: {{ color }}; }` with `Signal("blue")` is called
-- **THEN** it SHALL return `{".btn": {"color": "blue"}}`
-
-#### Scenario: [API] Reactive style updates
-
-- **WHEN** the factory is wrapped for reactive scoped styling and the signal changes
-- **THEN** the style element SHALL re-resolve and re-parse to the new exact declarations
-
-### Requirement: CSS text helpers shall be importable from the template package [REQ-TMPL-032]
-
-- **Boundary**: `api`
-
-Both `css_text` and `css_text_template` SHALL be importable from `webcompy.template`.
-
-#### Scenario: [API] Import succeeds
-
-- **WHEN** a module executes `from webcompy.template import css_text, css_text_template`
-- **THEN** both names SHALL be available and callable
-
 ### Requirement: Block Markdown shall convert to HTML per CommonMark and GFM blocks [REQ-TMPL-033]
 
 - **Boundary**: `contract`
@@ -1152,27 +1092,6 @@ One-variable dict iteration SHALL bind values. Two-variable unpacking SHALL appl
 
 - **WHEN** `{% else %}` appears inside a `{% for %}` block
 - **THEN** the structure SHALL be rejected as malformed rather than treated as an empty-iteration branch
-
-### Requirement: Scoped CSS limitations shall be observable in parsed output [REQ-TMPL-058]
-
-- **Boundary**: `api`
-
-Selectors `:root`, `html`, and `body` SHALL be emitted scoped and therefore match nothing; app-level styles SHALL be used instead. Duplicate selectors, properties, and at-rule keys SHALL be last-wins. Statement at-rules SHALL be dropped. Keyframe names SHALL be global across components.
-| Input | Parsed outcome |
-| --- | --- |
-| `:root` rule | scoped key matching no element |
-| duplicate selector | last block wins |
-| `@import` statement | dropped |
-
-#### Scenario: [API] Root rule inert
-
-- **WHEN** `:root { --x: 1; }` is parsed as scoped CSS
-- **THEN** the emitted key SHALL be the scoped form matching nothing
-
-#### Scenario: [API] Duplicates and statement at-rules
-
-- **WHEN** one source repeats a selector and contains `@import`
-- **THEN** only the last block SHALL remain and the import SHALL be absent
 
 ### Requirement: HTML parsing limitations shall be observable in output [REQ-TMPL-059]
 

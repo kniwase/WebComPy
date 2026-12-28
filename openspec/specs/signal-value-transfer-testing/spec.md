@@ -6,7 +6,6 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 ## Requirements
 
-
 ### Requirement: signal collection during SSR verification [TEST-SIGXFER-001]
 
 - **Traces**: `REQ-SIGXFER-001`
@@ -62,10 +61,10 @@ Verification specification for `signal-value-transfer`: each requirement traces 
 
 - **Traces**: `REQ-SIGXFER-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; creation-order same-name restoration, ordinal-free scoped-style attribute, bare-id fallback without render context
-- **Pass-Criteria**: SHALL hold exactly: two same-name instances restore values `1` and `2` in creation order; the scoped-style attribute equals `webcompy-cid-<md5(name)>` with no ordinal suffix; a component built without a render context has transfer id equal to `webcompy-cid-<md5(name)>`.
+- **Boundary-Classes**: `contract`; creation-order same-name restoration, absence of `webcompy-cid-*` DOM attributes, bare-id fallback without render context
+- **Pass-Criteria**: SHALL hold exactly: two same-name instances restore values `1` and `2` in creation order; rendered DOM carries zero `webcompy-cid-*` attributes; a component built without a render context has a bare internal transfer id with no ordinal suffix.
 
 #### Scenario: Traced requirement 005 holds
 
-- **WHEN** two same-name instances are collected and restored in-process in creation order, a scoped-style component is rendered, and a component is constructed with no render context
-- **THEN** restored values, the scoped-style attribute, and the fallback transfer id SHALL match expectations exactly
+- **WHEN** two same-name instances are collected and restored in-process in creation order, a styled component is rendered, and a component is constructed with no render context
+- **THEN** restored values, absence of `webcompy-cid-*` DOM attributes, and the fallback transfer id SHALL match expectations exactly

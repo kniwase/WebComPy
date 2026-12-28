@@ -158,9 +158,7 @@ class TestPageAndLazyContract:
         assert isinstance(async_page, ComponentGenerator)
         assert sync_page.custom_element_name == "sync-page"
         assert async_page.custom_element_name == "async-page"
-
-        sync_page.scoped_style = {".sync": {"color": "red"}}
-        assert "color: red;" in sync_page.scoped_style
+        assert not hasattr(sync_page, "scoped_style")
 
     def test_pre_decorated_component_is_not_double_wrapped(self):
         @define_component(custom_element_name="custom-home")

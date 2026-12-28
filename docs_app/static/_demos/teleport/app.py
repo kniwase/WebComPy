@@ -1,5 +1,8 @@
+from typing import Any, ClassVar
+
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import Teleport, button, div, h1, h2, li, p, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.signal import use_state
@@ -8,11 +11,15 @@ from webcompy.signal import use_state
 def _modal(close_handler):
     return Teleport(
         {"to": "body"},
-        div(cls="demo-modal-backdrop")[
-            div(cls="demo-modal")[
+        div(cls=["demo-modal-backdrop", TeleportDemoStyles.modal_backdrop])[
+            div(cls=["demo-modal", TeleportDemoStyles.modal])[
                 h2["Teleported Modal"],
                 p["This modal is rendered as a direct child of <body> via Teleport."],
-                button(id="close-modal", on_click=close_handler)["Close"],
+                button(
+                    id="close-modal",
+                    cls=TeleportDemoStyles.button,
+                    on_click=close_handler,
+                )["Close"],
             ]
         ],
     )
@@ -21,12 +28,63 @@ def _modal(close_handler):
 def _dropdown():
     return Teleport(
         {"to": "body"},
-        ul(cls="demo-dropdown")[
-            li(cls="demo-dropdown-item")["Dropdown Action 1"],
-            li(cls="demo-dropdown-item")["Dropdown Action 2"],
-            li(cls="demo-dropdown-item")["Dropdown Action 3"],
+        ul(cls=["demo-dropdown", TeleportDemoStyles.dropdown])[
+            li(cls=["demo-dropdown-item", TeleportDemoStyles.dropdown_item])["Dropdown Action 1"],
+            li(cls=["demo-dropdown-item", TeleportDemoStyles.dropdown_item])["Dropdown Action 2"],
+            li(cls=["demo-dropdown-item", TeleportDemoStyles.dropdown_item])["Dropdown Action 3"],
         ],
     )
+
+
+class TeleportDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "font-family": "var(--font-sans)",
+        "color": "var(--color-fg)",
+        "padding": "var(--space-4)",
+    }
+    controls: ClassVar[Any] = {"display": "flex", "gap": "0.5rem", "margin-top": "1rem"}
+    button: ClassVar[Any] = {
+        "padding": "0.5rem 1rem",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-sm)",
+        "background": "var(--color-bg-elevated)",
+        "color": "var(--color-fg)",
+        "cursor": "pointer",
+    }
+    modal_backdrop: ClassVar[Any] = {
+        "position": "fixed",
+        "inset": "0",
+        "background": "rgba(0, 0, 0, 0.5)",
+        "display": "flex",
+        "align-items": "center",
+        "justify-content": "center",
+        "z-index": "1000",
+    }
+    modal: ClassVar[Any] = {
+        "background": "var(--color-bg-card)",
+        "color": "var(--color-fg)",
+        "border": "1px solid var(--color-border)",
+        "box-shadow": "var(--shadow-lg)",
+        "padding": "var(--space-5)",
+        "border-radius": "var(--radius-md)",
+        "min-width": "min(20rem, calc(100vw - 2rem))",
+    }
+    dropdown: ClassVar[Any] = {
+        "position": "fixed",
+        "top": "6rem",
+        "left": "1rem",
+        "z-index": "1000",
+        "background": "var(--color-bg-card)",
+        "color": "var(--color-fg)",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-md)",
+        "box-shadow": "var(--shadow-md)",
+        "list-style": "none",
+        "padding": "0.5rem",
+        "margin": "0",
+        "min-width": "12rem",
+    }
+    dropdown_item: ClassVar[Any] = {"padding": "0.25rem 0.5rem"}
 
 
 @define_component("teleport-demo-app")
@@ -52,74 +110,21 @@ def TeleportDemo(_: ComponentContext[None]):
         else:
             dropdown_view.set(None)
 
-    return div(cls="teleport-demo")[
+    return div(cls=["teleport-demo", TeleportDemoStyles.root])[
         h1["Teleport Demo"],
         p["The modal and the dropdown below are rendered under <body> via Teleport."],
-        div(cls="demo-controls")[
-            button(id="open-modal", on_click=_toggle_modal)["Open Modal"],
-            button(id="toggle-dropdown", on_click=_toggle_dropdown)["Toggle Dropdown"],
+        div(cls=["demo-controls", TeleportDemoStyles.controls])[
+            button(id="open-modal", cls=TeleportDemoStyles.button, on_click=_toggle_modal)["Open Modal"],
+            button(
+                id="toggle-dropdown",
+                cls=TeleportDemoStyles.button,
+                on_click=_toggle_dropdown,
+            )["Toggle Dropdown"],
         ],
         modal_view,
         dropdown_view,
     ]
 
-
-TeleportDemo.scoped_style = {
-    ".teleport-demo": {
-        "font-family": "var(--font-sans)",
-        "color": "var(--color-fg)",
-        "padding": "var(--space-4)",
-    },
-    ".demo-controls": {
-        "display": "flex",
-        "gap": "0.5rem",
-        "margin-top": "1rem",
-    },
-    ".demo-controls button, .demo-modal button": {
-        "padding": "0.5rem 1rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".demo-modal-backdrop": {
-        "position": "fixed",
-        "inset": "0",
-        "background": "rgba(0, 0, 0, 0.5)",
-        "display": "flex",
-        "align-items": "center",
-        "justify-content": "center",
-        "z-index": "1000",
-    },
-    ".demo-modal": {
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "border": "1px solid var(--color-border)",
-        "box-shadow": "var(--shadow-lg)",
-        "padding": "var(--space-5)",
-        "border-radius": "var(--radius-md)",
-        "min-width": "min(20rem, calc(100vw - 2rem))",
-    },
-    ".demo-dropdown": {
-        "position": "fixed",
-        "top": "6rem",
-        "left": "1rem",
-        "z-index": "1000",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md)",
-        "box-shadow": "var(--shadow-md)",
-        "list-style": "none",
-        "padding": "0.5rem",
-        "margin": "0",
-        "min-width": "12rem",
-    },
-    ".demo-dropdown-item": {
-        "padding": "0.25rem 0.5rem",
-    },
-}
 
 app = WebComPyApp(root_component=TeleportDemo)
 app.run()

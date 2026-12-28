@@ -5,14 +5,15 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import repeat
+from webcompy.elements import ClassValue, repeat
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
 from webcompy.signal import use_computed
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 from webcompy.ui.headless._form_field_context import FormFieldContext
-from webcompy.ui.headless._form_utils import join_classes, providing_form_field_context
+from webcompy.ui.headless._form_utils import providing_form_field_context
 
 _FRAMEWORK_CLASS = "webcompy-headless-form-field"
 _LABEL_CLASS = "webcompy-headless-form-field-label"
@@ -28,10 +29,10 @@ class FormFieldProps(TypedDict, total=False):
     label: str
     control_id: str
     error_id: str
-    class_name: str
-    class_label: str
-    class_control: str
-    class_error: str
+    cls: ClassValue
+    cls_label: ClassValue
+    cls_control: ClassValue
+    cls_error: ClassValue
 
 
 @define_component(custom_element_name="headless-form-field")
@@ -56,9 +57,9 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
 
     Args:
         context: Component context with the field props and the control
-            slot content. ``class_name`` targets the root, ``class_label``
-            the caption, ``class_control`` the control wrapper, and
-            ``class_error`` the error region.
+            slot content. ``cls`` targets the root, ``cls_label``
+            the caption, ``cls_control`` the control wrapper, and
+            ``cls_error`` the error region.
 
     Returns:
         The rendered wrapper element.
@@ -68,6 +69,7 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     field = props.get("field")
     if field is None:
         raise WebComPyException("FormField requires a 'field' prop")
@@ -87,7 +89,7 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
             children.append(
                 create_element(
                     "label",
-                    {"for": control_id, "class": join_classes(_LABEL_CLASS, props.get("class_label", ""))},
+                    {"for": control_id, "class": cls_attr(_LABEL_CLASS, props.get("cls_label", None))},
                     label_text,
                 )
             )
@@ -102,7 +104,7 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
         children.append(
             create_element(
                 "div",
-                {"class": join_classes(_CONTROL_CLASS, props.get("class_control", ""))},
+                {"class": cls_attr(_CONTROL_CLASS, props.get("cls_control", None))},
                 *control_children,
             )
         )
@@ -113,7 +115,7 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
                 {
                     "id": error_id,
                     "role": "alert",
-                    "class": join_classes(_ERROR_CLASS, props.get("class_error", "")),
+                    "class": cls_attr(_ERROR_CLASS, props.get("cls_error", None)),
                 },
                 repeat(visible_errors, lambda message: create_element("span", {"class": _ERROR_ITEM_CLASS}, message)),
             )
@@ -121,6 +123,6 @@ def FormField(context: ComponentContext[FormFieldProps]) -> Any:
 
         return create_element(
             "div",
-            {"class": join_classes(_FRAMEWORK_CLASS, props.get("class_name", "")), "data-state": data_state},
+            {"class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)), "data-state": data_state},
             *children,
         )

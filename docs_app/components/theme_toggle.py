@@ -1,4 +1,7 @@
+from typing import Any, ClassVar
+
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import button, raw_html
 from webcompy.signal import use_computed
 from webcompy.ui.theme import Theme, use_theme
@@ -34,7 +37,31 @@ _MONITOR_SVG = (
 )
 
 
-@define_component()
+class ThemeToggleStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".theme-toggle": {
+            "display": "inline-flex",
+            "align-items": "center",
+            "justify-content": "center",
+            "width": "2.25rem",
+            "height": "2.25rem",
+            "padding": "0",
+            "line-height": "1",
+            "background-color": "transparent",
+            "color": "var(--color-fg)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "cursor": "pointer",
+            "transition": "background-color 0.15s ease, color 0.15s ease",
+        },
+        ".theme-toggle > span": {"display": "inline-flex", "align-items": "center", "justify-content": "center"},
+        ".theme-toggle svg": {"display": "block"},
+        ".theme-toggle:hover": {"background-color": "var(--color-bg-elevated)"},
+        ".theme-toggle:focus-visible": {"outline": "2px solid var(--color-accent)", "outline-offset": "2px"},
+    }
+
+
+@define_component(cls=ThemeToggleStyles.root)
 def ThemeToggle(_: ComponentContext[None]):
     signal, controller = use_theme()
 
@@ -61,37 +88,3 @@ def ThemeToggle(_: ComponentContext[None]):
         title=label,
         on_click=lambda _ev: controller.cycle(),
     )[raw_html(icon, wrapper="span")]
-
-
-ThemeToggle.scoped_style = {
-    ".theme-toggle": {
-        "display": "inline-flex",
-        "align-items": "center",
-        "justify-content": "center",
-        "width": "2.25rem",
-        "height": "2.25rem",
-        "padding": "0",
-        "line-height": "1",
-        "background-color": "transparent",
-        "color": "var(--color-fg)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "cursor": "pointer",
-        "transition": "background-color 0.15s ease, color 0.15s ease",
-    },
-    ".theme-toggle > span": {
-        "display": "inline-flex",
-        "align-items": "center",
-        "justify-content": "center",
-    },
-    ".theme-toggle svg": {
-        "display": "block",
-    },
-    ".theme-toggle:hover": {
-        "background-color": "var(--color-bg-elevated)",
-    },
-    ".theme-toggle:focus-visible": {
-        "outline": "2px solid var(--color-accent)",
-        "outline-offset": "2px",
-    },
-}

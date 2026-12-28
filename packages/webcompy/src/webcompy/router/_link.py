@@ -18,6 +18,7 @@ from webcompy.di import inject
 from webcompy.di._exceptions import InjectionError
 from webcompy.di._keys import _ROUTER_KEY
 from webcompy.elements._dom_objs import DOMEvent
+from webcompy.elements._dsl import ClassValue
 from webcompy.elements.typealias._element_property import (
     AttrValue,
     ElementChildren,
@@ -45,6 +46,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         attrs: Optional extra HTML attributes applied to the ``<a>`` element.
         active_class: Optional class name or signal applied when the route
             matches.
+        cls: Optional rich ``ClassValue`` classes composed ahead of
+            ``active_class``.
         exact: When ``True``, require an exact path match for active state.
         on_click: Optional click callback invoked after preventing default
             anchor navigation and before router navigation.
@@ -78,6 +81,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         path_params: SignalBase[PathParamsType] | None = None,
         attrs: dict[str, AttrValue] | None = None,
         active_class: str | SignalBase[str] | None = None,
+        cls: ClassValue = None,
         exact: bool = False,
         on_click: EventHandler | None = None,
         _children_override: list[ElementChildren] | None = None,
@@ -85,6 +89,8 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
     ) -> None:
         if on_click is not None and not callable(on_click):
             raise TypeError(f"Event handler 'on_click' must be callable, got {type(on_click).__name__}")
+        if cls is not None and attrs is not None and "class" in attrs:
+            raise TypeError("RouterLink cls cannot be combined with attrs['class']")
         try:
             router = inject(_ROUTER_KEY)
         except InjectionError:
@@ -103,6 +109,10 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         else:
             self._text = []
         self._router = router
+        self._given_cls = cls
+        self._cls_static: str | None = None
+        self._cls_eval: Any = None
+        self._class_logic_initialized = False
         self._active_class = active_class
         self._exact = exact
         self._user_on_click = on_click
@@ -165,6 +175,7 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
             path_params=cast("SignalBase[PathParamsType] | None", self._path_params),
             attrs=dict(self._given_attrs) if self._given_attrs else None,
             active_class=self._active_class,
+            cls=self._given_cls,
             exact=self._exact,
             on_click=self._user_on_click,
             _children_override=flat,
@@ -246,46 +257,81 @@ class TypedRouterLink(Generic[ParamsType, QueryParamsType, PathParamsType], Elem
         return current == target or current.startswith(target + "/")
 
     def _compute_class_attr(self) -> str | bool:
-        user_class: AttrValue | None = (self._given_attrs or {}).get("class")
-        base = user_class.value if isinstance(user_class, SignalBase) else user_class
-        if isinstance(base, str):
-            base_str = base
-        elif base is None or isinstance(base, bool):
-            base_str = ""
+        tokens: dict[str, None] = {}
+
+        def _add_tokens(value: str) -> None:
+            for token in value.split():
+                tokens[token] = None
+
+        if self._given_cls is not None:
+            cls_value = self._cls_eval() if self._cls_eval is not None else self._cls_static
+            if isinstance(cls_value, str) and cls_value:
+                _add_tokens(cls_value)
         else:
-            if not isinstance(base, int):
-                logging.warning("Argument 'class' of RouterLink has an unsupported type; converting to string.")
-            base_str = str(base)
-        ac = self._active_class
-        ac_str = (ac.value if isinstance(ac, SignalBase) else ac) or ""
-        if self._is_active() and ac_str:
-            return f"{base_str} {ac_str}" if base_str else ac_str
-        return base_str if base_str else False
+            user_class: AttrValue | None = (self._given_attrs or {}).get("class")
+            base = user_class.value if isinstance(user_class, SignalBase) else user_class
+            if isinstance(base, str):
+                base_str = base
+            elif base is None or isinstance(base, bool):
+                base_str = ""
+            else:
+                if not isinstance(base, int):
+                    logging.warning("Argument 'class' of RouterLink has an unsupported type; converting to string.")
+                base_str = str(base)
+            if base_str:
+                _add_tokens(base_str)
+        if self._active_class is not None and self._is_active():
+            ac = self._active_class
+            ac_str = (ac.value if isinstance(ac, SignalBase) else ac) or ""
+            if ac_str:
+                _add_tokens(str(ac_str))
+        return " ".join(tokens) if tokens else False
 
     def _compute_aria_current_attr(self) -> str | bool:
         return "page" if self._is_active() else False
 
+    def _ensure_class_source(self) -> None:
+        if self._class_logic_initialized:
+            return
+        self._class_logic_initialized = True
+        if self._given_cls is None:
+            return
+        from webcompy.css._collector import _record_css_refs
+        from webcompy.elements._dsl import _compile_cls_evaluator
+        from webcompy.signal._computed import _claim_owned_computed
+
+        static_cls, cls_eval, refs, inner_owned = _compile_cls_evaluator(self._given_cls)
+        if refs:
+            _record_css_refs(refs)
+        for idx, owned in enumerate(inner_owned):
+            _claim_owned_computed(self, f"__cls_inner_owned_{idx}", owned)
+        self._cls_static = static_cls
+        self._cls_eval = cls_eval
+
     def _generate_attrs(self) -> dict[str, AttrValue]:
         attrs = self._given_attrs if self._given_attrs else {}
-        if self._active_class is not None and self._aria_current_attr is None:
+        self._ensure_class_source()
+        needs_class_computed = self._active_class is not None or self._cls_eval is not None
+        if needs_class_computed and self._class_attr is None:
             self._class_attr = Computed(self._compute_class_attr)
-            self._aria_current_attr = Computed(self._compute_aria_current_attr)
             self.__set_signal_member__("_class_attr", self._class_attr)
+        if self._active_class is not None and self._aria_current_attr is None:
+            self._aria_current_attr = Computed(self._compute_aria_current_attr)
             self.__set_signal_member__("_aria_current_attr", self._aria_current_attr)
-        if self._aria_current_attr is None:
-            return {
-                **{k: v for k, v in attrs.items() if not k.startswith("@")},
-                "href": self._href,
-                "webcompy-routerlink": True,
-            }
         out: dict[str, AttrValue] = {
-            **{k: v for k, v in attrs.items() if not k.startswith("@") and k != "class"},
-            "href": self._href,
-            "webcompy-routerlink": True,
-            "aria-current": self._aria_current_attr,
+            k: v
+            for k, v in attrs.items()
+            if not k.startswith("@")
+            and not ((self._class_attr is not None or self._given_cls is not None) and k == "class")
         }
+        out["href"] = self._href
+        out["webcompy-routerlink"] = True
+        if self._aria_current_attr is not None:
+            out["aria-current"] = self._aria_current_attr
         if self._class_attr is not None:
             out["class"] = self._class_attr
+        elif self._given_cls is not None and self._cls_static:
+            out["class"] = self._cls_static
         return out
 
     @computed_property

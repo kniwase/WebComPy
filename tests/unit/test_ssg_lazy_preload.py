@@ -10,6 +10,7 @@ from unittest.mock import patch
 from webcompy.app._app import WebComPyApp
 from webcompy.app._config import WebComPyAppConfig
 from webcompy.components import define_component
+from webcompy.css import css
 from webcompy.elements import raw as html
 from webcompy.router._lazy import lazy
 from webcompy.router._router import Router
@@ -123,13 +124,11 @@ class TestGenerateLazyRoutePreload:
         pkg, build_config = _setup_app_pkg(tmp_path)
         artifacts = _make_artifacts(tmp_path)
 
-        @define_component()
+        @define_component(cls=css(color="red"))
         def LazyPage(ctx):
-
             return html.DIV({})
 
         comp = LazyPage
-        comp.scoped_style = {".lazy-page": {"color": "red"}}
         fake_module = types.ModuleType("lazy_page_module")
         cast("Any", fake_module).LazyPage = comp
         sys.modules["lazy_page_module"] = fake_module
@@ -157,8 +156,8 @@ class TestGenerateLazyRoutePreload:
 
         assert cast("Any", lazy_gen)._resolved is comp
         assert first_request_seen_resolved is True
-        assert "color" in lazy_gen.scoped_style
-        assert "webcompy-cid" in lazy_gen.scoped_style
+        assert not hasattr(lazy_gen, "scoped_style")
+        assert str(css(color="red")) in str(cast("Any", comp)._cls_value)
         assert (pkg / "dist" / "index.html").exists()
 
     def test_eager_route_does_not_require_preload(self, tmp_path: Path) -> None:
@@ -195,11 +194,10 @@ class TestGenerateLazyRoutePreload:
 
         sidebar_mod = types.ModuleType("nested_sidebar_mod")
 
-        @define_component()
+        @define_component(cls=css(color="red"))
         def NestedSidebar(ctx):
             return html.DIV({}, "sidebar")
 
-        NestedSidebar.scoped_style = {".nested-sidebar": {"color": "red"}}
         cast("Any", sidebar_mod).NestedSidebar = NestedSidebar
         sys.modules["nested_sidebar_mod"] = sidebar_mod
 
@@ -257,11 +255,10 @@ class TestGenerateLazyRoutePreload:
 
         sidebar_mod = types.ModuleType("pd_sidebar_mod")
 
-        @define_component()
+        @define_component(cls=css(color="red"))
         def PdSidebar(ctx):
             return html.DIV({}, "sidebar")
 
-        PdSidebar.scoped_style = {".pd-sidebar": {"color": "red"}}
         cast("Any", sidebar_mod).PdSidebar = PdSidebar
         sys.modules["pd_sidebar_mod"] = sidebar_mod
 

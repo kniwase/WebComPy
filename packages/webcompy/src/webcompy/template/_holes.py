@@ -249,7 +249,6 @@ def format_value(value: Any) -> str:
 
     Used by three consumers that must agree on edge-case rendering:
 
-    * ``resolve_holes`` for CSS text (via ``css_text_template``)
     * ``resolve_attr`` for static attribute values
     * ``resolve_attr`` for reactive attribute ``Computed`` closures
 

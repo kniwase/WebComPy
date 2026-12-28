@@ -5,13 +5,14 @@ App-level styles (`app.append_style`, `reactive_style`, and `reactive_block`) in
 Note: This spec is the source of truth for the dynamic-style contract; see
 `openspec/specs/css-architecture-invariants/spec.md` for the `@layer` cascade order and
 the rule that dynamic styles are intentionally unlayered.
+
 ## Requirements
 
 ### Requirement: app.append_style shall accept a string or Computed[str] [REQ-APPSTYLE-001]
 
 - **Boundary**: `api`
 
-`WebComPyApp.append_style(content)` SHALL accept a `str`, a `Computed[str]`, or a `PrePaintStyle` and SHALL emit one `<style data-webcompy-dynamic="{id}">` element in `<head>` per call, with `{id}` the 0-based position in the styles list. Registering an equal `PrePaintStyle` again SHALL NOT add a second element.
+`WebComPyApp.append_style(content)` SHALL accept `str`, `Computed[str]`, `PrePaintStyle`, or a `GlobalStyleSheet` subclass/instance (`TypeError` otherwise). `str`, `Computed[str]`, and `PrePaintStyle` emit `<style data-webcompy-dynamic="{id}">` unlayered with 0-based `{id}` (equal `PrePaintStyle` deduplicates). `GlobalStyleSheet` deduplicates on the app instance and emits into `@layer app` of each `RenderContext` rendered for that app.
 
 #### Scenario: [API] Registering a static string
 
@@ -33,9 +34,14 @@ the rule that dynamic styles are intentionally unlayered.
 
 #### Scenario: [API] Registering a PrePaintStyle
 
-- **WHEN** a developer calls `app.append_style(spec)` with a `PrePaintStyle` instance
-- **THEN** the framework SHALL emit `<style data-webcompy-dynamic="0">` containing the CSS for the server-resolved initial variant
+- **WHEN** a developer calls `app.append_style(spec)` twice with equal `PrePaintStyle` instances
+- **THEN** the framework SHALL emit one `<style data-webcompy-dynamic="0">` containing the server-resolved initial variant
 - **AND** the framework SHALL include the entry in the `#wc-pre-paint` manifest when at least one pre-paint style is registered
+
+#### Scenario: [API] Registering a GlobalStyleSheet
+
+- **WHEN** a developer calls `app.append_style(AppGlobalStyles)` twice with a `GlobalStyleSheet` subclass or instance, then calls `app.append_style("body { margin: 0; }")`, and calls `app.append_style(123)`
+- **THEN** the global rules SHALL emit once inside `@layer app` in the active `RenderContext` without consuming a `data-webcompy-dynamic` index slot (the string style receives `data-webcompy-dynamic="0"`), and `123` SHALL raise `TypeError`
 
 ### Requirement: Dynamic styles are emitted unlayered [REQ-APPSTYLE-002]
 

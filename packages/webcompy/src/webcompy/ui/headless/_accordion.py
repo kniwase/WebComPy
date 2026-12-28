@@ -6,8 +6,10 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed, use_state
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._collapse import Collapse, CollapseProps
 
 
@@ -26,16 +28,12 @@ class AccordionProps(TypedDict, total=False):
     single_open: bool
     on_toggle: Callable[[str, bool], None]
     transition_name: str | None
-    class_name: str
-    class_trigger: str
-    class_content: str
+    cls: ClassValue
+    cls_trigger: ClassValue
+    cls_content: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-accordion"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-accordion")
@@ -57,22 +55,23 @@ def Accordion(context: ComponentContext[AccordionProps]) -> Any:
     Args:
         context: Component context carrying the ``items``, ``single_open``,
             ``on_toggle``, ``transition_name``, and class pass-through
-            props. ``transition_name``, ``class_trigger``, and
-            ``class_content`` are forwarded to every composed Collapse.
+            props. ``transition_name``, ``cls_trigger``, and
+            ``cls_content`` are forwarded to every composed Collapse.
 
     Returns:
         The rendered headless accordion element.
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     items: list[AccordionItem] = list(props.get("items") or [])
     keys = [str(item.get("key", "")) for item in items]
     single_open = bool(props.get("single_open", False))
     on_toggle: Callable[[str, bool], None] | None = props.get("on_toggle")
     transition_name = props.get("transition_name")
-    class_name = props.get("class_name", "")
-    class_trigger = props.get("class_trigger", "")
-    class_content = props.get("class_content", "")
+    cls_value = props.get("cls", None)
+    cls_trigger = props.get("cls_trigger", None)
+    cls_content = props.get("cls_content", None)
 
     def _empty_open() -> tuple[str, ...]:
         return ()
@@ -108,8 +107,8 @@ def Accordion(context: ComponentContext[AccordionProps]) -> Any:
             "open": use_computed(lambda k=key: k in open_state.value),
             "on_toggle": (lambda k: lambda new_open: _set_open(k, new_open))(key),
             "transition_name": transition_name,
-            "class_trigger": class_trigger,
-            "class_content": class_content,
+            "cls_trigger": cls_trigger,
+            "cls_content": cls_content,
         }
         item_content: Callable[[], Any] = item.get("content", lambda: None)  # type: ignore[assignment]
         children.append(
@@ -122,8 +121,5 @@ def Accordion(context: ComponentContext[AccordionProps]) -> Any:
             )
         )
 
-    root_attrs: dict[str, Any] = {"class": _compose_class(_FRAMEWORK_CLASS, class_name)}
+    root_attrs: dict[str, Any] = {"class": cls_attr(_FRAMEWORK_CLASS, cls_value)}
     return create_element("div", root_attrs, *children)
-
-
-Accordion.scoped_style = {}

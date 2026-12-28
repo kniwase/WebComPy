@@ -1,7 +1,8 @@
 # ui-primitives Specification
 
 ## Purpose
-The two-layer UI primitives provide first-party components for WebComPy applications: headless components own state, ARIA, keyboard, and focus behavior without visual styling, while themed components compose them with token-based default styles. This specification defines the shared headless contract (`data-state` vocabularies and `class_name` pass-through), themed composition and stylesheet delivery, the import layout across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`, and the `Spinner`, `FileInput`, and `FileDropzone` headless/themed pairs that establish the pattern.
+The two-layer UI primitives provide first-party components for WebComPy applications: headless components own state, ARIA, keyboard, and focus behavior without visual styling, while themed components compose them with token-based default styles. This specification defines the shared headless contract (`data-state` vocabularies and `cls` / `cls_*` `ClassValue` pass-through rejecting legacy class-name props), themed composition and stylesheet delivery, the import layout across `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`, and the `Spinner`, `FileInput`, and `FileDropzone` headless/themed pairs that establish the pattern.
+
 ## Requirements
 
 ### Requirement: Headless components shall provide behavior without visual styling [REQ-UIPRIM-001]
@@ -25,18 +26,18 @@ Headless components in `webcompy.ui.headless` SHALL own state, ARIA, keyboard in
 
 - **Boundary**: `api`
 
-Every headless component SHALL accept a `class_name` prop applied to its root element as DOM `class` (`class` is a Python keyword). Multi-part components SHALL accept documented part-specific class props. User classes SHALL be appended after framework classes. Class pass-through and `data-state` together form the headless styling surface.
+Every headless component SHALL accept `cls: ClassValue` on its root element as DOM `class`, and multi-part components SHALL accept documented `cls_*` (`ClassValue`) part props. User classes SHALL follow framework classes, collect `CssClass` rules in `RenderContext`, update reactively, and reject legacy `class_name` or `class_*` props with `TypeError`.
 
 #### Scenario: [API] User class reaches the root element
 
-- **WHEN** a headless component is rendered with `class_name="my-custom"`
-- **THEN** the root element's class list SHALL contain both the framework classes and `my-custom`, with `my-custom` last
+- **WHEN** single-part and multi-part headless components render with `cls=[Styles.root, {"is-hot": hot_sig}]` and `cls_panel="custom-panel"`, or are called with `class_name="old"` or `class_panel="old"`
+- **THEN** root and part class lists SHALL place user classes after framework classes (updating reactively and registering `Styles.root` in `RenderContext`), while `class_name` or `class_panel` SHALL raise `TypeError`
 
 ### Requirement: Themed components shall compose headless components with token-based defaults [REQ-UIPRIM-003]
 
 - **Boundary**: `end-user`
 
-Themed components in `webcompy.ui.components` SHALL render the corresponding headless component with default class names whose rules consume design tokens (`var(--color-*)`, `var(--space-*)`, related families). Themed components SHALL carry no behavior logic and SHALL forward class pass-through props to the headless component.
+Themed components in `webcompy.ui.components` SHALL render the corresponding headless component with token-consuming default classes (`var(--color-*)`, `var(--space-*)`, related families), carry zero behavior logic, forward `cls` and `cls_*` (`ClassValue`) props after themed defaults, and reject `class_name` or `class_*` props with `TypeError`.
 
 #### Scenario: [EndUser] Themed component inherits headless behavior
 
@@ -46,8 +47,8 @@ Themed components in `webcompy.ui.components` SHALL render the corresponding hea
 
 #### Scenario: [EndUser] Override via class prop
 
-- **WHEN** a themed component is rendered with `class_name="my-custom"`
-- **THEN** `my-custom` SHALL be appended after the themed defaults so user rules win at equal specificity
+- **WHEN** a themed component renders with `cls=[Styles.override, {"is-pinned": pin_sig}]` or a part `cls_*` prop, or is called with `class_name="legacy"`
+- **THEN** user `cls` and `cls_*` tokens SHALL follow all framework and themed defaults (updating reactively and registering `Styles.override`), while `class_name` SHALL raise `TypeError`
 
 ### Requirement: Primitive namespaces and exports shall follow the two-layer layout [REQ-UIPRIM-004]
 
@@ -93,10 +94,9 @@ Headless `Spinner` SHALL render `role="status"`, an accessible label (explicit `
 
 - **Boundary**: `api`
 
-`FileInput` and `FileDropzone` (and props types) SHALL be importable from `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`. Themed variants SHALL add no behavior logic, append user/part class props after framework defaults, consume semantic tokens in `@layer components`, meet WCAG 2.1 AA contrast in both themes, and suppress decorative transitions under reduced motion.
+`FileInput` and `FileDropzone` (and props types) SHALL export from `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`. Themed variants SHALL add no behavior logic, append `cls` and part `cls_*` `ClassValue` props after defaults (rejecting `class_name`/`class_*` with `TypeError`), consume `@layer components` tokens at WCAG 2.1 AA contrast, and honor reduced motion.
 
 #### Scenario: [API] Three import paths resolve headless and themed file controls
 
-- **WHEN** `FileDropzone` and `FileInput` are imported from `webcompy.ui.headless`, `webcompy.ui.components`, and `webcompy.ui`
-- **THEN** `webcompy.ui.headless` SHALL yield the headless components and both `webcompy.ui.components` and `webcompy.ui` SHALL yield the themed components
-- **AND** the headless custom elements SHALL be `headless-file-input` and `headless-file-dropzone`, and the themed custom elements SHALL be `webcompy-file-input` and `webcompy-file-dropzone`
+- **WHEN** `FileDropzone` and `FileInput` are imported from all three namespaces and rendered with `cls`/`cls_*` props (and tested with legacy `class_name`/`class_trigger`)
+- **THEN** `webcompy.ui.headless` SHALL yield `headless-file-input`/`headless-file-dropzone`, `webcompy.ui.components` and `webcompy.ui` SHALL yield `webcompy-file-input`/`webcompy-file-dropzone`, `cls`/`cls_*` SHALL follow defaults, and `class_name`/`class_trigger` SHALL raise `TypeError`

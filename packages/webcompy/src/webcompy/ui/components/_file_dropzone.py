@@ -6,12 +6,13 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.files._local_file import LocalFile
 from webcompy.forms._field import Field
 from webcompy.signal import Signal
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._file_dropzone import FileDropzone as HeadlessFileDropzone
 from webcompy.ui.headless._file_dropzone import FileDropzoneProps as HeadlessFileDropzoneProps
-from webcompy.ui.headless._form_utils import join_classes
 
 
 class FileDropzoneProps(TypedDict, total=False):
@@ -32,12 +33,12 @@ class FileDropzoneProps(TypedDict, total=False):
     id: str
     name: str
     aria_label: str
-    class_name: str
-    class_dropzone: str
-    class_prompt: str
-    class_hint: str
-    class_file_list: str
-    class_clear_button: str
+    cls: ClassValue
+    cls_dropzone: ClassValue
+    cls_prompt: ClassValue
+    cls_hint: ClassValue
+    cls_file_list: ClassValue
+    cls_clear_button: ClassValue
 
 
 @define_component(custom_element_name="webcompy-file-dropzone")
@@ -59,6 +60,7 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     slot_content = context.slots("default", fallback=lambda: None)
     headless_props: HeadlessFileDropzoneProps = {
         "accept": props.get("accept", ""),
@@ -72,12 +74,12 @@ def FileDropzone(context: ComponentContext[FileDropzoneProps]) -> Any:
         "id": props.get("id", ""),
         "name": props.get("name", ""),
         "aria_label": props.get("aria_label", ""),
-        "class_name": join_classes("webcompy-file-dropzone", props.get("class_name", "")),
-        "class_dropzone": join_classes("webcompy-file-dropzone-surface", props.get("class_dropzone", "")),
-        "class_prompt": join_classes("webcompy-file-dropzone-prompt", props.get("class_prompt", "")),
-        "class_hint": join_classes("webcompy-file-dropzone-hint", props.get("class_hint", "")),
-        "class_file_list": join_classes("webcompy-file-dropzone-files", props.get("class_file_list", "")),
-        "class_clear_button": join_classes("webcompy-file-dropzone-clear", props.get("class_clear_button", "")),
+        "cls": cls_attr("webcompy-file-dropzone", props.get("cls", None)),
+        "cls_dropzone": cls_attr("webcompy-file-dropzone-surface", props.get("cls_dropzone", None)),
+        "cls_prompt": cls_attr("webcompy-file-dropzone-prompt", props.get("cls_prompt", None)),
+        "cls_hint": cls_attr("webcompy-file-dropzone-hint", props.get("cls_hint", None)),
+        "cls_file_list": cls_attr("webcompy-file-dropzone-files", props.get("cls_file_list", None)),
+        "cls_clear_button": cls_attr("webcompy-file-dropzone-clear", props.get("cls_clear_button", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field

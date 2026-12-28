@@ -19,7 +19,7 @@ Use this structure when checking your environment, testing a standalone widget, 
 
 1. **Swap to derived tag names**: Rename `@define_component("hello-world-app")` to `@define_component()` when the PascalCase-to-kebab name (`<hello-world>`) already has a hyphen and matches your desired custom element tag.
 2. **Add local reactive state**: Introduce `count = use_state(lambda: 0)` inside the function body and bind an `on_click=` handler to make the view interactive.
-3. **Add scoped CSS**: Assign `HelloWorld.scoped_style = {"h1": {"color": "var(--color-accent)"}}` below the component definition to style nodes inside the component without leaking rules outside.
+3. **Add component CSS**: Pass `cls=` from `webcompy.css` (for example `@define_component(cls=css(color="var(--color-accent)"))` or `StyleSheet` rules applied through `cls=`) so deterministic `.wc-<hash8>` rules emit into `@layer app` without leaking outside the component.
 
 ## Next steps
 

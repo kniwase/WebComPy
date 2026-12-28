@@ -99,7 +99,7 @@ with reactive_view:
     ]
 ```
 
-Attach CSS rules to `TodoApp.scoped_style` using WebComPy's semantic design tokens (`var(--color-accent)`, `var(--space-2)`). Keep the filter buttons directly inside the `with reactive_view:` block so each button's `cls={"active": ...}` expression updates whenever `filter_mode.value` changes.
+Attach component CSS with `webcompy.css` (`css()` / `StyleSheet`) using WebComPy's semantic design tokens (`var(--color-accent)`, `var(--space-2)`) and apply the generated classes through `cls=`. Keep the filter buttons directly inside the `with reactive_view:` block so each button's `cls={"active": ...}` expression updates whenever `filter_mode.value` changes.
 
 ## Next steps
 

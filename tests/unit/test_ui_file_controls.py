@@ -530,8 +530,8 @@ class TestFormFieldAssociationAndSiblingIsolation:
         def Page(_: ComponentContext) -> Any:
             return html.DIV(
                 {},
-                TopFileInput({"class_button": "custom-btn"}),
-                TopFileDropzone({"hint": "Hint text", "class_prompt": "custom-prompt", "class_hint": "custom-hint"}),
+                TopFileInput({"cls_button": "custom-btn"}),
+                TopFileDropzone({"hint": "Hint text", "cls_prompt": "custom-prompt", "cls_hint": "custom-hint"}),
             )
 
         with TestRenderer.render(Page) as result:

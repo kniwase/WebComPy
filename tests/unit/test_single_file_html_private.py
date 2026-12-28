@@ -20,7 +20,7 @@ from webcompy_server._html import (
 def test_index_css_inlines_all_imported_stylesheets() -> None:
     css = _inline_framework_index_css()
     assert "@import" not in css
-    assert "@layer reset, tokens, components, prose, webcompy-scope;" in css
+    assert "@layer reset, tokens, layout, components, prose, app;" in css
     for name, content in get_styles_files().items():
         if name in ("index.css", "prose.css"):
             continue

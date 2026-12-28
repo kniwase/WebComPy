@@ -11,6 +11,7 @@ def test_modal_opens_under_body(page_on):
     modal = page.locator("[data-testid='teleport-modal']")
     expect(modal).to_be_visible()
     expect(modal).to_contain_text("modal-content")
+    assert modal.evaluate("el => getComputedStyle(el).position") == "fixed"
     assert (page.evaluate("document.querySelector('[data-testid=\"teleport-modal\"]').parentElement.tagName")) == "BODY"
     expect(page.locator("[data-testid='before-marker']")).to_be_visible()
     expect(page.locator("[data-testid='after-marker']")).to_be_visible()

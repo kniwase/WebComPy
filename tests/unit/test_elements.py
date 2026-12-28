@@ -265,7 +265,6 @@ class TestElementBookkeepingAndComponentMemoization:
         inner._parent = cast("Any", parent_a)
         assert leaf._get_belonging_component() == "cid-a"
         assert leaf._get_belonging_component() == "cid-a"
-        assert inner._get_processed_attrs()["webcompy-cid-cid-a"] == ""
         assert parent_a.calls == 1
 
         inner._parent = cast("Any", parent_b)
@@ -297,7 +296,7 @@ class TestHybridStaticSubtreeElement:
         return _StaticChildrenSpec(
             spec_id=next_static_spec_id(),
             html_unscoped="<strong>bold</strong><br>tail",
-            html_scoped_factory=lambda cid: f'<strong webcompy-cid-{cid}="">bold</strong><br>tail',
+            html_scoped_factory=None,
             single_text=None,
             plain_text="boldtail",
             subtree_tags=frozenset({"strong"}),
@@ -332,10 +331,7 @@ class TestHybridStaticSubtreeElement:
             assert el._static_children is spec
             assert el._children_list == []
             html_out = port.render_html(root_dom)
-            assert (
-                html_out == '<div><p class="lead" webcompy-cid-42="">'
-                '<strong webcompy-cid-42="">bold</strong><br>tail</p></div>'
-            )
+            assert html_out == '<div><p class="lead"><strong>bold</strong><br>tail</p></div>'
 
             children = el._children
             assert len(children) == 3
@@ -405,10 +401,7 @@ class TestHybridStaticSubtreeElement:
 
             assert el._static_children is None
             assert len(el._children) == 3
-            assert (
-                port.inner.render_html(root_dom)
-                == '<div><p class="lead" webcompy-cid-7=""><strong webcompy-cid-7="">bold</strong><br>tail</p></div>'
-            )
+            assert port.inner.render_html(root_dom) == '<div><p class="lead"><strong>bold</strong><br>tail</p></div>'
         finally:
             _active_di_scope.reset(token)
             scope.dispose()

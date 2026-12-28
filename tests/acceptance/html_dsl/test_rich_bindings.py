@@ -102,6 +102,68 @@ def test_signal_string_class_and_invalid_class_values() -> None:
         pass
 
 
+@pytest.mark.spec("TEST-HTMLDSL-005")
+def test_recursive_class_value_composition_and_empty_class_omission() -> None:
+    from typing import ClassVar, cast
+
+    from webcompy.css import StyleSheet, css
+    from webcompy.elements import ClassValue
+
+    class CardStyles(StyleSheet):
+        accent: ClassVar[dict[str, str]] = {"color": "teal"}
+
+    accent_rule = cast("ClassValue", CardStyles.accent)
+    plain_rule = css(display="block", gap="8px")
+
+    assert (
+        _render_inner(
+            lambda: div(
+                cls=[
+                    "card primary",
+                    [accent_rule, None, False, ""],
+                    ("primary", {"hidden": False, "shown": True}),
+                    "card",
+                ]
+            )
+        )
+        == f'<div class="card primary {accent_rule} shown"></div>'
+    )
+    assert _render_inner(lambda: div(cls=[None, False, "", "   "])) == "<div></div>"
+    assert _render_inner(lambda: div(cls=[plain_rule, [None, ("extra",)]])) == (
+        f'<div class="{plain_rule} extra"></div>'
+    )
+
+
+@pytest.mark.spec("TEST-HTMLDSL-005")
+def test_recursive_reactive_class_value_updates_dom() -> None:
+    from typing import ClassVar, cast
+
+    from webcompy.css import StyleSheet
+    from webcompy.elements import ClassValue
+
+    class CardStyles(StyleSheet):
+        accent: ClassVar[dict[str, str]] = {"color": "teal"}
+
+    accent_rule = cast("ClassValue", CardStyles.accent)
+    active = Signal(False)
+    extra = Signal("tone-a")
+
+    @define_component()
+    def NestedClsComp(context: ComponentContext[None]):
+        return div(
+            id="nested",
+            cls=[accent_rule, [None, {"is-active": active}, (extra, False)], "base"],
+        )
+
+    with TestRenderer.render(NestedClsComp) as result:
+        el = result.find_by_attribute("id", "nested")
+        assert el is not None
+        assert el.getAttribute("class") == f"{accent_rule} tone-a base"
+        active.value = True
+        extra.value = "tone-b"
+        assert el.getAttribute("class") == f"{accent_rule} is-active tone-b base"
+
+
 @pytest.mark.spec("TEST-HTMLDSL-006")
 def test_static_style_dict_normalization_and_validation() -> None:
     rendered = _render_inner(

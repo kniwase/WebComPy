@@ -1,44 +1,73 @@
+from typing import Any, ClassVar
+
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, Transition
+from webcompy.css import StyleSheet
+from webcompy.elements import Teleport, Transition, div
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 
 
 def _fade_box():
-    return html.DIV({"data-testid": "fade-box", "class": "e2e-fade-box"}, "fade content")
+    return div(data_testid="fade-box", cls=["e2e-fade-box", FadeBoxStyles.root])["fade content"]
 
 
 def _slide_box():
-    return html.DIV({"data-testid": "slide-box", "class": "e2e-slide-box"}, "slide content")
+    return div(data_testid="slide-box", cls=["e2e-slide-box", SlideBoxStyles.root])["slide content"]
 
 
-@define_component()
+class CompBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "transition": "opacity 500ms ease",
+        "&.fade-enter-from": {"opacity": "0"},
+        "&.fade-enter-active": {"opacity": "1"},
+        "&.fade-leave-from": {"opacity": "1"},
+        "&.fade-leave-active": {"opacity": "0"},
+    }
+
+
+@define_component(cls=CompBoxStyles.root)
 def CompBox(context):
     return html.SPAN({"data-testid": "comp-box"}, "comp content")
 
 
-CompBox.scoped_style = {
-    ":host": {"transition": "opacity 500ms ease"},
-    ":host(.fade-enter-from)": {"opacity": "0"},
-    ":host(.fade-enter-active)": {"opacity": "1"},
-    ":host(.fade-leave-from)": {"opacity": "1"},
-    ":host(.fade-leave-active)": {"opacity": "0"},
-}
+class BlockBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "transition": "opacity 500ms ease",
+        "&.fade-enter-from": {"opacity": "0"},
+        "&.fade-enter-active": {"opacity": "1"},
+        "&.fade-leave-from": {"opacity": "1"},
+        "&.fade-leave-active": {"opacity": "0"},
+    }
 
 
-@define_component(display="block")
+@define_component(display="block", cls=BlockBoxStyles.root)
 def BlockBox(context):
     return html.SPAN({"data-testid": "block-box"}, "block content")
 
 
-BlockBox.scoped_style = {
-    ":host": {"transition": "opacity 500ms ease"},
-    ":host(.fade-enter-from)": {"opacity": "0"},
-    ":host(.fade-enter-active)": {"opacity": "1"},
-    ":host(.fade-leave-from)": {"opacity": "1"},
-    ":host(.fade-leave-active)": {"opacity": "0"},
-}
+class FadeBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "transition": "opacity 500ms ease",
+        "&.fade-enter-from": {"opacity": "0"},
+        "&.fade-enter-active": {"transition": "opacity 500ms ease"},
+        "&.fade-enter-to": {"opacity": "1"},
+        "&.fade-leave-from": {"opacity": "1"},
+        "&.fade-leave-active": {"transition": "opacity 500ms ease"},
+        "&.fade-leave-to": {"opacity": "0"},
+    }
+
+
+class SlideBoxStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "transform": "translateX(0)",
+        "&.slide-enter-from": {"transform": "translateX(100%)"},
+        "&.slide-enter-active": {"transition": "transform 500ms ease"},
+        "&.slide-enter-to": {"transform": "translateX(0)"},
+        "&.slide-leave-from": {"transform": "translateX(0)"},
+        "&.slide-leave-active": {"transition": "transform 500ms ease"},
+        "&.slide-leave-to": {"transform": "translateX(-100%)"},
+    }
 
 
 @define_component()
@@ -76,49 +105,3 @@ def TransitionPage(context: ComponentContext[RouterContext]):
         Transition({"name": "fade"}, lambda: CompBox(None) if comp_visible.value else None),
         Transition({"name": "fade"}, lambda: BlockBox(None) if block_visible.value else None),
     )
-
-
-TransitionPage.scoped_style = {
-    ".e2e-fade-box": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-enter-from": {
-        "opacity": "0",
-    },
-    ".fade-enter-active": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-enter-to": {
-        "opacity": "1",
-    },
-    ".fade-leave-from": {
-        "opacity": "1",
-    },
-    ".fade-leave-active": {
-        "transition": "opacity 500ms ease",
-    },
-    ".fade-leave-to": {
-        "opacity": "0",
-    },
-    ".e2e-slide-box": {
-        "transform": "translateX(0)",
-    },
-    ".slide-enter-from": {
-        "transform": "translateX(100%)",
-    },
-    ".slide-enter-active": {
-        "transition": "transform 500ms ease",
-    },
-    ".slide-enter-to": {
-        "transform": "translateX(0)",
-    },
-    ".slide-leave-from": {
-        "transform": "translateX(0)",
-    },
-    ".slide-leave-active": {
-        "transition": "transform 500ms ease",
-    },
-    ".slide-leave-to": {
-        "transform": "translateX(-100%)",
-    },
-}

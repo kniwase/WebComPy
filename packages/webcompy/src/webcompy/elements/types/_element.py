@@ -47,10 +47,7 @@ def _generate_event_handler(_event_handler: EventHandler, element: ElementBase) 
     return inject(FFI_PORT_KEY).create_proxy(event_handler)
 
 
-_WEBCOMPY_INTERNAL_ATTRS = {"id", "webcompy-component", "data-wc-id"}
-for _i in range(100):
-    _WEBCOMPY_INTERNAL_ATTRS.add(f"webcompy-cid-{_i}")
-_WEBCOMPY_INTERNAL_ATTRS = frozenset(_WEBCOMPY_INTERNAL_ATTRS)
+_WEBCOMPY_INTERNAL_ATTRS = frozenset({"id", "webcompy-component", "data-wc-id"})
 
 _TELEPORT_MARKER_PREFIXES = ("wc-teleport-block:", "wc-teleport-block-end:")
 
@@ -349,6 +346,7 @@ class Element(ElementBase):
         )
         self._dsl_config: _DslElementConfig | None = _dsl_config
         self._reconciliation_key: str | int | None = _key
+        self._pending_css_refs: tuple[Any, ...] = ()
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(
                 self._tag_name,
@@ -430,6 +428,7 @@ class Element(ElementBase):
         super(Element, inst).__init__()
         inst._static_children = static_children
         inst._static_dom_populated = False
+        inst._pending_css_refs = ()
         inst._attrs_claimed = True
         for name, value in inst._attrs.items():
             _claim_owned_computed(inst, f"__attr_{name}", value)

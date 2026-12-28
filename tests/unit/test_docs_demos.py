@@ -773,29 +773,24 @@ def test_demo_shell_cdn_fallback_version_matches_pyodide_version():
     assert f'const ver = m ? m[1] : "{PYODIDE_VERSION}";' in shell_html
 
 
-def test_routing_demo_initial_path_and_component_scoped_styles():
+def _rule_css_of(rule: Any) -> str:
+    return rule._rule_css
+
+
+def test_routing_demo_initial_path_and_component_styles():
     with mock_app_run():
-        from static._demos.routing.app import (
-            AdminView,
-            HomeView,
-            LoginView,
-            NotFoundView,
-            RoutingDemoApp,
-            WorkspaceItem,
-            WorkspaceLayout,
-            WorkspaceOverview,
-            WorkspaceSettings,
-        )
+        from static._demos.routing import app as routing_app
+        from static._demos.routing.app import RoutingDemoApp
         from static._demos.routing.app import router as mod_router
 
-        assert ".route-card" in HomeView.scoped_style
-        assert ".workspace-shell" in WorkspaceLayout.scoped_style
-        assert ".leaf-panel" in WorkspaceOverview.scoped_style
-        assert ".leaf-panel" in WorkspaceSettings.scoped_style
-        assert ".leaf-panel" in WorkspaceItem.scoped_style
-        assert ".route-card" in LoginView.scoped_style
-        assert ".route-card" in AdminView.scoped_style
-        assert ".route-card" in NotFoundView.scoped_style
+        assert ".route-card" in _rule_css_of(routing_app.HomeViewStyles.root)
+        assert ".workspace-shell" in _rule_css_of(routing_app.WorkspaceLayoutStyles.root)
+        assert ".leaf-panel" in _rule_css_of(routing_app.WorkspaceOverviewStyles.root)
+        assert ".leaf-panel" in _rule_css_of(routing_app.WorkspaceSettingsStyles.root)
+        assert ".leaf-panel" in _rule_css_of(routing_app.WorkspaceItemStyles.root)
+        assert ".route-card" in _rule_css_of(routing_app.LoginViewStyles.root)
+        assert ".route-card" in _rule_css_of(routing_app.AdminViewStyles.root)
+        assert ".route-card" in _rule_css_of(routing_app.NotFoundViewStyles.root)
 
         scope, _hist = _make_router_scope(mod_router, "")
         with TestRenderer.render(RoutingDemoApp, parent_scope=scope) as result:
@@ -804,13 +799,15 @@ def test_routing_demo_initial_path_and_component_scoped_styles():
             assert badges[0].textContent == "Path: /"
 
 
-def test_migration_users_owns_directory_scoped_styles():
+def test_migration_users_owns_directory_styles():
     with mock_app_run():
+        from static._demos.migration_users import app as migration_app
         from static._demos.migration_users.app import PageShell, UserDirectory
 
-        assert ".user-list" not in PageShell.scoped_style
-        assert ".user-list" in UserDirectory.scoped_style
-        assert ".user-item" in UserDirectory.scoped_style
+        assert ".user-list" not in _rule_css_of(migration_app.PageShellStyles.root)
+        assert ".user-list" in _rule_css_of(migration_app.UserDirectoryStyles.root)
+        assert ".user-item" in _rule_css_of(migration_app.UserDirectoryStyles.root)
+        assert PageShell is not None and UserDirectory is not None
 
 
 @pytest.mark.parametrize("step_name", ["step3", "step4", "step5", "step6"])
@@ -819,10 +816,10 @@ def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
 
     with mock_app_run():
         mod = importlib.import_module(f"static._demos.todo_tutorial.{step_name}.app")
-        assert ".task-list" not in mod.TodoApp.scoped_style
-        assert ".task-list" in mod.TodoAllPage.scoped_style
-        assert ".task-list" in mod.TodoActivePage.scoped_style
-        assert ".task-list" in mod.TodoDonePage.scoped_style
+        assert ".task-list" not in _rule_css_of(mod.TodoAppStyles.root)
+        assert ".task-list" in _rule_css_of(mod.TodoAllPageStyles.root)
+        assert ".task-list" in _rule_css_of(mod.TodoActivePageStyles.root)
+        assert ".task-list" in _rule_css_of(mod.TodoDonePageStyles.root)
 
 
 @pytest.mark.asyncio

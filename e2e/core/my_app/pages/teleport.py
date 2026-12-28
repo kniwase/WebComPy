@@ -1,16 +1,34 @@
+from typing import Any, ClassVar
+
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import Teleport, switch
+from webcompy.css import StyleSheet
+from webcompy.elements import Teleport, div, switch
 from webcompy.elements import raw as html
 from webcompy.router import RouterContext
 from webcompy.signal import use_state
 
 
+class TeleportModalStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "position": "fixed",
+        "top": "1rem",
+        "right": "1rem",
+        "background": "white",
+        "color": "black",
+        "border": "1px solid black",
+        "padding": "1rem",
+        "z-index": "1000",
+    }
+
+
 def _modal():
-    return html.DIV(
-        {"data-testid": "teleport-modal", "class": "e2e-teleport-modal"},
+    return div(
+        data_testid="teleport-modal",
+        cls=["e2e-teleport-modal", TeleportModalStyles.root],
+    )[
         html.H3({}, "Teleported Modal"),
         html.P({}, "modal-content"),
-    )
+    ]
 
 
 @define_component()
@@ -31,17 +49,3 @@ def TeleportPage(context: ComponentContext[RouterContext]):
         html.P({"data-testid": "after-marker"}, "after-marker"),
         html.BUTTON({"data-testid": "toggle-modal", "@click": _toggle}, "Toggle Modal"),
     )
-
-
-TeleportPage.scoped_style = {
-    " .e2e-teleport-modal": {
-        "position": "fixed",
-        "top": "1rem",
-        "right": "1rem",
-        "background": "white",
-        "color": "black",
-        "border": "1px solid black",
-        "padding": "1rem",
-        "z-index": "1000",
-    }
-}

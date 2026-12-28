@@ -66,10 +66,15 @@ class TestWebComPyAppForwarding:
         app.set_path("/test")
         ctx.dispose()
 
-    def test_style_property(self):
+    def test_scoped_styles_property_removed(self):
         app = _make_app()
         ctx = app.create_render_context()
-        assert app.scoped_styles == ctx._root.scoped_styles
+        with pytest.raises(AttributeError):
+            _ = app.scoped_styles
+        with pytest.raises(AttributeError):
+            _ = ctx.scoped_styles
+        with pytest.raises(AttributeError):
+            _ = ctx._root.scoped_styles
         ctx.dispose()
 
     def test_scripts_property(self):

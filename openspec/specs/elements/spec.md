@@ -991,13 +991,13 @@ Child appends and initialization SHALL avoid rescanning all siblings or cumulati
 
 - **Boundary**: `contract`
 
-A static-subtree element SHALL bulk-create its DOM subtree through the port hook without Python child objects or excess trimming, applying the owner component id attribute to descendants except line breaks. Hydration SHALL adopt only the root; Python children SHALL materialize on first access or mutation.
+A static-subtree element SHALL bulk-create its DOM subtree through the port hook without Python child objects or excess trimming. Hydration SHALL adopt only the root; Python children SHALL materialize on first access or mutation.
 
 #### Scenario: [Contract] Bulk creation renders descendants without Python allocation or trimming
 
 - **WHEN** a static-subtree element renders
 - **THEN** descendant DOM nodes SHALL be produced in bulk with no intermediate Python child objects
-- **AND** descendants SHALL NOT be trimmed and non-line-break descendants SHALL carry the owner component id
+- **AND** descendants SHALL NOT be trimmed
 
 #### Scenario: [Contract] Root-only hydration adoption skips descendant traversal
 

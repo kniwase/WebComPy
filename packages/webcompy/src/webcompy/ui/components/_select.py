@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
-from webcompy.ui.headless._form_utils import join_classes
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._select import Select as HeadlessSelect
 from webcompy.ui.headless._select import SelectOption
 from webcompy.ui.headless._select import SelectProps as HeadlessSelectProps
@@ -24,7 +25,7 @@ class SelectProps(TypedDict, total=False):
     name: str
     disabled: bool
     required: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="webcompy-select")
@@ -42,6 +43,7 @@ def Select(context: ComponentContext[SelectProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessSelectProps = {
         "value": props.get("value"),  # type: ignore[typeddict-item]
         "options": props.get("options", []),  # type: ignore[typeddict-item]
@@ -50,7 +52,7 @@ def Select(context: ComponentContext[SelectProps]) -> Any:
         "name": props.get("name", ""),
         "disabled": props.get("disabled", False),
         "required": props.get("required", False),
-        "class_name": join_classes("webcompy-select", props.get("class_name", "")),
+        "cls": cls_attr("webcompy-select", props.get("cls", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field

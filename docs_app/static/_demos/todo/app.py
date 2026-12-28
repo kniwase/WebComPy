@@ -1,8 +1,9 @@
 import uuid
-from typing import TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import (
     DOMEvent,
     DomNodeRef,
@@ -30,7 +31,71 @@ class TaskItem(TypedDict):
     done: Signal[bool]
 
 
-@define_component()
+class TodoPanelStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".todo-panel": {
+            "max-width": "34rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+            "overflow": "hidden",
+        },
+        ".panel-header": {
+            "display": "flex",
+            "justify-content": "space-between",
+            "align-items": "baseline",
+            "gap": "var(--space-2)",
+            "padding": "var(--space-3)",
+            "border-bottom": "1px solid var(--color-border)",
+            "background": "var(--color-bg-elevated)",
+        },
+        ".panel-header h2": {"margin": "0", "font-size": "1.05rem"},
+        ".panel-header small": {"color": "var(--color-fg-muted)", "font-size": "var(--font-size-sm)"},
+        ".panel-body": {"padding": "var(--space-3)"},
+        ".panel-body p": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "margin": "0 0 var(--space-3) 0",
+        },
+        ".filter-bar": {"display": "flex", "gap": "var(--space-2)", "margin": "0 0 var(--space-3) 0"},
+        ".panel-body ul": {"padding": "0", "margin": "0"},
+        ".empty-state": {
+            "color": "var(--color-fg-muted)",
+            "font-size": "var(--font-size-sm)",
+            "margin": "var(--space-2) 0 0 0",
+        },
+        ".filter-btn.active": {
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+            "font-weight": "600",
+        },
+        "button": {
+            "display": "inline-block",
+            "text-decoration": "none",
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-accent)",
+            "border-radius": "var(--radius-sm)",
+            "transition": "background-color 0.15s ease, color 0.15s ease",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        "button:hover": {"background": "var(--color-accent)", "color": "var(--color-on-accent)"},
+    }
+
+    input: ClassVar[Any] = {
+        "padding": "0.35rem 0.5rem",
+        "border": "1px solid var(--color-border)",
+        "border-radius": "var(--radius-sm)",
+        "background": "var(--color-bg)",
+        "color": "var(--color-fg)",
+    }
+
+
+@define_component(cls=TodoPanelStyles.root)
 def TodoPanel(context: ComponentContext[None]):
     return section(cls="todo-panel")[
         header(cls="panel-header")[context.slots("header", fallback=lambda: h2["ToDo List"]),],
@@ -38,87 +103,24 @@ def TodoPanel(context: ComponentContext[None]):
     ]
 
 
-TodoPanel.scoped_style = {
-    ".todo-panel": {
-        "max-width": "34rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-        "overflow": "hidden",
-    },
-    ".panel-header": {
-        "display": "flex",
-        "justify-content": "space-between",
-        "align-items": "baseline",
-        "gap": "var(--space-2)",
-        "padding": "var(--space-3)",
-        "border-bottom": "1px solid var(--color-border)",
-        "background": "var(--color-bg-elevated)",
-    },
-    ".panel-header h2": {
-        "margin": "0",
-        "font-size": "1.05rem",
-    },
-    ".panel-header small": {
-        "color": "var(--color-fg-muted)",
-        "font-size": "var(--font-size-sm)",
-    },
-    ".panel-body": {
-        "padding": "var(--space-3)",
-    },
-    ".panel-body p": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".panel-body input": {
-        "padding": "0.35rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".filter-bar": {
-        "display": "flex",
-        "gap": "var(--space-2)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".panel-body ul": {
-        "padding": "0",
-        "margin": "0",
-    },
-    ".empty-state": {
-        "color": "var(--color-fg-muted)",
-        "font-size": "var(--font-size-sm)",
-        "margin": "var(--space-2) 0 0 0",
-    },
-    "button": {
-        "display": "inline-block",
-        "text-decoration": "none",
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-accent)",
-        "border-radius": "var(--radius-sm)",
-        "transition": "background-color 0.15s ease, color 0.15s ease",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    "button:hover": {
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-    ".filter-btn.active": {
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-        "font-weight": "600",
-    },
-}
+class ToDoItemStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        "li": {
+            "color": "var(--color-fg)",
+            "border": "1px solid var(--color-border)",
+            "border-left": "6px solid var(--color-accent)",
+            "background": "var(--color-bg)",
+            "border-radius": "var(--radius-sm)",
+            "line-height": "1.5",
+            "margin": "var(--space-2) 0",
+            "padding": "var(--space-2) var(--space-3)",
+            "vertical-align": "middle",
+            "list-style-type": "none",
+        }
+    }
 
 
-@define_component()
+@define_component(cls=ToDoItemStyles.root)
 def ToDoItem(context: ComponentContext[TaskItem]):
     item = context.props
     input_ref = DomNodeRef()
@@ -141,23 +143,11 @@ def ToDoItem(context: ComponentContext[TaskItem]):
         ]
 
 
-ToDoItem.scoped_style = {
-    "li": {
-        "color": "var(--color-fg)",
-        "border": "1px solid var(--color-border)",
-        "border-left": "6px solid var(--color-accent)",
-        "background": "var(--color-bg)",
-        "border-radius": "var(--radius-sm)",
-        "line-height": "1.5",
-        "margin": "var(--space-2) 0",
-        "padding": "var(--space-2) var(--space-3)",
-        "vertical-align": "middle",
-        "list-style-type": "none",
-    }
-}
+class TodoAppStyles(StyleSheet):
+    root: ClassVar[Any] = {".todo-demo": {"padding": "var(--space-3)", "color": "var(--color-fg)"}}
 
 
-@define_component()
+@define_component(cls=TodoAppStyles.root)
 def TodoApp(_: ComponentContext[None]):
     input_ref = DomNodeRef()
     items = use_reactive_list(
@@ -223,7 +213,7 @@ def TodoApp(_: ComponentContext[None]):
             ],
             p[
                 "Title: ",
-                input_(ref=input_ref),
+                input_(ref=input_ref, cls=TodoPanelStyles.input),
                 button(type="button", on_click=append_item)["Add ToDo"],
                 button(type="button", on_click=remove_done_items)["Remove Done Items"],
             ],
@@ -232,13 +222,6 @@ def TodoApp(_: ComponentContext[None]):
         ]
     ]
 
-
-TodoApp.scoped_style = {
-    ".todo-demo": {
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-    },
-}
 
 app = WebComPyApp(root_component=TodoApp)
 app.run()

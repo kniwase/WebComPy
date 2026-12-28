@@ -415,7 +415,7 @@ class TestDOMPortStaticElementHook:
         multi_spec = _StaticChildrenSpec(
             spec_id=next_static_spec_id(),
             html_unscoped="<span>a</span>",
-            html_scoped_factory=lambda cid: f'<span webcompy-cid-{cid}="">a</span>',
+            html_scoped_factory=None,
             single_text=None,
             plain_text="a",
             subtree_tags=frozenset({"span"}),
@@ -427,7 +427,8 @@ class TestDOMPortStaticElementHook:
         assert cloned_count["n"] == 2
         assert n1 is not n2
         assert n1 is not None and n1.getAttribute("class") == "box"
-        assert 'webcompy-cid-1=""' in (n1._lazy_inner_html or "")
+        assert "<span>a</span>" in (n1._lazy_inner_html or "")
+        assert "webcompy-cid" not in (n1._lazy_inner_html or "")
 
         port2._create_static_element("div", {}, static_spec=multi_spec, belonging_component="1")
         assert created_elements.count("template") == 2

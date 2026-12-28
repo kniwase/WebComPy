@@ -26,7 +26,7 @@ def TodoItem(context: ComponentContext[TaskItem]):
         return li(cls={"todo-item": True, "done": task["done"].value})[span[task["title"]]]
 ```
 
-Moving `.todo-item` rules onto `TodoItem.scoped_style` keeps item styling encapsulated alongside its markup.
+Moving `.todo-item` rules into a `webcompy.css` `StyleSheet` applied via `@define_component(cls=...)` keeps item styling encapsulated alongside its markup.
 
 ## Passing props and default slots into `TodoToolbar`
 
@@ -83,4 +83,4 @@ Keeping the navigation region as a slot prepares `TodoToolbar` for Step 3, where
 ## Next steps
 
 - Replace local filter buttons with client-side routes in [Step 3: Navigation](/documents/guides/todo-navigation).
-- Learn more about component tag derivation, props, `slot()` projection, and `:host` styling in [Components](/documents/basic/components).
+- Learn more about component tag derivation, props, `slot()` projection, and host `cls` styling in [Components](/documents/basic/components).

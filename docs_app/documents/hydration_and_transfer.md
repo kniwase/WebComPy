@@ -57,7 +57,7 @@ To keep multiple instances of the same component from overwriting each other, ev
 <generate_id(component_name)>#<ordinal>
 ```
 
-The `ordinal` is a 0-based creation-order counter scoped per `RenderContext` and per component name: the first `CounterCard` receives `#0`, the second `#1`, and so on. Scoped CSS attributes (`webcompy-cid-*`) and mismatch diagnostics continue to use the bare definition ID (`generate_id(component_name)`) without an ordinal suffix.
+The `ordinal` is a 0-based creation-order counter scoped per `RenderContext` and per component name: the first `CounterCard` receives `#0`, the second `#1`, and so on. `webcompy.css` class names (`wc-<hash8>`) and mismatch diagnostics continue to use the bare definition ID (`generate_id(component_name)`) without an ordinal suffix and emit no legacy CID DOM attributes.
 
 Because creation order matches between server rendering and the initial browser hydration pass, instance `#0` on the browser always restores instance `#0` from SSR.
 

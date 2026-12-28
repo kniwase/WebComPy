@@ -24,7 +24,7 @@ The framework detects the runtime with `platform.system() == "Emscripten"` and w
 
 ## Core promises
 
-- **Components**: plain functions decorated with `@define_component()` render as Light DOM custom elements. Props, slots, and scoped CSS included.
+- **Components**: plain functions decorated with `@define_component()` render as Light DOM custom elements. Props, slots, and `cls` / `webcompy.css` component styling included.
 - **Reactivity**: `Signal`, `Computed`, and reactive collections refresh the DOM automatically when state changes.
 - **Routing**: client-side routing with history and hash modes, path parameters, and navigation hooks.
 - **CLI and pre-rendering**: scaffold projects, run a dev server with live reload, and ship SSR or fully static output.

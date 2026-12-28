@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._progress import Progress as HeadlessProgress
 from webcompy.ui.headless._progress import ProgressProps as HeadlessProgressProps
 
@@ -18,12 +20,8 @@ class ThemedProgressProps(TypedDict, total=False):
     max: float | SignalBase[float] | SignalBase[int]
     indeterminate: bool | SignalBase[bool]
     aria_label: str
-    class_name: str
-    class_fill: str
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+    cls: ClassValue
+    cls_fill: ClassValue
 
 
 @define_component(custom_element_name="webcompy-progress")
@@ -48,13 +46,14 @@ def Progress(context: ComponentContext[ThemedProgressProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessProgressProps = {
         "value": props.get("value", 0),
         "min": props.get("min", 0),
         "max": props.get("max", 100),
         "indeterminate": props.get("indeterminate", False),
         "aria_label": props.get("aria_label", ""),
-        "class_name": _compose_class("webcompy-progress", props.get("class_name", "")),
-        "class_fill": _compose_class("webcompy-progress-fill", props.get("class_fill", "")),
+        "cls": cls_attr("webcompy-progress", props.get("cls", None)),
+        "cls_fill": cls_attr("webcompy-progress-fill", props.get("cls_fill", None)),
     }
     return HeadlessProgress(headless_props)

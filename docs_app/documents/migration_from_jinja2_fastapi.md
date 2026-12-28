@@ -21,7 +21,7 @@ Moving from Jinja2 + FastAPI to WebComPy changes *where* UI composition happens,
 | URL routing | FastAPI `@app.get("/...")` returning `TemplateResponse` | Backend keeps `/api/*` routes; frontend owns page routes via `Router` and `RouterLink` |
 | Initial page data | Context `dict` passed directly into `templates.TemplateResponse(...)` | Component fetches `/api/*` via `HttpClient` / `use_async_result()` (or typed RPC), baked into `#__webcompy_data__` during SSR |
 | Forms & mutations | HTML form `POST` + server validation + HTTP 303 redirect (PRG) | Client validation with `use_field()` / `use_form()` + `:bind`, submitting asynchronously to JSON/RPC endpoints |
-| Styling | Global CSS stylesheets referenced in `<head>` | Per-component `scoped_style` dicts or `css_text()` in `webcompy-scope` + theme tokens |
+| Styling | Global CSS stylesheets referenced in `<head>` | `webcompy.css` (`css()`, `StyleSheet`, `GlobalStyleSheet`) emitted in `@layer app` + `cls` hooks + theme tokens |
 | Automated tests | FastAPI `TestClient` checking response HTML strings | Browserless `TestRenderer` + `create_test_asgi_app()` + real-browser Playwright E2E |
 
 ## Choosing an integration strategy
@@ -194,7 +194,7 @@ Each numbered callout in the "Before" code corresponds directly to a pattern in 
 3. **`<form method="get">` full-page reload → `:bind` + `Computed` `[3]`**: Typing into the search input updates `query` immediately through `:bind="query"`. Recomputing `filtered_users` refreshes only the matching list rows in the DOM without any HTTP round-trip or page flicker.
 4. **`TemplateResponse` context dict → `HttpClient` + `use_async_result()` `[4]`**: The backend simplifies to a typed JSON endpoint (`@app.get("/api/users")`), while the component loads data asynchronously via `HttpClient.get("/api/users", response_type=list[User])`. Notice that keeping `/api/users` mocked via [`FetchMiddleware`](/documents/examples/fetch-middleware) lets the demo and unit tests run offline before rewiring to FastAPI.
 5. **`{% for %}...{% else %}` → reactive `{% for %}` loop + sibling `{% if not filtered_users %}` `[5]`**: WebComPy rejects `{% else %}` directly inside `{% for %}` (`{% else %} outside of {% if %} block`). Rendering the `<ul class="user-list">` loop alongside a separate `{% if not filtered_users %}...{% endif %}` guard inside [`render_template()`](/documents/basic/template-html) keeps the reactive list mounted while toggling the empty-state message cleanly whenever filters match zero rows.
-6. **Global `app.css` → `PageShell.scoped_style` / `UserDirectory.scoped_style` `[6]`**: Component CSS classes are isolated automatically in `webcompy-scope`, preventing selector leaks across migrated and unmigrated screens.
+6. **Global `app.css` → `PageShell` / `UserDirectory` `webcompy.css` styles `[6]`**: Styles authored with `css()`, `StyleSheet`, or `GlobalStyleSheet` emit inside `@layer app` and apply through deterministic `.wc-<hash8>` `cls` hooks, preventing selector leaks across migrated and unmigrated screens (prefer direct `cls=Styles.token` assignments when nested-component boundaries must remain untouched).
 
 ## Directive-by-directive conversion table
 
@@ -250,11 +250,11 @@ async def create_user(payload: CreateUserPayload):
 
 Bind fields interactively using `use_field(use_state(...), validators=[...])`, aggregate with `use_form(...)`, wire inputs with `:bind` or `webcompy.ui` controls (`Input`, `FormField`, `Select`, `Checkbox`), and call `HttpClient.post("/api/users", json=values)` inside `form.submit(...)`. See [Forms](/documents/basic/forms) and [UI Primitives](/documents/basic/ui-primitives).
 
-### 4. Global CSS → component `scoped_style` and cascade layers
+### 4. Global CSS → `webcompy.css` and cascade layers
 
-Break monolithic global CSS files into per-component `scoped_style` dictionaries (or multi-rule CSS strings parsed via `css_text()`):
+Break monolithic global CSS files into component-scoped `webcompy.css` classes (`css()`, `StyleSheet`, `css.raw()`) applied through `cls=` / `cls_<part>`, and reserve `GlobalStyleSheet` for genuinely app-wide selectors:
 
-- Styles attached to `Component.scoped_style` isolate selectors by `webcompy-cid-*` attribute inside the `webcompy-scope` layer.
+- `webcompy.css` rules use deterministic `.wc-<hash8>` class tokens collected per `RenderContext`, wrap in `@layer app`, and emit `<style data-webcompy-css>` after the framework layer declaration without legacy CID attributes.
 - Shared typography, spacing, and color tokens come from `--color-*` and `--space-*` CSS variables documented in [Styling & Themes](/documents/basic/styling-and-themes) and [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 
 ### 5. Auth and sessions via cookies + middleware headers

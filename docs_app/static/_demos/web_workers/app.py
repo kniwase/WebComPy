@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from webcompy.aio import AsyncWrapper
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, h2, li, p, section, span, ul
 from webcompy.reactive_view import reactive_view
 from webcompy.rpc import Procedure, RpcStream, StreamingProcedure
@@ -63,7 +64,62 @@ xor_mask = Procedure("compute.xor_mask", MaskJob, MaskResult)
 compute = WebWorker("compute", script="/_demos/web_workers/worker.py")
 
 
-@define_component()
+class WebWorkersDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".ww-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "color": "var(--color-fg)",
+            "max-width": "40rem",
+        },
+        ".ww-demo h1": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-xl, 1.25rem)"},
+        ".ww-demo h2": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-base, 1rem)"},
+        ".ww-lead": {"margin": "0 0 var(--space-3) 0", "color": "var(--color-fg-muted)"},
+        ".ww-card": {
+            "background": "var(--color-bg-card)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md, 0.5rem)",
+            "padding": "var(--space-3)",
+            "margin": "0 0 var(--space-3) 0",
+        },
+        ".ww-row": {"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "var(--space-2)"},
+        ".ww-result": {"font-weight": "600", "margin": "var(--space-2) 0 0 0", "overflow-wrap": "anywhere"},
+        ".ww-log": {
+            "list-style": "none",
+            "padding": "0",
+            "margin": "var(--space-2) 0 0 0",
+            "max-height": "12rem",
+            "overflow-y": "auto",
+        },
+        ".ww-log li": {
+            "font-family": "var(--font-mono, monospace)",
+            "font-size": "0.85rem",
+            "padding": "0.2rem 0.5rem",
+            "border-bottom": "1px solid var(--color-border)",
+        },
+        ".ww-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+        ".ww-demo button.active": {
+            "background": "var(--color-bg-card)",
+            "border-color": "var(--color-link)",
+            "color": "var(--color-link)",
+            "font-weight": "600",
+        },
+        ".ww-demo button.primary-btn": {
+            "border-color": "var(--color-accent)",
+            "background": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+        },
+    }
+
+
+@define_component(cls=WebWorkersDemoStyles.root)
 def WebWorkersDemo(_: ComponentContext[None]):
     client = use_worker(compute)
 
@@ -192,77 +248,6 @@ def WebWorkersDemo(_: ComponentContext[None]):
         ],
     ]
 
-
-WebWorkersDemo.scoped_style = {
-    ".ww-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "color": "var(--color-fg)",
-        "max-width": "40rem",
-    },
-    ".ww-demo h1": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-xl, 1.25rem)",
-    },
-    ".ww-demo h2": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-base, 1rem)",
-    },
-    ".ww-lead": {
-        "margin": "0 0 var(--space-3) 0",
-        "color": "var(--color-fg-muted)",
-    },
-    ".ww-card": {
-        "background": "var(--color-bg-card)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-md, 0.5rem)",
-        "padding": "var(--space-3)",
-        "margin": "0 0 var(--space-3) 0",
-    },
-    ".ww-row": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "align-items": "center",
-        "gap": "var(--space-2)",
-    },
-    ".ww-result": {
-        "font-weight": "600",
-        "margin": "var(--space-2) 0 0 0",
-        "overflow-wrap": "anywhere",
-    },
-    ".ww-log": {
-        "list-style": "none",
-        "padding": "0",
-        "margin": "var(--space-2) 0 0 0",
-        "max-height": "12rem",
-        "overflow-y": "auto",
-    },
-    ".ww-log li": {
-        "font-family": "var(--font-mono, monospace)",
-        "font-size": "0.85rem",
-        "padding": "0.2rem 0.5rem",
-        "border-bottom": "1px solid var(--color-border)",
-    },
-    ".ww-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-    ".ww-demo button.active": {
-        "background": "var(--color-bg-card)",
-        "border-color": "var(--color-link)",
-        "color": "var(--color-link)",
-        "font-weight": "600",
-    },
-    ".ww-demo button.primary-btn": {
-        "border-color": "var(--color-accent)",
-        "background": "var(--color-accent)",
-        "color": "var(--color-on-accent)",
-    },
-}
 
 app = WebComPyApp(root_component=WebWorkersDemo)
 app.workers.register(compute)

@@ -28,18 +28,19 @@ webcompy.ui.Spinner              the themed variant (default import path)
 
 **Themed layer** — renders the corresponding headless component and adds default class names whose rules live in the shipped stylesheet (`primitives.css`, inside the `@layer components` cascade) and consume design tokens (`var(--color-*)`, `var(--space-*)`, ...). The themed layer carries zero behavior logic. `prefers-reduced-motion` is honored by themed components that animate.
 
-**Styling hooks** — every component accepts a `class_name` prop applied to its root element (named `class_name` because `class` is a Python keyword; it maps to the DOM `class` attribute). Multi-part components expose part-specific class props (`class_panel`, `class_overlay`, ...). User classes are appended after framework classes, so user rules win at equal specificity:
+**Styling hooks** — every component accepts `cls` (`ClassValue`) applied to its root element as DOM `class`. Multi-part components expose part-specific `cls_*` props (`cls_panel`, `cls_trigger`, ...). User classes are appended after framework and themed classes, register `CssClass` rules through `webcompy.css`, and update reactively; legacy class-name / part-class props raise `TypeError`:
 
 ```python
+from webcompy.css import css
 from webcompy.ui import Spinner          # themed (default)
 from webcompy.ui.headless import Spinner  # headless, full control
 
 Spinner({"label": "Loading data"})
 Spinner({"label": "Loading data", "size": "lg"})
-Spinner({"label": "Loading data", "class_name": "my-spinner"})
+Spinner({"label": "Loading data", "cls": ["my-spinner", css(color="var(--color-accent)")]})
 ```
 
-**Cascade note** — themed defaults live inside `@layer components`. Unlayered user CSS always overrides them without specificity escalation. User CSS placed inside `@layer components` competes by source order (framework stylesheets are imported first).
+**Cascade note** — themed defaults live inside `@layer components`, while `webcompy.css` rules (`css()`, `StyleSheet`, `GlobalStyleSheet`, `keyframes()`) emit inside `@layer app` in the fixed six-layer order `reset, tokens, layout, components, prose, app`. Unlayered `app.append_style()` string/`Computed`/`PrePaintStyle` styles remain highest priority without `!important`.
 
 ## Registering a custom Lexer
 
@@ -101,7 +102,7 @@ SSR safety is provided by reading the cookie server-side and passing the value t
 
 ## CSS design tokens
 
-The framework auto-serves `webcompy/ui/_styles/index.css` at `/_webcompy-ui/index.css`. The file declares `@layer reset, tokens, components, webcompy-scope;` and aggregates the individual stylesheets. Applications typically only need to add `var(--*)` references in their `scoped_style` blocks.
+The framework auto-serves `webcompy/ui/_styles/index.css` at `/_webcompy-ui/index.css`. The file declares `@layer reset, tokens, layout, components, prose, app;` and aggregates the individual stylesheets. Components reference tokens via `var(--*)` inside `webcompy.css` `StyleSheet` rules or inline `style={"--custom": ...}` custom properties.
 
 Key tokens:
 

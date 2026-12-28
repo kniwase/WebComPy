@@ -1,7 +1,8 @@
-from typing import Any
+from typing import Any, ClassVar
 
 from webcompy.app import WebComPyApp
 from webcompy.components import ComponentContext, define_component
+from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h1, input_, p
 from webcompy.signal import use_computed, use_state
 from webcompy.storage import use_local_storage
@@ -17,7 +18,68 @@ def _default_payload() -> dict[str, Any]:
     }
 
 
-@define_component()
+class StorageSyncDemoStyles(StyleSheet):
+    root: ClassVar[Any] = {
+        ".storage-sync-demo": {
+            "font-family": "var(--font-sans, sans-serif)",
+            "padding": "var(--space-3)",
+            "border-radius": "var(--radius-sm)",
+            "border": "2px solid var(--color-border)",
+            "background": "var(--color-bg-card)",
+            "color": "var(--color-fg)",
+        },
+        ".storage-sync-demo.theme-ocean": {
+            "border-color": "var(--color-accent)",
+            "background": "color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-card))",
+            "color": "var(--color-fg)",
+        },
+        ".storage-sync-demo.theme-forest": {
+            "border-color": "var(--color-success)",
+            "background": "color-mix(in srgb, var(--color-success) 12%, var(--color-bg-card))",
+            "color": "var(--color-fg)",
+        },
+        ".storage-sync-demo.theme-sunset": {
+            "border-color": "var(--color-warning)",
+            "background": "color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card))",
+            "color": "var(--color-fg)",
+        },
+        ".storage-sync-demo h1": {"margin": "0 0 var(--space-2) 0", "font-size": "var(--font-size-lg, 1.125rem)"},
+        ".status-card": {
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+            "margin-bottom": "var(--space-3)",
+        },
+        ".status-card p": {"margin": "0.25rem 0", "font-weight": "500"},
+        "& .control-row, & .note-row": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "gap": "var(--space-2)",
+            "margin-top": "var(--space-2)",
+        },
+        ".note-row input": {
+            "flex": "1",
+            "min-width": "10rem",
+            "padding": "0.35rem 0.5rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg)",
+            "color": "var(--color-fg)",
+        },
+        ".storage-sync-demo button": {
+            "padding": "0.35rem 0.75rem",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-sm)",
+            "background": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "cursor": "pointer",
+        },
+    }
+
+
+@define_component(cls=StorageSyncDemoStyles.root)
 def StorageSyncDemo(_: ComponentContext[None]):
     shared = use_local_storage(STORAGE_KEY, _default_payload, sync_tabs=True)
     note_draft = use_state(lambda: "")
@@ -70,71 +132,6 @@ def StorageSyncDemo(_: ComponentContext[None]):
         ],
     ]
 
-
-StorageSyncDemo.scoped_style = {
-    ".storage-sync-demo": {
-        "font-family": "var(--font-sans, sans-serif)",
-        "padding": "var(--space-3)",
-        "border-radius": "var(--radius-sm)",
-        "border": "2px solid var(--color-border)",
-        "background": "var(--color-bg-card)",
-        "color": "var(--color-fg)",
-    },
-    ".storage-sync-demo.theme-ocean": {
-        "border-color": "var(--color-accent)",
-        "background": "color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-card))",
-        "color": "var(--color-fg)",
-    },
-    ".storage-sync-demo.theme-forest": {
-        "border-color": "var(--color-success)",
-        "background": "color-mix(in srgb, var(--color-success) 12%, var(--color-bg-card))",
-        "color": "var(--color-fg)",
-    },
-    ".storage-sync-demo.theme-sunset": {
-        "border-color": "var(--color-warning)",
-        "background": "color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card))",
-        "color": "var(--color-fg)",
-    },
-    ".storage-sync-demo h1": {
-        "margin": "0 0 var(--space-2) 0",
-        "font-size": "var(--font-size-lg, 1.125rem)",
-    },
-    ".status-card": {
-        "padding": "var(--space-2) var(--space-3)",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-        "margin-bottom": "var(--space-3)",
-    },
-    ".status-card p": {
-        "margin": "0.25rem 0",
-        "font-weight": "500",
-    },
-    ".control-row, .note-row": {
-        "display": "flex",
-        "flex-wrap": "wrap",
-        "gap": "var(--space-2)",
-        "margin-top": "var(--space-2)",
-    },
-    ".note-row input": {
-        "flex": "1",
-        "min-width": "10rem",
-        "padding": "0.35rem 0.5rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg)",
-        "color": "var(--color-fg)",
-    },
-    ".storage-sync-demo button": {
-        "padding": "0.35rem 0.75rem",
-        "border": "1px solid var(--color-border)",
-        "border-radius": "var(--radius-sm)",
-        "background": "var(--color-bg-elevated)",
-        "color": "var(--color-fg)",
-        "cursor": "pointer",
-    },
-}
 
 app = WebComPyApp(root_component=StorageSyncDemo)
 app.run()

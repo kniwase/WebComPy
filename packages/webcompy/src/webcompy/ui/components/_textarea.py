@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
-from webcompy.ui.headless._form_utils import join_classes
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._textarea import Textarea as HeadlessTextarea
 from webcompy.ui.headless._textarea import TextareaProps as HeadlessTextareaProps
 
@@ -24,7 +25,7 @@ class TextareaProps(TypedDict, total=False):
     rows: int
     disabled: bool
     required: bool
-    class_name: str
+    cls: ClassValue
 
 
 @define_component(custom_element_name="webcompy-textarea")
@@ -42,6 +43,7 @@ def Textarea(context: ComponentContext[TextareaProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     headless_props: HeadlessTextareaProps = {
         "value": props.get("value"),  # type: ignore[typeddict-item]
         "id": props.get("id", ""),
@@ -51,7 +53,7 @@ def Textarea(context: ComponentContext[TextareaProps]) -> Any:
         "rows": props.get("rows", 4),
         "disabled": props.get("disabled", False),
         "required": props.get("required", False),
-        "class_name": join_classes("webcompy-textarea", props.get("class_name", "")),
+        "cls": cls_attr("webcompy-textarea", props.get("cls", None)),
     }
     if (field := props.get("field")) is not None:
         headless_props["field"] = field

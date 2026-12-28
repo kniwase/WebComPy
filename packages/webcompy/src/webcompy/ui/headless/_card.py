@@ -5,26 +5,24 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
 
 class CardProps(TypedDict, total=False):
     """Props accepted by the headless ``Card`` component."""
 
-    class_name: str
-    class_header: str
-    class_body: str
-    class_footer: str
+    cls: ClassValue
+    cls_header: ClassValue
+    cls_body: ClassValue
+    cls_footer: ClassValue
 
 
 _FRAMEWORK_CLASS = "webcompy-headless-card"
 _HEADER_CLASS = "webcompy-headless-card-header"
 _BODY_CLASS = "webcompy-headless-card-body"
 _FOOTER_CLASS = "webcompy-headless-card-footer"
-
-
-def _compose_class(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
 
 
 @define_component(custom_element_name="headless-card")
@@ -35,7 +33,7 @@ def Card(context: ComponentContext[CardProps]) -> Any:
     containers share class hooks instead of each application re-deriving
     them. A region element is rendered only when its slot is supplied
     (``header``, ``default`` for the body, ``footer``). Part class props
-    style individual regions; ``class_name`` targets the root. No visual
+    style individual regions; ``cls`` targets the root. No visual
     styling is emitted.
 
     Args:
@@ -47,6 +45,7 @@ def Card(context: ComponentContext[CardProps]) -> Any:
 
     """
     props = context.props or {}
+    reject_legacy_class_props(props)
     children: list[Any] = []
 
     header = context.slots("header", fallback=lambda: None)
@@ -55,7 +54,7 @@ def Card(context: ComponentContext[CardProps]) -> Any:
         children.append(
             create_element(
                 "div",
-                {"class": _compose_class(_HEADER_CLASS, props.get("class_header", ""))},
+                {"class": cls_attr(_HEADER_CLASS, props.get("cls_header", None))},
                 *header_inner,
             )
         )
@@ -64,7 +63,7 @@ def Card(context: ComponentContext[CardProps]) -> Any:
     if body is not None:
         body_inner = body if isinstance(body, list) else [body]
         children.append(
-            create_element("div", {"class": _compose_class(_BODY_CLASS, props.get("class_body", ""))}, *body_inner)
+            create_element("div", {"class": cls_attr(_BODY_CLASS, props.get("cls_body", None))}, *body_inner)
         )
 
     footer = context.slots("footer", fallback=lambda: None)
@@ -73,12 +72,9 @@ def Card(context: ComponentContext[CardProps]) -> Any:
         children.append(
             create_element(
                 "div",
-                {"class": _compose_class(_FOOTER_CLASS, props.get("class_footer", ""))},
+                {"class": cls_attr(_FOOTER_CLASS, props.get("cls_footer", None))},
                 *footer_inner,
             )
         )
 
-    return create_element("div", {"class": _compose_class(_FRAMEWORK_CLASS, props.get("class_name", ""))}, *children)
-
-
-Card.scoped_style = {}
+    return create_element("div", {"class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None))}, *children)

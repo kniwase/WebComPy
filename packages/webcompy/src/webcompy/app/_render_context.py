@@ -16,9 +16,11 @@ from webcompy.components._generator import (
     ComponentStore,
     _register_deferred_components,
 )
+from webcompy.css._collector import CriticalCssCollector
 from webcompy.di._keys import (
     _APP_KEY,
     _COMPONENT_STORE_KEY,
+    _CRITICAL_CSS_KEY,
     _PRE_PAINT_SIGNALS_KEY,
     _TELEPORT_REGISTRY_KEY,
     _WORKER_CLIENT_POOL_KEY,
@@ -86,8 +88,6 @@ class RenderContext(ABC):
         router_mode: Mode of the context's router, or ``None`` when
             there is no router.
         head: Reactive head data aggregated for this context.
-        scoped_styles: Scoped styles registered through this context,
-            keyed by component id.
         scripts: Script tuples appended through this context.
         html_attrs: Document-level attributes managed by this context.
         config: The application configuration this context renders with.
@@ -150,6 +150,10 @@ class RenderContext(ABC):
 
         self._di_scope = DIScope()
         self._component_store = ComponentStore()
+        self._critical_css = CriticalCssCollector()
+        self._di_scope.provide(_CRITICAL_CSS_KEY, self._critical_css)
+        for global_css in app._global_style_sheet_css():
+            self._critical_css.collect_global(global_css)
         self._di_scope.provide(_APP_KEY, app)
         self._di_scope.provide(_COMPONENT_STORE_KEY, self._component_store)
         self._di_scope.provide(RPC_REGISTRY_KEY, lambda: app.rpc)
@@ -268,6 +272,9 @@ class RenderContext(ABC):
             if not completed:
                 self.dispose()
 
+    def _add_global_style_sheet(self, css_text: str) -> None:
+        self._critical_css.collect_global(css_text)
+
     @abstractmethod
     def _register_ports(self) -> None: ...
 
@@ -377,18 +384,6 @@ class RenderContext(ABC):
         return self._root.head
 
     @property
-    def scoped_styles(self):
-        """Return the scoped styles registered through this context.
-
-        Returns:
-            Mapping of component ids to their scoped CSS rules.
-
-        """
-        self._check_disposed()
-        assert self._root is not None
-        return self._root.scoped_styles
-
-    @property
     def scripts(self):
         """Return the scripts appended to the document body.
 
@@ -464,15 +459,37 @@ class RenderContext(ABC):
         for callback in callbacks:
             callback()
 
-    def append_style(self, content: str | Computed[str] | PrePaintStyle) -> None:
+    def append_style(self, content: Any) -> None:
         """Inject an app-level style.
 
         Args:
-            content: CSS content, a reactive ``Computed`` producing it, or a
-                declarative ``PrePaintStyle`` descriptor.
+            content: CSS content, a reactive ``Computed`` producing it, a
+                declarative ``PrePaintStyle`` descriptor, or a
+                ``GlobalStyleSheet`` subclass or instance.
+
+        Raises:
+            TypeError: If ``content`` is not one of the accepted style types.
 
         """
         self._check_disposed()
+        from webcompy.app.styles import PrePaintStyle
+        from webcompy.css._stylesheet import GlobalStyleSheet, _compile_global_stylesheet
+        from webcompy.signal import Computed
+
+        is_global_sheet = (isinstance(content, type) and issubclass(content, GlobalStyleSheet)) or isinstance(
+            content, GlobalStyleSheet
+        )
+        if is_global_sheet:
+            css_text = _compile_global_stylesheet(content)
+            self._app._register_global_style_sheet(content)
+            if css_text:
+                self._critical_css.collect_global(css_text)
+            return None
+        if not isinstance(content, (str, Computed, PrePaintStyle)):
+            raise TypeError(
+                "append_style() expects str, Computed[str], PrePaintStyle, or GlobalStyleSheet "
+                f"(got {type(content).__name__})"
+            )
         assert self._root is not None
         return self._root.append_style(content)
 

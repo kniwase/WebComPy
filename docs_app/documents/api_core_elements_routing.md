@@ -23,6 +23,16 @@ Key: `webcompy.elements.typealias._element_property:AttrValue` · Exports: `from
 
 An attribute value: a plain value or a reactive signal providing one.
 
+### ClassValue
+
+```python
+ClassValue: TypeAlias = ...
+```
+
+Key: `webcompy.elements._dsl:ClassValue` · Exports: `from webcompy.elements import ClassValue`
+
+Recursive class attribute value accepted by `cls` attributes and styling hooks.
+
 ### client_only
 
 ```python
@@ -377,15 +387,15 @@ Render the collected head content as HTML.
 
 **Returns:** Multi-line HTML string with the title, meta tags, default styles, dynamic styles, `#wc-pre-paint` manifest, synchronous pre-paint script, and link elements.
 
-**`get_scoped_styles_html`** (method)
+**`get_layered_styles_html`** (method)
 
 ```python
-def get_scoped_styles_html(self) -> str
+def get_layered_styles_html(self) -> str
 ```
 
-Render the scoped component style sheets as HTML.
+Render the component default style and collected Critical CSS as HTML.
 
-**Returns:** Multi-line HTML string with the component default style plus one `<style>` element per registered component style.
+**Returns:** Multi-line HTML string starting with the framework component default style, followed by `<style data-webcompy-css>` when the active render context collected at least one rule.
 
 **`head_data`** (property)
 
@@ -939,29 +949,12 @@ Key: `webcompy.router._lazy:LazyComponentGenerator` · Exports: `from webcompy.r
 
 A `ComponentGenerator` that resolves its real generator on demand.
 
-The underlying generator is imported lazily at `"module:Attribute"` on first use, keeping the route module out of the initial bundle. Attribute lookups and style handling delegate to the resolved generator.
+The underlying generator is imported lazily at `"module:Attribute"` on first use, keeping the route module out of the initial bundle. Attribute lookups delegate to the resolved generator.
 
 **Args:**
 
 - `import_path`: `"module:Attribute"` path of the generator.
 - `caller_file`: Path of the file that declared the lazy route.
-
-**Attributes:**
-
-- `scoped_style`: Compiled scoped style declarations, resolved from the underlying generator.
-
-#### Members
-
-**`scoped_style`** (property)
-
-```python
-@property
-def scoped_style(self)
-```
-
-Scoped component style of the resolved generator.
-
-**Returns:** The scoped style mapping of the underlying generator.
 
 ### RoutedComponent
 
@@ -1082,6 +1075,7 @@ def add_page(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
     path_params: list[dict[str, str]] | None = None,
     meta: Any = None,
     resources: Sequence[str] | None = None,
@@ -1097,6 +1091,7 @@ Register a route component imperatively on this router.
 - `component`: Raw setup function or `ComponentGenerator` to associate with `path`.
 - `custom_element_name`: Optional explicit custom element tag name for a raw setup function (rejected when `component` is already a generator).
 - `display`: Optional CSS `display` mode for a raw setup function (rejected when `component` is already a generator).
+- `cls`: Optional static host wrapper `ClassValue` styling classes (rejected when `component` is already a generator).
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.
@@ -1183,6 +1178,7 @@ def not_found(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
 ) -> ComponentGenerator[Any] | _RouteDecorator
 ```
 
@@ -1193,6 +1189,7 @@ Register the fallback component rendered when no route matches.
 - `component`: Raw setup function or existing `ComponentGenerator` when used without parentheses, or `None` when used as a decorator factory.
 - `custom_element_name`: Optional explicit custom element tag name.
 - `display`: Optional CSS `display` mode for a raw setup function.
+- `cls`: Optional static host wrapper `ClassValue` styling classes.
 
 **Returns:** The registered `ComponentGenerator`, or a decorator accepting a setup function or `ComponentGenerator`.
 
@@ -1205,6 +1202,7 @@ def page(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
     path_params: list[dict[str, str]] | None = None,
     meta: Any = None,
     resources: Sequence[str] | None = None,
@@ -1219,6 +1217,7 @@ Register a route component on this router via decorator syntax.
 - `path`: Route URL path pattern.
 - `custom_element_name`: Optional explicit custom element tag name.
 - `display`: Optional CSS `display` mode for a raw setup function.
+- `cls`: Optional static host wrapper `ClassValue` styling classes.
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.
@@ -1367,6 +1366,7 @@ def add_page(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
     path_params: list[dict[str, str]] | None = None,
     meta: Any = None,
     resources: Sequence[str] | None = None,
@@ -1382,6 +1382,7 @@ Register a route component imperatively on this sub-router.
 - `component`: Raw setup function or `ComponentGenerator` to associate with `path`.
 - `custom_element_name`: Optional explicit custom element tag name for a raw setup function (rejected when `component` is already a generator).
 - `display`: Optional CSS `display` mode for a raw setup function (rejected when `component` is already a generator).
+- `cls`: Optional static host wrapper `ClassValue` styling classes (rejected when `component` is already a generator).
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.
@@ -1430,6 +1431,7 @@ def layout(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
 ) -> ComponentGenerator[Any] | _RouteDecorator
 ```
 
@@ -1440,6 +1442,7 @@ Attach a layout component wrapping routes in this sub-router.
 - `component`: Raw setup function or existing `ComponentGenerator` when used without parentheses, or `None` when used as a decorator factory.
 - `custom_element_name`: Optional explicit custom element tag name.
 - `display`: Optional CSS `display` mode for a raw setup function.
+- `cls`: Optional static host wrapper `ClassValue` styling classes.
 
 **Returns:** The registered `ComponentGenerator`, or a decorator accepting a setup function or `ComponentGenerator`.
 
@@ -1452,6 +1455,7 @@ def page(
     *,
     custom_element_name: str | None = None,
     display: ComponentDisplay | None = None,
+    cls: ClassValue = None,
     path_params: list[dict[str, str]] | None = None,
     meta: Any = None,
     resources: Sequence[str] | None = None,
@@ -1466,6 +1470,7 @@ Register a route component via decorator syntax.
 - `path`: Route path relative to this sub-router's prefix.
 - `custom_element_name`: Optional explicit custom element tag name.
 - `display`: Optional CSS `display` mode for a raw setup function.
+- `cls`: Optional static host wrapper `ClassValue` styling classes.
 - `path_params`: Optional SSG variant parameter dicts.
 - `meta`: Optional route metadata.
 - `resources`: Optional package-relative resource paths for preloading.

@@ -13,6 +13,7 @@ import pytest
 
 from webcompy.app import WebComPyApp
 from webcompy.components._generator import define_component
+from webcompy.css import css
 from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.router import Router
@@ -32,12 +33,9 @@ def SimpleRoot(_ctx):
     return html.DIV({}, "hello")
 
 
-@define_component()
+@define_component(cls=css(color="rgb(220, 38, 38)"))
 def StyledCard(_ctx):
     return html.DIV({"class": "card"}, "styled")
-
-
-StyledCard.scoped_style = {".card": {"color": "rgb(220, 38, 38)"}}
 
 
 def _make_module(app: WebComPyApp | None = None) -> ModuleType:
@@ -140,6 +138,7 @@ class TestSingleFileGenerateCliWarningsAndOutput:
         assert emitted == ["index.html"]
         html_content = (dist_dir / "index.html").read_text(encoding="utf-8")
         assert "<style data-webcompy-index-css>" in html_content
+        assert "<style data-webcompy-css>" in html_content
         assert "inline:sf_app-" in html_content
 
     def test_generate_single_file_without_static_or_resources_emits_no_static_warning(
