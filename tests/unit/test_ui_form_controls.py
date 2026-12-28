@@ -660,3 +660,70 @@ class TestImportPaths:
         assert ".webcompy-input:focus-visible" in css
         assert '.webcompy-input[data-state="invalid"]' in css
         assert "var(--color-danger)" in css
+
+
+@pytest.mark.spec("TEST-UIFORM-009")
+class TestInputNumericAttrs:
+    """9: ui.Input forwards min/max/step via ``is not None`` and preserves zero."""
+
+    @pytest.mark.parametrize("layer", ["headless", "themed"])
+    def test_number_min_max_step_and_zero_value(self, layer: str) -> None:
+        from webcompy.ui.components import Input as ThemedInput
+
+        factory = Input if layer == "headless" else ThemedInput
+
+        @define_component(custom_element_name=f"test-uiform009-{layer}")
+        def Page(ctx: ComponentContext) -> Any:
+            return factory({"input_type": "number", "value": 0, "min": 0, "max": 10, "step": 0.5})  # type: ignore[call-arg]
+
+        with TestRenderer.render(Page) as result:
+            input_node = _find_tag(result.body_node, "INPUT")
+            assert input_node is not None
+            assert input_node.getAttribute("value") == "0"
+            assert input_node.getAttribute("min") == "0"
+            assert input_node.getAttribute("max") == "10"
+            assert input_node.getAttribute("step") == "0.5"
+
+    @pytest.mark.parametrize("layer", ["headless", "themed"])
+    def test_zero_float_value_and_none_min_omitted(self, layer: str) -> None:
+        from webcompy.ui.components import Input as ThemedInput
+
+        factory = Input if layer == "headless" else ThemedInput
+
+        @define_component(custom_element_name=f"test-uiform009-float-{layer}")
+        def Page(ctx: ComponentContext) -> Any:
+            return factory({"input_type": "number", "value": 0.0, "min": None, "max": 10, "step": 0.5})  # type: ignore[call-arg]
+
+        with TestRenderer.render(Page) as result:
+            input_node = _find_tag(result.body_node, "INPUT")
+            assert input_node is not None
+            assert input_node.getAttribute("value") == "0.0"
+            assert input_node.getAttribute("min") is None
+            assert input_node.getAttribute("max") == "10"
+            assert input_node.getAttribute("step") == "0.5"
+
+    @pytest.mark.parametrize("layer", ["headless", "themed"])
+    def test_signal_and_string_numeric_attrs_forwarded(self, layer: str) -> None:
+        from webcompy.ui.components import Input as ThemedInput
+
+        factory = Input if layer == "headless" else ThemedInput
+
+        @define_component(custom_element_name=f"test-uiform009-sig-{layer}")
+        def Page(ctx: ComponentContext) -> Any:
+            return factory(  # type: ignore[call-arg]
+                {
+                    "input_type": "number",
+                    "value": Signal(0),
+                    "min": Signal(0),
+                    "max": "10",
+                    "step": Signal(0.5),
+                }
+            )
+
+        with TestRenderer.render(Page) as result:
+            input_node = _find_tag(result.body_node, "INPUT")
+            assert input_node is not None
+            assert input_node.getAttribute("value") == "0"
+            assert input_node.getAttribute("min") == "0"
+            assert input_node.getAttribute("max") == "10"
+            assert input_node.getAttribute("step") == "0.5"

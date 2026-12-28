@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import suppress
 from inspect import iscoroutinefunction
+from math import isfinite
 from typing import TYPE_CHECKING, Any, cast
 
 from webcompy.elements._dom_objs import DOMEvent
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from webcompy.forms._field import Field
 
 _TEXT_TYPES = {"text", "email", "password", "search", "tel", "url"}
-_SUPPORTED_ELEMENTS = "input[type=text|email|password|search|tel|url|number|checkbox|radio], textarea, and select"
+_SUPPORTED_ELEMENTS = "input[type=text|email|password|search|tel|url|number|range|checkbox|radio], textarea, and select"
 
 
 def is_bind_target(value: Any) -> bool:
@@ -130,12 +130,13 @@ def _expand_number_bind(
     signal: Signal[Any],
     attrs: dict[str, AttrValue],
     events: dict[str, EventHandler],
-    dirty: Signal[bool] | None = None,
+    field: Field[Any] | None = None,
+    input_type: str = "number",
 ) -> None:
     current = _peek_signal_value(signal)
     if not isinstance(current, (int, float)) or isinstance(current, bool):
         raise WebComPyException(
-            f":bind on input[type=number] requires an int or float-valued Signal (got {type(current).__name__})"
+            f":bind on input[type={input_type}] requires an int or float-valued Signal (got {type(current).__name__})"
         )
     if "value" in attrs:
         raise WebComPyException("':bind' conflicts with explicit 'value' attribute")
@@ -145,14 +146,32 @@ def _expand_number_bind(
         target = ev.target
         if target is None:
             return
-        raw = target.value
-        if raw == "":
+        if field is not None:
+            field.dirty.value = True
+        raw = getattr(target, "value", None)
+        bad_input = bool(getattr(getattr(target, "validity", None), "badInput", False))
+        if bad_input or raw is None or raw == "":
+            if field is not None:
+                field._set_parse_error("Invalid number")
             return
-        current_value = signal.value
-        with suppress(ValueError):
-            if dirty is not None:
-                dirty.value = True
-            signal.value = int(raw) if isinstance(current_value, int) else float(raw)
+        text = raw if isinstance(raw, str) else str(raw)
+        current_value = _peek_signal_value(signal)
+        try:
+            if isinstance(current_value, int) and not isinstance(current_value, bool):
+                parsed: int | float = int(text)
+            else:
+                parsed = float(text)
+        except (TypeError, ValueError):
+            if field is not None:
+                field._set_parse_error("Invalid number")
+            return
+        if isinstance(parsed, float) and not isfinite(parsed):
+            if field is not None:
+                field._set_parse_error("Invalid number")
+            return
+        if field is not None:
+            field._clear_parse_error()
+        signal.value = parsed
 
     _register_write_back(events, "input", write_back)
 
@@ -290,8 +309,8 @@ def expand_bind_attr(
         _expand_text_bind(signal, attrs, events, dirty)
         _register_field_touched(events, field)
         return {"value"}, []
-    if tag_name == "input" and input_type == "number":
-        _expand_number_bind(signal, attrs, events, dirty)
+    if tag_name == "input" and input_type in ("number", "range"):
+        _expand_number_bind(signal, attrs, events, field, input_type)
         _register_field_touched(events, field)
         return {"value"}, []
     if tag_name == "input" and input_type == "checkbox":

@@ -139,6 +139,8 @@ class FakeMediaQueryPort(MediaQueryPort):
     ) -> None:
         self._prefers_dark = prefers_dark
         self._prefers_reduced_motion = prefers_reduced_motion
+        self._queries: dict[str, bool] = {}
+        self._subscribers: dict[str, list[Callable[[bool], None]]] = {}
 
     def prefers_dark(self) -> bool:
         """Return the configured dark-mode preference.
@@ -166,6 +168,56 @@ class FakeMediaQueryPort(MediaQueryPort):
 
         """
         self._prefers_reduced_motion = value
+
+    def matches(self, query: str) -> bool:
+        """Return whether a media query currently matches.
+
+        Args:
+            query: Media query string to evaluate.
+
+        Returns:
+            The configured match state for the query, or ``False`` when
+            the query has not been configured.
+
+        """
+        return self._queries.get(query, False)
+
+    def subscribe(self, query: str, callback: Callable[[bool], None]) -> Callable[[], None]:
+        """Subscribe to changes of a media query.
+
+        Args:
+            query: Media query string to observe.
+            callback: Callable invoked with the new match state on change.
+
+        Returns:
+            An idempotent callable that removes the subscription.
+
+        """
+        subscribers = self._subscribers.setdefault(query, [])
+        subscribers.append(callback)
+        removed = False
+
+        def _unsubscribe() -> None:
+            nonlocal removed
+            if removed:
+                return
+            removed = True
+            with contextlib.suppress(ValueError):
+                subscribers.remove(callback)
+
+        return _unsubscribe
+
+    def set_query(self, query: str, matches: bool) -> None:
+        """Set the match state for a media query and notify subscribers.
+
+        Args:
+            query: Media query string to update.
+            matches: New match state for the query.
+
+        """
+        self._queries[query] = bool(matches)
+        for callback in list(self._subscribers.get(query, ())):
+            callback(bool(matches))
 
 
 class FakeBrowserDOMPort(ServerDOMPort):

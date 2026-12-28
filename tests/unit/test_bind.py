@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -732,3 +732,138 @@ def test_bind_type_check_does_not_subscribe_enclosing_computed():
     second = comp.value
     assert second is first
     assert runs == 1
+
+
+@pytest.mark.spec("TEST-ELEM-028")
+class TestRangeBinding:
+    @pytest.mark.parametrize("initial", [0, 0.5])
+    def test_range_expansion_with_zero_and_float(self, initial):
+        sig = Signal(initial)
+        attrs = {"type": "range", ":bind": sig}
+        events = {}
+        expand_bind_attr("input", attrs, events)
+        assert ":bind" not in attrs
+        assert attrs["value"] is sig
+        assert "input" in events
+
+    @pytest.mark.parametrize(
+        ("initial", "raw", "expected"),
+        [(5, "0", 0), (0.5, "0.25", 0.25), (5, "42", 42)],
+    )
+    def test_range_write_back(self, initial, raw, expected):
+        sig = Signal(initial)
+        attrs = {"type": "range", ":bind": sig}
+        events = {}
+        expand_bind_attr("input", attrs, events)
+        events["input"](_ev(value=raw))
+        assert sig.value == expected
+
+    @pytest.mark.parametrize("input_type", ["number", "range"])
+    def test_float_coercion_42_becomes_42_point_0(self, input_type):
+        sig = Signal(0.5)
+        attrs = {"type": input_type, ":bind": sig}
+        events = {}
+        expand_bind_attr("input", attrs, events)
+        events["input"](_ev(value="42"))
+        assert sig.value == 42.0
+        assert isinstance(sig.value, float)
+
+    @pytest.mark.parametrize(
+        ("input_type", "initial", "raw", "expected", "kind"),
+        [
+            ("number", 5, "0", 0, int),
+            ("range", 5, "0", 0, int),
+            ("number", 5.0, "0.0", 0.0, float),
+            ("range", 5.0, "0.0", 0.0, float),
+            ("number", 5.5, "0", 0.0, float),
+            ("range", 5.5, "0", 0.0, float),
+        ],
+    )
+    def test_zero_preservation(self, input_type, initial, raw, expected, kind):
+        sig = Signal(initial)
+        attrs = {"type": input_type, ":bind": sig}
+        events = {}
+        expand_bind_attr("input", attrs, events)
+        events["input"](_ev(value=raw))
+        assert sig.value == expected
+        assert isinstance(sig.value, kind)
+
+    @pytest.mark.parametrize("value", ["x", True, None])
+    def test_range_non_numeric_rejected(self, value):
+        with pytest.raises(WebComPyException, match=r"int or float|numeric"):
+            expand_bind_attr("input", {"type": "range", ":bind": Signal(value)}, {})
+
+    def test_range_field_binding(self):
+        field = use_field(Signal(0.5))
+        attrs = {"type": "range", ":bind": field}
+        events = {}
+        expand_bind_attr("input", attrs, events)
+        assert attrs["value"] is field.value
+        events["input"](_ev(value="0.75"))
+        assert field.value.value == 0.75
+        assert field.dirty.value is True
+
+
+@pytest.mark.spec("TEST-ELEM-029")
+@pytest.mark.spec("TEST-ELEM-030")
+class TestOptionCNumericBind:
+    @pytest.mark.parametrize("input_type", ["number", "range"])
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_unparseable_leaves_signal_marks_dirty_with_parse_error(self, input_type, raw):
+        field = use_field(Signal(5))
+        events = {}
+        expand_bind_attr("input", {"type": input_type, ":bind": field}, events)
+        events["input"](_ev(value=raw))
+        assert field.value.value == 5
+        assert field.dirty.value is True
+        assert field._parse_error.value is not None
+        assert field.errors.value
+        assert field.invalid.value is True
+
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_recovery_on_same_valid_value(self, raw):
+        field = use_field(Signal(5))
+        events = {}
+        expand_bind_attr("input", {"type": "number", ":bind": field}, events)
+        events["input"](_ev(value=raw))
+        assert field._parse_error.value is not None
+        events["input"](_ev(value="5"))
+        assert field.value.value == 5
+        assert field._parse_error.value is None
+        assert field.errors.value == []
+        assert field.valid.value is True
+        assert field.dirty.value is True
+
+    def test_dirty_set_before_parse_attempt_on_unparseable_edit(self):
+        field = use_field(Signal(5))
+        snapshots: list = []
+        field.dirty.on_after_updating(lambda _: snapshots.append(field._parse_error.value))
+        events = {}
+        expand_bind_attr("input", {"type": "number", ":bind": field}, events)
+        events["input"](_ev(value=""))
+        assert snapshots == [None]
+        assert field._parse_error.value is not None
+        assert field.dirty.value is True
+        assert field.value.value == 5
+
+    @pytest.mark.parametrize("input_type", ["number", "range"])
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_plain_signal_unparseable_unchanged(self, input_type, raw):
+        sig = Signal(5)
+        events = {}
+        expand_bind_attr("input", {"type": input_type, ":bind": sig}, events)
+        events["input"](_ev(value=raw))
+        assert sig.value == 5
+
+    @pytest.mark.asyncio
+    async def test_dom_text_preserved_on_unparseable_input(self):
+        field = use_field(Signal(5))
+        el = Element("input", cast("Any", {"type": "number", ":bind": field}), {}, None, None)
+        node = await _render_with_fake_browser(el)
+        node.value = ""
+        node.dispatchEvent(VirtualDOMEvent("input"))
+        assert field.value.value == 5
+        assert node.value == ""
+        assert field.dirty.value is True
+        assert field._parse_error.value is not None
+        assert field.invalid.value is True
