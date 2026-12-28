@@ -49,6 +49,42 @@ Composes the headless `Alert` and supplies the default `webcompy-alert` classes 
 
 **Returns:** The rendered themed alert element.
 
+### components.AppShell
+
+```python
+def AppShell(context: ComponentContext[ThemedAppShellProps]) -> Any
+```
+
+Key: `webcompy.ui.components._app_shell:AppShell` · Exports: `from webcompy.ui import AppShell`, `from webcompy.ui.components import AppShell`
+
+Render a themed application shell arranging header, sidebar, and main regions.
+
+Composes the headless `AppShell` with the default `webcompy-app-shell` class hooks whose grid rules live in the layout stylesheet; absent slots are omitted entirely by the headless component. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the region class pass-through props and the `header` / `sidebar` / `main` slots.
+
+**Returns:** The rendered themed app shell element.
+
+### components.Avatar
+
+```python
+def Avatar(context: ComponentContext[ThemedAvatarProps]) -> Any
+```
+
+Key: `webcompy.ui.components._avatar:Avatar` · Exports: `from webcompy.ui import Avatar`, `from webcompy.ui.components import Avatar`
+
+Render a themed avatar image or deterministic initials fallback.
+
+Composes the headless `Avatar` with the default `webcompy-avatar` class. User classes are appended after the themed defaults, with `cls_img` targeting the image and `cls_fallback` targeting the initials fallback.
+
+**Args:**
+
+- `context`: Component context carrying the `src`, `name`, `alt`, and `size` props plus the `cls`, `cls_img`, and `cls_fallback` class pass-through props.
+
+**Returns:** The rendered themed avatar element.
+
 ### components.Badge
 
 ```python
@@ -66,6 +102,46 @@ Composes the headless `Badge` with the default `webcompy-badge` class plus a `we
 - `context`: Component context carrying the `variant` and `cls` props, plus the label in the `default` slot.
 
 **Returns:** The rendered themed badge element.
+
+### components.Button
+
+```python
+def Button(context: ComponentContext[ThemedButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._button:Button` · Exports: `from webcompy.ui import Button`, `from webcompy.ui.components import Button`
+
+Render a themed button with type, variant, size, and state props.
+
+Composes the headless `Button` with the default `webcompy-button` class plus variant and size modifiers. User classes are appended after the themed defaults. The `type` prop defaults to `button`; `disabled` and `loading` accept a plain boolean or a signal-like object and are forwarded to the headless component unchanged. The `default` slot supplies the button content.
+
+**Args:**
+
+- `context`: Component context carrying the button props plus the `cls` prop and the `default` slot.
+
+**Returns:** The rendered themed button element.
+
+**Raises:**
+
+- `ValueError`: If `type`, `variant`, or `size` is not a supported value.
+
+### components.ButtonGroup
+
+```python
+def ButtonGroup(context: ComponentContext[ThemedButtonGroupProps]) -> Any
+```
+
+Key: `webcompy.ui.components._button_group:ButtonGroup` · Exports: `from webcompy.ui import ButtonGroup`, `from webcompy.ui.components import ButtonGroup`
+
+Render a themed group wrapping related buttons.
+
+Composes the headless `ButtonGroup` with the default `webcompy-button-group` class. User classes are appended after the themed defaults. The `aria_label` prop supplies the accessible name for the group when provided, and the `default` slot supplies the grouped buttons.
+
+**Args:**
+
+- `context`: Component context carrying the `aria_label` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered themed button group element.
 
 ### components.Card
 
@@ -103,6 +179,24 @@ Composes the headless `Checkbox` and supplies token-based default classes for th
 
 **Returns:** The themed checkbox element.
 
+### components.Code
+
+```python
+def Code(context: ComponentContext[ThemedCodeProps]) -> Any
+```
+
+Key: `webcompy.ui.components._code:Code` · Exports: `from webcompy.ui import Code`, `from webcompy.ui.components import Code`
+
+Render themed inline code content.
+
+Composes the headless `Code` with the default `webcompy-code` class. User classes are appended after the themed defaults. The `default` slot supplies the inline code content.
+
+**Args:**
+
+- `context`: Component context carrying the `cls` prop plus the `default` slot.
+
+**Returns:** The rendered themed code element.
+
 ### components.Collapse
 
 ```python
@@ -120,6 +214,50 @@ Composes the headless `Collapse` with the default `webcompy-collapse` transition
 - `context`: Component context carrying the `open`, `on_toggle`, `animated`, and class pass-through props, plus the `trigger` and `default` slots.
 
 **Returns:** The rendered themed collapse element.
+
+### components.Container
+
+```python
+def Container(context: ComponentContext[ThemedContainerProps]) -> Any
+```
+
+Key: `webcompy.ui.components._container:Container` · Exports: `from webcompy.ui import Container`, `from webcompy.ui.components import Container`
+
+Render a themed content container constrained to a size preset.
+
+Composes the headless `Container` with the default `webcompy-container` class plus a `webcompy-container--{size}` modifier whose max-width rules live in the layout stylesheet. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the `size` and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered themed container element.
+
+**Raises:**
+
+- `ValueError`: If `size` is not a supported preset.
+
+### components.Divider
+
+```python
+def Divider(context: ComponentContext[ThemedDividerProps]) -> Any
+```
+
+Key: `webcompy.ui.components._divider:Divider` · Exports: `from webcompy.ui import Divider`, `from webcompy.ui.components import Divider`
+
+Render a themed separator dividing content into groups.
+
+Composes the headless `Divider` with the default `webcompy-divider` class plus a `webcompy-divider--{orientation}` modifier whose border rules live in the layout stylesheet. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the `orientation` and class pass-through props.
+
+**Returns:** The rendered themed divider element.
+
+**Raises:**
+
+- `ValueError`: If `orientation` is not `horizontal` or `vertical`.
 
 ### components.Drawer
 
@@ -229,6 +367,72 @@ Composes the headless `FormField` and supplies token-based default classes for t
 
 **Returns:** The themed form field element.
 
+### components.Grid
+
+```python
+def Grid(context: ComponentContext[ThemedGridProps]) -> Any
+```
+
+Key: `webcompy.ui.components._grid:Grid` · Exports: `from webcompy.ui import Grid`, `from webcompy.ui.components import Grid`
+
+Render a themed grid arranging its children into a column layout.
+
+Composes the headless `Grid` with the default `webcompy-grid` class whose column/gap rules live in the layout stylesheet. `columns` and `gap` are forwarded so the headless layer exposes them via `data-*` attributes and inline custom properties. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the `columns`, `gap`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered themed grid element.
+
+**Raises:**
+
+- `ValueError`: If `columns` is not a positive integer.
+
+### components.Heading
+
+```python
+def Heading(context: ComponentContext[ThemedHeadingProps]) -> Any
+```
+
+Key: `webcompy.ui.components._heading:Heading` · Exports: `from webcompy.ui import Heading`, `from webcompy.ui.components import Heading`
+
+Render a themed semantic heading element for the requested `level`.
+
+Composes the headless `Heading` with the default `webcompy-heading` class. User classes are appended after the themed defaults. The `default` slot supplies the heading content.
+
+**Args:**
+
+- `context`: Component context carrying the `level` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered themed heading element.
+
+**Raises:**
+
+- `ValueError`: If `level` is not an integer in the range 1 to 6.
+
+### components.IconButton
+
+```python
+def IconButton(context: ComponentContext[ThemedIconButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._icon_button:IconButton` · Exports: `from webcompy.ui import IconButton`, `from webcompy.ui.components import IconButton`
+
+Render a themed icon-only button labelled via `aria_label`.
+
+Composes the headless `IconButton` with the default `webcompy-icon-button` class plus variant and size modifiers. User classes are appended after the themed defaults. The `type` prop defaults to `button`; `disabled` and `loading` accept a plain boolean or a signal-like object and are forwarded to the headless component unchanged. The `aria_label` prop must be a non-blank string. The `icon` slot supplies the icon content and the `default` slot supplies any additional content.
+
+**Args:**
+
+- `context`: Component context carrying the button props plus the `aria_label` and `cls` props and the `icon` and `default` slots.
+
+**Returns:** The rendered themed icon button element.
+
+**Raises:**
+
+- `ValueError`: If `aria_label` is missing or blank, or if `type`, `variant`, or `size` is not a supported value.
+
 ### components.Input
 
 ```python
@@ -246,6 +450,24 @@ Composes the headless `Input` and supplies token-based default classes; all bind
 - `context`: Component context with the input props.
 
 **Returns:** The themed input element.
+
+### components.Kbd
+
+```python
+def Kbd(context: ComponentContext[ThemedKbdProps]) -> Any
+```
+
+Key: `webcompy.ui.components._kbd:Kbd` · Exports: `from webcompy.ui import Kbd`, `from webcompy.ui.components import Kbd`
+
+Render a themed keyboard shortcut label.
+
+Composes the headless `Kbd` with the default `webcompy-kbd` class. User classes are appended after the themed defaults. The `default` slot supplies the keyboard shortcut content.
+
+**Args:**
+
+- `context`: Component context carrying the `cls` prop plus the `default` slot.
+
+**Returns:** The rendered themed kbd element.
 
 ### components.Modal
 
@@ -333,6 +555,24 @@ Composes the headless `Select` and supplies token-based default classes; behavio
 
 **Returns:** The themed select element.
 
+### components.Sidebar
+
+```python
+def Sidebar(context: ComponentContext[ThemedSidebarProps]) -> Any
+```
+
+Key: `webcompy.ui.components._sidebar:Sidebar` · Exports: `from webcompy.ui import Sidebar`, `from webcompy.ui.components import Sidebar`
+
+Render a themed collapsible navigation sidebar with a toggle control.
+
+Composes the headless `Sidebar` with the default `webcompy-sidebar` class hooks whose collapsed-width, drawer, toggle, and region rules live in the layout stylesheet. The `collapsed` prop accepts a signal-like object as well as a plain boolean and is forwarded to the headless component unchanged; when it is omitted, the key is left out entirely so the headless component enters its uncontrolled mode. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered themed sidebar element.
+
 ### components.Skeleton
 
 ```python
@@ -368,6 +608,28 @@ Composes the headless `Spinner` and supplies the default `webcompy-spinner` clas
 - `context`: Component context carrying the `label`, `aria_label`, `cls`, and `size` props.
 
 **Returns:** The rendered themed spinner element.
+
+### components.Stack
+
+```python
+def Stack(context: ComponentContext[ThemedStackProps]) -> Any
+```
+
+Key: `webcompy.ui.components._stack:Stack` · Exports: `from webcompy.ui import Stack`, `from webcompy.ui.components import Stack`
+
+Render a themed stack arranging its children along a single axis.
+
+Composes the headless `Stack` with the default `webcompy-stack` class plus a `webcompy-stack--{direction}` modifier whose flex rules live in the layout stylesheet. `gap`, `align`, and `justify` are forwarded so the headless layer exposes them via `data-*` attributes and inline styles. User classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the `direction`, `gap`, `align`, `justify`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered themed stack element.
+
+**Raises:**
+
+- `ValueError`: If `direction` is not `vertical` or `horizontal`.
 
 ### components.Switch
 
@@ -405,6 +667,28 @@ Composes the headless `Tabs` and supplies the default `webcompy-tabs*` classes w
 
 **Returns:** The rendered themed tabs element.
 
+### components.Text
+
+```python
+def Text(context: ComponentContext[ThemedTextProps]) -> Any
+```
+
+Key: `webcompy.ui.components._text:Text` · Exports: `from webcompy.ui import Text`, `from webcompy.ui.components import Text`
+
+Render themed text content with the requested `variant` styling.
+
+Composes the headless `Text` with the default `webcompy-text` class plus a variant modifier. User classes are appended after the themed defaults. The `default` slot supplies the text content.
+
+**Args:**
+
+- `context`: Component context carrying the `variant` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered themed text element.
+
+**Raises:**
+
+- `ValueError`: If `variant` is not a supported variant.
+
 ### components.Textarea
 
 ```python
@@ -422,6 +706,28 @@ Composes the headless `Textarea` and supplies token-based default classes; behav
 - `context`: Component context with the textarea props.
 
 **Returns:** The themed textarea element.
+
+### components.ThemeSwitch
+
+```python
+def ThemeSwitch(context: ComponentContext[ThemedThemeSwitchProps]) -> Any
+```
+
+Key: `webcompy.ui.components._theme_switch:ThemeSwitch` · Exports: `from webcompy.ui import ThemeSwitch`, `from webcompy.ui.components import ThemeSwitch`
+
+Render a themed control that updates the DI-provided theme state.
+
+Composes the headless `ThemeSwitch` with the default `webcompy-theme-switch` class. User classes are appended after the themed defaults. The `mode` prop (`toggle` or `cycle`; default `toggle`) selects how activation advances the theme, and the `aria_label` prop supplies the accessible name for the control when provided. The control requires a theme manager provided through dependency injection and raises `LookupError` when none is provided. The `default` slot supplies any control content.
+
+**Args:**
+
+- `context`: Component context carrying the `mode`, `aria_label`, and `cls` props plus the `default` slot.
+
+**Returns:** The rendered themed theme switch element.
+
+**Raises:**
+
+- `ValueError`: If `mode` is not a supported value.
 
 ### components.ToastHost
 
@@ -477,6 +783,42 @@ The error and warning variants announce assertively through `role="alert"`; info
 
 **Returns:** The rendered headless alert element.
 
+### headless.AppShell
+
+```python
+def AppShell(context: ComponentContext[AppShellProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._app_shell:AppShell` · Exports: `from webcompy.ui.headless import AppShell`
+
+Render an application shell arranging header, sidebar, and main regions.
+
+The root element carries a CSS Grid class hook plus `data-has-header`, `data-has-sidebar`, and `data-has-main` attributes so styling can reflow the grid when a region is absent. Each supplied slot is wrapped in its semantic region element (`header`, `aside`, or `main`) carrying the matching region class hook; a slot that is not supplied emits no element at all, including no empty wrapper.
+
+**Args:**
+
+- `context`: Component context carrying the region class pass-through props and the `header` / `sidebar` / `main` slots.
+
+**Returns:** The rendered headless app shell element.
+
+### headless.Avatar
+
+```python
+def Avatar(context: ComponentContext[AvatarProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._avatar:Avatar` · Exports: `from webcompy.ui.headless import Avatar`
+
+Render an avatar image or a deterministic initials fallback.
+
+When `src` is provided the avatar renders an image; an image `error` event flips internal state so the avatar falls back to initials derived from `name`. The fallback trims and collapses whitespace in `name`, uses the first characters of the first and last words for multi-word names, up to the first two characters for a single-word name, and `?` for an empty name, carrying the collapsed name as its `aria-label`. The `size` prop (`sm`, `md`, or `lg`; default `md`) selects the avatar size; unknown values fall back to `md`.
+
+**Args:**
+
+- `context`: Component context carrying the `src`, `name`, `alt`, and `size` props plus the `cls`, `cls_img`, and `cls_fallback` class pass-through props.
+
+**Returns:** The rendered headless avatar element.
+
 ### headless.Badge
 
 ```python
@@ -494,6 +836,46 @@ The `data-variant` attribute carries the variant for styling hooks (unknown valu
 - `context`: Component context carrying the `variant` and `cls` props. The `default` slot supplies the label content.
 
 **Returns:** The rendered headless badge element.
+
+### headless.Button
+
+```python
+def Button(context: ComponentContext[ButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._button:Button` · Exports: `from webcompy.ui.headless import Button`
+
+Render a button with type, variant, size, and state props.
+
+The `type` prop defaults to `button`. The `variant` and `size` props select the button presentation and are exposed via `data-variant` and `data-size` plus modifier classes, while `disabled` and `loading` suppress click activation. Each of `disabled` and `loading` accepts a plain boolean or a signal-like object; while loading, the button carries `aria-busy="true"` and is disabled. The `default` slot supplies the button content.
+
+**Args:**
+
+- `context`: Component context carrying the button props plus the `cls` prop and the `default` slot.
+
+**Returns:** The rendered headless button element.
+
+**Raises:**
+
+- `ValueError`: If `type`, `variant`, or `size` is not a supported value.
+
+### headless.ButtonGroup
+
+```python
+def ButtonGroup(context: ComponentContext[ButtonGroupProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._button_group:ButtonGroup` · Exports: `from webcompy.ui.headless import ButtonGroup`
+
+Render a group wrapping related buttons.
+
+The wrapper carries `role="group"`. The `aria_label` prop supplies the accessible name for the group when provided, and the `default` slot supplies the grouped buttons.
+
+**Args:**
+
+- `context`: Component context carrying the `aria_label` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered headless button group element.
 
 ### headless.Card
 
@@ -535,6 +917,24 @@ The checkbox binds to either a forms-module `Field` carrying a `bool` value (`fi
 
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
+### headless.Code
+
+```python
+def Code(context: ComponentContext[CodeProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._code:Code` · Exports: `from webcompy.ui.headless import Code`
+
+Render inline code content.
+
+The `default` slot supplies the inline code content.
+
+**Args:**
+
+- `context`: Component context carrying the `cls` prop plus the `default` slot.
+
+**Returns:** The rendered headless code element.
+
 ### headless.Collapse
 
 ```python
@@ -552,6 +952,50 @@ The trigger is a `button` carrying `aria-expanded`, `aria-controls`, and `data-s
 - `context`: Component context carrying the `open`, `on_toggle`, `transition_name`, and class pass-through props, plus the `default` slot rendered inside the content region.
 
 **Returns:** The rendered headless collapse element.
+
+### headless.Container
+
+```python
+def Container(context: ComponentContext[ContainerProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._container:Container` · Exports: `from webcompy.ui.headless import Container`
+
+Render a content container constrained to a size preset.
+
+The `size` preset (`sm`, `md`, `lg`, `xl`, or `full`; default `lg`) is exposed via `data-size` and a modifier class so styling hooks can target it. The `default` slot supplies the constrained content.
+
+**Args:**
+
+- `context`: Component context carrying the `size` and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered headless container element.
+
+**Raises:**
+
+- `ValueError`: If `size` is not a supported preset.
+
+### headless.Divider
+
+```python
+def Divider(context: ComponentContext[DividerProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._divider:Divider` · Exports: `from webcompy.ui.headless import Divider`
+
+Render a separator dividing content into groups.
+
+The `orientation` prop (`horizontal` or `vertical`; default `horizontal`) is exposed via `aria-orientation`, `data-orientation`, and a modifier class on an element carrying `role="separator"`.
+
+**Args:**
+
+- `context`: Component context carrying the `orientation` and class pass-through props.
+
+**Returns:** The rendered headless divider element.
+
+**Raises:**
+
+- `ValueError`: If `orientation` is not `horizontal` or `vertical`.
 
 ### headless.Drawer
 
@@ -665,6 +1109,72 @@ The field's association ids are generated from the instance's hydration-stable t
 
 - `WebComPyException`: When no `field` prop is given.
 
+### headless.Grid
+
+```python
+def Grid(context: ComponentContext[GridProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._grid:Grid` · Exports: `from webcompy.ui.headless import Grid`
+
+Render a grid arranging its children into a column layout.
+
+The `columns` prop (a positive integer; default `1`) is exposed via `data-columns` and the `--wc-grid-columns` custom property. The optional `gap` string is exposed via `data-gap` and the `--wc-grid-gap` custom property. The `default` slot supplies the gridded children.
+
+**Args:**
+
+- `context`: Component context carrying the `columns`, `gap`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered headless grid element.
+
+**Raises:**
+
+- `ValueError`: If `columns` is not a positive integer.
+
+### headless.Heading
+
+```python
+def Heading(context: ComponentContext[HeadingProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._heading:Heading` · Exports: `from webcompy.ui.headless import Heading`
+
+Render a semantic heading element for the requested `level`.
+
+The `level` prop (an integer from 1 to 6; default `2`) selects the heading element rendered, and the `default` slot supplies the heading content.
+
+**Args:**
+
+- `context`: Component context carrying the `level` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered headless heading element.
+
+**Raises:**
+
+- `ValueError`: If `level` is not an integer in the range 1 to 6.
+
+### headless.IconButton
+
+```python
+def IconButton(context: ComponentContext[IconButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._icon_button:IconButton` · Exports: `from webcompy.ui.headless import IconButton`
+
+Render an icon-only button labelled via `aria_label`.
+
+The `type` prop defaults to `button`. The `variant` and `size` props select the button presentation and are exposed via `data-variant` and `data-size` plus modifier classes, while `disabled` and `loading` suppress click activation. Each of `disabled` and `loading` accepts a plain boolean or a signal-like object; while loading, the button carries `aria-busy="true"` and is disabled. The `aria_label` prop must be a non-blank string supplying the accessible name for the icon-only control. The `icon` slot supplies the icon content and the `default` slot supplies any additional content.
+
+**Args:**
+
+- `context`: Component context carrying the button props plus the `aria_label` and `cls` props and the `icon` and `default` slots.
+
+**Returns:** The rendered headless icon button element.
+
+**Raises:**
+
+- `ValueError`: If `aria_label` is missing or blank, or if `type`, `variant`, or `size` is not a supported value.
+
 ### headless.Input
 
 ```python
@@ -686,6 +1196,24 @@ The input binds to either a forms-module `Field` (`field` prop) or a raw value (
 **Raises:**
 
 - `WebComPyException`: When both binding modes are supplied, an unsupported `input_type` is requested, or `on_change` is given without a bound value.
+
+### headless.Kbd
+
+```python
+def Kbd(context: ComponentContext[KbdProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._kbd:Kbd` · Exports: `from webcompy.ui.headless import Kbd`
+
+Render a keyboard shortcut label.
+
+The `default` slot supplies the keyboard shortcut content.
+
+**Args:**
+
+- `context`: Component context carrying the `cls` prop plus the `default` slot.
+
+**Returns:** The rendered headless kbd element.
 
 ### headless.Modal
 
@@ -789,6 +1317,24 @@ The select binds to either a forms-module `Field` (`field` prop) or a raw value 
 
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
+### headless.Sidebar
+
+```python
+def Sidebar(context: ComponentContext[SidebarProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._sidebar:Sidebar` · Exports: `from webcompy.ui.headless import Sidebar`
+
+Render a collapsible navigation sidebar with a toggle control.
+
+The root region carries `data-state="open" | "closed"` and `data-drawer` attributes, and always contains the toggle button and the `default` slot content. The toggle is a `button` carrying `aria-expanded` (`"true"` when expanded, `"false"` when collapsed) and `aria-controls` pointing at the generated region id. The collapsed state follows the control model used by disclosure components: an omitted `collapsed` prop lets the component own internal state (uncontrolled); a signal-like value is written through on toggle; a plain boolean keeps the component parent-driven with changes delivered to `on_toggle`. In drawer mode, a document `keydown` listener for `Escape` is attached while the drawer is open; pressing Escape collapses it, removes the listener, and restores focus to the toggle button. Generated ids are per-instance and hydration-stable.
+
+**Args:**
+
+- `context`: Component context carrying the `collapsed`, `on_toggle`, `drawer_mode`, `aria_label`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered headless sidebar element.
+
 ### headless.Skeleton
 
 ```python
@@ -824,6 +1370,28 @@ The root element carries `role="status"`, `data-state="loading"`, and the framew
 - `context`: Component context carrying the `label`, `aria_label`, and `cls` props.
 
 **Returns:** The rendered headless spinner element.
+
+### headless.Stack
+
+```python
+def Stack(context: ComponentContext[StackProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._stack:Stack` · Exports: `from webcompy.ui.headless import Stack`
+
+Render a stack arranging its children along a single axis.
+
+The `direction` prop (`vertical` or `horizontal`; default `vertical`) is exposed via `data-direction` and a modifier class. Optional `gap`, `align`, and `justify` strings are exposed via `data-*` attributes and applied as inline styles (`--wc-stack-gap`, `align-items`, and `justify-content`). The `default` slot supplies the arranged children.
+
+**Args:**
+
+- `context`: Component context carrying the `direction`, `gap`, `align`, `justify`, and class pass-through props plus the `default` slot.
+
+**Returns:** The rendered headless stack element.
+
+**Raises:**
+
+- `ValueError`: If `direction` is not `vertical` or `horizontal`.
 
 ### headless.Switch
 
@@ -867,6 +1435,28 @@ The active tab resolves in three modes: an omitted `active` prop lets the compon
 
 **Returns:** The rendered headless tabs element.
 
+### headless.Text
+
+```python
+def Text(context: ComponentContext[TextProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._text:Text` · Exports: `from webcompy.ui.headless import Text`
+
+Render text content with the requested `variant` styling hook.
+
+The `variant` prop (`body`, `muted`, or `caption`; default `body`) selects the text presentation: `body` and `muted` render a `<p>` element, while `caption` renders a `<span>`. The `default` slot supplies the text content.
+
+**Args:**
+
+- `context`: Component context carrying the `variant` and `cls` props plus the `default` slot.
+
+**Returns:** The rendered headless text element.
+
+**Raises:**
+
+- `ValueError`: If `variant` is not a supported variant.
+
 ### headless.Textarea
 
 ```python
@@ -889,6 +1479,28 @@ The textarea binds to either a forms-module `Field` (`field` prop) or a raw valu
 
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
+### headless.ThemeSwitch
+
+```python
+def ThemeSwitch(context: ComponentContext[ThemeSwitchProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._theme_switch:ThemeSwitch` · Exports: `from webcompy.ui.headless import ThemeSwitch`
+
+Render a control that updates the DI-provided theme state.
+
+The `mode` prop (`toggle` or `cycle`; default `toggle`) selects how activation advances the theme provided through dependency injection: `toggle` switches between light and dark, while `cycle` advances through every available theme. The reactive theme value is exposed via `data-state` and the `mode` via `data-mode`. The `aria_label` prop supplies the accessible name for the control when provided. The control requires a theme manager provided through dependency injection and raises `LookupError` when none is provided. The `default` slot supplies any control content.
+
+**Args:**
+
+- `context`: Component context carrying the `mode`, `aria_label`, and `cls` props plus the `default` slot.
+
+**Returns:** The rendered headless theme switch element.
+
+**Raises:**
+
+- `ValueError`: If `mode` is not a supported value.
+
 ### headless.ToastHost
 
 ```python
@@ -907,7 +1519,17 @@ Each toast item is wrapped in its own `Transition` with `on_leave_end` removing 
 
 **Returns:** The rendered host element.
 
-## Theme, Composables & Styles
+## Theme, Tokens, Composables & Styles
+
+### Density
+
+```python
+Density = Literal['comfortable', 'compact']
+```
+
+Key: `webcompy.ui.theme._theme:Density` · Exports: `from webcompy.ui.theme import Density`
+
+Built-in density mode name.
 
 ### get_styles_dir
 
@@ -993,7 +1615,14 @@ DI key under which an application provides its `ThemeManager`.
 
 ```python
 class ThemeManager:
-    def __init__(self, app: WebComPyApp, render_context: Any, initial: Theme) -> None
+    def __init__(
+        self,
+        app: WebComPyApp,
+        render_context: Any,
+        initial: Theme,
+        preset: ThemePreset | None = None,
+        density: Density | None = None,
+    ) -> None
 ```
 
 Key: `webcompy.ui.theme._manager:ThemeManager` · Exports: `from webcompy.ui.theme import ThemeManager`
@@ -1007,11 +1636,17 @@ The derived style emits explicit `color-scheme` declarations and dark-token over
 - `app`: Owning application, used to register the reactive style.
 - `render_context`: Active render context.
 - `initial`: Starting preference; a `Theme` member, a matching string, or any other value normalized to `Theme.SYSTEM`.
+- `preset`: Starting theme preset, or `None` to fall back to the app config preset, else the default preset.
+- `density`: Starting density, or `None` to fall back to the app config density, else the default density.
 
 **Attributes:**
 
 - `signal`: Reactive signal holding the current theme.
 - `value`: Current theme.
+- `preset_signal`: Read-only reactive view of the active preset.
+- `density_signal`: Read-only reactive view of the active density.
+- `preset`: Active theme preset.
+- `density`: Active density.
 
 #### Members
 
@@ -1022,6 +1657,42 @@ def cycle(self) -> None
 ```
 
 Advance the theme through light, dark, then system, wrapping around.
+
+**`density`** (property)
+
+```python
+@property
+def density(self) -> Density
+```
+
+Active density.
+
+**`density_signal`** (property)
+
+```python
+@property
+def density_signal(self) -> ReadonlySignal[Density]
+```
+
+Read-only reactive view of the active density.
+
+**`preset`** (property)
+
+```python
+@property
+def preset(self) -> ThemePreset
+```
+
+Active theme preset.
+
+**`preset_signal`** (property)
+
+```python
+@property
+def preset_signal(self) -> ReadonlySignal[ThemePreset]
+```
+
+Read-only reactive view of the active preset.
 
 **`register_style`** (method)
 
@@ -1042,6 +1713,30 @@ Set the active theme and persist it when persistence is enabled.
 **Args:**
 
 - `theme`: Theme to activate.
+
+**`set_density`** (method)
+
+```python
+def set_density(self, density: Density) -> None
+```
+
+Set the active density, raising `ValueError` for unknown names.
+
+**Args:**
+
+- `density`: Density to activate.
+
+**`set_preset`** (method)
+
+```python
+def set_preset(self, preset: ThemePreset) -> None
+```
+
+Set the active preset, raising `ValueError` for unknown names.
+
+**Args:**
+
+- `preset`: Preset to activate.
 
 **`signal`** (property)
 
@@ -1068,6 +1763,16 @@ def value(self) -> Theme
 ```
 
 Current theme.
+
+### ThemePreset
+
+```python
+ThemePreset = Literal['default', 'slate', 'scientific']
+```
+
+Key: `webcompy.ui.theme._theme:ThemePreset` · Exports: `from webcompy.ui.theme import ThemePreset`
+
+Built-in theme preset name.
 
 ### ToastRecord
 
@@ -1098,6 +1803,28 @@ class ToastState:
 Key: `webcompy.ui.composables._toast:ToastState` · Exports: `from webcompy.ui.composables import ToastState`
 
 Queue state and dismissal handle for a Toast host.
+
+### Tokens
+
+```python
+class Tokens
+```
+
+Key: `webcompy.ui.tokens._tokens:Tokens` · Exports: `from webcompy.ui.tokens import Tokens`
+
+Container exposing typed CSS design token namespaces.
+
+**Attributes:**
+
+- `color`: Color token namespace.
+- `space`: Spacing token namespace.
+- `radius`: Border radius token namespace.
+- `shadow`: Box shadow token namespace.
+- `font`: Typography token namespace.
+- `z`: Z-index token namespace.
+- `control`: Control sizing token namespace.
+- `chart`: Chart palette token namespace.
+- `syntax`: Syntax highlighting token namespace.
 
 ### use_theme
 

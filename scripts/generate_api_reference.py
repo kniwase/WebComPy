@@ -164,17 +164,17 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         filename="api_ui.md",
         slug="ui",
         title="UI & Theme API",
-        description="API reference for webcompy.ui components, headless primitives, theme management, styles, and code blocks.",
+        description="API reference for webcompy.ui components, headless primitives, design tokens, theme management, styles, and code blocks.",
         clusters=(
             ApiClusterRule("Themed Components", ("webcompy.ui.components",)),
             ApiClusterRule("Headless Primitives", ("webcompy.ui.headless",)),
             ApiClusterRule(
-                "Theme, Composables & Styles",
-                ("webcompy.ui.theme", "webcompy.ui.composables", "webcompy.ui._styles"),
+                "Theme, Tokens, Composables & Styles",
+                ("webcompy.ui.theme", "webcompy.ui.tokens", "webcompy.ui.composables", "webcompy.ui._styles"),
             ),
             ApiClusterRule("Code Block & Syntax Highlighting", ("webcompy.ui.code_block",)),
         ),
-        default_intro="Reference for WebComPy UI themed components, accessible headless primitives, theme controls, UI composables, CSS helpers, and code block lexers.",
+        default_intro="Reference for WebComPy UI themed components, accessible headless primitives, typed design tokens, theme controls, UI composables, CSS helpers, and code block lexers.",
         default_see_also="- Concept guides: [UI Primitives](/documents/basic/ui-primitives), [Styling & Themes](/documents/basic/styling-and-themes), and [UI Headless Contract](/documents/advanced/ui-headless-contract).",
     ),
     ApiPageSpec(

@@ -921,7 +921,7 @@ Configuration of a `WebComPyApp`.
 - `scroll_restoration`: Whether scrolling is managed across navigations.
 - `scripts`: Declarative script elements appended by plugins.
 - `plugins`: Plugin module paths discovered at startup.
-- `theme`: Theme configuration (`default` and `persist` keys).
+- `theme`: Theme configuration (`default`, `persist`, `preset`, and `density` keys).
 - `loading`: Boot-time loading screen configuration.
 - `compression_threshold`: Minimum payload size in bytes before the hydration payload is gzip-compressed.
 - `on_error`: Callback invoked when a render operation raises an exception.
@@ -935,7 +935,7 @@ Configuration of a `WebComPyApp`.
 - `scroll_restoration`: Whether scrolling is managed across navigations.
 - `scripts`: Declarative script elements appended by plugins.
 - `plugins`: Plugin module paths discovered at startup.
-- `theme`: Theme configuration (`default` and `persist` keys).
+- `theme`: Theme configuration (`default`, `persist`, `preset`, and `density` keys).
 - `loading`: Boot-time loading screen configuration.
 - `compression_threshold`: Minimum payload size in bytes before the hydration payload is gzip-compressed.
 - `on_error`: Callback invoked when a render operation raises an exception.

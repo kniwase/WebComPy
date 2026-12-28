@@ -113,6 +113,7 @@ Watch for these WebComPy-specific issues that generic reviewers miss. The author
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`, `ui-form-controls-testing/spec.md`
 - **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-file-controls-testing/spec.md`, `ui-form-controls/spec.md`, `ui-form-controls-testing/spec.md`, `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
 - **Disclosure State & Panel Persistence** — `ui-disclosure/spec.md`, `ui-disclosure-testing/spec.md`, `ui-primitives/spec.md`, `ui-primitives-testing/spec.md`
+- **Standard Layout Stylesheet, Presets & Foundational UI Components** — `ui-design-system-layout/spec.md`, `ui-design-system-layout-testing/spec.md`, `design-tokens/spec.md`, `design-tokens-testing/spec.md`, `theme-system/spec.md`, `theme-system-testing/spec.md`, `css-architecture-invariants/spec.md`, `app-config/spec.md`, `app-config-testing/spec.md`
 - **Transition Sequence Contract** — `transition/spec.md`, `transition-testing/spec.md`
 - **FragmentElement** — `elements/spec.md`, `elements-testing/spec.md`
 - **Composable Usage** — `composables/spec.md`, `composables-testing/spec.md`
