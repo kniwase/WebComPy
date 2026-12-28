@@ -9,7 +9,7 @@
 
 ## 2. `layout.css`, `AppShell`, `Sidebar`, and Layout Primitives (<= 2h)
 
-- [ ] **2.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `AppShell`, `Sidebar`, `Container`, `Stack`, `Grid`, and `Divider` passing `uv run ty check`, plus failing tests in `tests/unit/test_ui_layout_primitives.py` (new) covering `TEST-UILAYOUT-001` (plain `@import url("./layout.css");`, internal `@layer layout`, in-process delivery), `TEST-UILAYOUT-002` (`Escape`/focus restore, omitted slots), and `TEST-UILAYOUT-003` (`columns <= 0`, invalid preset/orientation).
+- [x] **2.1 (Red)** Add `TypedDict` props and custom-element stubs (`headless-*`/`webcompy-*`) for `AppShell`, `Sidebar`, `Container`, `Stack`, `Grid`, and `Divider` passing `uv run ty check`, plus failing tests in `tests/unit/test_ui_layout_primitives.py` (new) covering `TEST-UILAYOUT-001` (plain `@import url("./layout.css");`, internal `@layer layout`, in-process delivery), `TEST-UILAYOUT-002` (`Escape`/focus restore, omitted slots), and `TEST-UILAYOUT-003` (`columns <= 0`, invalid preset/orientation).
   - Verify: `uv run ty check && uv run python -m pytest tests/unit/test_ui_layout_primitives.py` (expected Red).
 - [ ] **2.2 (Green)** Author `layout.css` (wrapped in `@layer layout { ... }`), import it via plain `@import url("./layout.css");` in `index.css`, register `"layout.css"` in `webcompy/ui/_styles/__init__.py` (`_STYLES_FILES`), and implement Light DOM headless (`headless-*`) + themed (`webcompy-*`) pairs for `AppShell`, `Sidebar`, `Container`, `Stack`, `Grid`, and `Divider`.
   - Verify: `uv run python -m pytest tests/unit/test_ui_layout_primitives.py && uv run ty check`
