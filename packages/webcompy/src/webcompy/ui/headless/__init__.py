@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._input import Input
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
+    from webcompy.ui.headless._math import Math, MathProps
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
     from webcompy.ui.headless._pagination import Pagination, PaginationProps
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._theme_switch import ThemeSwitch
     from webcompy.ui.headless._toast import ToastHost
     from webcompy.ui.headless._tooltip import Tooltip, TooltipProps
+    from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
@@ -108,6 +110,10 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Kbd": ("._kbd", "Kbd"),
     "KeyValue": ("._key_value", "KeyValue"),
     "KeyValueProps": ("._key_value", "KeyValueProps"),
+    "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
+    "Math": ("._math", "Math"),
+    "MathProps": ("._math", "MathProps"),
+    "MathRenderer": ("..math", "MathRenderer"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -163,6 +169,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "MATH_RENDERER_KEY",
     "Accordion",
     "Alert",
     "AppShell",
@@ -207,6 +214,9 @@ __all__ = [
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "Math",
+    "MathProps",
+    "MathRenderer",
     "Modal",
     "NumberInput",
     "NumberInputProps",

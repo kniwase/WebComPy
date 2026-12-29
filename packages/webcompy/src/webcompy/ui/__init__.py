@@ -11,7 +11,7 @@ import importlib as _importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from webcompy.ui import code_block, components, headless, theme, tokens
+    from webcompy.ui import code_block, components, headless, math, theme, tokens
     from webcompy.ui.components import (
         Accordion,
         Alert,
@@ -57,6 +57,8 @@ if TYPE_CHECKING:
         Kbd,
         KeyValue,
         KeyValueProps,
+        Math,
+        MathProps,
         Modal,
         NumberInput,
         NumberInputProps,
@@ -94,8 +96,9 @@ if TYPE_CHECKING:
         Tooltip,
         TooltipProps,
     )
+    from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
-_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "theme", "tokens"})
+_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "math", "theme", "tokens"})
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": (".components", "Accordion"),
@@ -142,6 +145,10 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Kbd": (".components", "Kbd"),
     "KeyValue": (".components", "KeyValue"),
     "KeyValueProps": (".components", "KeyValueProps"),
+    "MATH_RENDERER_KEY": (".math", "MATH_RENDERER_KEY"),
+    "Math": (".components", "Math"),
+    "MathProps": (".components", "MathProps"),
+    "MathRenderer": (".math", "MathRenderer"),
     "Modal": (".components", "Modal"),
     "NumberInput": (".components", "NumberInput"),
     "NumberInputProps": (".components", "NumberInputProps"),
@@ -201,6 +208,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "MATH_RENDERER_KEY",
     "Accordion",
     "Alert",
     "AppShell",
@@ -245,6 +253,9 @@ __all__ = [
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "Math",
+    "MathProps",
+    "MathRenderer",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -284,6 +295,7 @@ __all__ = [
     "code_block",
     "components",
     "headless",
+    "math",
     "theme",
     "tokens",
 ]
