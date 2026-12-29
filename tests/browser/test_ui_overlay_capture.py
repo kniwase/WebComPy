@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
+
 
 def _wrap_dom_parent(dom_root: Any) -> Any:
     return type(
@@ -23,6 +25,7 @@ def _wrap_dom_parent(dom_root: Any) -> Any:
     )()
 
 
+@pytest.mark.spec("TEST-UIOVERLAY-FLOW-001")
 async def test_popover_capture_phase_outside_own_and_sibling_handoff(app, dom_root) -> None:
     import contextlib
 
