@@ -54,8 +54,8 @@ def Math(context: ComponentContext[ThemedMathProps]) -> Any:
         "cls": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
         "cls_fallback": cls_attr(_FALLBACK_CLASS, props.get("cls_fallback", None)),
     }
-    if props.get("latex") is not None:
+    if "latex" in props:
         headless_props["latex"] = props["latex"]
-    if props.get("display") is not None:
+    if "display" in props:
         headless_props["display"] = props["display"]
-    return HeadlessMath(headless_props)  # type: ignore[call-arg]
+    return HeadlessMath(headless_props)

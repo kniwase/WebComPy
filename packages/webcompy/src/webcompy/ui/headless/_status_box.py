@@ -345,14 +345,6 @@ def StatusBox(context: ComponentContext[StatusBoxProps]) -> Any:
         label_element,
     )
 
-    slot_children: list[Any] = []
-    default_slot = context.slots("default", fallback=lambda: None)
-    if default_slot is not None:
-        if isinstance(default_slot, (list, tuple)):
-            slot_children.extend(default_slot)
-        else:
-            slot_children.append(default_slot)
-
     def _make_step(step_text: str) -> Any:
         """Build one step element.
 
@@ -379,7 +371,12 @@ def StatusBox(context: ComponentContext[StatusBoxProps]) -> Any:
         content_children: list[Any] = [
             create_element("ul", {}, repeat(steps_value, _make_step)),
         ]
-        content_children.extend(slot_children)
+        default_slot = context.slots("default", fallback=lambda: None)
+        if default_slot is not None:
+            if isinstance(default_slot, (list, tuple)):
+                content_children.extend(default_slot)
+            else:
+                content_children.append(default_slot)
         return create_element(
             "div",
             {

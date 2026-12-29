@@ -73,7 +73,5 @@ def StatusBox(context: ComponentContext[ThemedStatusBoxProps]) -> Any:
         headless_props["steps"] = props["steps"]
     if "on_toggle" in props:
         headless_props["on_toggle"] = props["on_toggle"]
-    default_content = context.slots("default", fallback=lambda: None)
-    if default_content is not None:
-        return HeadlessStatusBox(headless_props, slots={"default": lambda c=default_content: c})
-    return HeadlessStatusBox(headless_props)
+    slots: dict[str, Any] = {"default": lambda: context.slots("default", fallback=lambda: None)}
+    return HeadlessStatusBox(headless_props, slots=slots)

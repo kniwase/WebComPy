@@ -900,3 +900,45 @@ class TestScienceRichViewParityAndCls:
             parsed = json.loads(fake.written[0])
             assert set(parsed.values()) == {"nan_k", "inf_k", "ninf_k"}
         parent.dispose()
+
+    def test_status_box_reactive_slot_remains_live_after_collapse_and_reexpand(self) -> None:
+        from webcompy.elements.raw import create_element
+        from webcompy.ui import StatusBox
+
+        state_sig: Signal[str] = Signal("running")
+        slot_sig: Signal[str] = Signal("initial-slot")
+
+        @define_component(custom_element_name=_next_page_name("test-status-slot-page"))
+        def Page(ctx: ComponentContext[Any]) -> Any:
+            return StatusBox(
+                {"label": "Job", "state": state_sig},
+                slots={"default": lambda: create_element("p", {}, slot_sig)},
+            )
+
+        with TestRenderer.render(Page) as result:
+            _drain(result)
+            body = result.body_node
+            assert body is not None
+            assert "initial-slot" in (body.textContent or "")
+            slot_sig.value = "while-open"
+            _drain(result)
+            assert "while-open" in (body.textContent or "")
+            state_sig.value = "complete"
+            _drain(result)
+            assert "while-open" not in (body.textContent or "")
+            state_sig.value = "running"
+            _drain(result)
+            slot_sig.value = "after-reexpand"
+            _drain(result)
+            assert "after-reexpand" in (body.textContent or "")
+
+    def test_json_viewer_hostile_list_subclass_renders_fallback(self) -> None:
+        from webcompy.ui import JsonViewer
+
+        class _HostileList(list[Any]):
+            def __iter__(self) -> Any:
+                raise RuntimeError("iter boom")
+
+        with _render(JsonViewer, {"data": {"bad": _HostileList([1, 2])}, "expand_depth": 2}) as result:
+            _drain(result)
+            assert "bad" in (result.body_node.textContent or "")

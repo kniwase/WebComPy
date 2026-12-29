@@ -2566,7 +2566,7 @@
     .webcompy-figure-img,
     .webcompy-figure-overlay,
     .webcompy-figure-actions > *,
-    .webcompy-math,
+    .webcompy-math:not(math),
     .webcompy-json-viewer-toggle,
     .webcompy-json-viewer-copy,
     .webcompy-status-box-header,

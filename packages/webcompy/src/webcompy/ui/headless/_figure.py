@@ -418,7 +418,7 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
     caption_element: Any = None
     caption_slot = context.slots("caption", fallback=lambda: None)
     if caption_slot is not None:
-        slot_children = caption_slot if isinstance(caption_slot, list) else [caption_slot]
+        slot_children = list(caption_slot) if isinstance(caption_slot, (list, tuple)) else [caption_slot]
         caption_element = create_element(
             "figcaption",
             {"class": cls_attr(_CAPTION_CLASS, props.get("cls_caption", None))},

@@ -295,6 +295,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
 
     consumers: list[Any] = []
     computeds: list[Any] = []
+    generation = [0]
 
     def _bump_version() -> None:
         """Advance the monotonic render version."""
@@ -309,6 +310,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
 
         """
         del _value
+        generation[0] += 1
         copy_state.value = "idle"
         status_message.value = ""
         _bump_version()
@@ -534,7 +536,18 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
                 opening = "{"
                 closing = "}"
             else:
-                entries = list(enumerate(value))
+                try:
+                    entries = list(enumerate(value))
+                except Exception:
+                    fallback_children = []
+                    if label is not None:
+                        fallback_children.append(_key_element(label))
+                    fallback_children.append(_value_element(_fallback_text(value)))
+                    return create_element(
+                        "div",
+                        {"class": node_class, "role": "treeitem"},
+                        *fallback_children,
+                    )
                 opening = "["
                 closing = "]"
             expanded = _is_expanded(path_str, depth) if entries else False
@@ -582,16 +595,19 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         if port is None or getattr(port, "noop", False):
             return
         text_value = _safe_json_text(_read_value(data_raw))
+        click_generation = generation[0]
 
         async def _write() -> None:
             try:
                 await port.write_text(text_value)
             except Exception:
-                copy_state.value = "error"
-                status_message.value = "Copy failed"
+                if generation[0] == click_generation:
+                    copy_state.value = "error"
+                    status_message.value = "Copy failed"
             else:
-                copy_state.value = "copied"
-                status_message.value = "Copied"
+                if generation[0] == click_generation:
+                    copy_state.value = "copied"
+                    status_message.value = "Copied"
 
         coro = _write()
         try:
@@ -599,8 +615,9 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         except Exception:
             with contextlib.suppress(Exception):
                 coro.close()
-            copy_state.value = "error"
-            status_message.value = "Copy failed"
+            if generation[0] == click_generation:
+                copy_state.value = "error"
+                status_message.value = "Copy failed"
             return
         if scheduler is not None:
             try:
@@ -608,8 +625,9 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
             except Exception:
                 with contextlib.suppress(Exception):
                     coro.close()
-                copy_state.value = "error"
-                status_message.value = "Copy failed"
+                if generation[0] == click_generation:
+                    copy_state.value = "error"
+                    status_message.value = "Copy failed"
             return
         try:
             from webcompy.aio._aio import aio_run
@@ -618,8 +636,9 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         except Exception:
             with contextlib.suppress(Exception):
                 coro.close()
-            copy_state.value = "error"
-            status_message.value = "Copy failed"
+            if generation[0] == click_generation:
+                copy_state.value = "error"
+                status_message.value = "Copy failed"
 
     def _make_copy_section() -> Any:
         """Build the copy button and its live status announcement.

@@ -587,3 +587,42 @@ class TestMarkdownStylingAndParity:
             html_text = result.to_html()
             assert "&amp;quot;" not in html_text
             assert result.query_selector("br") is not None
+
+    def test_html_entity_encoded_template_syntax_blocked_and_srcdoc_stripped(self) -> None:
+        from webcompy.ui import Markdown
+
+        cases = [
+            ("&#123;&#123; 1 + 1 &#125;&#125;", "2"),
+            ("&#x7b;&#x7b; 1 + 1 &#x7d;&#x7d;", "2"),
+            ("&lbrace;&lbrace; 1 + 1 &rbrace;&rbrace;", "2"),
+            ("&lcub;&lcub; 1 + 1 &rcub;&rcub;", "2"),
+            ("&#0000123;&#0000123; 1 + 1 &#0000125;&#0000125;", "2"),
+            ("{&#123; 1 + 1 &#125;}", "2"),
+            ("{&#37; if True &#37;}{{ 1 + 1 }}{&#37; endif &#37;}", "2"),
+            ("&lbrace;% if True %&rbrace;{{ 1 + 1 }}&lbrace;% endif %&rbrace;", "2"),
+            ("{&num; secret &num;}", "secret"),
+            ('<div title="&#123;&#123; 1 + 1 &#125;&#125;">ok</div>', "2"),
+            ("<div title=&#123;&#123;1+1&#125;&#125;>x</div>", "2"),
+            ('<div title="&#123;&#123; 1 + 1 &#125;&#125;">ok', "2"),
+            ("[&#123;&#123; 1 + 1 &#125;&#125;](https://ok.com)", "2"),
+            ('[x](https://ok.com "&#123;&#123; 1 + 1 &#125;&#125;")', "2"),
+            ('[x][r]\n\n[r]: https://ok.com "&#123;&#123; 1+1 &#125;&#125;"', "2"),
+            ("![&#123;&#123; 1+1 &#125;&#125;](https://ok.com/a.png)", 'alt="2"'),
+            ("| a |\n|---|\n| &#123;&#123; 1+1 &#125;&#125; |", "2"),
+        ]
+        for payload, forbidden in cases:
+            with _render_value(Markdown, payload) as result:
+                _drain(result)
+                md_node = result.query_selector("div")
+                assert md_node is not None
+                md_text = md_node.textContent or ""
+                html_text = result.to_html()
+                if forbidden.startswith("alt="):
+                    assert forbidden not in html_text, f"{payload!r} leaked {forbidden!r}"
+                else:
+                    assert forbidden not in md_text, f"{payload!r} leaked {forbidden!r} in {md_text!r}"
+                    assert 'title="2"' not in html_text, payload
+
+        with _render_value(Markdown, '<div srcdoc="<script>alert(1)</script>">safe</div>') as result:
+            _drain(result)
+            assert "srcdoc=" not in result.to_html().lower()

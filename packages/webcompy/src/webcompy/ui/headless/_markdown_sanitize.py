@@ -137,7 +137,25 @@ _ATTR_RE = re.compile(
     r"(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'=<>`]+)))?"
 )
 _CONTROL_RE = re.compile(r"[\x00-\x20\x7f\\]+")
+_TEMPLATE_ENTITY_RE = re.compile(
+    r"&(?:(?:lbrace|lcub|rbrace|rcub|percnt|num);|#0*(?:123|125|37|35);?|#[xX]0*(?:7[bB]|7[dD]|25|23);?)",
+    re.IGNORECASE,
+)
 _TEMPLATE_MARKERS = {"{{": "}}", "{%": "%}", "{#": "#}"}
+
+
+def _decode_template_entities(text: str) -> str:
+    """Decode HTML entities representing template delimiter characters.
+
+    Args:
+        text: Source text outside code spans and fenced code blocks.
+
+    Returns:
+        Text with ``{``, ``}``, ``%``, and ``#`` entities decoded so
+        template markers cannot bypass neutralization via entity encoding.
+
+    """
+    return _TEMPLATE_ENTITY_RE.sub(lambda m: html.unescape(m.group(0)), text)
 
 
 def _normalize_for_check(raw: str) -> str:
@@ -211,6 +229,7 @@ def _remove_template_spans(text: str) -> str:
         without stray template opening markers.
 
     """
+    text = _decode_template_entities(text)
     out: list[str] = []
     i = 0
     n = len(text)
@@ -803,6 +822,7 @@ class _MarkdownSanitizer:
             text: Prose segment without code spans or fences.
 
         """
+        text = _decode_template_entities(text)
         n = len(text)
         i = 0
         buf: list[str] = []
@@ -984,7 +1004,7 @@ class _MarkdownSanitizer:
         parts = ["<", name]
         for attr_name, attr_value in attrs:
             lower = attr_name.lower()
-            if lower.startswith("on") or lower.startswith("@") or ":" in lower:
+            if lower.startswith("on") or lower.startswith("@") or ":" in lower or lower == "srcdoc":
                 continue
             if lower in _URL_ATTRS and attr_value is not None:
                 if lower == "srcset":
@@ -1005,7 +1025,7 @@ class _MarkdownSanitizer:
             if attr_value is None:
                 parts.append(" " + attr_name)
             else:
-                clean_value = html.unescape(_remove_template_spans(attr_value))
+                clean_value = _remove_template_spans(html.unescape(attr_value))
                 parts.append(" " + attr_name + '="' + html.escape(clean_value, quote=True) + '"')
         parts.append("/>" if self_closing else ">")
         return "".join(parts)

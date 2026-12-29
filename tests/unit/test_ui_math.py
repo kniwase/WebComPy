@@ -565,3 +565,10 @@ class TestMathRendererDIAndLazyLoading:
             _drain(result)
             assert len(renderer.calls) == 2
         scope.dispose()
+
+    def test_text_with_on_word_before_equals_does_not_false_positive_fallback(self) -> None:
+        from webcompy.ui import Math
+
+        with _render(Math, {"latex": r"\text{only = 1}", "display": False}) as result:
+            assert result.query_selector("math") is not None
+            assert result.query_selector("mtext") is not None

@@ -15,7 +15,18 @@ _MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 _MAX_DEPTH = 32
 _RAW_HTML_RE = re.compile(r"<\s*/?\s*[A-Za-z][A-Za-z0-9-]*[\s/>]")
 _FORBIDDEN_COMMAND_RE = re.compile(r"\\(href|url|htmlClass|htmlStyle|htmlData|htmlId|class|style|cssId)(?![A-Za-z])")
-_EVENT_HANDLER_RE = re.compile(r"\bon[a-z]+\s*=", re.IGNORECASE)
+_EVENT_HANDLER_RE = re.compile(
+    r"\bon(?:"
+    r"abort|afterprint|animation|auxclick|before|blur|canplay|change|click|close|"
+    r"contextmenu|copy|cuechange|cut|dblclick|drag|drop|durationchange|emptied|"
+    r"ended|error|focus|formdata|fullscreen|gotpointer|hashchange|input|invalid|"
+    r"key|load|lostpointer|message|mouse|offline|online|pagehide|pageshow|paste|"
+    r"pause|play|pointer|popstate|progress|ratechange|reset|resize|scroll|search|"
+    r"securitypolicy|seek|select|slotchange|stalled|storage|submit|suspend|"
+    r"timeupdate|toggle|touch|transition|unload|volumechange|waiting|wheel"
+    r")[a-z]*\s*=",
+    re.IGNORECASE,
+)
 _DANGEROUS_SCHEMES = ("javascript:", "data:", "vbscript:")
 
 _GREEK: dict[str, str] = {

@@ -663,3 +663,20 @@ class TestFigureStylingAndParity:
             assert img_back is not None
             assert (img_back.getAttribute("src") or "").startswith("blob:")
         parent.dispose()
+
+    def test_caption_slot_accepts_tuple_in_headless_and_themed(self) -> None:
+        for _name, component in _figure_components():
+
+            @define_component(custom_element_name=_next_page_name("test-fig-tuple-cap"))
+            def Page(ctx: ComponentContext[Any], _comp: Any = component) -> Any:
+                return _comp(
+                    {"src": _PNG_BYTES, "alt": "Plot"},
+                    slots={"caption": lambda: ("Part A ", "Part B")},
+                )
+
+            with TestRenderer.render(Page) as result:
+                _drain(result)
+                figcap = result.query_selector("figcaption")
+                assert figcap is not None
+                assert "Part A" in (figcap.textContent or "")
+                assert "Part B" in (figcap.textContent or "")

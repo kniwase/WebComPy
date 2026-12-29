@@ -85,7 +85,5 @@ def Figure(context: ComponentContext[ThemedFigureProps]) -> Any:
         headless_props["downloadable"] = props["downloadable"]
     if "filename" in props:
         headless_props["filename"] = props["filename"]
-    caption_content = context.slots("caption", fallback=lambda: None)
-    if caption_content is not None:
-        return HeadlessFigure(headless_props, slots={"caption": lambda c=caption_content: c})
-    return HeadlessFigure(headless_props)
+    slots: dict[str, Any] = {"caption": lambda: context.slots("caption", fallback=lambda: None)}
+    return HeadlessFigure(headless_props, slots=slots)
