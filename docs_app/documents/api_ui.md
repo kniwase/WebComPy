@@ -441,6 +441,24 @@ Composes the headless `EmptyState` with the default `webcompy-empty-state` class
 
 **Returns:** The rendered themed empty-state element.
 
+### components.Figure
+
+```python
+def Figure(context: ComponentContext[ThemedFigureProps]) -> Any
+```
+
+Key: `webcompy.ui.components._figure:Figure` · Exports: `from webcompy.ui import Figure`, `from webcompy.ui.components import Figure`
+
+Render a themed image from bytes or a URL inside a figure element.
+
+Composes the headless `Figure` with the `webcompy-figure` class family placed before any user `cls` or `cls_*` values. Image rendering, blob URL lifecycle, loading overlay, zoom modal, and downloads follow the headless component contract. The `caption` slot is forwarded to the headless component. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the figure props and the optional `caption` slot.
+
+**Returns:** The rendered themed figure element.
+
 ### components.FileDropzone
 
 ```python
@@ -599,6 +617,24 @@ Composes the headless `Input` and supplies token-based default classes; all bind
 
 **Returns:** The themed input element.
 
+### components.JsonViewer
+
+```python
+def JsonViewer(context: ComponentContext[ThemedJsonViewerProps]) -> Any
+```
+
+Key: `webcompy.ui.components._json_viewer:JsonViewer` · Exports: `from webcompy.ui import JsonViewer`, `from webcompy.ui.components import JsonViewer`
+
+Render a themed collapsible JSON tree from the `data` prop.
+
+Composes the headless `JsonViewer` with the `webcompy-json-viewer` class family placed before any user `cls` or `cls_*` values. Tree rendering, depth control, fallback handling, and copy behavior follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the themed JSON viewer props.
+
+**Returns:** The rendered themed JSON viewer element.
+
 ### components.Kbd
 
 ```python
@@ -634,6 +670,44 @@ Composes the headless `KeyValue` with the default `webcompy-key-value` classes w
 - `context`: Component context carrying the key-value props plus the `cls`, `cls_item`, `cls_key`, `cls_value`, and `cls_copy` props.
 
 **Returns:** The rendered themed key-value element.
+
+### components.Markdown
+
+```python
+def Markdown(
+    context: ComponentContext[ThemedMarkdownProps | str | SignalBase[str] | None],
+) -> Any
+```
+
+Key: `webcompy.ui.components._markdown:Markdown` · Exports: `from webcompy.ui import Markdown`, `from webcompy.ui.components import Markdown`
+
+Render themed pre-sanitized Markdown strings.
+
+Composes the headless `Markdown` component with the `webcompy-markdown` and `prose` classes placed before any user `cls` value. Content is accepted as a props mapping, a direct string, or a signal or computed following the headless contract, with no prose stylesheet linked automatically. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the Markdown props or a direct content value.
+
+**Returns:** The rendered themed Markdown element.
+
+### components.Math
+
+```python
+def Math(context: ComponentContext[ThemedMathProps]) -> Any
+```
+
+Key: `webcompy.ui.components._math:Math` · Exports: `from webcompy.ui import Math`, `from webcompy.ui.components import Math`
+
+Render a themed LaTeX expression as MathML Core.
+
+Composes the headless `Math` component with the `webcompy-math` and `webcompy-math-fallback` classes placed before any user `cls` or `cls_fallback` values. Expression rendering, fallback handling, and reactive updates follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the `latex`, `display`, `cls`, and `cls_fallback` props.
+
+**Returns:** The rendered themed math element.
 
 ### components.Modal
 
@@ -969,6 +1043,24 @@ Composes the headless `Stat` with the default `webcompy-stat` classes whose toke
 
 **Returns:** The rendered themed stat element.
 
+### components.StatusBox
+
+```python
+def StatusBox(context: ComponentContext[ThemedStatusBoxProps]) -> Any
+```
+
+Key: `webcompy.ui.components._status_box:StatusBox` · Exports: `from webcompy.ui import StatusBox`, `from webcompy.ui.components import StatusBox`
+
+Render a themed collapsible multi-step status region.
+
+Composes the headless `StatusBox` with the `webcompy-status-box` class family placed before any user `cls` or `cls_*` values. State handling, automatic expansion, and toggle behavior follow the headless component contract, and the `default` slot is forwarded. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the themed status box props plus the `default` slot.
+
+**Returns:** The rendered themed status box element.
+
 ### components.Switch
 
 ```python
@@ -1125,6 +1217,26 @@ Key: `webcompy.ui.components._empty_state:ThemedEmptyStateProps` · Exports: `fr
 
 Props accepted by the themed `EmptyState` component.
 
+### ThemedFigureProps
+
+```python
+class ThemedFigureProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._figure:ThemedFigureProps` · Exports: `from webcompy.ui import FigureProps`, `from webcompy.ui.components import FigureProps`
+
+Props accepted by the themed `Figure` component.
+
+### ThemedJsonViewerProps
+
+```python
+class ThemedJsonViewerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._json_viewer:ThemedJsonViewerProps` · Exports: `from webcompy.ui import JsonViewerProps`, `from webcompy.ui.components import JsonViewerProps`
+
+Props accepted by the themed `JsonViewer` component.
+
 ### ThemedKeyValueProps
 
 ```python
@@ -1134,6 +1246,26 @@ class ThemedKeyValueProps(TypedDict, total=False)
 Key: `webcompy.ui.components._key_value:ThemedKeyValueProps` · Exports: `from webcompy.ui import KeyValueProps`, `from webcompy.ui.components import KeyValueProps`
 
 Props accepted by the themed `KeyValue` component.
+
+### ThemedMarkdownProps
+
+```python
+class ThemedMarkdownProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._markdown:ThemedMarkdownProps` · Exports: `from webcompy.ui import MarkdownProps`, `from webcompy.ui.components import MarkdownProps`
+
+Props accepted by the themed `Markdown` component.
+
+### ThemedMathProps
+
+```python
+class ThemedMathProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._math:ThemedMathProps` · Exports: `from webcompy.ui import MathProps`, `from webcompy.ui.components import MathProps`
+
+Props accepted by the themed `Math` component.
 
 ### ThemedNumberInputProps
 
@@ -1214,6 +1346,16 @@ class ThemedStatProps(TypedDict, total=False)
 Key: `webcompy.ui.components._stat:ThemedStatProps` · Exports: `from webcompy.ui import StatProps`, `from webcompy.ui.components import StatProps`
 
 Props accepted by the themed `Stat` component.
+
+### ThemedStatusBoxProps
+
+```python
+class ThemedStatusBoxProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._status_box:ThemedStatusBoxProps` · Exports: `from webcompy.ui import StatusBoxProps`, `from webcompy.ui.components import StatusBoxProps`
+
+Props accepted by the themed `StatusBox` component.
 
 ### components.ThemeSwitch
 
@@ -1834,6 +1976,34 @@ Key: `webcompy.ui.headless._empty_state:EmptyStateProps` · Exports: `from webco
 
 Props accepted by the headless `EmptyState` component.
 
+### headless.Figure
+
+```python
+def Figure(context: ComponentContext[FigureProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._figure:Figure` · Exports: `from webcompy.ui.headless import Figure`
+
+Render an image from bytes or a URL inside a figure element.
+
+Binary `src` values render through a reactive `blob:` URL minted by `use_blob_url` with a MIME type fixed at setup time from the `mime_type` prop or the initial bytes, and always render via `<img>` with the `alt` text, never as inline `<svg>`. String URLs render directly after rejecting `javascript:`, `data:`, and `vbscript:` schemes. The root carries a `data-state` of `loading`, `ready`, or `empty`; a truthy `loading` shows a `role="status"` overlay. An optional caption renders from the `caption` prop or the `caption` slot. When `zoomable` is true (the default) a zoom button and image click open a zoom `Modal` that closes on Escape, backdrop click, or its close button. Downloads default to enabled for bytes and disabled for URL-only sources, call `download_bytes` with the fixed MIME type, and derive the default filename extension from that MIME type. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the figure props and the optional `caption` slot.
+
+**Returns:** The rendered headless figure element.
+
+### FigureProps
+
+```python
+class FigureProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._figure:FigureProps` · Exports: `from webcompy.ui.headless import FigureProps`
+
+Props accepted by the headless `Figure` component.
+
 ### headless.FileDropzone
 
 ```python
@@ -2000,6 +2170,34 @@ The input binds to either a forms-module `Field` (`field` prop) or a raw value (
 
 - `WebComPyException`: When both binding modes are supplied, an unsupported `input_type` is requested, or `on_change` is given without a bound value.
 
+### headless.JsonViewer
+
+```python
+def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._json_viewer:JsonViewer` · Exports: `from webcompy.ui.headless import JsonViewer`
+
+Render a collapsible JSON tree from the `data` prop.
+
+Mapping and sequence values render as a `role="tree"` viewer whose nodes start expanded when their depth is below `expand_depth` and can be toggled individually afterwards. Keys and string values render strictly as text, circular references and excessively deep or non-JSON values render deterministic fallback text without raising, and the copy action writes a safely serialized JSON text through the clipboard port. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the JSON viewer props.
+
+**Returns:** The rendered headless JSON viewer element.
+
+### JsonViewerProps
+
+```python
+class JsonViewerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._json_viewer:JsonViewerProps` · Exports: `from webcompy.ui.headless import JsonViewerProps`
+
+Props accepted by the headless `JsonViewer` component.
+
 ### headless.Kbd
 
 ```python
@@ -2045,6 +2243,62 @@ class KeyValueProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._key_value:KeyValueProps` · Exports: `from webcompy.ui.headless import KeyValueProps`
 
 Props accepted by the headless `KeyValue` component.
+
+### headless.Markdown
+
+```python
+def Markdown(context: ComponentContext[MarkdownProps | str | SignalBase[str] | None]) -> Any
+```
+
+Key: `webcompy.ui.headless._markdown:Markdown` · Exports: `from webcompy.ui.headless import Markdown`
+
+Render a pre-sanitized Markdown string reactively.
+
+Content is accepted as a props mapping with a `content` value, as a direct string, as a signal or computed via the props mapping, or passed directly as a signal or computed. Prose is sanitized outside code spans and fenced blocks before rendering. Signal-backed content re-renders through a monotonic version key. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the Markdown props or a direct content value.
+
+**Returns:** The rendered headless Markdown element.
+
+### MarkdownProps
+
+```python
+class MarkdownProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._markdown:MarkdownProps` · Exports: `from webcompy.ui.headless import MarkdownProps`
+
+Props accepted by the headless `Markdown` component.
+
+### headless.Math
+
+```python
+def Math(context: ComponentContext[MathProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._math:Math` · Exports: `from webcompy.ui.headless import Math`
+
+Render a LaTeX expression as MathML Core.
+
+The expression is converted to native MathML Core in pure Python, or delegated to a `MathRenderer` provided through the DI `MATH_RENDERER_KEY` when one is present in scope. Malformed, deeply nested, or unsafe expressions fall back to strictly escaped source text inside a fallback wrapper. The root element carries `data-display` and `data-state` attributes, and signal-backed `latex` or `display` props re-render on change. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the `latex`, `display`, `cls`, and `cls_fallback` props.
+
+**Returns:** The rendered headless math element.
+
+### MathProps
+
+```python
+class MathProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._math:MathProps` · Exports: `from webcompy.ui.headless import MathProps`
+
+Props accepted by the headless `Math` component.
 
 ### headless.Modal
 
@@ -2565,6 +2819,38 @@ Key: `webcompy.ui.headless._stat:StatProps` · Exports: `from webcompy.ui.headle
 
 Props accepted by the headless `Stat` component.
 
+### headless.StatusBox
+
+```python
+def StatusBox(context: ComponentContext[StatusBoxProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._status_box:StatusBox` · Exports: `from webcompy.ui.headless import StatusBox`
+
+Render a collapsible multi-step status region.
+
+The root carries `data-state` and `data-expanded` attributes and a header button with `aria-expanded` and `aria-controls`. The content region is mounted only while expanded and holds the step list plus the `default` slot. Without an explicit `expanded` prop the region starts expanded unless the initial state is `"complete"` and then follows state transitions automatically until the user toggles it manually; an explicit plain boolean starts with a manual override, and a signal `expanded` value is bound directly. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the status box props plus the `default` slot rendered inside the content region.
+
+**Returns:** The rendered headless status box element.
+
+**Raises:**
+
+- `ValueError`: If the initial `state` is not `"running"`, `"complete"`, or `"error"`. Invalid reactive state updates are ignored and keep the last valid state.
+
+### StatusBoxProps
+
+```python
+class StatusBoxProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._status_box:StatusBoxProps` · Exports: `from webcompy.ui.headless import StatusBoxProps`
+
+Props accepted by the headless `StatusBox` component.
+
 ### headless.Switch
 
 ```python
@@ -2719,6 +3005,47 @@ class TooltipProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._tooltip:TooltipProps` · Exports: `from webcompy.ui.headless import TooltipProps`
 
 Props for the headless `Tooltip` component.
+
+## Math Rendering
+
+### MATH_RENDERER_KEY
+
+```python
+MATH_RENDERER_KEY: InjectKey[MathRenderer] = InjectKey('webcompy.ui.math.renderer')
+```
+
+Key: `webcompy.ui.math._protocol:MATH_RENDERER_KEY` · Exports: `from webcompy.ui import MATH_RENDERER_KEY`, `from webcompy.ui.components import MATH_RENDERER_KEY`, `from webcompy.ui.headless import MATH_RENDERER_KEY`, `from webcompy.ui.math import MATH_RENDERER_KEY`
+
+Dependency-injection key for the `MathRenderer` consulted by `Math`.
+
+### MathRenderer
+
+```python
+class MathRenderer(Protocol)
+```
+
+Key: `webcompy.ui.math._protocol:MathRenderer` · Exports: `from webcompy.ui import MathRenderer`, `from webcompy.ui.components import MathRenderer`, `from webcompy.ui.headless import MathRenderer`, `from webcompy.ui.math import MathRenderer`
+
+Protocol for renderers converting LaTeX source to elements.
+
+Implementations receive the source expression and a display flag and return the element to mount in place of the expression.
+
+#### Members
+
+**`render`** (method)
+
+```python
+def render(self, latex: str, *, display: bool) -> ElementAbstract
+```
+
+Render a LaTeX expression to an element.
+
+**Args:**
+
+- `latex`: LaTeX source to render.
+- `display`: Whether to render as block-level display math.
+
+**Returns:** The element representing the rendered expression.
 
 ## Theme, Tokens, Composables & Styles
 
