@@ -1,0 +1,1095 @@
+"""Headless DataTable component rendering tabular data with a filter-sort-paginate pipeline."""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import dataclasses
+import inspect
+import io
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, TypedDict, cast
+
+from webcompy.components import ComponentContext, define_component
+from webcompy.components._hooks import _register_before_destroy_chained
+from webcompy.di import inject
+from webcompy.elements import ClassValue, repeat, switch
+from webcompy.elements.raw import create_element, event
+from webcompy.files._helpers import download_text
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.signal import use_computed, use_state
+from webcompy.signal._base import SignalBase
+from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._pagination import Pagination as HeadlessPagination
+
+__all__ = ["ColumnConfig", "DataTable", "DataTableProps"]
+
+
+@dataclass(frozen=True)
+class ColumnConfig:
+    """Configuration for a single data table column.
+
+    Attributes:
+        key: Row mapping key identifying the column values.
+        label: Header label shown for the column, or ``None`` to fall
+            back to ``key``.
+        sortable: Whether clicking the header cycles the sort order.
+        filterable: Whether the column values participate in text
+            filtering.
+        formatter: Optional callable formatting a cell value for
+            display.
+        align: Horizontal alignment of the column cells.
+
+    """
+
+    key: str
+    label: str | None = None
+    sortable: bool = True
+    filterable: bool = True
+    formatter: Callable[[Any], str] | None = None
+    align: Literal["left", "center", "right"] = "left"
+
+
+class DataTableProps(TypedDict, total=False):
+    """Props accepted by the headless ``DataTable`` component."""
+
+    data: Any
+    columns: Sequence[ColumnConfig]
+    row_key: str | Callable[[Any], Any]
+    filter_query: str | SignalBase[Any]
+    filterable: bool | SignalBase[bool]
+    sortable: bool | SignalBase[bool]
+    page_size: int | SignalBase[Any]
+    page: int | SignalBase[Any]
+    selectable: bool | str | SignalBase[Any]
+    selected_keys: Sequence[Any] | SignalBase[Any]
+    on_selection_change: Callable[[Any], None]
+    exportable: bool | SignalBase[bool]
+    export_filename: str | SignalBase[Any]
+    empty_message: str | SignalBase[Any]
+    loading_message: str | SignalBase[Any]
+    cls: ClassValue
+    cls_toolbar: ClassValue
+    cls_table: ClassValue
+    cls_thead: ClassValue
+    cls_tbody: ClassValue
+    cls_row: ClassValue
+    cls_cell: ClassValue
+    cls_header: ClassValue
+    cls_footer: ClassValue
+    cls_empty: ClassValue
+    cls_loading: ClassValue
+    cls_error: ClassValue
+
+
+_FRAMEWORK_CLASS = "webcompy-headless-data-table"
+_TOOLBAR_CLASS = "webcompy-headless-data-table-toolbar"
+_TABLE_CLASS = "webcompy-headless-data-table-table"
+_THEAD_CLASS = "webcompy-headless-data-table-thead"
+_TBODY_CLASS = "webcompy-headless-data-table-tbody"
+_ROW_CLASS = "webcompy-headless-data-table-row"
+_CELL_CLASS = "webcompy-headless-data-table-cell"
+_HEADER_CLASS = "webcompy-headless-data-table-header"
+_FOOTER_CLASS = "webcompy-headless-data-table-footer"
+_EMPTY_CLASS = "webcompy-headless-data-table-empty"
+_LOADING_CLASS = "webcompy-headless-data-table-loading"
+_ERROR_CLASS = "webcompy-headless-data-table-error"
+_FILTER_CLASS = "webcompy-headless-data-table-filter"
+_EXPORT_CLASS = "webcompy-headless-data-table-export"
+_RETRY_CLASS = "webcompy-headless-data-table-retry"
+_STATUS_CLASS = "webcompy-headless-data-table-status"
+
+_QUERY_ATTRS = ("data", "error", "state", "is_loading", "is_fetching", "is_stale", "refetch")
+
+
+def _unwrap(raw: Any, default: Any = None) -> Any:
+    """Return the current value of ``raw``, unwrapping signals.
+
+    Args:
+        raw: Plain value or ``SignalBase`` to read.
+        default: Value returned when the unwrapped value is ``None``.
+
+    Returns:
+        The unwrapped value, or ``default`` when it is ``None``.
+
+    """
+    value = raw.value if isinstance(raw, SignalBase) else raw
+    return default if value is None else value
+
+
+def _to_int(raw: Any, default: int) -> int:
+    """Convert ``raw`` to an integer.
+
+    Args:
+        raw: Plain value or ``SignalBase`` holding the number.
+        default: Fallback used when conversion fails.
+
+    Returns:
+        The integer value, or ``default`` when not convertible.
+
+    """
+    value = _unwrap(raw, None)
+    if isinstance(value, bool):
+        return int(value)
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        try:
+            return int(float(value))  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+
+def _to_bool(raw: Any, default: bool = False) -> bool:
+    """Convert ``raw`` to a boolean, unwrapping signals.
+
+    Args:
+        raw: Plain value or ``SignalBase`` holding the flag.
+        default: Value used when the unwrapped value is ``None``.
+
+    Returns:
+        The truthiness of the unwrapped value.
+
+    """
+    return bool(_unwrap(raw, default))
+
+
+def _is_query_result(candidate: Any) -> bool:
+    """Return whether ``candidate`` duck-types a reactive query result.
+
+    The check is purely structural: the object must expose ``data``,
+    ``error``, ``state``, ``is_loading``, ``is_fetching``, ``is_stale``,
+    and ``refetch`` attributes, without importing any data-layer module.
+
+    Args:
+        candidate: Value to inspect.
+
+    Returns:
+        ``True`` when every query-result attribute is present.
+
+    """
+    if candidate is None or isinstance(candidate, (str, bytes, bytearray, Mapping, Sequence, SignalBase)):
+        return False
+    return all(hasattr(candidate, name) for name in _QUERY_ATTRS)
+
+
+def _selection_key(key: Any) -> Any:
+    """Return a hashable selection key for ``key``.
+
+    Args:
+        key: Raw row key derived from ``row_key``.
+
+    Returns:
+        The key itself when hashable, otherwise its ``repr``.
+
+    """
+    try:
+        hash(key)
+    except TypeError:
+        return repr(key)
+    return key
+
+
+def _selection_set(raw: Any) -> set[Any]:
+    """Normalize a ``selected_keys`` value into a set of selection keys.
+
+    Args:
+        raw: Set, list, tuple, single key, signal holding one of those,
+            or ``None``.
+
+    Returns:
+        The selected keys as a new set.
+
+    """
+    value = _unwrap(raw, None)
+    if value is None:
+        return set()
+    if isinstance(value, (set, frozenset)):
+        return {_selection_key(item) for item in value}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return {_selection_key(item) for item in value}
+    return {_selection_key(value)}
+
+
+def _normalize_row(row: Any) -> dict[str, Any]:
+    """Normalize one row into a plain mapping using shallow extraction.
+
+    Mappings become ``dict(row)``; dataclass instances contribute their
+    fields by reference via ``dataclasses.fields`` (never the recursive
+    ``dataclasses.asdict``); objects with a callable ``to_dict`` method
+    contribute ``dict(row.to_dict())``.
+
+    Args:
+        row: Mapping, dataclass instance, or ``to_dict`` object.
+
+    Returns:
+        The row as a plain ``dict`` sharing nested values by reference.
+
+    Raises:
+        TypeError: When the row has none of the supported shapes.
+
+    """
+    if isinstance(row, Mapping):
+        return dict(row)
+    if dataclasses.is_dataclass(row) and not isinstance(row, type):
+        return {field_info.name: getattr(row, field_info.name) for field_info in dataclasses.fields(row)}
+    to_dict = getattr(row, "to_dict", None)
+    if callable(to_dict):
+        result = to_dict()
+        if isinstance(result, Mapping):
+            return dict(result)
+        raise TypeError(f"to_dict() must return a mapping, got {type(result).__name__}")
+    raise TypeError(f"unsupported row type {type(row).__name__}; expected mapping, dataclass, or to_dict object")
+
+
+def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
+    """Validate and normalize a resolved ``data`` value into row mappings.
+
+    Args:
+        data_value: ``None`` (no rows) or a non-string sequence of rows.
+
+    Returns:
+        Normalized row mappings, empty when ``data_value`` is ``None``.
+
+    Raises:
+        TypeError: When ``data_value`` is not a sequence of rows, or a
+            row has an unsupported shape.
+
+    """
+    if data_value is None:
+        return []
+    if isinstance(data_value, (str, bytes, bytearray, memoryview)):
+        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
+    if not isinstance(data_value, Sequence):
+        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
+    return [_normalize_row(row) for row in data_value]
+
+
+def _as_column_config(column: Any) -> ColumnConfig:
+    """Coerce a column specification into a ``ColumnConfig``.
+
+    Args:
+        column: ``ColumnConfig``, mapping spec, or single key string.
+
+    Returns:
+        The column configuration.
+
+    """
+    if isinstance(column, ColumnConfig):
+        return column
+    if isinstance(column, Mapping):
+        allowed = {"key", "label", "sortable", "filterable", "formatter", "align"}
+        kwargs = {name: column[name] for name in allowed if name in column}
+        return ColumnConfig(**kwargs)  # type: ignore[arg-type]
+    return ColumnConfig(key=str(column))
+
+
+def _sort_key_for_value(value: Any) -> tuple[Any, Any, Any]:
+    """Build a safely comparable sort key for a cell value.
+
+    Numbers sort before strings, other values by their ``str()`` form,
+    and ``None`` last in ascending order; mixed types never compare
+    directly against each other.
+
+    Args:
+        value: Cell value to key.
+
+    Returns:
+        A ``(group, numeric, text)`` tuple safe for mixed-type sorting.
+
+    """
+    if value is None:
+        return (3, 0.0, "")
+    if isinstance(value, bool):
+        return (0, float(value), "")
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return (0, number if math.isfinite(number) else 0.0, "")
+    if isinstance(value, str):
+        return (1, 0.0, value)
+    return (2, 0.0, str(value))
+
+
+def _event_target(event_obj: Any) -> Any:
+    """Return the target node carried by an event.
+
+    Args:
+        event_obj: DOM event, mapping, or ``None``.
+
+    Returns:
+        The event target, or ``None`` when unavailable.
+
+    """
+    if isinstance(event_obj, dict):
+        return event_obj.get("target")
+    return getattr(event_obj, "target", None)
+
+
+def _event_text_value(event_obj: Any) -> str:
+    """Read the typed text from an input event target.
+
+    Args:
+        event_obj: DOM event or mapping carrying the input target.
+
+    Returns:
+        The target's current value as text, or an empty string.
+
+    """
+    target = _event_target(event_obj)
+    if target is None:
+        return ""
+    raw = getattr(target, "value", None)
+    if raw is None:
+        getter = getattr(target, "getAttribute", None)
+        if callable(getter):
+            with contextlib.suppress(Exception):
+                raw = getter("value")
+    return "" if raw is None else str(raw)
+
+
+def _event_checked_value(event_obj: Any) -> bool | None:
+    """Read the checked property from a checkbox event target.
+
+    Args:
+        event_obj: DOM event or mapping carrying the checkbox target.
+
+    Returns:
+        The target's ``checked`` property when present, else ``None``
+        (the caller then toggles the current selection state).
+
+    """
+    target = _event_target(event_obj)
+    if target is None:
+        return None
+    raw = getattr(target, "checked", None)
+    if isinstance(raw, bool):
+        return raw
+    if raw is not None:
+        return bool(raw)
+    return None
+
+
+def _derive_row_key(row_key: Any, row: Mapping[str, Any], index: int) -> Any:
+    """Derive the stable identity key for one normalized row.
+
+    Args:
+        row_key: Column name, ``(row, index)`` or ``(row)`` callable,
+            or ``None`` to key by position.
+        row: Normalized row mapping.
+        index: Row position used as the fallback identity.
+
+    Returns:
+        The selection-ready (hashable) row key.
+
+    """
+    if isinstance(row_key, str):
+        if row_key in row:
+            return _selection_key(row[row_key])
+        return index
+    if callable(row_key):
+        result: Any = None
+        try:
+            parameters = [
+                param
+                for param in inspect.signature(row_key).parameters.values()
+                if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            ]
+            positional = len(parameters)
+        except (TypeError, ValueError):
+            positional = 2
+        if positional >= 2:
+            result = row_key(dict(row), index)
+        elif positional == 1:
+            result = row_key(dict(row))
+        else:
+            with contextlib.suppress(TypeError):
+                result = row_key(dict(row), index)
+            if result is None:
+                with contextlib.suppress(TypeError):
+                    result = row_key(dict(row))
+        return _selection_key(result)
+    return index
+
+
+def _format_cell(value: Any, column: ColumnConfig) -> str:
+    """Format one cell value for display.
+
+    Args:
+        value: Raw cell value.
+        column: Column configuration, possibly carrying a formatter.
+
+    Returns:
+        The display text; ``None`` renders as an empty string.
+
+    """
+    if column.formatter is not None:
+        formatted = column.formatter(value)
+        return "" if formatted is None else str(formatted)
+    return "" if value is None else str(value)
+
+
+@define_component(custom_element_name="headless-data-table")
+def DataTable(context: ComponentContext[DataTableProps]) -> Any:
+    """Render tabular data through a filter, sort, paginate pipeline.
+
+    ``data`` accepts a plain or signal sequence of mappings, dataclass
+    instances, or ``to_dict`` objects, or a duck-typed reactive query
+    result exposing ``data``, ``error``, ``state``, ``is_loading``,
+    ``is_fetching``, ``is_stale``, and ``refetch``; non-sequence data
+    raises ``TypeError``. Query states render loading, error (with a
+    Retry button scheduling ``refetch()`` on the async scheduler port),
+    and empty views, while fetching/stale flags surface as root
+    indicators. Rows transform in filter, sort, paginate order; sortable
+    headers cycle ``aria-sort`` ascending, descending, none; selection
+    (keyed by ``row_key``) resets whenever the filter query or page
+    changes; and CSV export writes filtered and sorted rows through the
+    client download helper.
+
+    Args:
+        context: Component context carrying the data table props plus
+            the ``cls`` and ``cls_*`` part props.
+
+    Returns:
+        The rendered headless data table element.
+
+    Raises:
+        TypeError: When a legacy ``class_name``/``class_*`` prop is given,
+            when ``data`` is not a sequence of rows, or when a row has
+            an unsupported shape.
+
+    """
+    props = context.props or {}
+    reject_legacy_class_props(props)
+    any_props: dict[str, Any] = cast("dict[str, Any]", props)
+
+    data_raw = props.get("data")
+    columns_raw = props.get("columns")
+    row_key_raw = props.get("row_key")
+    filter_query_raw = props.get("filter_query")
+    on_selection_change = props.get("on_selection_change")
+
+    external_filter_signal: Any = filter_query_raw if isinstance(filter_query_raw, SignalBase) else None
+    external_page_signal: Any = props.get("page") if isinstance(props.get("page"), SignalBase) else None
+    selected_signal: Any = props.get("selected_keys") if isinstance(props.get("selected_keys"), SignalBase) else None
+
+    internal_filter: Any = use_state("data-table-filter", lambda: str(_unwrap(filter_query_raw, "") or ""))
+    internal_page: Any = None
+    if external_page_signal is None:
+        initial_page = _to_int(props.get("page"), 1)
+        internal_page = use_state("data-table-page", lambda value=initial_page: value)
+    page_source: Any = external_page_signal if external_page_signal is not None else internal_page
+    internal_selection: Any = use_state("data-table-selection", lambda: _selection_set(props.get("selected_keys")))
+    sort_key_state: Any = use_state("data-table-sort-key", lambda: None)
+    sort_dir_state: Any = use_state("data-table-sort-dir", lambda: "none")
+
+    def _query_object() -> Any:
+        """Return the duck-typed query result behind ``data``, if any."""
+        candidate = _unwrap(data_raw, None)
+        return candidate if _is_query_result(candidate) else None
+
+    def _query_field(name: str, default: Any = None) -> Any:
+        """Read one unwrapped field from the query result, if present."""
+        query = _query_object()
+        if query is None:
+            return default
+        return _unwrap(getattr(query, name, None), default)
+
+    def _error_value() -> Any:
+        """Return the current query error, or ``None``."""
+        return _query_field("error", None)
+
+    def _state_indicates_loading() -> bool:
+        """Return whether the raw query state names a loading state."""
+        if _query_object() is None:
+            return False
+        if _query_field("data", None) is not None:
+            return False
+        state_value = _query_field("state", None)
+        if state_value is None:
+            return False
+        label = str(getattr(state_value, "name", state_value)).lower()
+        return "load" in label
+
+    def _is_loading() -> bool:
+        """Return whether the loading view should render."""
+        if _query_object() is None:
+            return False
+        return bool(_query_field("is_loading", False)) or _state_indicates_loading()
+
+    def _is_fetching() -> bool:
+        """Return whether a background fetch is in flight."""
+        return _query_object() is not None and bool(_query_field("is_fetching", False))
+
+    def _is_stale() -> bool:
+        """Return whether the displayed query data is stale."""
+        return _query_object() is not None and bool(_query_field("is_stale", False))
+
+    def _resolved_data() -> Any:
+        """Return the rows value behind ``data`` or the query result."""
+        query = _query_object()
+        if query is not None:
+            return _query_field("data", None)
+        return _unwrap(data_raw, None)
+
+    def _normalized_rows() -> list[dict[str, Any]]:
+        """Return the validated, normalized row mappings."""
+        return _normalize_rows(_resolved_data())
+
+    def _columns_now() -> list[ColumnConfig]:
+        """Return explicit columns or columns inferred from the first row."""
+        raw_columns = _unwrap(columns_raw, None)
+        if raw_columns is not None:
+            if isinstance(raw_columns, (str, bytes)):
+                raise TypeError("columns must be a sequence of ColumnConfig values")
+            return [_as_column_config(column) for column in raw_columns]
+        rows = _normalized_rows()
+        if not rows:
+            return []
+        return [ColumnConfig(key=str(key)) for key in rows[0]]
+
+    def _effective_filter_query() -> str:
+        """Return the effective filter query text."""
+        if external_filter_signal is not None:
+            return str(_unwrap(external_filter_signal, "") or "")
+        return str(internal_filter.value or "")
+
+    def _effective_page_size() -> int | None:
+        """Return the positive page size, or ``None`` when unpaginated."""
+        raw_size = _unwrap(props.get("page_size"), None)
+        if raw_size is None:
+            return None
+        size = _to_int(raw_size, 0)
+        return size if size > 0 else None
+
+    def _raw_page() -> int:
+        """Return the unclamped effective page number."""
+        if external_page_signal is not None:
+            return _to_int(external_page_signal, 1)
+        return _to_int(internal_page.value, 1) if internal_page is not None else 1
+
+    def _selectable_mode() -> str:
+        """Return the normalized selection mode."""
+        raw_mode = _unwrap(props.get("selectable"), None)
+        if raw_mode is True:
+            return "multiple"
+        if raw_mode is False or raw_mode is None:
+            return "none"
+        if isinstance(raw_mode, str):
+            mode = raw_mode.strip().lower()
+            return mode if mode in ("single", "multiple") else "none"
+        return "multiple" if raw_mode else "none"
+
+    def _effective_selection() -> set[Any]:
+        """Return the effective selected key set."""
+        if selected_signal is not None:
+            return _selection_set(selected_signal)
+        return {_selection_key(key) for key in (internal_selection.value or set())}
+
+    def _set_selection(new_selection: set[Any]) -> None:
+        """Store ``new_selection`` in the internal and external holders."""
+        normalized = {_selection_key(key) for key in new_selection}
+        internal_selection.value = set(normalized)
+        if selected_signal is not None:
+            current = _unwrap(selected_signal, None)
+            with contextlib.suppress(Exception):
+                if isinstance(current, tuple):
+                    selected_signal.value = tuple(normalized)
+                elif isinstance(current, list):
+                    selected_signal.value = list(normalized)
+                elif isinstance(current, (set, frozenset)):
+                    selected_signal.value = set(normalized)
+                else:
+                    selected_signal.value = set(normalized)
+
+    def _notify_selection(new_selection: set[Any]) -> None:
+        """Report a selection change through ``on_selection_change``."""
+        if callable(on_selection_change):
+            on_selection_change(list(new_selection))
+
+    def _reset_selection() -> None:
+        """Clear the selection, notifying only when it was non-empty."""
+        if _effective_selection():
+            _set_selection(set())
+            _notify_selection(set())
+        else:
+            _set_selection(set())
+
+    def _set_effective_page(new_page: int) -> None:
+        """Write ``new_page`` to the effective page holder."""
+        if external_page_signal is not None:
+            with contextlib.suppress(Exception):
+                external_page_signal.value = new_page
+        elif internal_page is not None:
+            internal_page.value = new_page
+
+    def _on_external_filter_change() -> None:
+        """Reset page and selection after an external filter change."""
+        _set_effective_page(1)
+        _reset_selection()
+
+    consumers: list[Any] = []
+    if page_source is not None:
+        with contextlib.suppress(Exception):
+            consumers.append(page_source.on_after_updating(lambda _v=None: _reset_selection()))
+    if external_filter_signal is not None:
+        with contextlib.suppress(Exception):
+            consumers.append(external_filter_signal.on_after_updating(lambda _v=None: _on_external_filter_change()))
+
+    def _destroy_consumers() -> None:
+        """Destroy the signal subscriptions registered by this table."""
+        for consumer in consumers:
+            with contextlib.suppress(Exception):
+                consumer_destroy(consumer)
+
+    with contextlib.suppress(Exception):
+        _register_before_destroy_chained(_destroy_consumers)
+
+    def _filtered_sorted() -> tuple[list[dict[str, Any]], list[ColumnConfig]]:
+        """Return rows after filtering then sorting, with their columns."""
+        rows = _normalized_rows()
+        columns = _columns_now()
+        query = _effective_filter_query().strip().lower()
+        if query:
+            filterable_keys = [column.key for column in columns if column.filterable]
+            filtered = [
+                row
+                for row in rows
+                if any(query in ("" if row.get(key) is None else str(row.get(key))).lower() for key in filterable_keys)
+            ]
+        else:
+            filtered = list(rows)
+        sort_key = sort_key_state.value
+        sort_dir = sort_dir_state.value
+        if sort_key is not None and sort_dir in ("ascending", "descending"):
+            filtered = sorted(
+                filtered,
+                key=lambda row, key=sort_key: _sort_key_for_value(row.get(key)),
+                reverse=sort_dir == "descending",
+            )
+        return filtered, columns
+
+    def _total_pages_for(row_count: int) -> int:
+        """Return the page count for ``row_count`` filtered rows."""
+        size = _effective_page_size()
+        if size is None:
+            return 1
+        if row_count <= 0:
+            return 0
+        return (row_count + size - 1) // size
+
+    def _clamped_page(row_count: int) -> int:
+        """Return the effective page clamped to the filtered row count."""
+        return max(1, min(max(1, _total_pages_for(row_count)), _raw_page()))
+
+    def _page_items() -> list[dict[str, Any]]:
+        """Return the paginated display items carrying row identity."""
+        filtered, columns = _filtered_sorted()
+        selected = _effective_selection()
+        size = _effective_page_size()
+        if size is None:
+            page_rows = filtered
+            offset = 0
+        else:
+            page_number = _clamped_page(len(filtered))
+            offset = (page_number - 1) * size
+            page_rows = filtered[offset : offset + size]
+        row_key = _unwrap(row_key_raw, None)
+        items: list[dict[str, Any]] = []
+        for position, row in enumerate(page_rows):
+            global_index = offset + position
+            key = _derive_row_key(row_key, row, global_index)
+            items.append(
+                {
+                    "row": row,
+                    "key": key,
+                    "index": global_index,
+                    "columns": columns,
+                    "selected": key in selected,
+                }
+            )
+        return items
+
+    columns_computed = use_computed(lambda: _columns_now())
+    filtered_computed = use_computed(lambda: _filtered_sorted()[0])
+    rows_computed = use_computed(lambda: _page_items())
+    total_pages_computed = use_computed(lambda: _total_pages_for(len(filtered_computed.value)))
+
+    def _aria_sort_for(column: ColumnConfig) -> str:
+        """Return the ``aria-sort`` value for one header column."""
+        if sort_key_state.value != column.key:
+            return "none"
+        direction = sort_dir_state.value
+        return direction if direction in ("ascending", "descending") else "none"
+
+    def _cycle_sort(column: ColumnConfig) -> None:
+        """Advance the sort cycle for ``column``."""
+        if not _to_bool(props.get("sortable", True), True) or not column.sortable:
+            return
+        if sort_key_state.value != column.key:
+            sort_key_state.value = column.key
+            sort_dir_state.value = "ascending"
+        elif sort_dir_state.value == "ascending":
+            sort_dir_state.value = "descending"
+        elif sort_dir_state.value == "descending":
+            sort_key_state.value = None
+            sort_dir_state.value = "none"
+        else:
+            sort_dir_state.value = "ascending"
+
+    def _apply_selection(key: Any, desired: bool) -> None:
+        """Apply a desired selected state for one row key."""
+        mode = _selectable_mode()
+        if mode == "none":
+            return
+        selection_key = _selection_key(key)
+        current = _effective_selection()
+        new_selection = set(current)
+        if desired:
+            if mode == "single":
+                new_selection = {selection_key}
+            else:
+                new_selection.add(selection_key)
+        else:
+            new_selection.discard(selection_key)
+        if new_selection == current:
+            return
+        _set_selection(new_selection)
+        _notify_selection(new_selection)
+
+    def _on_row_toggle(event_obj: Any, key: Any) -> None:
+        """Toggle one row from its checkbox ``click``/``change`` event."""
+        checked = _event_checked_value(event_obj)
+        desired = _selection_key(key) not in _effective_selection() if checked is None else checked
+        _apply_selection(key, desired)
+        target = _event_target(event_obj)
+        if target is not None:
+            with contextlib.suppress(Exception):
+                target.checked = desired
+
+    def _apply_filter_from_event(event_obj: Any) -> None:
+        """Update the filter query from an input event and reset state."""
+        new_query = _event_text_value(event_obj)
+        if new_query == _effective_filter_query():
+            return
+        if external_filter_signal is not None:
+            with contextlib.suppress(Exception):
+                external_filter_signal.value = new_query
+        internal_filter.value = new_query
+        _set_effective_page(1)
+        _reset_selection()
+
+    def _on_footer_page_change(new_page: int) -> None:
+        """Reset selection after the footer pagination navigates."""
+        _set_effective_page(new_page)
+        _reset_selection()
+
+    def _schedule_refetch() -> None:
+        """Schedule the query ``refetch()`` coroutine on the async scheduler."""
+        query = _query_object()
+        if query is None:
+            return
+        refetch = getattr(query, "refetch", None)
+        if not callable(refetch):
+            return
+
+        async def _run() -> None:
+            """Await the refetch, swallowing every failure."""
+            with contextlib.suppress(Exception):
+                result = refetch()
+                if inspect.isawaitable(result):
+                    await result
+
+        coro = _run()
+        try:
+            scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+        except Exception:
+            with contextlib.suppress(Exception):
+                coro.close()
+            return
+        if scheduler is None:
+            with contextlib.suppress(Exception):
+                coro.close()
+            return
+        try:
+            scheduler.schedule(coro)
+        except Exception:
+            with contextlib.suppress(Exception):
+                coro.close()
+
+    def _on_export(_event_obj: Any = None) -> None:
+        """Export the filtered and sorted rows as RFC 4180 CSV text."""
+        columns = _columns_now()
+        rows, _cols = _filtered_sorted()
+        filename = str(_unwrap(props.get("export_filename"), "") or "data.csv")
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer, lineterminator="\r\n")
+        writer.writerow([column.key for column in columns])
+        for row in rows:
+            writer.writerow([row.get(column.key) for column in columns])
+        download_text(buffer.getvalue(), filename, mime_type="text/csv;charset=utf-8")
+
+    def _message_text(prop_name: str, default: str) -> str:
+        """Return the effective text for a message prop."""
+        return str(_unwrap(props.get(prop_name), "") or default)
+
+    def _make_loading() -> Any:
+        """Build the loading status view."""
+        return create_element(
+            "div",
+            {
+                "role": "status",
+                "data-state": "loading",
+                "class": cls_attr(_LOADING_CLASS, props.get("cls_loading", None)),
+            },
+            use_computed(lambda: _message_text("loading_message", "Loading…")),
+        )
+
+    def _make_error() -> Any:
+        """Build the error view with its Retry action."""
+
+        def _error_text() -> str:
+            """Compose the error message from the query error."""
+            error = _error_value()
+            detail = str(error) if error is not None else "An error occurred"
+            return f"Error: {detail}"
+
+        retry_button = create_element(
+            "button",
+            {
+                "type": "button",
+                "class": cls_attr(_RETRY_CLASS, None),
+                event("click"): lambda _ev: _schedule_refetch(),
+            },
+            "Retry",
+        )
+        return create_element(
+            "div",
+            {
+                "role": "alert",
+                "data-state": "error",
+                "class": cls_attr(_ERROR_CLASS, props.get("cls_error", None)),
+            },
+            create_element("span", {}, use_computed(_error_text)),
+            retry_button,
+        )
+
+    def _make_empty() -> Any:
+        """Build the empty-results view."""
+        return create_element(
+            "div",
+            {
+                "data-state": "empty",
+                "class": cls_attr(_EMPTY_CLASS, props.get("cls_empty", None)),
+            },
+            use_computed(lambda: _message_text("empty_message", "No data available")),
+        )
+
+    def _make_header_cell(column: ColumnConfig) -> Any:
+        """Build one ``th`` header cell for ``column``."""
+        label = column.label or column.key
+        header_attrs: dict[str, Any] = {
+            "scope": "col",
+            "data-align": column.align,
+            "aria-sort": use_computed(lambda col=column: _aria_sort_for(col)),
+            "class": cls_attr(_HEADER_CLASS, props.get("cls_header", None)),
+        }
+        if _to_bool(props.get("sortable", True), True) and column.sortable:
+
+            def _indicator(col: ColumnConfig = column) -> str:
+                """Return the sort-direction indicator glyph."""
+                direction = _aria_sort_for(col)
+                if direction == "ascending":
+                    return " ↑"
+                if direction == "descending":
+                    return " ↓"
+                return ""
+
+            sort_button = create_element(
+                "button",
+                {
+                    "type": "button",
+                    "aria-label": f"Sort by {label}",
+                    "class": cls_attr(f"{_HEADER_CLASS}-button", None),
+                    event("click"): lambda _ev, col=column: _cycle_sort(col),
+                },
+                label,
+                create_element("span", {"aria-hidden": "true"}, use_computed(_indicator)),
+            )
+            return create_element("th", header_attrs, sort_button)
+        return create_element("th", header_attrs, label)
+
+    def _make_row(item: dict[str, Any]) -> Any:
+        """Build one body ``tr`` for a paginated display item."""
+        row: dict[str, Any] = item["row"]
+        key = item["key"]
+        columns: list[ColumnConfig] = item["columns"]
+        mode = _selectable_mode()
+        row_attrs: dict[str, Any] = {"class": cls_attr(_ROW_CLASS, props.get("cls_row", None))}
+        if mode != "none":
+            row_attrs["aria-selected"] = use_computed(
+                lambda item_key=key: "true" if item_key in _effective_selection() else "false"
+            )
+            row_attrs["data-selected"] = use_computed(
+                lambda item_key=key: "true" if item_key in _effective_selection() else "false"
+            )
+        children: list[Any] = []
+        checkbox: Any = None
+        if mode != "none":
+            checkbox_attrs: dict[str, Any] = {
+                "type": "checkbox",
+                "aria-label": "Select row",
+                "checked": use_computed(lambda item_key=key: item_key in _effective_selection()),
+                "aria-checked": use_computed(
+                    lambda item_key=key: "true" if item_key in _effective_selection() else "false"
+                ),
+                event("click"): lambda ev, item_key=key: _on_row_toggle(ev, item_key),
+                event("change"): lambda ev, item_key=key: _on_row_toggle(ev, item_key),
+            }
+            checkbox = create_element("input", checkbox_attrs)
+        for position, column in enumerate(columns):
+            cell_attrs: dict[str, Any] = {
+                "data-align": column.align,
+                "style": f"text-align: {column.align}",
+                "class": cls_attr(_CELL_CLASS, props.get("cls_cell", None)),
+            }
+            cell_children: list[Any] = []
+            if position == 0 and checkbox is not None:
+                cell_children.append(checkbox)
+            cell_children.append(_format_cell(row.get(column.key), column))
+            children.append(create_element("td", cell_attrs, *cell_children))
+        if not columns and checkbox is not None:
+            children.append(
+                create_element(
+                    "td",
+                    {"class": cls_attr(_CELL_CLASS, props.get("cls_cell", None))},
+                    checkbox,
+                )
+            )
+        return create_element("tr", row_attrs, *children)
+
+    def _make_table() -> Any:
+        """Build the table element with header and body repeats."""
+        header_children: list[Any] = []
+        header_children.append(repeat(columns_computed, _make_header_cell))
+        thead = create_element(
+            "thead",
+            {"class": cls_attr(_THEAD_CLASS, props.get("cls_thead", None))},
+            create_element("tr", {}, *header_children),
+        )
+        tbody = create_element(
+            "tbody",
+            {"class": cls_attr(_TBODY_CLASS, props.get("cls_tbody", None))},
+            repeat(rows_computed, _make_row),
+        )
+        return create_element(
+            "table",
+            {"class": cls_attr(_TABLE_CLASS, props.get("cls_table", None))},
+            thead,
+            tbody,
+        )
+
+    loading_case = use_computed(lambda: _is_loading())
+    error_case = use_computed(lambda: _error_value() is not None)
+    empty_case = use_computed(
+        lambda: not _is_loading() and _error_value() is None and len(filtered_computed.value) == 0
+    )
+    fetching_case = use_computed(lambda: _is_fetching())
+    stale_case = use_computed(lambda: _is_stale())
+
+    def _make_updating_status() -> Any:
+        """Build the background-fetch status indicator."""
+        return create_element(
+            "span",
+            {"role": "status", "class": cls_attr(_STATUS_CLASS, None)},
+            "Updating…",
+        )
+
+    def _make_stale_status() -> Any:
+        """Build the stale-data status indicator."""
+        return create_element(
+            "span",
+            {"role": "status", "class": cls_attr(_STATUS_CLASS, None)},
+            "Stale data",
+        )
+
+    root_children: list[Any] = []
+
+    if _to_bool(props.get("filterable", False)) or _to_bool(props.get("exportable", False)):
+        toolbar_children: list[Any] = []
+        if _to_bool(props.get("filterable", False)):
+            filter_attrs: dict[str, Any] = {
+                "type": "search",
+                "name": "filter",
+                "aria-label": "Filter rows",
+                "placeholder": "Filter",
+                "value": use_computed(lambda: _effective_filter_query()),
+                "class": cls_attr(_FILTER_CLASS, None),
+                event("input"): lambda ev: _apply_filter_from_event(ev),
+                event("change"): lambda ev: _apply_filter_from_event(ev),
+            }
+            toolbar_children.append(create_element("input", filter_attrs))
+        if _to_bool(props.get("exportable", False)):
+            export_attrs: dict[str, Any] = {
+                "type": "button",
+                "class": cls_attr(_EXPORT_CLASS, None),
+                event("click"): lambda ev: _on_export(ev),
+            }
+            toolbar_children.append(create_element("button", export_attrs, "Export"))
+        root_children.append(
+            create_element(
+                "div",
+                {"class": cls_attr(_TOOLBAR_CLASS, props.get("cls_toolbar", None))},
+                *toolbar_children,
+            )
+        )
+
+    root_children.append(
+        switch(
+            {"case": fetching_case, "generator": _make_updating_status},
+            {"case": stale_case, "generator": _make_stale_status},
+        )
+    )
+    root_children.append(
+        switch(
+            {"case": loading_case, "generator": _make_loading},
+            {"case": error_case, "generator": _make_error},
+            {"case": empty_case, "generator": _make_empty},
+            default=_make_table,
+        )
+    )
+
+    if _unwrap(props.get("page_size"), None) is not None:
+        pagination_props: dict[str, Any] = {
+            "page": page_source,
+            "total_pages": total_pages_computed,
+            "on_page_change": _on_footer_page_change,
+        }
+        pagination_key_map = {
+            "cls": "pagination_cls",
+            "cls_list": "pagination_cls_list",
+            "cls_item": "pagination_cls_item",
+            "cls_button": "pagination_cls_button",
+            "cls_prev": "pagination_cls_prev",
+            "cls_next": "pagination_cls_next",
+            "cls_ellipsis": "pagination_cls_ellipsis",
+        }
+        for pagination_prop, internal_key in pagination_key_map.items():
+            if any_props.get(internal_key) is not None:
+                pagination_props[pagination_prop] = any_props[internal_key]
+        footer = create_element(
+            "div",
+            {"class": cls_attr(_FOOTER_CLASS, props.get("cls_footer", None))},
+            HeadlessPagination(cast("Any", pagination_props)),
+        )
+        root_children.append(footer)
+
+    root_attrs: dict[str, Any] = {
+        "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
+        "aria-busy": use_computed(lambda: "true" if (_is_loading() or _is_fetching()) else False),
+        "data-fetching": use_computed(lambda: "true" if _is_fetching() else False),
+        "data-stale": use_computed(lambda: "true" if _is_stale() else False),
+    }
+    return create_element("div", root_attrs, *root_children)

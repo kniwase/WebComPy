@@ -1879,4 +1879,314 @@
       transition: none;
     }
   }
+
+  .webcompy-data-table {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 100%;
+    color: var(--color-fg);
+  }
+
+  .webcompy-data-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .webcompy-data-table-filter {
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    min-width: 12rem;
+  }
+
+  .webcompy-data-table-filter:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-data-table-export {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-data-table-export:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-data-table-export:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-data-table-status {
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-data-table[data-fetching="true"] .webcompy-data-table-table {
+    opacity: 0.7;
+  }
+
+  .webcompy-data-table[data-stale="true"] .webcompy-data-table-table {
+    opacity: 0.85;
+  }
+
+  .webcompy-data-table-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    transition: opacity 120ms ease;
+  }
+
+  .webcompy-data-table-thead {
+    background-color: var(--color-bg-elevated);
+  }
+
+  .webcompy-data-table-header {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-align: left;
+    color: var(--color-fg);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .webcompy-data-table-header-button {
+    appearance: none;
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-weight: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .webcompy-data-table-header-button:hover {
+    color: var(--color-accent);
+  }
+
+  .webcompy-data-table-header-button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  .webcompy-data-table-header[aria-sort="ascending"],
+  .webcompy-data-table-header[aria-sort="descending"] {
+    color: var(--color-accent);
+  }
+
+  .webcompy-data-table-row {
+    transition: background-color 120ms ease;
+  }
+
+  .webcompy-data-table-row:hover {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-data-table-row[data-selected="true"] {
+    background-color: var(--color-bg-active, var(--color-bg-hover));
+  }
+
+  .webcompy-data-table-cell {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-fg);
+    border-bottom: 1px solid var(--color-border-muted);
+    vertical-align: middle;
+  }
+
+  .webcompy-data-table-cell input[type="checkbox"] {
+    accent-color: var(--color-accent);
+    width: var(--space-4);
+    height: var(--space-4);
+    cursor: pointer;
+  }
+
+  .webcompy-data-table-cell[data-align="right"] {
+    text-align: right;
+  }
+
+  .webcompy-data-table-cell[data-align="center"] {
+    text-align: center;
+  }
+
+  .webcompy-data-table-tbody .webcompy-data-table-row:last-child .webcompy-data-table-cell {
+    border-bottom: none;
+  }
+
+  .webcompy-data-table-footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .webcompy-data-table-empty,
+  .webcompy-data-table-loading,
+  .webcompy-data-table-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .webcompy-data-table-error {
+    color: var(--color-danger, var(--color-fg));
+    border-color: var(--color-danger-border, var(--color-border));
+  }
+
+  .webcompy-data-table-retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-data-table-retry:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-data-table-retry:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-pagination {
+    display: block;
+    color: var(--color-fg);
+  }
+
+  .webcompy-pagination-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .webcompy-pagination-item {
+    display: inline-flex;
+  }
+
+  .webcompy-pagination-button,
+  .webcompy-pagination-prev,
+  .webcompy-pagination-next {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-height-md);
+    height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-pagination-button:hover:not(:disabled),
+  .webcompy-pagination-prev:hover:not(:disabled),
+  .webcompy-pagination-next:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-pagination-button:focus-visible,
+  .webcompy-pagination-prev:focus-visible,
+  .webcompy-pagination-next:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-pagination-button[aria-current="page"] {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  .webcompy-pagination-button:disabled,
+  .webcompy-pagination-prev:disabled,
+  .webcompy-pagination-next:disabled,
+  .webcompy-pagination-button[aria-disabled="true"],
+  .webcompy-pagination-prev[aria-disabled="true"],
+  .webcompy-pagination-next[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-pagination-ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-height-md);
+    height: var(--control-height-md);
+    padding: 0 var(--space-2);
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg-muted);
+    user-select: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-data-table-export,
+    .webcompy-data-table-table,
+    .webcompy-data-table-row,
+    .webcompy-data-table-retry,
+    .webcompy-pagination-button,
+    .webcompy-pagination-prev,
+    .webcompy-pagination-next {
+      transition: none;
+    }
+  }
 }

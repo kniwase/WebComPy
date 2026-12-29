@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._color_input import ColorInput, ColorInputProps
     from webcompy.ui.headless._container import Container
     from webcompy.ui.headless._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.headless._data_table import ColumnConfig, DataTable, DataTableProps
     from webcompy.ui.headless._date_input import DateInput, DateInputProps
     from webcompy.ui.headless._date_range_input import DateRangeInput, DateRangeInputProps
     from webcompy.ui.headless._divider import Divider
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
+    from webcompy.ui.headless._pagination import Pagination, PaginationProps
     from webcompy.ui.headless._parameter_form import ParameterForm, ParameterFormController, ParameterFormProps
     from webcompy.ui.headless._popover import Popover, PopoverProps
     from webcompy.ui.headless._progress import Progress
@@ -77,9 +79,12 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Collapse": ("._collapse", "Collapse"),
     "ColorInput": ("._color_input", "ColorInput"),
     "ColorInputProps": ("._color_input", "ColorInputProps"),
+    "ColumnConfig": ("._data_table", "ColumnConfig"),
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DataTable": ("._data_table", "DataTable"),
+    "DataTableProps": ("._data_table", "DataTableProps"),
     "DateInput": ("._date_input", "DateInput"),
     "DateInputProps": ("._date_input", "DateInputProps"),
     "DateRangeInput": ("._date_range_input", "DateRangeInput"),
@@ -106,6 +111,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
+    "Pagination": ("._pagination", "Pagination"),
+    "PaginationProps": ("._pagination", "PaginationProps"),
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
@@ -171,9 +178,12 @@ __all__ = [
     "Collapse",
     "ColorInput",
     "ColorInputProps",
+    "ColumnConfig",
     "Container",
     "CopyButton",
     "CopyButtonProps",
+    "DataTable",
+    "DataTableProps",
     "DateInput",
     "DateInputProps",
     "DateRangeInput",
@@ -200,6 +210,8 @@ __all__ = [
     "Modal",
     "NumberInput",
     "NumberInputProps",
+    "Pagination",
+    "PaginationProps",
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
