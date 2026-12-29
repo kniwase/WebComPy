@@ -1355,3 +1355,34 @@ class TestClsAndThreeNamespaceParity:
             _set_row_selected(body, 0, True)
             assert row.getAttribute("aria-selected") is None
             assert row.getAttribute("data-selected") == "true"
+
+    def test_controlled_filter_resets_page_and_selection_once(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import DataTable
+
+        rows = [{"id": str(i), "name": f"Row {i}"} for i in range(6)]
+        filter_sig = Signal("")
+        page_sig = Signal(2)
+        selection_calls: list[list[Any]] = []
+        with _render(
+            _element(
+                DataTable,
+                {
+                    "data": rows,
+                    "row_key": "id",
+                    "filterable": True,
+                    "filter_query": filter_sig,
+                    "page_size": 2,
+                    "page": page_sig,
+                    "selectable": "multiple",
+                    "on_selection_change": lambda keys: selection_calls.append(list(keys)),
+                },
+            )
+        ) as result:
+            body = result.body_node
+            _set_row_selected(body, 0, True)
+            selection_calls.clear()
+            _type_filter(body, "Row 0")
+            assert filter_sig.value == "Row 0"
+            assert page_sig.value == 1
+            assert selection_calls == [[]]

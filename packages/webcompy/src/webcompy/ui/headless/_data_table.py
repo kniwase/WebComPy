@@ -919,6 +919,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         if external_filter_signal is not None:
             with contextlib.suppress(Exception):
                 external_filter_signal.value = new_query
+            return
         internal_filter.value = new_query
         _set_effective_page(1)
         _reset_selection()

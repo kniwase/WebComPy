@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
+
 
 def _wrap_dom_parent(dom_root: Any) -> Any:
     return type(
@@ -23,6 +25,7 @@ def _wrap_dom_parent(dom_root: Any) -> Any:
     )()
 
 
+@pytest.mark.spec("TEST-UIDATA-005")
 async def test_stat_sparkline_uses_svg_namespace_on_csr_and_reactive_updates(app, dom_root) -> None:
     import contextlib
 
