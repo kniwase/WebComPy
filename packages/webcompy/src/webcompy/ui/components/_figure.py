@@ -7,6 +7,9 @@ from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
 from webcompy.signal._base import SignalBase
+from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._figure import Figure as HeadlessFigure
+from webcompy.ui.headless._figure import FigureProps as HeadlessFigureProps
 
 __all__ = ["Figure", "FigureProps", "ThemedFigureProps"]
 
@@ -39,14 +42,50 @@ FigureProps = ThemedFigureProps
 def Figure(context: ComponentContext[ThemedFigureProps]) -> Any:
     """Render a themed image from bytes or a URL inside a figure element.
 
+    Composes the headless ``Figure`` with the ``webcompy-figure``
+    class family placed before any user ``cls`` or ``cls_*`` values.
+    Image rendering, blob URL lifecycle, loading overlay, zoom
+    modal, and downloads follow the headless component contract.
+    The ``caption`` slot is forwarded to the headless component.
+    Legacy ``class_name``/``class_*`` props raise ``TypeError``.
+
     Args:
-        context: Component context carrying the figure props.
+        context: Component context carrying the figure props and the
+            optional ``caption`` slot.
 
     Returns:
         The rendered themed figure element.
 
-    Raises:
-        NotImplementedError: Always, because rendering is not yet implemented.
-
     """
-    raise NotImplementedError("stub")
+    props = context.props or {}
+    reject_legacy_class_props(props)
+    headless_props: HeadlessFigureProps = {
+        "cls": cls_attr("webcompy-figure", props.get("cls", None)),
+        "cls_img": cls_attr("webcompy-figure-img", props.get("cls_img", None)),
+        "cls_caption": cls_attr("webcompy-figure-caption", props.get("cls_caption", None)),
+        "cls_overlay": cls_attr("webcompy-figure-overlay", props.get("cls_overlay", None)),
+        "cls_actions": cls_attr("webcompy-figure-actions", props.get("cls_actions", None)),
+        "cls_modal": cls_attr("webcompy-modal webcompy-figure-modal", props.get("cls_modal", None)),
+        "cls_modal_backdrop": cls_attr("webcompy-modal-backdrop", props.get("cls_modal_backdrop", None)),
+        "cls_modal_panel": cls_attr("webcompy-modal-panel", props.get("cls_modal_panel", None)),
+    }
+    if "src" in props:
+        headless_props["src"] = props["src"]
+    if "alt" in props:
+        headless_props["alt"] = props["alt"]
+    if "mime_type" in props:
+        headless_props["mime_type"] = props["mime_type"]
+    if "caption" in props:
+        headless_props["caption"] = props["caption"]
+    if "loading" in props:
+        headless_props["loading"] = props["loading"]
+    if "zoomable" in props:
+        headless_props["zoomable"] = props["zoomable"]
+    if "downloadable" in props:
+        headless_props["downloadable"] = props["downloadable"]
+    if "filename" in props:
+        headless_props["filename"] = props["filename"]
+    caption_content = context.slots("caption", fallback=lambda: None)
+    if caption_content is not None:
+        return HeadlessFigure(headless_props, slots={"caption": lambda c=caption_content: c})
+    return HeadlessFigure(headless_props)

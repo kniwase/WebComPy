@@ -230,7 +230,12 @@ class TestMarkdownReactiveRendering:
                 heading = result.query_selector("h2")
                 assert heading is not None
                 assert heading.getAttribute("id")
-                assert "x = 1" in result.to_html()
+                code_node = result.query_selector("code")
+                assert code_node is not None
+                assert "x = 1" in (code_node.textContent or "")
+                pre_node = result.query_selector("pre")
+                assert pre_node is not None
+                assert "code-block" in _classes(pre_node)
 
 
 @pytest.mark.spec("TEST-UISCI-004")
