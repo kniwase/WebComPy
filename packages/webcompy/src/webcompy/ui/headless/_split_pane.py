@@ -340,6 +340,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
     dragging = [False]
     drag_start = [(0.0, 0.0)]
     drag_start_ratio = [0.5]
+    drag_rect: list[tuple[float, float, float, float] | None] = [None]
     last_coord: list[tuple[float, float] | None] = [None]
     doc_cleanups: list[Callable[[], None]] = []
 
@@ -353,6 +354,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
     def _on_destroy() -> None:
         """End any active drag and drop signal subscriptions."""
         dragging[0] = False
+        drag_rect[0] = None
         _cleanup_drag_listeners()
         for consumer in consumers:
             with contextlib.suppress(Exception):
@@ -389,6 +391,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         dragging[0] = True
         drag_start[0] = _event_coord(event_obj)
         drag_start_ratio[0] = _current_ratio()
+        drag_rect[0] = _container_rect(event_obj)
         last_coord[0] = None
         try:
             dom = inject(DOM_PORT_KEY, default=None)
@@ -413,7 +416,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         if last_coord[0] == coord:
             return
         last_coord[0] = coord
-        rect = _container_rect(event_obj)
+        rect = drag_rect[0]
         if rect is None:
             return
         start_x, start_y = drag_start[0]
@@ -434,6 +437,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         if _already_handled(event_obj) or not dragging[0]:
             return
         dragging[0] = False
+        drag_rect[0] = None
         last_coord[0] = None
         _cleanup_drag_listeners()
 

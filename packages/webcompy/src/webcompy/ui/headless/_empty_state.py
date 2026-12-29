@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ClassValue
+from webcompy.elements import ClassValue, switch
 from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
@@ -87,7 +87,9 @@ def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any:
     render their content when supplied; the ``title`` and
     ``description`` props act as fallbacks for the matching slots, and
     a supplied slot overrides its prop. A region element renders only
-    when its slot or fallback prop supplies content. Legacy
+    when its slot or fallback prop supplies content; a signal
+    ``title`` or ``description`` region appears and disappears
+    reactively as its text becomes non-empty or empty. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
@@ -124,7 +126,23 @@ def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any:
             continue
         if name in ("title", "description"):
             raw = props.get(name)
-            if raw is not None and _unwrap(raw, None) is not None:
+            if isinstance(raw, SignalBase):
+
+                def _make_text_region(
+                    r: Any = raw,
+                    region_class: str = framework_class,
+                    region_cls: ClassValue = part_cls,
+                ) -> Any:
+                    """Build the text region for the current signal value."""
+                    return create_element(
+                        "div",
+                        {"class": cls_attr(region_class, region_cls)},
+                        use_computed(lambda value=r: _read_text(value)),
+                    )
+
+                has_text = use_computed(lambda r=raw: _read_text(r) != "")
+                children.append(switch({"case": has_text, "generator": _make_text_region}))
+            elif raw is not None and _unwrap(raw, None) is not None:
                 children.append(
                     create_element(
                         "div",

@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import ClassValue, repeat
+from webcompy.elements import ClassValue, repeat, switch
 from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, CLIPBOARD_PORT_KEY
 from webcompy.signal import use_computed
@@ -151,7 +151,8 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
     When ``copyable`` is set, each item gains a copy button writing the
     stringified value through the DI clipboard port scheduled on the
     async scheduler port; failures never surface as unhandled task
-    exceptions. When ``items`` is a signal, adding, removing, or
+    exceptions. A signal ``copyable`` shows and hides the copy
+    buttons reactively. When ``items`` is a signal, adding, removing, or
     updating entries re-renders the definition list reactively, and a
     signal ``layout`` updates ``data-layout`` reactively. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
@@ -169,7 +170,7 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
     reject_legacy_class_props(props)
 
     pairs_computed = use_computed(lambda: _normalize_items(props.get("items")))
-    copyable = bool(_unwrap(props.get("copyable", False), False))
+    copyable_computed = use_computed(lambda: bool(_unwrap(props.get("copyable", False), False)))
 
     def _make_copy_handler(text: str) -> Callable[[Any], None]:
         """Build the click handler copying one fixed string.
@@ -205,20 +206,22 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
                 value_text,
             ),
         ]
-        if copyable:
+
+        def _make_copy_button() -> Any:
+            """Build the copy button for this item."""
             copy_attrs: dict[str, Any] = {
                 "type": "button",
                 "aria-label": f"Copy {key_text}" if key_text else "Copy",
                 "class": cls_attr(_COPY_CLASS, props.get("cls_copy", None)),
                 event("click"): _make_copy_handler(value_text),
             }
-            item_children.append(
-                create_element(
-                    "button",
-                    copy_attrs,
-                    create_element("span", {"aria-hidden": "true"}, "Copy"),
-                )
+            return create_element(
+                "button",
+                copy_attrs,
+                create_element("span", {"aria-hidden": "true"}, "Copy"),
             )
+
+        item_children.append(switch({"case": copyable_computed, "generator": _make_copy_button}))
         return create_element(
             "div",
             {"class": cls_attr(_ITEM_CLASS, props.get("cls_item", None))},

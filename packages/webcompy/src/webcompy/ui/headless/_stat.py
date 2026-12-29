@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import Any, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ClassValue
+from webcompy.elements import ClassValue, switch
 from webcompy.elements.raw import create_element
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
@@ -24,7 +24,7 @@ class StatProps(TypedDict, total=False):
     delta: int | float | SignalBase[Any]
     delta_label: str | SignalBase[Any]
     inverse: bool | SignalBase[bool]
-    sparkline: Sequence[int | float]
+    sparkline: Sequence[int | float] | SignalBase[Any]
     cls: ClassValue
     cls_label: ClassValue
     cls_value: ClassValue
@@ -193,8 +193,9 @@ def Stat(context: ComponentContext[StatProps]) -> Any:
     A zero ``delta`` renders with neutral trend polarity, ``inverse``
     inverts the polarity of non-zero deltas, and the ``sparkline``
     series renders as a pure-SVG polyline normalized to ``[0, 100]``
-    (omitted entirely when empty, with constant series on the
-    ``y=50`` midline). A missing ``delta`` omits the trend badge.
+    (omitted entirely when empty, including when a signal series
+    later becomes empty, with constant series on the ``y=50``
+    midline). A missing ``delta`` omits the trend badge.
     Non-finite numeric samples are dropped from the sparkline and a
     non-finite delta renders with neutral polarity. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
@@ -255,18 +256,30 @@ def Stat(context: ComponentContext[StatProps]) -> Any:
 
     sparkline_is_signal = isinstance(sparkline_raw, SignalBase)
     initial_points = _sparkline_points(_unwrap(sparkline_raw, None))
-    if initial_points is not None or sparkline_is_signal:
-        if sparkline_is_signal:
-            points_attr: Any = use_computed(lambda: _sparkline_points(_unwrap(sparkline_raw, None)) or "")
-        else:
-            points_attr = initial_points
-        svg_attrs: dict[str, Any] = {
+    if sparkline_is_signal:
+        points_attr: Any = use_computed(lambda: _sparkline_points(_unwrap(sparkline_raw, None)) or "")
+        has_points = use_computed(lambda: bool(points_attr.value))
+
+        def _make_sparkline() -> Any:
+            """Build the sparkline SVG for the current signal series."""
+            svg_attrs: dict[str, Any] = {
+                "aria-hidden": "true",
+                "viewBox": "0 0 100 100",
+                "preserveAspectRatio": "none",
+                "class": cls_attr(_SPARKLINE_CLASS, props.get("cls_sparkline", None)),
+            }
+            polyline = create_element(cast("Any", "polyline"), {"fill": "none", "points": points_attr})
+            return create_element("svg", svg_attrs, polyline)
+
+        children.append(switch({"case": has_points, "generator": _make_sparkline}))
+    elif initial_points is not None:
+        svg_attrs = {
             "aria-hidden": "true",
             "viewBox": "0 0 100 100",
             "preserveAspectRatio": "none",
             "class": cls_attr(_SPARKLINE_CLASS, props.get("cls_sparkline", None)),
         }
-        polyline = create_element(cast("Any", "polyline"), {"fill": "none", "points": points_attr})
+        polyline = create_element(cast("Any", "polyline"), {"fill": "none", "points": initial_points})
         children.append(create_element("svg", svg_attrs, polyline))
 
     return create_element(

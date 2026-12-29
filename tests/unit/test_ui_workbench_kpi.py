@@ -11,7 +11,7 @@ import pytest
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di._scope import DIScope
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, CLIPBOARD_PORT_KEY
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, CLIPBOARD_PORT_KEY, DOM_PORT_KEY
 from webcompy_server.ports import VirtualDOMEvent
 from webcompy_testing import FakeClipboardPort, TestRenderer, run_sync
 
@@ -305,6 +305,47 @@ class TestSplitPane:
             assert changes and changes[-1] == pytest.approx(0.75)
             _dispatch(handle, "pointerup", clientX=0, clientY=45, pointerId=1)
 
+    def test_pointer_drag_tracks_container_rect_when_move_targets_nested_child(self) -> None:
+        from webcompy.ui.headless import SplitPane
+
+        changes: list[float] = []
+        props = {
+            "orientation": "horizontal",
+            "ratio": 0.5,
+            "min_ratio": 0.1,
+            "max_ratio": 0.9,
+            "on_change": changes.append,
+        }
+        slots = {"first": lambda: "Left pane", "second": lambda: "Right pane"}
+        with _render(_element(SplitPane, props, slots)) as result:
+            body = result.body_node
+            handle = _separator(body)
+            container = handle.parentNode
+            container_rect = SimpleNamespace(width=200, height=200, left=0, top=0, right=200, bottom=200, x=0, y=0)
+            container.getBoundingClientRect = lambda: container_rect
+            container.clientWidth = 200
+            container.clientHeight = 200
+            wrapper_rect = SimpleNamespace(width=10, height=10, left=0, top=0, right=10, bottom=10, x=0, y=0)
+            nested_parent = SimpleNamespace(
+                getBoundingClientRect=lambda: wrapper_rect,
+                clientWidth=10,
+                clientHeight=10,
+            )
+            nested_child = SimpleNamespace(
+                parentNode=nested_parent,
+                getBoundingClientRect=lambda: wrapper_rect,
+                clientWidth=10,
+                clientHeight=10,
+            )
+
+            _dispatch(handle, "pointerdown", clientX=100, clientY=0, pointerId=1)
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom_port is not None
+            dom_port.dispatch_document_event("pointermove", {"target": nested_child, "clientX": 120, "clientY": 0})
+            assert _aria_value(handle, "aria-valuenow") == pytest.approx(60)
+            assert changes and changes[-1] == pytest.approx(0.6)
+            _dispatch(handle, "pointerup", clientX=120, clientY=0, pointerId=1)
+
     @pytest.mark.parametrize(
         ("overrides", "match"),
         [
@@ -410,6 +451,19 @@ class TestStat:
         with _render(_element(Stat, {"label": "Revenue", "value": 0})) as result:
             assert _find_all_tag(result.body_node, "svg") == []
 
+    def test_signal_sparkline_becoming_empty_omits_svg(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import Stat
+
+        sparkline_sig: Signal[Any] = Signal([60, 50, 42])
+        props = {"label": "Revenue", "value": 42, "sparkline": sparkline_sig}
+        with _render(_element(Stat, props)) as result:
+            assert _find_all_tag(result.body_node, "svg")
+            sparkline_sig.value = []
+            assert _find_all_tag(result.body_node, "svg") == []
+            sparkline_sig.value = [10, 20]
+            assert _find_all_tag(result.body_node, "svg")
+
 
 @pytest.mark.spec("TEST-UIDATA-006")
 class TestKeyValue:
@@ -456,6 +510,19 @@ class TestKeyValue:
             _dispatch(buttons[0], "click")
             _drain(result)
             assert fake.written == ["42", "v2"]
+
+    def test_signal_copyable_shows_and_hides_copy_buttons(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import KeyValue
+
+        copyable_sig: Signal[bool] = Signal(False)
+        props = {"items": [("Model", "v2"), ("Seed", 42)], "copyable": copyable_sig}
+        with _render(_element(KeyValue, props)) as result:
+            assert _buttons(result.body_node) == []
+            copyable_sig.value = True
+            assert len(_buttons(result.body_node)) == 2
+            copyable_sig.value = False
+            assert _buttons(result.body_node) == []
 
     def test_copy_failure_produces_no_unhandled_task_exceptions(self) -> None:
         from webcompy.ui import KeyValue
@@ -512,6 +579,24 @@ class TestEmptyState:
             assert "Slot title" in html_text
             assert "Prop title" not in html_text
             assert "Prop description" in html_text
+
+    def test_signal_title_and_description_appear_from_none(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import EmptyState
+
+        title_sig: Signal[Any] = Signal(None)
+        description_sig: Signal[Any] = Signal(None)
+        props = {"title": title_sig, "description": description_sig}
+        with _render(_element(EmptyState, props)) as result:
+            html_text = result.to_html()
+            assert "Later title" not in html_text
+            assert "Later description" not in html_text
+            title_sig.value = "Later title"
+            assert "Later title" in result.to_html()
+            description_sig.value = "Later description"
+            assert "Later description" in result.to_html()
+            title_sig.value = None
+            assert "Later title" not in result.to_html()
 
 
 @pytest.mark.spec("TEST-UIDATA-007")
@@ -574,6 +659,33 @@ class TestChip:
             assert len(buttons) == 1
             accessible_name = buttons[0].getAttribute("aria-label") or (buttons[0].textContent or "")
             assert "Remove tag-a" in accessible_name
+
+    def test_signal_variant_and_removable_update_reactively(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import Chip
+
+        variant_sig: Signal[Any] = Signal("primary")
+        removable_sig: Signal[bool] = Signal(False)
+        props = {"label": "tag-a", "variant": variant_sig, "removable": removable_sig}
+        with _render(_element(Chip, props)) as result:
+            body = result.body_node
+            variants = _with_attr(body, "data-variant")
+            assert len(variants) == 1
+            assert variants[0].getAttribute("data-variant") == "primary"
+            assert _buttons(body) == []
+
+            variant_sig.value = "danger"
+            variants = _with_attr(body, "data-variant")
+            assert len(variants) == 1
+            assert variants[0].getAttribute("data-variant") == "danger"
+
+            variant_sig.value = None
+            assert _with_attr(body, "data-variant") == []
+
+            removable_sig.value = True
+            assert len(_buttons(body)) == 1
+            removable_sig.value = False
+            assert _buttons(body) == []
 
 
 class TestWorkbenchLegacyRejection:

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
-from webcompy.elements import ClassValue
+from webcompy.elements import ClassValue, switch
 from webcompy.elements.raw import create_element, event
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
@@ -83,7 +83,10 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
 
     The remove button renders when ``removable`` is set or an
     ``on_remove`` callback is provided; activating it invokes
-    ``on_remove`` once unless the chip is ``disabled``.
+    ``on_remove`` once unless the chip is ``disabled``. A signal
+    ``removable`` shows and hides the remove button reactively, and
+    a signal ``variant`` updates ``data-variant`` reactively (the
+    attribute is omitted while the variant is ``None``).
     ``remove_label`` supplies the remove button's ``aria-label`` and
     ``variant``, when given, is exposed as ``data-variant``. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
@@ -125,7 +128,8 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
         )
     ]
 
-    if _read_bool(removable_raw) or on_remove is not None:
+    def _make_remove_button() -> Any:
+        """Build the remove button element."""
         remove_attrs: dict[str, Any] = {
             "type": "button",
             "aria-label": use_computed(lambda: _read_text(remove_label_raw, "Remove") or "Remove"),
@@ -138,17 +142,25 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
         elif _disabled():
             remove_attrs["disabled"] = True
             remove_attrs["aria-disabled"] = "true"
-        children.append(
-            create_element(
-                "button",
-                remove_attrs,
-                create_element("span", {"aria-hidden": "true"}, "\u00d7"),
-            )
+        return create_element(
+            "button",
+            remove_attrs,
+            create_element("span", {"aria-hidden": "true"}, "\u00d7"),
         )
+
+    if isinstance(removable_raw, SignalBase) or on_remove is not None:
+        show_remove = use_computed(lambda: _read_bool(removable_raw) or on_remove is not None)
+        children.append(switch({"case": show_remove, "generator": _make_remove_button}))
+    elif _read_bool(removable_raw):
+        children.append(_make_remove_button())
 
     root_attrs: dict[str, Any] = {"class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None))}
     if variant_raw is not None:
-        variant_value = _unwrap(variant_raw, None)
-        if variant_value is not None:
-            root_attrs["data-variant"] = str(variant_value)
+
+        def _variant_value() -> Any:
+            """Return the current ``data-variant`` value or ``False`` to omit it."""
+            value = _unwrap(variant_raw, None)
+            return str(value) if value is not None else False
+
+        root_attrs["data-variant"] = use_computed(_variant_value)
     return create_element("span", root_attrs, *children)

@@ -1757,6 +1757,85 @@ class TestTooltip:
             assert len(tooltips) == 1
             assert tooltips[0].getAttribute("style") is None
 
+    def test_moving_between_trigger_descendants_keeps_tooltip_open(self, overlay_env):
+        from webcompy.ui.headless import Tooltip
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        sig = Signal(False)
+        changes = []
+
+        def _on_open_change(value):
+            changes.append(bool(value))
+            sig.value = bool(value)
+
+        @define_component(custom_element_name="test-tooltip-inside-related")
+        def Page(ctx):
+            return Tooltip(
+                {"content": "Helpful hint", "open": sig, "on_open_change": _on_open_change},
+                slots={
+                    "default": lambda: html.DIV({"id": "tooltip-outer"}, html.DIV({"id": "tooltip-inner"}, "Hover me"))
+                },
+            )
+
+        with TestRenderer.render(Page) as result:
+            trigger = _overlay_first_by_class_token(result._root_node, "webcompy-headless-tooltip-trigger")
+            assert trigger is not None
+            _overlay_dispatch(trigger, "mouseenter")
+            _overlay_flush(result)
+            assert sig.value is True
+            changes.clear()
+
+            inner = _find_all(result._root_node, lambda n: n.getAttribute("id") == "tooltip-inner")
+            assert len(inner) == 1
+
+            for event_type in ("mouseout", "focusout", "mouseover", "focusin"):
+                event = VirtualDOMEvent(event_type, bubbles=True, cancelable=True)
+                cast("Any", event).relatedTarget = inner[0]
+                trigger.dispatchEvent(event)
+                _overlay_flush(result)
+                assert sig.value is True
+                assert changes == []
+                assert len(_overlay_by_role(result.body_node, "tooltip")) == 1
+
+            outside = VirtualDOMEvent("mouseout", bubbles=True, cancelable=True)
+            cast("Any", outside).relatedTarget = None
+            trigger.dispatchEvent(outside)
+            _overlay_flush(result)
+            assert sig.value is False
+            assert changes == [False]
+
+    def test_plain_text_trigger_wrapper_is_focusable_but_button_trigger_is_not(self, overlay_env):
+        from webcompy.ui.headless import Tooltip
+
+        @define_component(custom_element_name="test-tooltip-plain-tabindex")
+        def PagePlain(ctx):
+            return Tooltip(
+                {"content": "Hint", "open": False},
+                slots={"default": lambda: "Hover me"},
+            )
+
+        with TestRenderer.render(PagePlain) as result:
+            trigger = _overlay_first_by_class_token(result._root_node, "webcompy-headless-tooltip-trigger")
+            assert trigger is not None
+            assert trigger.getAttribute("tabindex") == "0"
+
+        @define_component(custom_element_name="test-tooltip-button-tabindex")
+        def PageButton(ctx):
+            return Tooltip(
+                {"open": False},
+                slots={
+                    "trigger": lambda: html.BUTTON({"type": "button"}, "Hover me"),
+                    "default": lambda: "Hint",
+                },
+            )
+
+        with TestRenderer.render(PageButton) as result:
+            trigger = _overlay_first_by_class_token(result._root_node, "webcompy-headless-tooltip-trigger")
+            assert trigger is not None
+            assert trigger.getAttribute("tabindex") is None
+            buttons = _find_all(result._root_node, lambda n: n.nodeName == "BUTTON")
+            assert len(buttons) == 1
+
 
 class TestPopover:
     """Popover: role dialog, trigger toggle, outside click, placement, positioning."""
@@ -2068,6 +2147,69 @@ class TestPopover:
             panels = _overlay_by_role(result.body_node, "dialog")
             assert len(panels) == 1
             assert panels[0].getAttribute("style") is None
+
+    def test_all_close_paths_invoke_on_close_and_on_open_change(self, overlay_env):
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy.ui.headless import Popover
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+        from webcompy_testing._dom import FakeDOMNode
+
+        sig = Signal(False)
+        changes = []
+        closes = []
+
+        def _on_open_change(value):
+            changes.append(bool(value))
+            sig.value = bool(value)
+
+        def _on_close():
+            closes.append("close")
+            sig.value = False
+
+        @define_component(custom_element_name="test-popover-close-paths")
+        def Page(ctx):
+            return Popover(
+                {"open": sig, "on_close": _on_close, "on_open_change": _on_open_change, "aria_label": "Paths"},
+                slots={"trigger": lambda: "Toggle", "default": lambda: html.DIV({}, "Panel body")},
+            )
+
+        with TestRenderer.render(Page) as result:
+            trigger = _overlay_first_by_class_token(result._root_node, "webcompy-headless-popover-trigger")
+            assert trigger is not None
+            trigger.dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+            _overlay_flush(result)
+            assert sig.value is True
+            assert changes == [True]
+
+            trigger = _overlay_first_by_class_token(result._root_node, "webcompy-headless-popover-trigger")
+            assert trigger is not None
+            trigger.dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+            _overlay_flush(result)
+            assert sig.value is False
+            assert closes == ["close"]
+            assert changes == [True, False]
+
+            sig.value = True
+            _overlay_flush(result)
+            assert len(_overlay_by_role(result.body_node, "dialog")) == 1
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom_port is not None
+            outsider = FakeDOMNode("div")
+            outsider.setAttribute("id", "outside-popover-paths")
+            dom_port.dispatch_document_event("click", {"target": outsider})
+            _overlay_flush(result)
+            assert sig.value is False
+            assert closes == ["close", "close"]
+            assert changes == [True, False, False]
+
+            sig.value = True
+            _overlay_flush(result)
+            assert len(_overlay_by_role(result.body_node, "dialog")) == 1
+            dom_port.dispatch_document_event("keydown", {"key": "Escape"})
+            _overlay_flush(result)
+            assert sig.value is False
+            assert closes == ["close", "close", "close"]
+            assert changes == [True, False, False, False]
 
 
 class TestTooltipPopoverParity:

@@ -49,7 +49,13 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
     ``Transition`` as a non-modal ``role="dialog"`` element anchored
     to the trigger by default. Clicking the trigger toggles the
     panel (stopping propagation); a capture-phase outside click or
-    the Escape key closes it and returns focus to the trigger. While
+    the Escape key closes it and returns focus to the trigger. Every
+    close path (trigger toggle, outside click, and Escape) invokes
+    both ``on_close`` and ``on_open_change(False)`` when provided;
+    when neither callback is provided the component writes its
+    internal state or external signal directly, and with callbacks
+    the internal uncontrolled state is also closed while an external
+    signal remains the callback's responsibility. While
     open, the trigger carries ``aria-controls`` pointing at the
     panel; the attribute is omitted while closed. Listeners are
     registered only while open and removed on close or destroy.
@@ -122,6 +128,17 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
             with contextlib.suppress(Exception):
                 external_signal.value = bool(value)
 
+    def _request_close() -> None:
+        has_callback = on_close is not None or on_open_change is not None
+        if on_close is not None:
+            on_close()
+        if on_open_change is not None:
+            on_open_change(False)
+        if not has_callback:
+            _write_state(False)
+        elif internal is not None:
+            internal.value = False
+
     def _request_toggle() -> None:
         new_val = not _is_open()
         if new_val:
@@ -132,28 +149,7 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
             else:
                 _write_state(True)
         else:
-            if on_open_change is not None:
-                on_open_change(False)
-                if internal is not None:
-                    internal.value = False
-            elif on_close is not None:
-                on_close()
-                if internal is not None:
-                    internal.value = False
-            else:
-                _write_state(False)
-
-    def _request_close() -> None:
-        if on_close is not None:
-            on_close()
-            if internal is not None:
-                internal.value = False
-        elif on_open_change is not None:
-            on_open_change(False)
-            if internal is not None:
-                internal.value = False
-        else:
-            _write_state(False)
+            _request_close()
 
     cleanups: list[Callable[[], None]] = []
 

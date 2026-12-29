@@ -1463,7 +1463,7 @@ Key: `webcompy.ui.headless._chip:Chip` · Exports: `from webcompy.ui.headless im
 
 Render a tag label with an optional dismiss button.
 
-The remove button renders when `removable` is set or an `on_remove` callback is provided; activating it invokes `on_remove` once unless the chip is `disabled`. `remove_label` supplies the remove button's `aria-label` and `variant`, when given, is exposed as `data-variant`. Legacy `class_name`/`class_*` props raise `TypeError`.
+The remove button renders when `removable` is set or an `on_remove` callback is provided; activating it invokes `on_remove` once unless the chip is `disabled`. A signal `removable` shows and hides the remove button reactively, and a signal `variant` updates `data-variant` reactively (the attribute is omitted while the variant is `None`). `remove_label` supplies the remove button's `aria-label` and `variant`, when given, is exposed as `data-variant`. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -1634,7 +1634,7 @@ Key: `webcompy.ui.headless._data_table:DataTable` · Exports: `from webcompy.ui.
 
 Render tabular data through a filter, sort, paginate pipeline.
 
-`data` accepts a plain or signal sequence of mappings, dataclass instances, or `to_dict` objects, or a duck-typed reactive query result exposing `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and `refetch`; non-sequence data raises `TypeError`. Query states render loading, error (with a Retry button scheduling `refetch()` on the async scheduler port), and empty views, while fetching/stale flags surface as root indicators. Rows transform in filter, sort, paginate order; sortable headers cycle `aria-sort` ascending, descending, none; selection (keyed by `row_key`) resets whenever the filter query or page changes; and CSV export writes filtered and sorted rows through the client download helper. Legacy `class_name`/`class_*` props and rows with unsupported shapes raise `TypeError`.
+`data` accepts a plain or signal sequence of mappings, dataclass instances, or `to_dict` objects, or a duck-typed reactive query result exposing `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and `refetch`; non-sequence data raises `TypeError`. Query states render loading, error (with a Retry button scheduling `refetch()` on the async scheduler port), and empty views, while fetching/stale flags surface as root indicators. Rows transform in filter, sort, paginate order; sortable headers cycle `aria-sort` ascending, descending, none (the attribute is emitted only on sortable columns of a sortable table); inferred columns are the ordered union of keys across all rows. `filterable`, `exportable`, `sortable`, and the presence of `page_size` are structural props read once at setup, so toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, or footer pagination (the `page_size` value itself remains reactive). Selection (keyed by `row_key`) resets whenever the filter query or page changes; and CSV export writes filtered and sorted rows through the client download helper. Legacy `class_name`/`class_*` props and rows with unsupported shapes raise `TypeError`.
 
 **Args:**
 
@@ -1651,6 +1651,8 @@ class DataTableProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._data_table:DataTableProps` · Exports: `from webcompy.ui.headless import DataTableProps`
 
 Props accepted by the headless `DataTable` component.
+
+`filterable`, `exportable`, `sortable`, and the presence of `page_size` are structural props read once at setup; toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, or footer pagination.
 
 ### headless.DateInput
 
@@ -1814,7 +1816,7 @@ Key: `webcompy.ui.headless._empty_state:EmptyState` · Exports: `from webcompy.u
 
 Render an empty-state placeholder with icon, text, and action areas.
 
-The `icon`, `title`, `description`, and `action` slots render their content when supplied; the `title` and `description` props act as fallbacks for the matching slots, and a supplied slot overrides its prop. A region element renders only when its slot or fallback prop supplies content. Legacy `class_name`/`class_*` props raise `TypeError`.
+The `icon`, `title`, `description`, and `action` slots render their content when supplied; the `title` and `description` props act as fallbacks for the matching slots, and a supplied slot overrides its prop. A region element renders only when its slot or fallback prop supplies content; a signal `title` or `description` region appears and disappears reactively as its text becomes non-empty or empty. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -2026,7 +2028,7 @@ Key: `webcompy.ui.headless._key_value:KeyValue` · Exports: `from webcompy.ui.he
 
 Render key-value pairs inside a definition list.
 
-Items are supplied as an ordered mapping or a sequence of `(key, value)` pairs rendered as `<dt>`/`<dd>` elements in order, each pair wrapped in an item element carrying `cls_item`. When `copyable` is set, each item gains a copy button writing the stringified value through the DI clipboard port scheduled on the async scheduler port; failures never surface as unhandled task exceptions. When `items` is a signal, adding, removing, or updating entries re-renders the definition list reactively, and a signal `layout` updates `data-layout` reactively. Legacy `class_name`/`class_*` props raise `TypeError`.
+Items are supplied as an ordered mapping or a sequence of `(key, value)` pairs rendered as `<dt>`/`<dd>` elements in order, each pair wrapped in an item element carrying `cls_item`. When `copyable` is set, each item gains a copy button writing the stringified value through the DI clipboard port scheduled on the async scheduler port; failures never surface as unhandled task exceptions. A signal `copyable` shows and hides the copy buttons reactively. When `items` is a signal, adding, removing, or updating entries re-renders the definition list reactively, and a signal `layout` updates `data-layout` reactively. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -2226,7 +2228,7 @@ Key: `webcompy.ui.headless._popover:Popover` · Exports: `from webcompy.ui.headl
 
 Render a non-modal popover toggled by its trigger button.
 
-The trigger is a `button` with `aria-haspopup="dialog"`; the panel renders through `Teleport` to `body` wrapped in a `Transition` as a non-modal `role="dialog"` element anchored to the trigger by default. Clicking the trigger toggles the panel (stopping propagation); a capture-phase outside click or the Escape key closes it and returns focus to the trigger. While open, the trigger carries `aria-controls` pointing at the panel; the attribute is omitted while closed. Listeners are registered only while open and removed on close or destroy.
+The trigger is a `button` with `aria-haspopup="dialog"`; the panel renders through `Teleport` to `body` wrapped in a `Transition` as a non-modal `role="dialog"` element anchored to the trigger by default. Clicking the trigger toggles the panel (stopping propagation); a capture-phase outside click or the Escape key closes it and returns focus to the trigger. Every close path (trigger toggle, outside click, and Escape) invokes both `on_close` and `on_open_change(False)` when provided; when neither callback is provided the component writes its internal state or external signal directly, and with callbacks the internal uncontrolled state is also closed while an external signal remains the callback's responsibility. While open, the trigger carries `aria-controls` pointing at the panel; the attribute is omitted while closed. Listeners are registered only while open and removed on close or destroy.
 
 **Args:**
 
@@ -2545,7 +2547,7 @@ Key: `webcompy.ui.headless._stat:Stat` · Exports: `from webcompy.ui.headless im
 
 Render a KPI metric with an optional delta badge and sparkline.
 
-A zero `delta` renders with neutral trend polarity, `inverse` inverts the polarity of non-zero deltas, and the `sparkline` series renders as a pure-SVG polyline normalized to `[0, 100]` (omitted entirely when empty, with constant series on the `y=50` midline). A missing `delta` omits the trend badge. Non-finite numeric samples are dropped from the sparkline and a non-finite delta renders with neutral polarity. Legacy `class_name`/`class_*` props raise `TypeError`.
+A zero `delta` renders with neutral trend polarity, `inverse` inverts the polarity of non-zero deltas, and the `sparkline` series renders as a pure-SVG polyline normalized to `[0, 100]` (omitted entirely when empty, including when a signal series later becomes empty, with constant series on the `y=50` midline). A missing `delta` omits the trend badge. Non-finite numeric samples are dropped from the sparkline and a non-finite delta renders with neutral polarity. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -2700,7 +2702,7 @@ Key: `webcompy.ui.headless._tooltip:Tooltip` · Exports: `from webcompy.ui.headl
 
 Render a non-modal tooltip that opens on hover or focus.
 
-The trigger wraps the trigger content and the tooltip content renders through `Teleport` to `body` wrapped in a `Transition`, anchored to the trigger by default. While open, the trigger carries `aria-describedby` pointing at the tooltip element (`role="tooltip"`); the attribute is omitted while closed. Hover/focus opens the tooltip, leave/blur and the document Escape key close it, and a disabled tooltip never opens on hover or focus.
+The trigger wraps the trigger content and the tooltip content renders through `Teleport` to `body` wrapped in a `Transition`, anchored to the trigger by default. While open, the trigger carries `aria-describedby` pointing at the tooltip element (`role="tooltip"`); the attribute is omitted while closed. Hover/focus opens the tooltip, leave/blur and the document Escape key close it, and a disabled tooltip never opens on hover or focus. Trigger content should be focusable so keyboard and screen-reader users can reach it: a plain-text trigger receives `tabindex="0"` on the wrapper span, while content containing a focusable element (such as a button or link) leaves the wrapper unfocusable to avoid an extra tab stop and opens from the descendant's `focusin`. Movement between trigger descendants (a `relatedTarget` inside the trigger) does not close and reopen the tooltip.
 
 **Args:**
 

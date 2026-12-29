@@ -55,7 +55,13 @@ class ColumnConfig:
 
 
 class DataTableProps(TypedDict, total=False):
-    """Props accepted by the headless ``DataTable`` component."""
+    """Props accepted by the headless ``DataTable`` component.
+
+    ``filterable``, ``exportable``, ``sortable``, and the presence
+    of ``page_size`` are structural props read once at setup;
+    toggling them after mount does not add or remove the toolbar,
+    sort buttons, ``aria-sort`` attributes, or footer pagination.
+    """
 
     data: Any
     columns: Sequence[ColumnConfig]
@@ -373,7 +379,29 @@ def _event_checked_value(event_obj: Any) -> bool | None:
     return None
 
 
-def _derive_row_key(row_key: Any, row: Mapping[str, Any], index: int) -> Any:
+def _row_key_arity(row_key: Any) -> int:
+    """Return the cached positional arity of a callable ``row_key``.
+
+    Args:
+        row_key: Callable whose positional parameter count is read.
+
+    Returns:
+        The number of positional parameters (``2`` when the signature
+        cannot be inspected).
+
+    """
+    try:
+        parameters = [
+            param
+            for param in inspect.signature(row_key).parameters.values()
+            if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        return len(parameters)
+    except (TypeError, ValueError):
+        return 2
+
+
+def _derive_row_key(row_key: Any, row: Mapping[str, Any], index: int, arity: int | None = None) -> Any:
     """Derive the stable identity key for one normalized row.
 
     Args:
@@ -381,6 +409,8 @@ def _derive_row_key(row_key: Any, row: Mapping[str, Any], index: int) -> Any:
             or ``None`` to key by position.
         row: Normalized row mapping.
         index: Row position used as the fallback identity.
+        arity: Cached positional arity of a callable ``row_key``;
+            computed from the signature when omitted.
 
     Returns:
         The selection-ready (hashable) row key.
@@ -392,15 +422,7 @@ def _derive_row_key(row_key: Any, row: Mapping[str, Any], index: int) -> Any:
         return index
     if callable(row_key):
         result: Any = None
-        try:
-            parameters = [
-                param
-                for param in inspect.signature(row_key).parameters.values()
-                if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-            ]
-            positional = len(parameters)
-        except (TypeError, ValueError):
-            positional = 2
+        positional = arity if arity is not None else _row_key_arity(row_key)
         if positional >= 2:
             result = row_key(dict(row), index)
         elif positional == 1:
@@ -444,7 +466,15 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     Retry button scheduling ``refetch()`` on the async scheduler port),
     and empty views, while fetching/stale flags surface as root
     indicators. Rows transform in filter, sort, paginate order; sortable
-    headers cycle ``aria-sort`` ascending, descending, none; selection
+    headers cycle ``aria-sort`` ascending, descending, none (the
+    attribute is emitted only on sortable columns of a sortable
+    table); inferred columns are the ordered union of keys across
+    all rows. ``filterable``, ``exportable``, ``sortable``, and the
+    presence of ``page_size`` are structural props read once at
+    setup, so toggling them after mount does not add or remove the
+    toolbar, sort buttons, ``aria-sort`` attributes, or footer
+    pagination (the ``page_size`` value itself remains reactive).
+    Selection
     (keyed by ``row_key``) resets whenever the filter query or page
     changes; and CSV export writes filtered and sorted rows through the
     client download helper. Legacy ``class_name``/``class_*`` props and
@@ -465,6 +495,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     data_raw = props.get("data")
     columns_raw = props.get("columns")
     row_key_raw = props.get("row_key")
+    row_key_callable_arity = (
+        _row_key_arity(_unwrap(row_key_raw, None)) if callable(_unwrap(row_key_raw, None)) else None
+    )
     filter_query_raw = props.get("filter_query")
     on_selection_change = props.get("on_selection_change")
 
@@ -535,17 +568,17 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Return the validated, normalized row mappings."""
         return _normalize_rows(_resolved_data())
 
-    def _columns_now() -> list[ColumnConfig]:
-        """Return explicit columns or columns inferred from the first row."""
-        raw_columns = _unwrap(columns_raw, None)
+    def _columns_now(rows: list[dict[str, Any]], raw_columns: Any) -> list[ColumnConfig]:
+        """Return explicit columns or the ordered union of row keys."""
         if raw_columns is not None:
             if isinstance(raw_columns, (str, bytes)):
                 raise TypeError("columns must be a sequence of ColumnConfig values")
             return [_as_column_config(column) for column in raw_columns]
-        rows = _normalized_rows()
-        if not rows:
-            return []
-        return [ColumnConfig(key=str(key)) for key in rows[0]]
+        keys: dict[Any, None] = {}
+        for row in rows:
+            for key in row:
+                keys.setdefault(key, None)
+        return [ColumnConfig(key=str(key)) for key in keys]
 
     def _effective_filter_query() -> str:
         """Return the effective filter query text."""
@@ -664,10 +697,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     with contextlib.suppress(Exception):
         _register_before_destroy_chained(_destroy_consumers)
 
-    def _filtered_sorted() -> tuple[list[dict[str, Any]], list[ColumnConfig]]:
-        """Return rows after filtering then sorting, with their columns."""
-        rows = _normalized_rows()
-        columns = _columns_now()
+    def _filtered_sorted(rows: list[dict[str, Any]], columns: list[ColumnConfig]) -> list[dict[str, Any]]:
+        """Return rows after filtering then sorting."""
         query = _effective_filter_query().strip().lower()
         if query:
             filterable_keys = [column.key for column in columns if column.filterable]
@@ -686,7 +717,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 key=lambda row, key=sort_key: _sort_key_for_value(row.get(key)),
                 reverse=sort_dir == "descending",
             )
-        return filtered, columns
+        return filtered
 
     def _total_pages_for(row_count: int) -> int:
         """Return the page count for ``row_count`` filtered rows."""
@@ -701,9 +732,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Return the effective page clamped to the filtered row count."""
         return max(1, min(max(1, _total_pages_for(row_count)), _raw_page()))
 
-    def _page_items() -> list[dict[str, Any]]:
+    def _page_items(filtered: list[dict[str, Any]], columns: list[ColumnConfig]) -> list[dict[str, Any]]:
         """Return the paginated display items carrying row identity."""
-        filtered, columns = _filtered_sorted()
         selected = _effective_selection()
         size = _effective_page_size()
         if size is None:
@@ -717,7 +747,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         items: list[dict[str, Any]] = []
         for position, row in enumerate(page_rows):
             global_index = offset + position
-            key = _derive_row_key(row_key, row, global_index)
+            key = _derive_row_key(row_key, row, global_index, arity=row_key_callable_arity)
             items.append(
                 {
                     "row": row,
@@ -729,10 +759,58 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             )
         return items
 
-    columns_computed = use_computed(lambda: _columns_now())
-    filtered_computed = use_computed(lambda: _filtered_sorted()[0])
-    rows_computed = use_computed(lambda: _page_items())
-    total_pages_computed = use_computed(lambda: _total_pages_for(len(filtered_computed.value)))
+    _base_cache: list[tuple[Any, tuple[list[dict[str, Any]], list[ColumnConfig]]] | None] = [None]
+
+    def _seq_fingerprint(value: Any) -> Any:
+        """Return a cheap identity fingerprint for a sequence value."""
+        if value is None:
+            return ("none",)
+        if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+            return (
+                "seq",
+                id(value),
+                getattr(value, "version", None),
+                len(value),
+                tuple(id(item) for item in value),
+            )
+        return ("obj", id(value), getattr(value, "version", None))
+
+    def _rows_and_columns() -> tuple[list[dict[str, Any]], list[ColumnConfig]]:
+        """Return normalized rows and columns, extracting once per source change."""
+        data_value = _resolved_data()
+        raw_columns = _unwrap(columns_raw, None)
+        fingerprint = (_seq_fingerprint(data_value), _seq_fingerprint(raw_columns))
+        cached = _base_cache[0]
+        if cached is not None and cached[0] == fingerprint:
+            return cached[1]
+        rows = _normalize_rows(data_value)
+        result = (rows, _columns_now(rows, raw_columns))
+        _base_cache[0] = (fingerprint, result)
+        return result
+
+    def _derived_filtered() -> list[dict[str, Any]]:
+        """Return filtered and sorted rows derived from the shared base."""
+        rows, columns = _rows_and_columns()
+        return _filtered_sorted(rows, columns)
+
+    def _page_rows() -> list[dict[str, Any]]:
+        """Return paginated display items derived from the shared base."""
+        rows, columns = _rows_and_columns()
+        return _page_items(_filtered_sorted(rows, columns), columns)
+
+    columns_computed = use_computed(lambda: _rows_and_columns()[1])
+    filtered_computed = use_computed(_derived_filtered)
+    rows_computed = use_computed(_page_rows)
+
+    def _rows_by_key() -> dict[Any, dict[str, Any]]:
+        """Build the first-wins key-to-row map for the current page."""
+        by_key: dict[Any, dict[str, Any]] = {}
+        for item in rows_computed.value:
+            by_key.setdefault(_selection_key(item["key"]), item["row"])
+        return by_key
+
+    rows_by_key_computed = use_computed(_rows_by_key)
+    total_pages_computed = use_computed(lambda: _total_pages_for(len(_derived_filtered())))
 
     def _aria_sort_for(column: ColumnConfig) -> str:
         """Return the ``aria-sort`` value for one header column."""
@@ -838,8 +916,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     def _on_export(_event_obj: Any = None) -> None:
         """Export the filtered and sorted rows as RFC 4180 CSV text."""
-        columns = _columns_now()
-        rows, _cols = _filtered_sorted()
+        columns = columns_computed.value
+        rows = filtered_computed.value
         filename = str(_unwrap(props.get("export_filename"), "") or "data.csv")
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer, lineterminator="\r\n")
@@ -907,13 +985,15 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     def _make_header_cell(column: ColumnConfig) -> Any:
         """Build one ``th`` header cell for ``column``."""
         label = column.label or column.key
+        sortable_enabled = _to_bool(props.get("sortable", True), True) and column.sortable
         header_attrs: dict[str, Any] = {
             "scope": "col",
             "data-align": column.align,
-            "aria-sort": use_computed(lambda col=column: _aria_sort_for(col)),
             "class": cls_attr(_HEADER_CLASS, props.get("cls_header", None)),
         }
-        if _to_bool(props.get("sortable", True), True) and column.sortable:
+        if sortable_enabled:
+            header_attrs["aria-sort"] = use_computed(lambda col=column: _aria_sort_for(col))
+        if sortable_enabled:
 
             def _indicator(col: ColumnConfig = column) -> str:
                 """Return the sort-direction indicator glyph."""
@@ -940,9 +1020,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     def _current_cell_text(item_key: Any, column: ColumnConfig, fallback_row: dict[str, Any]) -> str:
         """Return the current formatted cell text for ``item_key`` and ``column``."""
-        for current_item in rows_computed.value:
-            if current_item["key"] == item_key:
-                return _format_cell(current_item["row"].get(column.key), column)
+        row = rows_by_key_computed.value.get(_selection_key(item_key))
+        if row is not None:
+            return _format_cell(row.get(column.key), column)
         return _format_cell(fallback_row.get(column.key), column)
 
     def _make_row(item: dict[str, Any], _key: Any) -> Any:
@@ -1021,9 +1101,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     loading_case = use_computed(lambda: _is_loading())
     error_case = use_computed(lambda: _error_value() is not None)
-    empty_case = use_computed(
-        lambda: not _is_loading() and _error_value() is None and len(filtered_computed.value) == 0
-    )
+    empty_case = use_computed(lambda: not _is_loading() and _error_value() is None and len(_derived_filtered()) == 0)
     fetching_case = use_computed(lambda: _is_fetching())
     stale_case = use_computed(lambda: _is_stale())
 

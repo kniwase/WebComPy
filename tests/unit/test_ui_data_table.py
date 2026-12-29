@@ -455,6 +455,41 @@ class TestDataTableRowNormalization:
             assert any("name" in h.lower() for h in headers)
             assert _row_cell_texts(result.body_node) == [["1", "Alice"]]
 
+    def test_inferred_columns_are_ordered_union_across_rows(self) -> None:
+        from webcompy.ui import DataTable
+
+        rows = [
+            {"id": 1, "name": "Alice"},
+            {"id": 2, "city": "Paris", "name": "Bob"},
+        ]
+        with _render(_element(DataTable, {"data": rows})) as result:
+            headers = [(h.textContent or "").strip() for h in _header_row(result.body_node)]
+            assert headers == ["id", "name", "city"]
+            assert _row_cell_texts(result.body_node) == [["1", "Alice", ""], ["2", "Bob", "Paris"]]
+
+    def test_rows_extracted_once_across_pipeline_recomputes(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        calls: list[int] = []
+
+        class _CountingRow:
+            def __init__(self, row_id: int, name: str) -> None:
+                self._id = row_id
+                self._name = name
+
+            def to_dict(self) -> dict[str, Any]:
+                calls.append(1)
+                return {"id": self._id, "name": self._name}
+
+        filter_sig: Signal[Any] = Signal("")
+        rows = [_CountingRow(1, "Alice"), _CountingRow(2, "Bob")]
+        props = {"data": rows, "filterable": True, "filter_query": filter_sig}
+        with _render(_element(DataTable, props)) as result:
+            assert len(calls) == 2
+            filter_sig.value = "ali"
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"]]
+            assert len(calls) == 2
+
     def test_dataclass_rows_shallow_extraction_with_uncopyable_lock(self) -> None:
         from webcompy.ui.headless import ColumnConfig, DataTable
 
@@ -670,6 +705,32 @@ class TestDataTablePipeline:
             assert (header.getAttribute("aria-sort") or "none") == "none"
             assert _aria_sort(body, "Name") == "none"
             assert _name_column(_row_cell_texts(body)) == ["Charlie", "Alice", "Bob"]
+
+    def test_aria_sort_emitted_only_on_sortable_columns(self) -> None:
+        from webcompy.ui.headless import ColumnConfig, DataTable
+
+        rows = [{"id": 1, "name": "Alice"}]
+        props = {
+            "data": rows,
+            "columns": [
+                ColumnConfig(key="id", label="Id", sortable=False),
+                ColumnConfig(key="name", label="Name"),
+            ],
+            "row_key": "id",
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            assert _header_by_label(body, "Id").getAttribute("aria-sort") is None
+            assert _header_by_label(body, "Name").getAttribute("aria-sort") == "none"
+
+        props_unsortable = {
+            "data": rows,
+            "columns": [ColumnConfig(key="name", label="Name")],
+            "row_key": "id",
+            "sortable": False,
+        }
+        with _render(_element(DataTable, props_unsortable)) as result:
+            assert _header_by_label(result.body_node, "Name").getAttribute("aria-sort") is None
 
     def test_row_key_reconciliation_preserves_selection_by_key_after_reorder(self) -> None:
         from webcompy.ui.headless import ColumnConfig, DataTable
