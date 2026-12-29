@@ -24,6 +24,9 @@ from webcompy.ui.headless._form_utils import (
     optional_text_attrs,
     resolve_bind_target,
 )
+from webcompy.ui.headless._form_utils import (
+    event_value as _event_value,
+)
 
 __all__ = ["ColorInput", "ColorInputProps"]
 
@@ -66,28 +69,6 @@ def _normalize_hex(value: Any) -> str | None:
     if not _HEX_RE.match(value):
         return None
     return value.lower()
-
-
-def _event_value(ev: Any) -> str:
-    """Read the typed text from an input event target.
-
-    Args:
-        ev: DOM event or event mapping carrying the input target.
-
-    Returns:
-        The target's current value as text, or an empty string.
-
-    """
-    target = ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
-    if target is None:
-        return ""
-    raw = getattr(target, "value", None)
-    if raw is None:
-        getter = getattr(target, "getAttribute", None)
-        if callable(getter):
-            with contextlib.suppress(Exception):
-                raw = getter("value")
-    return "" if raw is None else str(raw)
 
 
 @define_component(custom_element_name="headless-color-input")

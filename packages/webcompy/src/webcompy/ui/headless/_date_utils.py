@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 import re
 from typing import Any
@@ -83,28 +82,6 @@ def _event_target(ev: Any) -> Any:
 
     """
     return ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
-
-
-def _event_value(ev: Any) -> str:
-    """Read the typed text from an input event target.
-
-    Args:
-        ev: DOM event or event mapping carrying the input target.
-
-    Returns:
-        The target's current value as text, or an empty string.
-
-    """
-    target = _event_target(ev)
-    if target is None:
-        return ""
-    raw = getattr(target, "value", None)
-    if raw is None:
-        getter = getattr(target, "getAttribute", None)
-        if callable(getter):
-            with contextlib.suppress(Exception):
-                raw = getter("value")
-    return "" if raw is None else str(raw)
 
 
 def _is_bad_input(ev: Any) -> bool:

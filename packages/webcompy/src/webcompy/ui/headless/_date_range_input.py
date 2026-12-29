@@ -15,7 +15,7 @@ from webcompy.forms._field import Field
 from webcompy.signal import Signal, use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
-from webcompy.ui.headless._date_utils import _bound_date, _event_value, _is_bad_input, _parse_date
+from webcompy.ui.headless._date_utils import _bound_date, _is_bad_input, _parse_date
 from webcompy.ui.headless._form_utils import (
     ControlState,
     compose_attrs,
@@ -24,6 +24,9 @@ from webcompy.ui.headless._form_utils import (
     form_field_context,
     optional_text_attrs,
     resolve_bind_target,
+)
+from webcompy.ui.headless._form_utils import (
+    event_value as _event_value,
 )
 
 __all__ = ["DateRangeInput", "DateRangeInputProps"]

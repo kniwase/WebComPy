@@ -838,7 +838,6 @@ class TestParameterForm:
         parameter_form = _layer_component("ParameterForm", layer)
 
         setup = _parameter_form_setup(parameter_form)
-        # Rebuild props with class hooks layered over the staged setup props.
         committed_field = setup["committed_field"]
         committed_name = setup["committed_name"]
         calls = setup["calls"]

@@ -72,7 +72,7 @@ def SegmentedControl(context: ComponentContext[ThemedSegmentedControlProps]) -> 
     for key in ("id", "aria_label", "name"):
         if props.get(key):
             headless_props[key] = props[key]  # type: ignore[literal-required]
-    if props.get("disabled"):
+    if props.get("disabled") is not None:
         headless_props["disabled"] = props["disabled"]  # type: ignore[typeddict-item]
     if props.get("required"):
         headless_props["required"] = props["required"]  # type: ignore[typeddict-item]
