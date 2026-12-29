@@ -41,6 +41,7 @@ if TYPE_CHECKING:
         ParameterFormController,
         ParameterFormProps,
     )
+    from webcompy.ui.components._popover import Popover, PopoverProps
     from webcompy.ui.components._progress import Progress
     from webcompy.ui.components._radio import Radio, RadioGroup
     from webcompy.ui.components._segmented_control import SegmentedControl, SegmentedControlProps
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._textarea import Textarea
     from webcompy.ui.components._theme_switch import ThemeSwitch
     from webcompy.ui.components._toast import ToastHost
+    from webcompy.ui.components._tooltip import Tooltip, TooltipProps
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
@@ -100,6 +102,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
+    "Popover": ("._popover", "Popover"),
+    "PopoverProps": ("._popover", "PopoverProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
@@ -120,6 +124,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Textarea": ("._textarea", "Textarea"),
     "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
     "ToastHost": ("._toast", "ToastHost"),
+    "Tooltip": ("._tooltip", "Tooltip"),
+    "TooltipProps": ("._tooltip", "TooltipProps"),
 }
 
 
@@ -180,6 +186,8 @@ __all__ = [
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "Popover",
+    "PopoverProps",
     "Progress",
     "Radio",
     "RadioGroup",
@@ -200,4 +208,6 @@ __all__ = [
     "Textarea",
     "ThemeSwitch",
     "ToastHost",
+    "Tooltip",
+    "TooltipProps",
 ]

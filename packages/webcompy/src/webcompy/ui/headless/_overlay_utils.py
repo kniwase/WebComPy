@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
+from webcompy.aio._aio import resolve_async
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.ports._dom import DOMNode, DOMPort
@@ -412,3 +414,230 @@ def use_document_outside_click(
     remove = dom.add_document_event_listener("click", _on_click)
     _register_before_destroy_chained(remove)
     return remove
+
+
+def _rect_float(rect: Any, name: str) -> float:
+    try:
+        value = rect.get(name, 0.0) if isinstance(rect, Mapping) else getattr(rect, name, 0.0)
+        if value is None:
+            return 0.0
+        return float(value)
+    except Exception:
+        return 0.0
+
+
+def compute_anchor_style(rect: Any, *, placement: str = "bottom", align: str = "start") -> str:
+    """Compute the inline anchor style pinning an overlay to its trigger.
+
+    Args:
+        rect: Trigger bounding rectangle, either a mapping or an object
+            exposing ``top``/``bottom``/``left``/``right`` attributes.
+            Missing coordinates default to ``0.0``.
+        placement: Overlay placement relative to the trigger; one of
+            ``"bottom"``, ``"top"``, ``"left"``, or ``"right"``.
+        align: Edge alignment along the placement axis; ``"end"`` pins
+            the overlay's end edge, anything else pins the start edge.
+
+    Returns:
+        The inline ``style`` attribute value positioning the overlay.
+
+    """
+    top = _rect_float(rect, "top")
+    bottom = _rect_float(rect, "bottom")
+    left = _rect_float(rect, "left")
+    right = _rect_float(rect, "right")
+    if placement == "top":
+        if align == "end":
+            return f"bottom: calc(100vh - {top}px); right: calc(100vw - {right}px); left: auto; top: auto;"
+        return f"bottom: calc(100vh - {top}px); left: {left}px; right: auto; top: auto;"
+    if placement == "left":
+        if align == "end":
+            return f"right: calc(100vw - {left}px); bottom: calc(100vh - {bottom}px); left: auto; top: auto;"
+        return f"right: calc(100vw - {left}px); top: {top}px; left: auto; bottom: auto;"
+    if placement == "right":
+        if align == "end":
+            return f"left: {right}px; bottom: calc(100vh - {bottom}px); right: auto; top: auto;"
+        return f"left: {right}px; top: {top}px; right: auto; bottom: auto;"
+    if align == "end":
+        return f"top: {bottom}px; right: calc(100vw - {right}px); left: auto;"
+    return f"top: {bottom}px; left: {left}px; right: auto;"
+
+
+def _overlay_live_client() -> bool:
+    try:
+        from webcompy.elements.types._teleport import is_live_client as teleport_is_live_client
+
+        return bool(teleport_is_live_client())
+    except Exception:
+        pass
+    try:
+        from webcompy.utils._environment import is_live_client as utils_is_live_client
+
+        return bool(utils_is_live_client())
+    except Exception:
+        return False
+
+
+def setup_overlay_anchor(
+    *,
+    trigger_id: str,
+    target_id: str,
+    placement: str = "bottom",
+    align: str = "start",
+    positioning: str = "anchor",
+    is_open: Callable[[], bool],
+    get_trigger: Callable[[], Any] | None = None,
+    get_target: Callable[[], Any] | None = None,
+    is_destroyed: Callable[[], bool] | None = None,
+    dom: Any = None,
+    host: Any = None,
+) -> Callable[[], None]:
+    """Anchor an overlay target to its trigger while open.
+
+    Measures the trigger element (synchronously via
+    ``getBoundingClientRect()`` when available, otherwise through the
+    DOM port's asynchronous bounding-rect query) and writes the
+    computed inline anchor style onto the target element.
+    Re-measures on capture-phase document scroll, window resize, and
+    a macro task scheduled after setup so the style lands once the
+    target has mounted. Measuring is skipped while closed, after
+    destruction, when ``positioning`` is not ``"anchor"``, or outside
+    a live client render, so server-rendered output carries no inline
+    anchor style.
+
+    Args:
+        trigger_id: DOM id of the trigger element to measure.
+        target_id: DOM id of the overlay element receiving the style.
+        placement: Placement of the target relative to the trigger.
+        align: Edge alignment along the placement axis.
+        positioning: ``"anchor"`` enables anchoring; any other value
+            disables measuring and listener registration entirely.
+        is_open: Callable reporting whether the overlay is open.
+        get_trigger: Optional fallback trigger element resolver used
+            when the DOM port cannot resolve ``trigger_id``.
+        get_target: Optional fallback target element resolver used
+            when the DOM port cannot resolve ``target_id``.
+        is_destroyed: Optional callable reporting component teardown.
+        dom: Optional fallback DOM port used when no DI scope is
+            active at measure time.
+        host: Optional fallback host port used when no DI scope is
+            active at setup time.
+
+    Returns:
+        Cleanup function removing the scroll/resize listeners and
+        invalidating any pending asynchronous measurement.
+
+    """
+    cleanups: list[Callable[[], None]] = []
+    measure_seq: list[int] = [0]
+    active: list[bool] = [True]
+
+    def _is_destroyed() -> bool:
+        if not active[0]:
+            return True
+        if is_destroyed is not None:
+            try:
+                return bool(is_destroyed())
+            except Exception:
+                return False
+        return False
+
+    def _resolve_dom() -> Any:
+        return _resolve_port(DOM_PORT_KEY, dom)
+
+    def _resolve_host() -> Any:
+        return _resolve_port(HOST_PORT_KEY, host)
+
+    def _resolve_element(dom_port: Any, element_id: str, getter: Callable[[], Any] | None) -> Any:
+        element = None
+        if dom_port is not None:
+            try:
+                element = dom_port.get_element_by_id(element_id)
+            except Exception:
+                element = None
+        if element is None and getter is not None:
+            try:
+                element = getter()
+            except Exception:
+                element = None
+        return element
+
+    def _apply(dom_port: Any, rect: Any) -> None:
+        style = compute_anchor_style(rect, placement=placement, align=align)
+        element = _resolve_element(dom_port, target_id, get_target)
+        if element is not None and hasattr(element, "setAttribute"):
+            with contextlib.suppress(Exception):
+                element.setAttribute("style", style)
+
+    def _measure() -> None:
+        if positioning != "anchor" or _is_destroyed():
+            return
+        try:
+            if not is_open():
+                return
+        except Exception:
+            return
+        if not _overlay_live_client():
+            return
+        dom_port = _resolve_dom()
+        if dom_port is None:
+            return
+        trigger_el = _resolve_element(dom_port, trigger_id, get_trigger)
+        if trigger_el is None:
+            return
+        if hasattr(trigger_el, "getBoundingClientRect"):
+            try:
+                rect = trigger_el.getBoundingClientRect()
+            except Exception:
+                return
+            _apply(dom_port, rect)
+            return
+        if hasattr(dom_port, "query_bounding_client_rect"):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            measure_seq[0] += 1
+            seq = measure_seq[0]
+
+            def _on_rect(rect: Any) -> None:
+                if seq != measure_seq[0] or _is_destroyed() or rect is None:
+                    return
+                try:
+                    if not is_open():
+                        return
+                except Exception:
+                    return
+                _apply(dom_port, rect)
+                if hasattr(dom_port, "flush"):
+                    with contextlib.suppress(Exception):
+                        dom_port.flush()
+
+            resolve_async(dom_port.query_bounding_client_rect(trigger_el), on_done=_on_rect, on_error=lambda _e: None)
+
+    if positioning == "anchor":
+        _measure()
+        host_port = _resolve_host()
+        if host_port is not None:
+            with contextlib.suppress(Exception):
+                host_port.schedule_macro_task(_measure)
+            add_window_listener = getattr(host_port, "add_window_event_listener", None)
+            if add_window_listener is not None:
+                with contextlib.suppress(Exception):
+                    cleanups.append(add_window_listener("resize", lambda _ev: _measure()))
+        dom_port = _resolve_dom()
+        if dom_port is not None:
+            with contextlib.suppress(Exception):
+                cleanups.append(dom_port.add_document_event_listener("scroll", lambda _ev: _measure(), capture=True))
+
+    def _cleanup() -> None:
+        if not active[0]:
+            return
+        active[0] = False
+        measure_seq[0] += 1
+        while cleanups:
+            fn = cleanups.pop()
+            with contextlib.suppress(Exception):
+                fn()
+
+    return _cleanup

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
     from webcompy.ui.headless._parameter_form import ParameterForm, ParameterFormController, ParameterFormProps
+    from webcompy.ui.headless._popover import Popover, PopoverProps
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
     from webcompy.ui.headless._segmented_control import SegmentedControl, SegmentedControlProps
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._textarea import Textarea
     from webcompy.ui.headless._theme_switch import ThemeSwitch
     from webcompy.ui.headless._toast import ToastHost
+    from webcompy.ui.headless._tooltip import Tooltip, TooltipProps
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
@@ -96,6 +98,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
+    "Popover": ("._popover", "Popover"),
+    "PopoverProps": ("._popover", "PopoverProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
@@ -116,6 +120,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Textarea": ("._textarea", "Textarea"),
     "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
     "ToastHost": ("._toast", "ToastHost"),
+    "Tooltip": ("._tooltip", "Tooltip"),
+    "TooltipProps": ("._tooltip", "TooltipProps"),
 }
 
 
@@ -176,6 +182,8 @@ __all__ = [
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "Popover",
+    "PopoverProps",
     "Progress",
     "Radio",
     "RadioGroup",
@@ -196,4 +204,6 @@ __all__ = [
     "Textarea",
     "ThemeSwitch",
     "ToastHost",
+    "Tooltip",
+    "TooltipProps",
 ]

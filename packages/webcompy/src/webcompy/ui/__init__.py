@@ -54,6 +54,8 @@ if TYPE_CHECKING:
         ParameterForm,
         ParameterFormController,
         ParameterFormProps,
+        Popover,
+        PopoverProps,
         Progress,
         Radio,
         RadioGroup,
@@ -74,6 +76,8 @@ if TYPE_CHECKING:
         Textarea,
         ThemeSwitch,
         ToastHost,
+        Tooltip,
+        TooltipProps,
     )
 
 _SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "theme", "tokens"})
@@ -120,6 +124,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ParameterForm": (".components", "ParameterForm"),
     "ParameterFormController": (".components", "ParameterFormController"),
     "ParameterFormProps": (".components", "ParameterFormProps"),
+    "Popover": (".components", "Popover"),
+    "PopoverProps": (".components", "PopoverProps"),
     "Progress": (".components", "Progress"),
     "Radio": (".components", "Radio"),
     "RadioGroup": (".components", "RadioGroup"),
@@ -140,6 +146,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Textarea": (".components", "Textarea"),
     "ThemeSwitch": (".components", "ThemeSwitch"),
     "ToastHost": (".components", "ToastHost"),
+    "Tooltip": (".components", "Tooltip"),
+    "TooltipProps": (".components", "TooltipProps"),
 }
 
 
@@ -204,6 +212,8 @@ __all__ = [
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "Popover",
+    "PopoverProps",
     "Progress",
     "Radio",
     "RadioGroup",
@@ -224,6 +234,8 @@ __all__ = [
     "Textarea",
     "ThemeSwitch",
     "ToastHost",
+    "Tooltip",
+    "TooltipProps",
     "code_block",
     "components",
     "headless",
