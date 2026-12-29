@@ -8,9 +8,10 @@ from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
-from webcompy.elements import ClassValue
+from webcompy.elements import ClassValue, repeat
 from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, CLIPBOARD_PORT_KEY
+from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 
@@ -150,7 +151,9 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
     When ``copyable`` is set, each item gains a copy button writing the
     stringified value through the DI clipboard port scheduled on the
     async scheduler port; failures never surface as unhandled task
-    exceptions. Items are read once at setup. Legacy
+    exceptions. When ``items`` is a signal, adding, removing, or
+    updating entries re-renders the definition list reactively, and a
+    signal ``layout`` updates ``data-layout`` reactively. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
@@ -165,7 +168,7 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
     props = context.props or {}
     reject_legacy_class_props(props)
 
-    pairs = _normalize_items(props.get("items"))
+    pairs_computed = use_computed(lambda: _normalize_items(props.get("items")))
     copyable = bool(_unwrap(props.get("copyable", False), False))
 
     def _make_copy_handler(text: str) -> Callable[[Any], None]:
@@ -185,8 +188,9 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
 
         return _on_click
 
-    item_elements: list[Any] = []
-    for key, value in pairs:
+    def _make_item(pair: tuple[Any, Any]) -> Any:
+        """Build one item element wrapping a ``dt``/``dd`` pair."""
+        key, value = pair
         key_text = _stringify(key)
         value_text = _stringify(value)
         item_children: list[Any] = [
@@ -209,16 +213,24 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
                 event("click"): _make_copy_handler(value_text),
             }
             item_children.append(create_element("button", copy_attrs))
-        item_elements.append(
-            create_element(
-                "div",
-                {"class": cls_attr(_ITEM_CLASS, props.get("cls_item", None))},
-                *item_children,
-            )
+        return create_element(
+            "div",
+            {"class": cls_attr(_ITEM_CLASS, props.get("cls_item", None))},
+            *item_children,
         )
 
     dl_attrs: dict[str, Any] = {"class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None))}
-    layout = _unwrap(props.get("layout"), None)
-    if layout is not None:
-        dl_attrs["data-layout"] = str(layout)
-    return create_element("dl", dl_attrs, *item_elements)
+    layout_raw = props.get("layout")
+    if isinstance(layout_raw, SignalBase):
+
+        def _layout_value() -> Any:
+            """Return the current layout attribute value, or ``False`` to omit it."""
+            layout_value = _unwrap(layout_raw, None)
+            return str(layout_value) if layout_value is not None else False
+
+        dl_attrs["data-layout"] = use_computed(_layout_value)
+    else:
+        layout = _unwrap(layout_raw, None)
+        if layout is not None:
+            dl_attrs["data-layout"] = str(layout)
+    return create_element("dl", dl_attrs, repeat(pairs_computed, _make_item))

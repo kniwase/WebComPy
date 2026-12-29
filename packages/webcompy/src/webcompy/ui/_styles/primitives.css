@@ -2027,12 +2027,14 @@
     cursor: pointer;
   }
 
-  .webcompy-data-table-cell[data-align="right"] {
-    text-align: right;
-  }
-
+  .webcompy-data-table-header[data-align="center"],
   .webcompy-data-table-cell[data-align="center"] {
     text-align: center;
+  }
+
+  .webcompy-data-table-header[data-align="right"],
+  .webcompy-data-table-cell[data-align="right"] {
+    text-align: right;
   }
 
   .webcompy-data-table-tbody .webcompy-data-table-row:last-child .webcompy-data-table-cell {

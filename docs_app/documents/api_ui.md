@@ -2026,7 +2026,7 @@ Key: `webcompy.ui.headless._key_value:KeyValue` · Exports: `from webcompy.ui.he
 
 Render key-value pairs inside a definition list.
 
-Items are supplied as an ordered mapping or a sequence of `(key, value)` pairs rendered as `<dt>`/`<dd>` elements in order, each pair wrapped in an item element carrying `cls_item`. When `copyable` is set, each item gains a copy button writing the stringified value through the DI clipboard port scheduled on the async scheduler port; failures never surface as unhandled task exceptions. Items are read once at setup. Legacy `class_name`/`class_*` props raise `TypeError`.
+Items are supplied as an ordered mapping or a sequence of `(key, value)` pairs rendered as `<dt>`/`<dd>` elements in order, each pair wrapped in an item element carrying `cls_item`. When `copyable` is set, each item gains a copy button writing the stringified value through the DI clipboard port scheduled on the async scheduler port; failures never surface as unhandled task exceptions. When `items` is a signal, adding, removing, or updating entries re-renders the definition list reactively, and a signal `layout` updates `data-layout` reactively. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 

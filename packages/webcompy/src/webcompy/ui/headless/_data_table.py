@@ -16,7 +16,8 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.elements import ClassValue, repeat, switch
-from webcompy.elements.raw import create_element, event
+from webcompy.elements.raw import create_element, event, noderef
+from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._helpers import download_text
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import use_computed, use_state
@@ -626,7 +627,27 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         _set_effective_page(1)
         _reset_selection()
 
+    row_checkbox_refs: dict[Any, DomNodeRef] = {}
+
+    def _sync_row_checkbox_refs() -> None:
+        """Sync every mounted row checkbox ``checked`` property with the selection."""
+        selected = _effective_selection()
+        current_keys: set[Any] | None = None
+        with contextlib.suppress(Exception):
+            current_keys = {_selection_key(item["key"]) for item in rows_computed.value}
+        for ref_key in list(row_checkbox_refs):
+            if current_keys is not None and ref_key not in current_keys:
+                del row_checkbox_refs[ref_key]
+                continue
+            with contextlib.suppress(Exception):
+                row_checkbox_refs[ref_key].checked = ref_key in selected
+
     consumers: list[Any] = []
+    with contextlib.suppress(Exception):
+        consumers.append(internal_selection.on_after_updating(lambda _v=None: _sync_row_checkbox_refs()))
+    if selected_signal is not None:
+        with contextlib.suppress(Exception):
+            consumers.append(selected_signal.on_after_updating(lambda _v=None: _sync_row_checkbox_refs()))
     if page_source is not None:
         with contextlib.suppress(Exception):
             consumers.append(page_source.on_after_updating(lambda _v=None: _reset_selection()))
@@ -917,7 +938,14 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return create_element("th", header_attrs, sort_button)
         return create_element("th", header_attrs, label)
 
-    def _make_row(item: dict[str, Any]) -> Any:
+    def _current_cell_text(item_key: Any, column: ColumnConfig, fallback_row: dict[str, Any]) -> str:
+        """Return the current formatted cell text for ``item_key`` and ``column``."""
+        for current_item in rows_computed.value:
+            if current_item["key"] == item_key:
+                return _format_cell(current_item["row"].get(column.key), column)
+        return _format_cell(fallback_row.get(column.key), column)
+
+    def _make_row(item: dict[str, Any], _key: Any) -> Any:
         """Build one body ``tr`` for a paginated display item."""
         row: dict[str, Any] = item["row"]
         key = item["key"]
@@ -934,7 +962,10 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         children: list[Any] = []
         checkbox: Any = None
         if mode != "none":
+            checkbox_ref = DomNodeRef()
+            row_checkbox_refs[_selection_key(key)] = checkbox_ref
             checkbox_attrs: dict[str, Any] = {
+                noderef: checkbox_ref,
                 "type": "checkbox",
                 "aria-label": "Select row",
                 "checked": use_computed(lambda item_key=key: item_key in _effective_selection()),
@@ -948,13 +979,14 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         for position, column in enumerate(columns):
             cell_attrs: dict[str, Any] = {
                 "data-align": column.align,
-                "style": f"text-align: {column.align}",
                 "class": cls_attr(_CELL_CLASS, props.get("cls_cell", None)),
             }
             cell_children: list[Any] = []
             if position == 0 and checkbox is not None:
                 cell_children.append(checkbox)
-            cell_children.append(_format_cell(row.get(column.key), column))
+            cell_children.append(
+                use_computed(lambda col=column, item_key=key, fallback=row: _current_cell_text(item_key, col, fallback))
+            )
             children.append(create_element("td", cell_attrs, *cell_children))
         if not columns and checkbox is not None:
             children.append(
@@ -978,7 +1010,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         tbody = create_element(
             "tbody",
             {"class": cls_attr(_TBODY_CLASS, props.get("cls_tbody", None))},
-            repeat(rows_computed, _make_row),
+            repeat(rows_computed, _make_row, key=lambda item: item["key"]),
         )
         return create_element(
             "table",
