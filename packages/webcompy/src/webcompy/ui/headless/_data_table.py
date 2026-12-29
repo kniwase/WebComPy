@@ -732,6 +732,14 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Return the effective page clamped to the filtered row count."""
         return max(1, min(max(1, _total_pages_for(row_count)), _raw_page()))
 
+    col_sig_ids: dict[tuple[Any, ...], int] = {}
+
+    def _columns_signature(columns: Sequence[ColumnConfig]) -> tuple[Any, ...]:
+        """Return a hashable column schema signature for row reconciliation."""
+        return tuple(
+            (col.key, col.label, col.sortable, col.filterable, col.align, id(col.formatter)) for col in columns
+        )
+
     def _page_items(filtered: list[dict[str, Any]], columns: list[ColumnConfig]) -> list[dict[str, Any]]:
         """Return the paginated display items carrying row identity."""
         selected = _effective_selection()
@@ -743,6 +751,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             page_number = _clamped_page(len(filtered))
             offset = (page_number - 1) * size
             page_rows = filtered[offset : offset + size]
+        sig_id = col_sig_ids.setdefault(_columns_signature(columns), len(col_sig_ids))
         row_key = _unwrap(row_key_raw, None)
         items: list[dict[str, Any]] = []
         for position, row in enumerate(page_rows):
@@ -752,6 +761,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 {
                     "row": row,
                     "key": key,
+                    "repeat_key": f"{sig_id}:{type(key).__name__}:{key!r}",
                     "index": global_index,
                     "columns": columns,
                     "selected": key in selected,
@@ -793,13 +803,13 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         rows, columns = _rows_and_columns()
         return _filtered_sorted(rows, columns)
 
-    def _page_rows() -> list[dict[str, Any]]:
-        """Return paginated display items derived from the shared base."""
-        rows, columns = _rows_and_columns()
-        return _page_items(_filtered_sorted(rows, columns), columns)
-
     columns_computed = use_computed(lambda: _rows_and_columns()[1])
     filtered_computed = use_computed(_derived_filtered)
+
+    def _page_rows() -> list[dict[str, Any]]:
+        """Return paginated display items derived from the shared base."""
+        return _page_items(filtered_computed.value, columns_computed.value)
+
     rows_computed = use_computed(_page_rows)
 
     def _rows_by_key() -> dict[Any, dict[str, Any]]:
@@ -810,7 +820,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         return by_key
 
     rows_by_key_computed = use_computed(_rows_by_key)
-    total_pages_computed = use_computed(lambda: _total_pages_for(len(_derived_filtered())))
+    total_pages_computed = use_computed(lambda: _total_pages_for(len(filtered_computed.value)))
 
     def _aria_sort_for(column: ColumnConfig) -> str:
         """Return the ``aria-sort`` value for one header column."""
@@ -955,7 +965,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             "button",
             {
                 "type": "button",
-                "class": cls_attr(_RETRY_CLASS, None),
+                "class": cls_attr(_RETRY_CLASS, any_props.get("retry_cls")),
                 event("click"): lambda _ev: _schedule_refetch(),
             },
             "Retry",
@@ -1009,7 +1019,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 {
                     "type": "button",
                     "aria-label": f"Sort by {label}",
-                    "class": cls_attr(f"{_HEADER_CLASS}-button", None),
+                    "class": cls_attr(f"{_HEADER_CLASS}-button", any_props.get("header_button_cls")),
                     event("click"): lambda _ev, col=column: _cycle_sort(col),
                 },
                 label,
@@ -1090,7 +1100,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         tbody = create_element(
             "tbody",
             {"class": cls_attr(_TBODY_CLASS, props.get("cls_tbody", None))},
-            repeat(rows_computed, _make_row, key=lambda item: item["key"]),
+            repeat(rows_computed, _make_row, key=lambda item: str(item["repeat_key"])),
         )
         return create_element(
             "table",
@@ -1101,7 +1111,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     loading_case = use_computed(lambda: _is_loading())
     error_case = use_computed(lambda: _error_value() is not None)
-    empty_case = use_computed(lambda: not _is_loading() and _error_value() is None and len(_derived_filtered()) == 0)
+    empty_case = use_computed(
+        lambda: not _is_loading() and _error_value() is None and len(filtered_computed.value) == 0
+    )
     fetching_case = use_computed(lambda: _is_fetching())
     stale_case = use_computed(lambda: _is_stale())
 
@@ -1109,7 +1121,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Build the background-fetch status indicator."""
         return create_element(
             "span",
-            {"role": "status", "class": cls_attr(_STATUS_CLASS, None)},
+            {"role": "status", "class": cls_attr(_STATUS_CLASS, any_props.get("status_cls"))},
             "Updating…",
         )
 
@@ -1117,7 +1129,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Build the stale-data status indicator."""
         return create_element(
             "span",
-            {"role": "status", "class": cls_attr(_STATUS_CLASS, None)},
+            {"role": "status", "class": cls_attr(_STATUS_CLASS, any_props.get("status_cls"))},
             "Stale data",
         )
 
@@ -1132,7 +1144,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 "aria-label": "Filter rows",
                 "placeholder": "Filter",
                 "value": use_computed(lambda: _effective_filter_query()),
-                "class": cls_attr(_FILTER_CLASS, None),
+                "class": cls_attr(_FILTER_CLASS, any_props.get("filter_cls")),
                 event("input"): lambda ev: _apply_filter_from_event(ev),
                 event("change"): lambda ev: _apply_filter_from_event(ev),
             }
@@ -1140,7 +1152,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         if _to_bool(props.get("exportable", False)):
             export_attrs: dict[str, Any] = {
                 "type": "button",
-                "class": cls_attr(_EXPORT_CLASS, None),
+                "class": cls_attr(_EXPORT_CLASS, any_props.get("export_cls")),
                 event("click"): lambda ev: _on_export(ev),
             }
             toolbar_children.append(create_element("button", export_attrs, "Export"))

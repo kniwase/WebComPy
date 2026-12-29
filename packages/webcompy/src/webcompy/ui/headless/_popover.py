@@ -13,6 +13,7 @@ from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
+from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._overlay_utils import _resolve_port, overlay_dom_id, setup_overlay_anchor
 
@@ -256,7 +257,7 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
         else:
             _clear()
 
-    open_computed.on_after_updating(_on_open_reactive)
+    open_consumer = open_computed.on_after_updating(_on_open_reactive)
     if _is_open():
         host = _get_host()
         if host is not None:
@@ -273,6 +274,10 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
 
     def _on_destroy_popover() -> None:
         destroyed[0] = True
+        with contextlib.suppress(Exception):
+            consumer_destroy(open_consumer)
+        with contextlib.suppress(Exception):
+            consumer_destroy(open_computed)
         _clear()
 
     _register_before_destroy_chained(_on_destroy_popover)

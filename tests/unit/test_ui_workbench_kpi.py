@@ -207,6 +207,32 @@ class TestSplitPane:
             _dispatch(handle, "keydown", key="ArrowLeft")
             assert _aria_value(handle, "aria-valuenow") == pytest.approx(20)
 
+    def test_keydown_at_clamped_bound_skips_redundant_on_change(self) -> None:
+        from webcompy.ui.headless import SplitPane
+
+        changes: list[float] = []
+        with _render(
+            _element(
+                SplitPane,
+                {
+                    "orientation": "horizontal",
+                    "ratio": 0.8,
+                    "min_ratio": 0.2,
+                    "max_ratio": 0.8,
+                    "step": 0.05,
+                    "on_change": changes.append,
+                },
+            )
+        ) as result:
+            handle = _separator(result.body_node)
+            _dispatch(handle, "keydown", key="ArrowRight")
+            _dispatch(handle, "keydown", key="End")
+            assert changes == []
+            _dispatch(handle, "keydown", key="Home")
+            assert changes == [pytest.approx(0.2)]
+            _dispatch(handle, "keydown", key="ArrowLeft")
+            assert changes == [pytest.approx(0.2)]
+
     def test_vertical_keyboard_adjusts_within_bounds(self) -> None:
         from webcompy.ui import SplitPane
 

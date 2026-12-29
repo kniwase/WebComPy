@@ -58,10 +58,15 @@ _TBODY_CLASS = "webcompy-data-table-tbody"
 _ROW_CLASS = "webcompy-data-table-row"
 _CELL_CLASS = "webcompy-data-table-cell"
 _HEADER_CLASS = "webcompy-data-table-header"
+_HEADER_BUTTON_CLASS = "webcompy-data-table-header-button"
 _FOOTER_CLASS = "webcompy-data-table-footer"
 _EMPTY_CLASS = "webcompy-data-table-empty"
 _LOADING_CLASS = "webcompy-data-table-loading"
 _ERROR_CLASS = "webcompy-data-table-error"
+_FILTER_CLASS = "webcompy-data-table-filter"
+_EXPORT_CLASS = "webcompy-data-table-export"
+_STATUS_CLASS = "webcompy-data-table-status"
+_RETRY_CLASS = "webcompy-data-table-retry"
 
 _PAGINATION_CLASS = "webcompy-pagination"
 _PAGINATION_LIST_CLASS = "webcompy-pagination-list"
@@ -128,6 +133,11 @@ def DataTable(context: ComponentContext[ThemedDataTableProps]) -> Any:
         "cls_error": cls_attr(_ERROR_CLASS, props.get("cls_error", None)),
     }
     any_props: dict[str, Any] = cast("dict[str, Any]", headless_props)
+    any_props["filter_cls"] = _FILTER_CLASS
+    any_props["export_cls"] = _EXPORT_CLASS
+    any_props["status_cls"] = _STATUS_CLASS
+    any_props["header_button_cls"] = _HEADER_BUTTON_CLASS
+    any_props["retry_cls"] = _RETRY_CLASS
     any_props["pagination_cls"] = cls_attr(_PAGINATION_CLASS, None)
     any_props["pagination_cls_list"] = cls_attr(_PAGINATION_LIST_CLASS, None)
     any_props["pagination_cls_item"] = cls_attr(_PAGINATION_ITEM_CLASS, None)

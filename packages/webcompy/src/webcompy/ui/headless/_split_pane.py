@@ -316,6 +316,8 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
     def _apply_ratio(new_value: float) -> None:
         """Store ``new_value`` clamped and notify ``on_change``."""
         clamped = _clamp(float(new_value), min_ratio, max_ratio)
+        if clamped == _current_ratio():
+            return
         state.value = clamped
         if ratio_signal is not None:
             with contextlib.suppress(Exception):

@@ -23,7 +23,7 @@ class ThemedStatProps(TypedDict, total=False):
     delta: int | float | SignalBase[Any]
     delta_label: str | SignalBase[Any]
     inverse: bool | SignalBase[bool]
-    sparkline: Sequence[int | float]
+    sparkline: Sequence[int | float] | SignalBase[Any]
     cls: ClassValue
     cls_label: ClassValue
     cls_value: ClassValue

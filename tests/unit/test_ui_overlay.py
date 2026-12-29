@@ -2389,3 +2389,38 @@ class TestTooltipPopoverParity:
         assert headless_ns.Popover.custom_element_name == "headless-popover"
         assert components_ns.Popover.custom_element_name == "webcompy-popover"
         assert ui_ns.Popover.custom_element_name == "webcompy-popover"
+
+    def test_tooltip_and_popover_destroy_open_signal_consumer_on_unmount(self, overlay_env):
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import Popover, Tooltip
+
+        for idx, (label, component) in enumerate((("Tooltip", Tooltip), ("Popover", Popover))):
+            open_sig = Signal(False)
+
+            @define_component(custom_element_name=f"test-overlay-unmount-consumer-{idx}")
+            def Page(ctx, _c=component, _s=open_sig):
+                return _c(
+                    {"open": _s, "positioning": "none"},
+                    slots={"trigger": lambda: "Trigger", "default": lambda: "Body"},
+                )
+
+            with TestRenderer.render(Page) as result:
+                dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+                assert dom_port is not None
+                registered: list[str] = []
+                original_add = dom_port.add_document_event_listener
+
+                def _spy_add(event_type, listener, capture=False, _orig=original_add, _reg=registered):
+                    _reg.append(event_type)
+                    return _orig(event_type, listener, capture=capture)
+
+                dom_port.add_document_event_listener = _spy_add
+                open_sig.value = True
+                assert registered, f"{label} did not register listeners while mounted"
+                open_sig.value = False
+                registered.clear()
+                result._instance._remove_element()
+                assert open_sig.consumers is None, f"{label} left open_computed attached to external open signal"
+                open_sig.value = True
+                assert registered == [], f"{label} leaked open_computed consumer after unmount"

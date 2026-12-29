@@ -1194,3 +1194,81 @@ class TestClsAndThreeNamespaceParity:
             error_result, _err_calls = _make_query_result(data=None, error=RuntimeError("boom"), state=AsyncState.ERROR)
             with _render(_element(component, {"data": error_result, "cls_error": "user-dt-error"})) as result:
                 self._assert_order(result.to_html(), f"{prefix}-error", "user-dt-error")
+
+    def test_themed_data_table_emits_control_classes(self) -> None:
+        from webcompy.ui import DataTable
+
+        query_result, _calls = _make_query_result(
+            data=[{"id": "1", "name": "Alpha"}],
+            state=AsyncState.SUCCESS,
+            is_fetching=True,
+        )
+        with _render(
+            _element(
+                DataTable,
+                {
+                    "data": query_result,
+                    "filterable": True,
+                    "exportable": True,
+                    "sortable": True,
+                },
+            )
+        ) as result:
+            html_text = result.to_html()
+            for cls_name in (
+                "webcompy-data-table-filter",
+                "webcompy-data-table-export",
+                "webcompy-data-table-status",
+                "webcompy-data-table-header-button",
+            ):
+                assert cls_name in html_text, f"missing themed class {cls_name!r}"
+
+        error_result, _err_calls = _make_query_result(
+            data=None,
+            error=RuntimeError("boom"),
+            state=AsyncState.ERROR,
+        )
+        with _render(_element(DataTable, {"data": error_result})) as result:
+            assert "webcompy-data-table-retry" in result.to_html()
+
+    def test_data_table_updates_row_cells_when_columns_change_reactively(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import DataTable
+
+        rows_sig = Signal([{"id": "a", "name": "Alpha"}])
+        with _render(_element(DataTable, {"data": rows_sig, "row_key": "id"})) as result:
+            body = result.body_node
+            assert len(_find_all_tag(body, "th")) == 2
+            assert len(_find_all_tag(_body_rows(body)[0], "td")) == 2
+
+            rows_sig.value = [
+                {"id": "a", "name": "Alpha", "extra": "X"},
+                {"id": "b", "name": "Beta", "extra": "Y"},
+            ]
+            headers = [_label_of(th) for th in _find_all_tag(body, "th")]
+            assert headers == ["id", "name", "extra"]
+            assert _row_cell_texts(body)[0] == ["a", "Alpha", "X"]
+
+    def test_data_table_filters_once_per_reactive_update(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import DataTable
+
+        calls = [0]
+
+        class _CountingText:
+            def __init__(self, text: str, count: bool = False) -> None:
+                self._text = text
+                self._count = count
+
+            def __str__(self) -> str:
+                if self._count:
+                    calls[0] += 1
+                return self._text
+
+        rows = [{"id": str(i), "name": _CountingText(f"Row {i}", count=(i == 4))} for i in range(5)]
+        filter_sig = Signal("")
+
+        with _render(_element(DataTable, {"data": rows, "filter_query": filter_sig, "page_size": 2})):
+            calls[0] = 0
+            filter_sig.value = "row"
+            assert calls[0] == 1
