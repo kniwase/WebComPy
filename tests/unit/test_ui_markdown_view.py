@@ -554,3 +554,36 @@ class TestMarkdownStylingAndParity:
             _drain(result)
             assert result._scope.inject(MARKDOWN_PORT_KEY, default=None) is None
             assert result.query_selector("h2") is not None
+
+    def test_backslash_and_raw_html_template_bypasses_blocked_and_entities_preserved(self) -> None:
+        from webcompy.ui import Markdown
+
+        cases = [
+            (r"\{{ 1 + 1 }}", "2"),
+            (r'\{{ "PWNED" }}', "PWNED"),
+            (r"\\\{{ 1 + 1 }}", "2"),
+            (r"![\{{ 1 + 1 }}](https://ok.com/a.png)", 'alt="2"'),
+            ('<unknown-el data="{{ 1 + 1 }}">x</unknown-el>', "data=&quot;2&quot;"),
+            ("<!-- {{ 1 + 1 }} -->", "2"),
+            ("<![CDATA[{{ 1 + 1 }}]]>", "2"),
+            ("<?xml {{ 1 + 1 }}?>", "2"),
+            ("<!DOCTYPE {{ 1 + 1 }}>", "2"),
+        ]
+        for payload, forbidden in cases:
+            with _render_value(Markdown, payload) as result:
+                _drain(result)
+                md_node = result.query_selector("div")
+                assert md_node is not None
+                md_text = md_node.textContent or ""
+                html_text = result.to_html()
+                if forbidden.startswith(("alt=", "data=")):
+                    assert forbidden not in html_text, f"{payload!r} leaked {forbidden!r} in {html_text!r}"
+                else:
+                    assert forbidden not in md_text, f"{payload!r} leaked {forbidden!r} in {md_text!r}"
+                assert "{{" not in html_text, payload
+
+        with _render_value(Markdown, '<div title="a &quot; b">ok<br>line</div>') as result:
+            _drain(result)
+            html_text = result.to_html()
+            assert "&amp;quot;" not in html_text
+            assert result.query_selector("br") is not None

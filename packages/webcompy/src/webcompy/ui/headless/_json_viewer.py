@@ -191,8 +191,10 @@ def _convert_for_copy(value: Any, ancestors: frozenset[int], depth: int) -> Any:
         except Exception:
             return _fallback_text(value)
         for key, item_value in items:
-            if key is None or isinstance(key, (str, int, float, bool)):
-                converted_key: Any = key
+            if isinstance(key, float) and not math.isfinite(key):
+                converted_key: Any = _key_text(key)
+            elif key is None or isinstance(key, (str, int, float, bool)):
+                converted_key = key
             else:
                 converted_key = _key_text(key)
             converted[converted_key] = _convert_for_copy(item_value, child_ancestors, depth + 1)

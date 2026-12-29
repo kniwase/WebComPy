@@ -25,6 +25,7 @@ _ALLOWED_TAGS = frozenset(
         "bdi",
         "bdo",
         "blockquote",
+        "br",
         "canvas",
         "caption",
         "cite",
@@ -815,6 +816,9 @@ class _MarkdownSanitizer:
         while i < n:
             char = text[i]
             if char == "\\" and i + 1 < n and text[i + 1] in _ESCAPABLE:
+                if i + 2 < n and text[i + 1 : i + 3] in _TEMPLATE_MARKERS:
+                    i += 1
+                    continue
                 buf.append(text[i : i + 2])
                 i += 2
                 continue
@@ -914,7 +918,7 @@ class _MarkdownSanitizer:
             end, inner, kind = autolink
             flush()
             if kind == "scheme" and _is_dangerous_url(inner):
-                self._emit(_escape_raw_html(text[index:end]))
+                self._emit(_escape_raw_html(_remove_template_spans(text[index:end])))
             elif kind == "scheme":
                 self._emit("<" + _encode_braces(inner) + ">")
             else:
@@ -929,7 +933,7 @@ class _MarkdownSanitizer:
         kind = str(tag["kind"])
         if kind in ("comment", "decl", "pi", "cdata"):
             flush()
-            self._emit(_escape_raw_html(raw))
+            self._emit(_escape_raw_html(_remove_template_spans(raw)))
             return end
         if kind == "closing":
             name = str(tag["name"])
@@ -937,13 +941,13 @@ class _MarkdownSanitizer:
             if name in REJECTED_TAGS:
                 return end
             if name not in _ALLOWED_TAGS or "-" in name:
-                self._emit(_escape_raw_html(raw))
+                self._emit(_escape_raw_html(_remove_template_spans(raw)))
                 return end
             if self._stack and self._stack[-1][0] == name:
                 self._stack.pop()
                 self._emit(raw)
             else:
-                self._emit(_escape_raw_html(raw))
+                self._emit(_escape_raw_html(_remove_template_spans(raw)))
             return end
         name = str(tag["name"])
         if name in REJECTED_TAGS:
@@ -957,7 +961,7 @@ class _MarkdownSanitizer:
             return end
         flush()
         if name not in _ALLOWED_TAGS or "-" in name:
-            self._emit(_escape_raw_html(raw))
+            self._emit(_escape_raw_html(_remove_template_spans(raw)))
             return end
         rebuilt = self._rebuild_opening_tag(name, list(tag["attrs"]), bool(tag["self_closing"]))
         chunk_index = self._emit(rebuilt)
@@ -1001,7 +1005,7 @@ class _MarkdownSanitizer:
             if attr_value is None:
                 parts.append(" " + attr_name)
             else:
-                clean_value = _remove_template_spans(attr_value)
+                clean_value = html.unescape(_remove_template_spans(attr_value))
                 parts.append(" " + attr_name + '="' + html.escape(clean_value, quote=True) + '"')
         parts.append("/>" if self_closing else ">")
         return "".join(parts)

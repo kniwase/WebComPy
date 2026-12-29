@@ -12,7 +12,6 @@ from webcompy.di import inject
 from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.elements import ClassValue, repeat
 from webcompy.elements.raw import create_element
-from webcompy.exception import WebComPyException
 from webcompy.ports._keys import MARKDOWN_PORT_KEY
 from webcompy.signal import Signal, use_computed
 from webcompy.signal._base import SignalBase
@@ -106,8 +105,6 @@ def _render_content(raw: Any, heading_ids: bool, code_blocks: bool, copyable_cod
                 code_blocks=code_blocks,
                 copyable_code_blocks=copyable_code_blocks,
             )
-    except WebComPyException:
-        return create_element("p", {}, source)
     except Exception:
         return create_element("p", {}, source)
 

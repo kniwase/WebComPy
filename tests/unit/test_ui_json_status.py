@@ -880,3 +880,23 @@ class TestScienceRichViewParityAndCls:
             parsed = json.loads(fake.written[0])
             assert parsed["nan_val"] is None
         parent.dispose()
+
+    def test_json_viewer_non_finite_float_keys_copy_as_valid_json(self) -> None:
+        from webcompy.ui import JsonViewer
+
+        fake = FakeClipboardPort()
+        parent = DIScope()
+        parent.provide(CLIPBOARD_PORT_KEY, fake)
+        data: dict[Any, Any] = {float("nan"): "nan_k", float("inf"): "inf_k", float("-inf"): "ninf_k"}
+        with _render(JsonViewer, {"data": data, "expand_depth": 1}, parent_scope=parent) as result:
+            _drain(result)
+            copy_btn = _find_all(
+                result.body_node,
+                lambda n: n.nodeName.lower() == "button" and (n.getAttribute("data-copy-state") is not None),
+            )[0]
+            _click(copy_btn)
+            _drain(result)
+            assert len(fake.written) == 1
+            parsed = json.loads(fake.written[0])
+            assert set(parsed.values()) == {"nan_k", "inf_k", "ninf_k"}
+        parent.dispose()
