@@ -201,10 +201,13 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
     optional caption renders from the ``caption`` prop or the
     ``caption`` slot. When ``zoomable`` is true (the default) a zoom
     button and image click open a zoom ``Modal`` that closes on
-    Escape, backdrop click, or its close button. Downloads default
-    to enabled for bytes and disabled for URL-only sources, call
-    ``download_bytes`` with the fixed MIME type, and derive the
-    default filename extension from that MIME type. Legacy
+    Escape, backdrop click, or its close button. When ``downloadable``
+    is omitted, it defaults at setup time from the initial ``src``
+    (enabled for bytes, disabled for URL-only or ``None``; pass
+    ``downloadable=True`` when a signal starts non-binary and later
+    receives bytes). Downloads call ``download_bytes`` with the fixed
+    MIME type and derive the default filename extension from that
+    MIME type. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:

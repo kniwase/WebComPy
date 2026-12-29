@@ -305,7 +305,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         version_state.value = version_counter[0]
 
     def _on_data_change(_value: Any = None) -> None:
-        """Rebuild the tree for new data and reset the copy state.
+        """Rebuild the tree for new data and reset viewer state.
 
         Args:
             _value: New data value reported by the observed signal.
@@ -313,6 +313,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         """
         del _value
         generation[0] += 1
+        overrides_state.value = {}
         copy_state.value = "idle"
         status_message.value = ""
         _bump_version()
