@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
     from webcompy.ui.headless._empty_state import EmptyState, EmptyStateProps
+    from webcompy.ui.headless._figure import Figure, FigureProps
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.headless._file_input import FileInput, FileInputProps
     from webcompy.ui.headless._form_field import FormField
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._input import Input
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
+    from webcompy.ui.headless._markdown import Markdown, MarkdownProps
     from webcompy.ui.headless._math import Math, MathProps
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
@@ -98,6 +100,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Dropdown": ("._dropdown", "Dropdown"),
     "EmptyState": ("._empty_state", "EmptyState"),
     "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
+    "Figure": ("._figure", "Figure"),
+    "FigureProps": ("._figure", "FigureProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
     "FileDropzoneProps": ("._file_dropzone", "FileDropzoneProps"),
     "FileInput": ("._file_input", "FileInput"),
@@ -110,6 +114,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Kbd": ("._kbd", "Kbd"),
     "KeyValue": ("._key_value", "KeyValue"),
     "KeyValueProps": ("._key_value", "KeyValueProps"),
+    "Markdown": ("._markdown", "Markdown"),
+    "MarkdownProps": ("._markdown", "MarkdownProps"),
     "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
     "Math": ("._math", "Math"),
     "MathProps": ("._math", "MathProps"),
@@ -202,6 +208,8 @@ __all__ = [
     "Dropdown",
     "EmptyState",
     "EmptyStateProps",
+    "Figure",
+    "FigureProps",
     "FileDropzone",
     "FileDropzoneProps",
     "FileInput",
@@ -214,6 +222,8 @@ __all__ = [
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "Markdown",
+    "MarkdownProps",
     "Math",
     "MathProps",
     "MathRenderer",
