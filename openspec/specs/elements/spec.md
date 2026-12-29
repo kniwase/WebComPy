@@ -613,7 +613,7 @@ The common element base SHALL declare a children collection so tree-walking code
 
 - **Boundary**: `api`
 
-`:bind` SHALL two-way bind a writable signal to supported form elements (text-like inputs, number, checkbox, radio, textarea, select) by expanding at construction into a bound attribute plus an event write-back. The `:bind` key SHALL NOT reach the DOM.
+`:bind` SHALL two-way bind a writable signal to supported form elements (text-like inputs, number, range, checkbox, radio, textarea, select) by expanding at construction into a bound attribute plus an event write-back. The `:bind` key SHALL NOT reach the DOM.
 
 #### Scenario: [API] Text input two-way binding
 
@@ -623,6 +623,11 @@ The common element base SHALL declare a children collection so tree-walking code
 - **THEN** the signal SHALL become the entered value
 - **WHEN** the signal is set to `"world"`
 - **THEN** the DOM attribute SHALL update
+
+#### Scenario: [API] Range input two-way binding
+
+- **WHEN** a range input binds a numeric signal holding `0` or `0.5`
+- **THEN** the `value` attribute SHALL render `"0"` or `"0.5"` and user input events SHALL update the signal to the parsed numeric value
 
 #### Scenario: [API] Checkbox binding
 
@@ -665,28 +670,33 @@ The common element base SHALL declare a children collection so tree-walking code
 
 - **Boundary**: `api`
 
-Number-input write-back SHALL convert the entered text to `int` when the current signal value is an integer (excluding boolean), otherwise to `float`; empty or unparseable input SHALL leave the signal unchanged.
+Write-back for `number` and `range` inputs SHALL convert parseable text to `int` when the signal holds an integer (excluding `bool`), else `float` (so `"42"` becomes `42.0` on a `float` signal), preserving numeric `0`/`0.0`. Under Option-C, empty or unparseable text SHALL leave the signal unchanged, preserve DOM text, mark any bound `Field` dirty with parse-error state; valid input clears it even if unchanged (`5 -> "" -> "5"`).
 
 #### Scenario: [API] Integer conversion
 
-- **WHEN** a user enters `"42"` in a number input bound to an integer signal
-- **THEN** the signal SHALL become integer `42`
+- **WHEN** a user enters `"42"` or `"0"` in a `number` or `range` input bound to an integer signal
+- **THEN** the signal SHALL become integer `42` or `0`
 
 #### Scenario: [API] Float conversion
 
-- **WHEN** a user enters `"1.25"` in a number input bound to a float signal
-- **THEN** the signal SHALL become float `1.25`
+- **WHEN** a user enters `"1.25"`, `"0.0"`, or `"42"` in a `number` or `range` input bound to a float signal
+- **THEN** the signal SHALL become float `1.25`, `0.0`, or `42.0`
 
 #### Scenario: [API] Empty input skipped
 
 - **WHEN** the user clears a number input bound to signal `5`
 - **THEN** the signal SHALL remain `5`
 
+#### Scenario: [API] Unparseable input sets Option-C error and recovers on same value
+
+- **WHEN** the user clears a number input or enters `"-"` while bound to `Field(Signal(5))` and then enters `"5"`
+- **THEN** the signal SHALL remain `5`, DOM text SHALL remain `""` or `"-"` with `dirty` and parse-error invalid state, and entering `"5"` SHALL clear the parse error
+
 ### Requirement: `:bind` shall validate the Signal kind and value type at construction time [REQ-ELEM-030]
 
 - **Boundary**: `api`
 
-`:bind` SHALL require a writable signal and SHALL validate its value type per element (string for text-like, textarea, select; numeric for number; boolean for checkbox; static value for radio; static type attribute). Violations SHALL raise `WebComPyException`.
+`:bind` SHALL require a writable signal and SHALL validate its value type per element (string for text-like, textarea, select; numeric for `number` and `range`; boolean for checkbox; static value for radio; static type attribute). Violations SHALL raise `WebComPyException`.
 
 #### Scenario: [API] Computed and non-writable values rejected
 
@@ -695,8 +705,8 @@ Number-input write-back SHALL convert the entered text to `int` when the current
 
 #### Scenario: [API] Value-type mismatch rejected naming the required type
 
-- **WHEN** a checkbox binds a string signal
-- **THEN** `WebComPyException` SHALL be raised naming the required type `bool`
+- **WHEN** a checkbox binds a string signal or a `range` input binds a string signal
+- **THEN** `WebComPyException` SHALL be raised naming the required type (`bool` or numeric)
 
 #### Scenario: [API] Select with non-string signal rejected
 

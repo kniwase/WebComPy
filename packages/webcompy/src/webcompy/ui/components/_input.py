@@ -7,6 +7,7 @@ from typing import Any, TypedDict
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
 from webcompy.forms._field import Field
+from webcompy.signal import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._input import Input as HeadlessInput
 from webcompy.ui.headless._input import InputProps as HeadlessInputProps
@@ -25,6 +26,9 @@ class InputProps(TypedDict, total=False):
     name: str
     disabled: bool
     required: bool
+    min: int | float | str | SignalBase[Any] | None
+    max: int | float | str | SignalBase[Any] | None
+    step: int | float | str | SignalBase[Any] | None
     cls: ClassValue
 
 
@@ -34,7 +38,9 @@ def Input(context: ComponentContext[InputProps]) -> Any:
 
     Composes the headless ``Input`` and supplies token-based default
     classes; all binding, state, and accessibility behavior is inherited
-    from the headless component. The user ``cls`` is appended
+    from the headless component. The ``min``, ``max``, and ``step`` props
+    are forwarded whenever they are not ``None``, and a bound numeric
+    zero renders as ``"0"`` or ``"0.0"``. The user ``cls`` is appended
     after the themed default so user rules win at equal specificity.
 
     Args:
@@ -47,7 +53,6 @@ def Input(context: ComponentContext[InputProps]) -> Any:
     props = context.props or {}
     reject_legacy_class_props(props)
     headless_props: HeadlessInputProps = {
-        "value": props.get("value"),  # type: ignore[typeddict-item]
         "input_type": props.get("input_type", "text"),
         "id": props.get("id", ""),
         "aria_label": props.get("aria_label", ""),
@@ -57,6 +62,14 @@ def Input(context: ComponentContext[InputProps]) -> Any:
         "required": props.get("required", False),
         "cls": cls_attr("webcompy-input", props.get("cls", None)),
     }
+    if "value" in props and props["value"] is not None:
+        headless_props["value"] = props["value"]
+    if props.get("min") is not None:
+        headless_props["min"] = props["min"]
+    if props.get("max") is not None:
+        headless_props["max"] = props["max"]
+    if props.get("step") is not None:
+        headless_props["step"] = props["step"]
     if (field := props.get("field")) is not None:
         headless_props["field"] = field
     if (on_change := props.get("on_change")) is not None:

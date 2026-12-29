@@ -13,6 +13,7 @@ from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.ports._keys import (
     ASYNC_SCHEDULER_PORT_KEY,
     BLOB_URL_PORT_KEY,
+    CLIPBOARD_PORT_KEY,
     CUSTOM_ELEMENT_PORT_KEY,
     DOM_PORT_KEY,
     DOWNLOAD_PORT_KEY,
@@ -36,6 +37,7 @@ from webcompy_testing._ports import (
     FakeBrowserDOMPort,
     FakeBrowserFFIPort,
     FakeBrowserHostPort,
+    FakeClipboardPort,
     FakeCustomElementPort,
     FakeDownloadPort,
     FakeEventSourcePort,
@@ -105,6 +107,8 @@ class TestRendererResult:
         file_port: ``FakeFilePort`` installed for the render,
             or ``None``.
         download_port: ``FakeDownloadPort`` installed for the render,
+            or ``None``.
+        clipboard_port: ``FakeClipboardPort`` installed for the render,
             or ``None``.
 
     """
@@ -303,6 +307,11 @@ class TestRendererResult:
         return self._scope.inject(DOWNLOAD_PORT_KEY, default=None)
 
     @property
+    def clipboard_port(self) -> FakeClipboardPort | None:
+        """Return the ``FakeClipboardPort`` installed for the render."""
+        return self._scope.inject(CLIPBOARD_PORT_KEY, default=None)
+
+    @property
     def indexed_db_port(self) -> FakeIndexedDBPort | None:
         """Return the ``FakeIndexedDBPort`` installed for the render."""
         return self._scope.inject(INDEXED_DB_PORT_KEY, default=None)
@@ -363,6 +372,8 @@ class TestRenderer:
                 scope.provide(FILE_PORT_KEY, FakeFilePort())
             if not _has_provider(parent_scope, DOWNLOAD_PORT_KEY):
                 scope.provide(DOWNLOAD_PORT_KEY, FakeDownloadPort())
+            if not _has_provider(parent_scope, CLIPBOARD_PORT_KEY):
+                scope.provide(CLIPBOARD_PORT_KEY, FakeClipboardPort())
             if not _has_provider(parent_scope, INDEXED_DB_PORT_KEY):
                 scope.provide(INDEXED_DB_PORT_KEY, FakeIndexedDBPort())
             scope.provide(TRANSITION_PORT_KEY, FakeTransitionPort())

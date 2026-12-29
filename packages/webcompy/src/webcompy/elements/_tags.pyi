@@ -10,6 +10,7 @@ from webcompy.elements.types._text import NewLine
 from webcompy.signal import SignalBase
 
 StrAttr: TypeAlias = str | SignalBase[Any] | None
+NumAttr: TypeAlias = int | float | str | SignalBase[Any] | None
 IntAttr: TypeAlias = int | str | SignalBase[Any] | None
 BoolAttr: TypeAlias = bool | SignalBase[bool] | None
 ClassValue: TypeAlias = (
@@ -234,7 +235,7 @@ class _InputFactory(Protocol):
         *,
         type: StrAttr = ...,
         name: StrAttr = ...,
-        value: StrAttr | IntAttr = ...,
+        value: StrAttr | NumAttr = ...,
         checked: BoolAttr = ...,
         placeholder: StrAttr = ...,
         disabled: BoolAttr = ...,
@@ -242,9 +243,9 @@ class _InputFactory(Protocol):
         required: BoolAttr = ...,
         multiple: BoolAttr = ...,
         accept: StrAttr = ...,
-        min: IntAttr = ...,
-        max: IntAttr = ...,
-        step: IntAttr | float = ...,
+        min: NumAttr = ...,
+        max: NumAttr = ...,
+        step: NumAttr = ...,
         minlength: IntAttr = ...,
         maxlength: IntAttr = ...,
         pattern: StrAttr = ...,

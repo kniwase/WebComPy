@@ -10,7 +10,7 @@ Field-first form abstraction built on top of the reactive Signal system. A `Fiel
 
 - **Boundary**: `api`
 
-`use_field(signal, validators=[...])` SHALL return a `Field` whose `value` is the passed `Signal` object. `errors` (`Computed[list[str]]`) SHALL re-evaluate on value change; `valid`/`invalid` SHALL derive from `errors`. `touched`/`dirty` SHALL start `False`, SHALL NOT join SSR transfer, and `reset()` SHALL restore the construction value and clear both. `Field` SHALL NOT be a `SignalBase`.
+`use_field(signal, validators=[...])` SHALL return a `Field` (`value` is `signal`, not a `SignalBase`). `errors` (`Computed[list[str]]`) SHALL merge validator messages and transient Option-C parse errors (`valid`/`invalid` derive from `errors`). `touched`, `dirty`, and parse errors start unset, skip SSR transfer, and clear on `reset()` (parse errors also clear on valid write-back).
 
 #### Scenario: [API] Creating a field
 
@@ -23,10 +23,15 @@ Field-first form abstraction built on top of the reactive Signal system. A `Fiel
 - **WHEN** a field with `required()` has its value set to `"alice"`
 - **THEN** `field.errors.value` SHALL become `[]` and `field.valid.value` SHALL become `True`
 
+#### Scenario: [API] Option-C parse error clears on same valid value
+
+- **WHEN** a numeric field holding `5` receives an Option-C parse error followed by valid input `"5"`
+- **THEN** the parse error SHALL make `field.invalid.value` `True` and appear in `field.errors.value`, and valid input `"5"` SHALL clear it so `field.errors.value` becomes `[]` and `field.valid.value` becomes `True`
+
 #### Scenario: [API] Reset restores initial state
 
-- **WHEN** a field's value, `touched`, and `dirty` have changed and `reset()` is called
-- **THEN** the value SHALL return to the construction-time value and `touched`/`dirty` SHALL be `False`
+- **WHEN** a field's value, parse error, `touched`, and `dirty` have changed and `reset()` is called
+- **THEN** the value SHALL return to the construction-time value and parse error, `touched`, and `dirty` SHALL be cleared
 
 ### Requirement: Built-in validators shall cover common rules [REQ-FORMS-002]
 
@@ -53,7 +58,7 @@ Factories `required`, `min_length`, `max_length`, `pattern`, `email`, `min_value
 
 - **Boundary**: `end-user`
 
-When `:bind` receives a `Field`, it SHALL bind `field.value` per element rules, set `dirty` to `True` before each successful write-back updates the value, and chain a `blur` handler that sets `touched` to `True` before any user `blur` handler.
+When `:bind` receives a `Field`, it SHALL bind `field.value` per element rules, set `dirty` to `True` before each write-back attempt (including Option-C empty/unparseable numeric inputs that record transient parse-error state without mutating `field.value`), and chain a `blur` handler that sets `touched` to `True` before any user `blur` handler.
 
 #### Scenario: [EndUser] Blur marks touched
 
@@ -64,6 +69,11 @@ When `:bind` receives a `Field`, it SHALL bind `field.value` per element rules, 
 
 - **WHEN** a bound field's write-back handler runs
 - **THEN** `field.dirty.value` SHALL become `True` before the value update
+
+#### Scenario: [EndUser] Option-C parse failure marks dirty without mutating value
+
+- **WHEN** a bound numeric field's write-back handler runs for an unparseable numeric edit (`""` or `"-"`)
+- **THEN** `field.dirty.value` SHALL become `True` before parse-error recording, and `field.value` SHALL remain unchanged
 
 ### Requirement: Form shall aggregate fields and orchestrate submission [REQ-FORMS-004]
 

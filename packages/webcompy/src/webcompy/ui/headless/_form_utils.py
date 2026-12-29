@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -234,3 +234,25 @@ def compose_control_id(props: Mapping[str, Any], ctx: FormFieldContext | None) -
     if explicit:
         return explicit
     return ctx.control_id if ctx is not None else ""
+
+
+def event_value(ev: Any) -> str:
+    """Read the typed text from an input event target.
+
+    Args:
+        ev: DOM event or event mapping carrying the input target.
+
+    Returns:
+        The target's current value as text, or an empty string.
+
+    """
+    target = ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+    if target is None:
+        return ""
+    raw = getattr(target, "value", None)
+    if raw is None:
+        getter = getattr(target, "getAttribute", None)
+        if callable(getter):
+            with suppress(Exception):
+                raw = getter("value")
+    return "" if raw is None else str(raw)

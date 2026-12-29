@@ -519,6 +519,45 @@ Record a synthetic browser download for test assertions.
 - `filename`: Suggested download filename.
 - `mime_type`: MIME type for the download.
 
+### FakeClipboardPort
+
+```python
+class FakeClipboardPort(ClipboardPort):
+    def __init__(self, *, fail_with: Exception | None = None) -> None
+```
+
+Key: `webcompy_testing._ports:FakeClipboardPort` · Exports: `from webcompy_testing import FakeClipboardPort`
+
+In-memory `ClipboardPort` recording written text for assertions.
+
+**Args:**
+
+- `fail_with`: Optional exception raised by `write_text` without recording the attempted text.
+
+**Attributes:**
+
+- `noop`: Always `False` unless overridden for testing.
+- `written`: Ordered list of text payloads passed to `write_text`.
+- `fail_with`: Optional exception raised by `write_text` without recording the attempted text.
+
+#### Members
+
+**`write_text`** (async_method)
+
+```python
+async def write_text(self, text: str) -> None
+```
+
+Record text in `written` unless `fail_with` is configured.
+
+**Args:**
+
+- `text`: Text to record.
+
+**Raises:**
+
+- `self.fail_with`: The configured `fail_with` exception, without appending to `written`.
+
 ### FakeCustomElementPort
 
 ```python
@@ -1221,6 +1260,20 @@ Provide controllable media-query values for tests.
 
 #### Members
 
+**`matches`** (method)
+
+```python
+def matches(self, query: str) -> bool
+```
+
+Return whether a media query currently matches.
+
+**Args:**
+
+- `query`: Media query string to evaluate.
+
+**Returns:** The configured match state for the query, or `False` when the query has not been configured.
+
 **`prefers_dark`** (method)
 
 ```python
@@ -1252,6 +1305,34 @@ Update the reduced-motion preference.
 **Args:**
 
 - `value`: New preference value.
+
+**`set_query`** (method)
+
+```python
+def set_query(self, query: str, matches: bool) -> None
+```
+
+Set the match state for a media query and notify subscribers.
+
+**Args:**
+
+- `query`: Media query string to update.
+- `matches`: New match state for the query.
+
+**`subscribe`** (method)
+
+```python
+def subscribe(self, query: str, callback: Callable[[bool], None]) -> Callable[[], None]
+```
+
+Subscribe to changes of a media query.
+
+**Args:**
+
+- `query`: Media query string to observe.
+- `callback`: Callable invoked with the new match state on change.
+
+**Returns:** An idempotent callable that removes the subscription.
 
 ### FakeStoragePort
 
@@ -2207,6 +2288,7 @@ Provides query helpers and accessors for fake ports installed during rendering.
 - `blob_url_port`: `FakeBlobUrlPort` installed for the render, or `None`.
 - `file_port`: `FakeFilePort` installed for the render, or `None`.
 - `download_port`: `FakeDownloadPort` installed for the render, or `None`.
+- `clipboard_port`: `FakeClipboardPort` installed for the render, or `None`.
 
 #### Members
 
@@ -2252,6 +2334,15 @@ def body_node(self) -> VirtualDOMNode | None
 ```
 
 Return the fake document body node.
+
+**`clipboard_port`** (property)
+
+```python
+@property
+def clipboard_port(self) -> FakeClipboardPort | None
+```
+
+Return the `FakeClipboardPort` installed for the render.
 
 **`close`** (method)
 

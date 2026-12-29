@@ -304,3 +304,14 @@ Inside a Web Worker, task scheduling SHALL use the injected async-scheduler port
 - **THEN** the browser IndexedDB port SHALL NOT be instantiated during creation or disposal
 - **WHEN** the key is injected and the owning context or worker server is then disposed or closed
 - **THEN** the materialized port `close` method SHALL be invoked exactly once for that scope
+
+### Requirement: CLIPBOARD_PORT_KEY shall provision across BrowserRenderContext and ServerRenderContext [REQ-PORTPROV-020]
+
+- **Boundary**: `contract`
+
+`CLIPBOARD_PORT_KEY` SHALL be provisioned via lazy callable factory in `BrowserRenderContext` (`BrowserClipboardPort`) and `ServerRenderContext` (`ServerClipboardPort`, `noop=True`) when no parent scope provides the key, and `TestRenderer` SHALL supply `FakeClipboardPort` as the fallback so UI components inject clipboard access via DI without importing browser globals.
+
+#### Scenario: [Contract] Clipboard port resolves in browser, server, and test contexts
+
+- **WHEN** `CLIPBOARD_PORT_KEY` is resolved from `BrowserRenderContext`, `ServerRenderContext`, and `TestRenderer` without an explicit override
+- **THEN** they SHALL lazily provide `BrowserClipboardPort`, `ServerClipboardPort` (`noop == True`), and `FakeClipboardPort` respectively, while an explicit parent-scope override SHALL win

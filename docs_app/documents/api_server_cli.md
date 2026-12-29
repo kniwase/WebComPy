@@ -3009,6 +3009,46 @@ def close(self) -> None
 
 Abort the underlying request and mark the stream closed.
 
+### CLIPBOARD_PORT_KEY
+
+```python
+CLIPBOARD_PORT_KEY: InjectKey[ClipboardPort] = InjectKey('webcompy-port-clipboard')
+```
+
+Key: `webcompy.ports._keys:CLIPBOARD_PORT_KEY` · Exports: `from webcompy.ports import CLIPBOARD_PORT_KEY`
+
+Injection key for the `ClipboardPort` implementation.
+
+### ClipboardPort
+
+```python
+class ClipboardPort(ABC)
+```
+
+Key: `webcompy.ports._clipboard:ClipboardPort` · Exports: `from webcompy.ports import ClipboardPort`
+
+Port abstracting browser-safe clipboard text writes.
+
+Implementations write text to the system clipboard while degrading cleanly during SSR and SSG. Server implementations set `noop = True` and resolve without performing any I/O.
+
+**Attributes:**
+
+- `noop`: `True` on server/no-op ports so callers degrade cleanly during SSR and SSG.
+
+#### Members
+
+**`write_text`** (async_method)
+
+```python
+async def write_text(self, text: str) -> None
+```
+
+Write text to the clipboard.
+
+**Args:**
+
+- `text`: Text to place on the clipboard.
+
 ### COOKIE_PORT_KEY
 
 ```python
@@ -4740,9 +4780,25 @@ class MediaQueryPort(ABC)
 
 Key: `webcompy.ports._media_query:MediaQueryPort` · Exports: `from webcompy.ports import MediaQueryPort`
 
-User-preference media queries (dark color scheme and reduced motion).
+User-preference media queries and arbitrary-query matching.
+
+Covers dark color scheme and reduced motion preferences plus arbitrary-query matching and change subscription.
 
 #### Members
+
+**`matches`** (method)
+
+```python
+def matches(self, query: str) -> bool
+```
+
+Return whether a media query currently matches.
+
+**Args:**
+
+- `query`: Media query string to evaluate.
+
+**Returns:** `True` when the query matches, otherwise `False`.
 
 **`prefers_dark`** (method)
 
@@ -4759,6 +4815,21 @@ def prefers_reduced_motion(self) -> bool
 ```
 
 Return whether the user prefers reduced motion.
+
+**`subscribe`** (method)
+
+```python
+def subscribe(self, query: str, callback: Callable[[bool], None]) -> Callable[[], None]
+```
+
+Subscribe to changes of a media query.
+
+**Args:**
+
+- `query`: Media query string to observe.
+- `callback`: Callable invoked with the new match state on change.
+
+**Returns:** A callable that removes the subscription.
 
 ### PeerChannelRequest
 
@@ -5022,6 +5093,34 @@ Ignore Object URL revocation on the server.
 **Args:**
 
 - `url`: Ignored Object URL string.
+
+### ServerClipboardPort
+
+```python
+class ServerClipboardPort(ClipboardPort)
+```
+
+Key: `webcompy_server.ports._clipboard:ServerClipboardPort` · Exports: `from webcompy_server.ports import ServerClipboardPort`
+
+Server-side `ClipboardPort` that degrades to a marked no-op during SSR/SSG.
+
+**Attributes:**
+
+- `noop`: Always `True` so callers skip clipboard writes during SSR/SSG.
+
+#### Members
+
+**`write_text`** (async_method)
+
+```python
+async def write_text(self, text: str) -> None
+```
+
+Resolve without performing any I/O during SSR/SSG.
+
+**Args:**
+
+- `text`: Ignored text payload.
 
 ### ServerCookiePort
 
@@ -5944,6 +6043,20 @@ Server-side media query port returning defaults.
 
 #### Members
 
+**`matches`** (method)
+
+```python
+def matches(self, query: str) -> bool
+```
+
+Return whether a media query currently matches.
+
+**Args:**
+
+- `query`: Media query string to evaluate.
+
+**Returns:** `False` on the server.
+
 **`prefers_dark`** (method)
 
 ```python
@@ -5963,6 +6076,21 @@ def prefers_reduced_motion(self) -> bool
 Return whether the user prefers reduced motion.
 
 **Returns:** `False` on the server.
+
+**`subscribe`** (method)
+
+```python
+def subscribe(self, query: str, callback: Callable[[bool], None]) -> Callable[[], None]
+```
+
+Subscribe to changes of a media query.
+
+**Args:**
+
+- `query`: Media query string to observe.
+- `callback`: Callable invoked with the new match state on change.
+
+**Returns:** A no-op callable that removes the subscription.
 
 ### ServerResourcePort
 

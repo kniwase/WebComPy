@@ -215,6 +215,24 @@ Composes the headless `Collapse` with the default `webcompy-collapse` transition
 
 **Returns:** The rendered themed collapse element.
 
+### components.ColorInput
+
+```python
+def ColorInput(context: ComponentContext[ThemedColorInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._color_input:ColorInput` · Exports: `from webcompy.ui import ColorInput`, `from webcompy.ui.components import ColorInput`
+
+Render a themed color input composing the headless `ColorInput`.
+
+Composes the headless `ColorInput` with the default `webcompy-color-input` class and color/text input classes. User classes are appended after the themed defaults. Hex normalization, rejection of shorthand and invalid values, two-input synchronization, and the canonical touched-and-invalid state follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the color-input props plus the `cls`, `cls_color`, and `cls_text` props.
+
+**Returns:** The rendered themed color-input element.
+
 ### components.Container
 
 ```python
@@ -237,6 +255,60 @@ Composes the headless `Container` with the default `webcompy-container` class pl
 
 - `ValueError`: If `size` is not a supported preset.
 
+### components.CopyButton
+
+```python
+def CopyButton(context: ComponentContext[ThemedCopyButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._copy_button:CopyButton` · Exports: `from webcompy.ui import CopyButton`, `from webcompy.ui.components import CopyButton`
+
+Render a themed button that copies text via the clipboard port.
+
+Composes the headless `CopyButton` with the default `webcompy-copy-button` class and status class. User classes are appended after the themed defaults. Click activation, state transitions, reset behaviour, and the accessible status announcement follow the headless component contract. The `default` slot supplies the button label.
+
+**Args:**
+
+- `context`: Component context carrying the copy props plus the `cls` and `cls_status` props and the `default` slot.
+
+**Returns:** The rendered themed copy button element.
+
+### components.DateInput
+
+```python
+def DateInput(context: ComponentContext[ThemedDateInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._date_input:DateInput` · Exports: `from webcompy.ui import DateInput`, `from webcompy.ui.components import DateInput`
+
+Render a themed date input composing the headless `DateInput`.
+
+Composes the headless `DateInput` with the default `webcompy-date-input` class and input class. User classes are appended after the themed defaults. Calendar validation, `min`/`max` bounds, empty clearing, and the canonical touched-and-invalid state follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the date-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered themed date-input element.
+
+### components.DateRangeInput
+
+```python
+def DateRangeInput(context: ComponentContext[ThemedDateRangeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._date_range_input:DateRangeInput` · Exports: `from webcompy.ui import DateRangeInput`, `from webcompy.ui.components import DateRangeInput`
+
+Render a themed date range composing the headless `DateRangeInput`.
+
+Composes the headless `DateRangeInput` with the default `webcompy-date-range-input` class and start/end input classes. User classes are appended after the themed defaults. Range ordering, calendar validation, `min`/`max` bounds, empty endpoints, and the canonical touched-and-invalid state follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the date-range props plus the `cls`, `cls_start`, and `cls_end` props.
+
+**Returns:** The rendered themed date-range-input element.
+
 ### components.Divider
 
 ```python
@@ -258,6 +330,28 @@ Composes the headless `Divider` with the default `webcompy-divider` class plus a
 **Raises:**
 
 - `ValueError`: If `orientation` is not `horizontal` or `vertical`.
+
+### components.DownloadButton
+
+```python
+def DownloadButton(context: ComponentContext[ThemedDownloadButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._download_button:DownloadButton` · Exports: `from webcompy.ui import DownloadButton`, `from webcompy.ui.components import DownloadButton`
+
+Render a themed button that downloads a payload on click.
+
+Composes the headless `DownloadButton` with the default `webcompy-download-button` class and label class. User classes are appended after the themed defaults. Callable evaluation, MIME type defaults, and dispatch follow the headless component contract. The `default` slot supplies the button label.
+
+**Args:**
+
+- `context`: Component context carrying the download props plus the `cls` and `cls_label` props and the `default` slot.
+
+**Returns:** The rendered themed download button element.
+
+**Raises:**
+
+- `ValueError`: If `filename` is missing or blank.
 
 ### components.Drawer
 
@@ -443,7 +537,7 @@ Key: `webcompy.ui.components._input:Input` · Exports: `from webcompy.ui import 
 
 Render a themed text input.
 
-Composes the headless `Input` and supplies token-based default classes; all binding, state, and accessibility behavior is inherited from the headless component. The user `cls` is appended after the themed default so user rules win at equal specificity.
+Composes the headless `Input` and supplies token-based default classes; all binding, state, and accessibility behavior is inherited from the headless component. The `min`, `max`, and `step` props are forwarded whenever they are not `None`, and a bound numeric zero renders as `"0"` or `"0.0"`. The user `cls` is appended after the themed default so user rules win at equal specificity.
 
 **Args:**
 
@@ -484,6 +578,42 @@ Render a themed modal dialog.
 - `context`: Component context with modal props.
 
 **Returns:** The themed modal element.
+
+### components.NumberInput
+
+```python
+def NumberInput(context: ComponentContext[ThemedNumberInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._number_input:NumberInput` · Exports: `from webcompy.ui import NumberInput`, `from webcompy.ui.components import NumberInput`
+
+Render a themed number input composing the headless `NumberInput`.
+
+Decimal stepping, bounds, blur clamping, stepper disabling, and touched-and-invalid gating follow the headless component contract, with token-based default classes supplied by the themed layer.
+
+**Args:**
+
+- `context`: Component context carrying the number-input props plus the `cls`, `cls_input`, `cls_step_up`, and `cls_step_down` props.
+
+**Returns:** The rendered themed number-input element.
+
+### components.ParameterForm
+
+```python
+def ParameterForm(context: ComponentContext[ThemedParameterFormProps]) -> Any
+```
+
+Key: `webcompy.ui.components._parameter_form:ParameterForm` · Exports: `from webcompy.ui import ParameterForm`, `from webcompy.ui.components import ParameterForm`
+
+Render a themed parameter form composing the headless `ParameterForm`.
+
+Composes the headless `ParameterForm` with the default `webcompy-parameter-form` class and body, actions, Apply, and Reset classes. User classes are appended after the themed defaults. The `builder` prop (receiving the shared `ParameterFormController`) and the `default` slot are forwarded to the headless component. Staged drafts, dirty tracking, the clean/invalid Apply gating, Reset restoration, and the single `on_apply` invocation follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
+
+**Returns:** The rendered themed parameter-form element.
 
 ### components.Progress
 
@@ -537,6 +667,24 @@ Composes the headless `RadioGroup` and supplies token-based default classes for 
 
 **Returns:** The themed fieldset element.
 
+### components.SegmentedControl
+
+```python
+def SegmentedControl(context: ComponentContext[ThemedSegmentedControlProps]) -> Any
+```
+
+Key: `webcompy.ui.components._segmented_control:SegmentedControl` · Exports: `from webcompy.ui import SegmentedControl`, `from webcompy.ui.components import SegmentedControl`
+
+Render a themed radiogroup composing the headless `SegmentedControl`.
+
+Radiogroup semantics and keyboard navigation follow the headless component contract, with token-based default classes supplied by the themed layer.
+
+**Args:**
+
+- `context`: Component context carrying the segmented-control props plus the `cls` and `cls_option` props.
+
+**Returns:** The rendered themed segmented-control element.
+
 ### components.Select
 
 ```python
@@ -554,6 +702,24 @@ Composes the headless `Select` and supplies token-based default classes; behavio
 - `context`: Component context with the select props.
 
 **Returns:** The themed select element.
+
+### components.SelectSlider
+
+```python
+def SelectSlider(context: ComponentContext[ThemedSelectSliderProps]) -> Any
+```
+
+Key: `webcompy.ui.components._select_slider:SelectSlider` · Exports: `from webcompy.ui import SelectSlider`, `from webcompy.ui.components import SelectSlider`
+
+Render a themed select slider composing the headless `SelectSlider`.
+
+Index-to-option mapping and `aria-valuetext` follow the headless component contract, with token-based default classes supplied by the themed layer.
+
+**Args:**
+
+- `context`: Component context carrying the select-slider props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered themed select-slider element.
 
 ### components.Sidebar
 
@@ -590,6 +756,24 @@ Composes the headless `Skeleton` with the default `webcompy-skeleton` class plus
 - `context`: Component context carrying the `shape`, `width`, `height`, and `cls` props.
 
 **Returns:** The rendered themed skeleton element.
+
+### components.Slider
+
+```python
+def Slider(context: ComponentContext[ThemedSliderProps]) -> Any
+```
+
+Key: `webcompy.ui.components._slider:Slider` · Exports: `from webcompy.ui import Slider`, `from webcompy.ui.components import Slider`
+
+Render a themed slider composing the headless `Slider`.
+
+Binding, bounds, marks, readout formatting, and the canonical touched-and-invalid state follow the headless component contract, with token-based default classes supplied by the themed layer.
+
+**Args:**
+
+- `context`: Component context carrying the slider props plus the `cls`, `cls_input`, `cls_marks`, `cls_mark`, and `cls_readout` props.
+
+**Returns:** The rendered themed slider element.
 
 ### components.Spinner
 
@@ -706,6 +890,106 @@ Composes the headless `Textarea` and supplies token-based default classes; behav
 - `context`: Component context with the textarea props.
 
 **Returns:** The themed textarea element.
+
+### ThemedColorInputProps
+
+```python
+class ThemedColorInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._color_input:ThemedColorInputProps` · Exports: `from webcompy.ui import ColorInputProps`, `from webcompy.ui.components import ColorInputProps`
+
+Props accepted by the themed `ColorInput` component.
+
+### ThemedCopyButtonProps
+
+```python
+class ThemedCopyButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._copy_button:ThemedCopyButtonProps` · Exports: `from webcompy.ui import CopyButtonProps`, `from webcompy.ui.components import CopyButtonProps`
+
+Props accepted by the themed `CopyButton` component.
+
+### ThemedDateInputProps
+
+```python
+class ThemedDateInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._date_input:ThemedDateInputProps` · Exports: `from webcompy.ui import DateInputProps`, `from webcompy.ui.components import DateInputProps`
+
+Props accepted by the themed `DateInput` component.
+
+### ThemedDateRangeInputProps
+
+```python
+class ThemedDateRangeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._date_range_input:ThemedDateRangeInputProps` · Exports: `from webcompy.ui import DateRangeInputProps`, `from webcompy.ui.components import DateRangeInputProps`
+
+Props accepted by the themed `DateRangeInput` component.
+
+### ThemedDownloadButtonProps
+
+```python
+class ThemedDownloadButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._download_button:ThemedDownloadButtonProps` · Exports: `from webcompy.ui import DownloadButtonProps`, `from webcompy.ui.components import DownloadButtonProps`
+
+Props accepted by the themed `DownloadButton` component.
+
+### ThemedNumberInputProps
+
+```python
+class ThemedNumberInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._number_input:ThemedNumberInputProps` · Exports: `from webcompy.ui import NumberInputProps`, `from webcompy.ui.components import NumberInputProps`
+
+Props accepted by the themed `NumberInput` component.
+
+### ThemedParameterFormProps
+
+```python
+class ThemedParameterFormProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._parameter_form:ThemedParameterFormProps` · Exports: `from webcompy.ui import ParameterFormProps`, `from webcompy.ui.components import ParameterFormProps`
+
+Props accepted by the themed `ParameterForm` component.
+
+### ThemedSegmentedControlProps
+
+```python
+class ThemedSegmentedControlProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._segmented_control:ThemedSegmentedControlProps` · Exports: `from webcompy.ui import SegmentedControlProps`, `from webcompy.ui.components import SegmentedControlProps`
+
+Props accepted by the themed `SegmentedControl` component.
+
+### ThemedSelectSliderProps
+
+```python
+class ThemedSelectSliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._select_slider:ThemedSelectSliderProps` · Exports: `from webcompy.ui import SelectSliderProps`, `from webcompy.ui.components import SelectSliderProps`
+
+Props accepted by the themed `SelectSlider` component.
+
+### ThemedSliderProps
+
+```python
+class ThemedSliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._slider:ThemedSliderProps` · Exports: `from webcompy.ui import SliderProps`, `from webcompy.ui.components import SliderProps`
+
+Props accepted by the themed `Slider` component.
 
 ### components.ThemeSwitch
 
@@ -953,6 +1237,38 @@ The trigger is a `button` carrying `aria-expanded`, `aria-controls`, and `data-s
 
 **Returns:** The rendered headless collapse element.
 
+### headless.ColorInput
+
+```python
+def ColorInput(context: ComponentContext[ColorInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._color_input:ColorInput` · Exports: `from webcompy.ui.headless import ColorInput`
+
+Render a native color input synchronized with a hex text input.
+
+The inputs bind to either a forms-module `Field` (`field` prop) or a raw `#RRGGBB` hex string value (`value` plus optional `on_change`); supplying both is an error. The native color input and the hex text input always show the same value: entering a full `#RRGGBB` hex value in either input updates the other input and the bound value, normalizing uppercase hex to lowercase. Shorthand values such as `"#fff"` and other invalid strings are rejected without overwriting the bound value or the color input, with the typed draft text retained in the text input. The native color picker carries an accessible name derived from `aria_label` or the FormField label (`Color picker` by default). In raw mode the invalid state is exposed directly via `data-state="invalid"` on the text input; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring the text input touches the field.
+
+**Args:**
+
+- `context`: Component context carrying the color-input props plus the `cls`, `cls_color`, and `cls_text` props.
+
+**Returns:** The rendered headless color-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+
+### ColorInputProps
+
+```python
+class ColorInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._color_input:ColorInputProps` · Exports: `from webcompy.ui.headless import ColorInputProps`
+
+Props accepted by the headless `ColorInput` component.
+
 ### headless.Container
 
 ```python
@@ -975,6 +1291,98 @@ The `size` preset (`sm`, `md`, `lg`, `xl`, or `full`; default `lg`) is exposed v
 
 - `ValueError`: If `size` is not a supported preset.
 
+### headless.CopyButton
+
+```python
+def CopyButton(context: ComponentContext[CopyButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._copy_button:CopyButton` · Exports: `from webcompy.ui.headless import CopyButton`
+
+Render a button that copies text via the clipboard port.
+
+Click activation writes the current `text` value through the DI-provided clipboard port scheduled on the async scheduler port, exposing `data-state="idle"`, `"copied"`, or `"error"` on the root element with an accessible status announcement for the outcome. Changing a `SignalBase` `text` or `reset_key` returns the state to `"idle"` (plain values are captured at setup and do not trigger a reset), a failure to resolve the clipboard or scheduler port sets `"error"` with a `"Copy failed"` announcement, and a no-op clipboard port keeps the state at `"idle"` without error. The `default` slot supplies the button label.
+
+**Args:**
+
+- `context`: Component context carrying the copy props plus the `cls` and `cls_status` props and the `default` slot.
+
+**Returns:** The rendered headless copy button element.
+
+### CopyButtonProps
+
+```python
+class CopyButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._copy_button:CopyButtonProps` · Exports: `from webcompy.ui.headless import CopyButtonProps`
+
+Props accepted by the headless `CopyButton` component.
+
+### headless.DateInput
+
+```python
+def DateInput(context: ComponentContext[DateInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._date_input:DateInput` · Exports: `from webcompy.ui.headless import DateInput`
+
+Render a native date input bound to an ISO date string value.
+
+The input binds to either a forms-module `Field` (`field` prop) or a raw ISO `YYYY-MM-DD` string value (`value` plus optional `on_change`); supplying both is an error. Only real calendar dates within the optional `min`/`max` bounds are committed: impossible dates such as `"2026-02-30"` and out-of-bounds dates leave the bound value unchanged and are flagged invalid, with the typed draft text retained in the input. Clearing the input commits `None`. In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating (`aria-invalid`, `aria-describedby`, `data-state="invalid"`) until the input is blurred.
+
+**Args:**
+
+- `context`: Component context carrying the date-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered headless date-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+
+### DateInputProps
+
+```python
+class DateInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._date_input:DateInputProps` · Exports: `from webcompy.ui.headless import DateInputProps`
+
+Props accepted by the headless `DateInput` component.
+
+### headless.DateRangeInput
+
+```python
+def DateRangeInput(context: ComponentContext[DateRangeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._date_range_input:DateRangeInput` · Exports: `from webcompy.ui.headless import DateRangeInput`
+
+Render start and end native date inputs bound to an ISO date range.
+
+The inputs bind to either a forms-module `Field` (`field` prop) or a raw range value (`value` plus optional `on_change`); supplying both is an error. The range value is a `(start, end)` pair of ISO `YYYY-MM-DD` strings, where either endpoint may be `None` when cleared. A `start` equal to `end` is valid, while an inverted range (`start` after `end`), an impossible calendar date, or an endpoint outside the optional `min`/`max` bounds is flagged invalid without committing, with the typed draft text retained in the edited input. Both date inputs carry distinct accessible names derived from `aria_label` or the FormField label with ` (start)` / ` (end)` suffixes (`Start date` / `End date` by default) and the state attributes (`data-state`, `aria-invalid`, `aria-describedby`). In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating, and blurring either endpoint touches the field.
+
+**Args:**
+
+- `context`: Component context carrying the date-range props plus the `cls`, `cls_start`, and `cls_end` props.
+
+**Returns:** The rendered headless date-range-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+
+### DateRangeInputProps
+
+```python
+class DateRangeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._date_range_input:DateRangeInputProps` · Exports: `from webcompy.ui.headless import DateRangeInputProps`
+
+Props accepted by the headless `DateRangeInput` component.
+
 ### headless.Divider
 
 ```python
@@ -996,6 +1404,38 @@ The `orientation` prop (`horizontal` or `vertical`; default `horizontal`) is exp
 **Raises:**
 
 - `ValueError`: If `orientation` is not `horizontal` or `vertical`.
+
+### headless.DownloadButton
+
+```python
+def DownloadButton(context: ComponentContext[DownloadButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._download_button:DownloadButton` · Exports: `from webcompy.ui.headless import DownloadButton`
+
+Render a button that downloads a payload on click.
+
+Click activation evaluates a callable `data` payload at click time, defaults the MIME type to `text/plain;charset=utf-8` for `str` payloads and `application/octet-stream` for `bytes` payloads when `mime_type` is omitted, and dispatches through the client download helpers. A payload that is neither `str` nor `bytes` (after evaluating a callable) raises `TypeError` at click time. The `default` slot supplies the button label, wrapped in a label element targeted by `cls_label`.
+
+**Args:**
+
+- `context`: Component context carrying the download props plus the `cls` and `cls_label` props and the `default` slot.
+
+**Returns:** The rendered headless download button element.
+
+**Raises:**
+
+- `ValueError`: If `filename` is missing or blank.
+
+### DownloadButtonProps
+
+```python
+class DownloadButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._download_button:DownloadButtonProps` · Exports: `from webcompy.ui.headless import DownloadButtonProps`
+
+Props accepted by the headless `DownloadButton` component.
 
 ### headless.Drawer
 
@@ -1185,7 +1625,7 @@ Key: `webcompy.ui.headless._input:Input` · Exports: `from webcompy.ui.headless 
 
 Render a native text input bound through the framework `:bind` mechanism.
 
-The input binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error. Inside a `FormField` the native element adopts the field's generated ids so the label association and error description resolve; standalone the control renders without them. In the touched-invalid state the input carries `data-state="invalid"` and `aria-invalid`.
+The input binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error. The `min`, `max`, and `step` props are forwarded to the native element whenever they are not `None`, so a bound numeric zero renders as `"0"` or `"0.0"` instead of being omitted. Inside a `FormField` the native element adopts the field's generated ids so the label association and error description resolve; standalone the control renders without them. In the touched-invalid state the input carries `data-state="invalid"` and `aria-invalid`.
 
 **Args:**
 
@@ -1232,6 +1672,132 @@ The dialog renders through `Teleport` to `body` wrapped in a `Transition`. While
 - `context`: Component context carrying modal props and the default slot for panel content.
 
 **Returns:** The rendered modal element.
+
+### headless.NumberInput
+
+```python
+def NumberInput(context: ComponentContext[NumberInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._number_input:NumberInput` · Exports: `from webcompy.ui.headless import NumberInput`
+
+Render a numeric input with bounded stepper buttons.
+
+The input binds to either a forms-module `Field` (`field` prop) or a raw numeric value (`value` plus optional `on_change`); supplying both is an error. Stepping uses exact `Decimal` arithmetic clamped to `[min, max]`, where `min` or `max` of `None` leaves that side unbounded. Finite out-of-range typed input is clamped on blur, while unparseable intermediate text leaves the bound value unchanged and stays in the field. Inside a `FormField` the control follows the canonical touched-and-invalid state attributes.
+
+**Args:**
+
+- `context`: Component context carrying the number-input props plus the `cls`, `cls_input`, `cls_step_up`, and `cls_step_down` props.
+
+**Returns:** The rendered headless number-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+- `ValueError`: When `step` is not positive, `min` exceeds `max`, or a fractional `step` is used with an `int`-valued signal.
+
+### NumberInputProps
+
+```python
+class NumberInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._number_input:NumberInputProps` · Exports: `from webcompy.ui.headless import NumberInputProps`
+
+Props accepted by the headless `NumberInput` component.
+
+### headless.ParameterForm
+
+```python
+def ParameterForm(context: ComponentContext[ParameterFormProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._parameter_form:ParameterForm` · Exports: `from webcompy.ui.headless import ParameterForm`
+
+Render staged parameter controls with explicit Apply and Reset actions.
+
+The `fields` prop registers committed `Field` or signal targets keyed by name. Staged drafts are created from the committed targets and handed to the `builder` prop as a `ParameterFormController`; the builder's return value renders the control body, typically controls bound to `controller.drafts` entries. When no `builder` is given, the `default` slot renders the body instead. The controller tracks `dirty` (any draft differing from its committed value). Apply checks invalid drafts first (even untouched or value-equal drafts with parse errors) and calls `touch_all()` to surface the errors, commits nothing, and does not invoke `on_apply`; Apply while clean is then a no-op; a dirty, valid Apply commits every draft and invokes `on_apply` once with the committed values mapping. Reset restores the drafts from the committed values and clears dirty state without invoking `on_apply`. The action buttons use the `apply_label` and `reset_label` props, defaulting to `"Apply"` and `"Reset"`.
+
+**Args:**
+
+- `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
+
+**Returns:** The rendered headless parameter-form element.
+
+### ParameterFormController
+
+```python
+class ParameterFormController:
+    def __init__(
+        self,
+        fields: Mapping[str, Field[Any] | SignalBase[Any]],
+        on_apply: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None
+```
+
+Key: `webcompy.ui.headless._parameter_form:ParameterFormController` · Exports: `from webcompy.ui import ParameterFormController`, `from webcompy.ui.components import ParameterFormController`, `from webcompy.ui.headless import ParameterFormController`
+
+Own the staged draft state handed to a `ParameterForm` builder.
+
+Instances are created by `ParameterForm` (not by callers) and passed to the `builder` prop. Each committed `fields` entry gets a staged draft clone: a `Field` committed target produces a draft `Field` carrying the same validators, and a signal committed target produces a plain draft signal. Controls rendered by the builder bind to the drafts, so edits stay staged until Apply commits them back to the committed targets or Reset restores them.
+
+**Args:**
+
+- `fields`: Committed `Field` or signal targets keyed by name.
+- `on_apply`: Optional callback invoked once with the committed values mapping after a successful Apply.
+
+**Attributes:**
+
+- `drafts`: Staged draft `Field` or signal per committed key.
+- `dirty`: True while any draft value differs from its committed value.
+
+**Raises:**
+
+- `WebComPyException`: When a committed target is neither a `Field` nor a plain writable `Signal` (for example a `Computed` or read-only signal).
+
+#### Members
+
+**`apply`** (method)
+
+```python
+def apply(self) -> None
+```
+
+Commit staged drafts when dirty and valid, otherwise block.
+
+**`dispose`** (method)
+
+```python
+def dispose(self) -> None
+```
+
+Destroy reactive subscriptions owned by this controller.
+
+**`reset`** (method)
+
+```python
+def reset(self) -> None
+```
+
+Restore every staged draft from its committed value.
+
+**`touch_all`** (method)
+
+```python
+def touch_all(self) -> None
+```
+
+Mark every staged draft `Field` as touched.
+
+### ParameterFormProps
+
+```python
+class ParameterFormProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._parameter_form:ParameterFormProps` · Exports: `from webcompy.ui.headless import ParameterFormProps`
+
+Props accepted by the headless `ParameterForm` component.
 
 ### headless.Progress
 
@@ -1295,6 +1861,39 @@ The group binds the selected item's string value to either a forms-module `Field
 
 - `WebComPyException`: When both binding modes are supplied or no binding is given.
 
+### headless.SegmentedControl
+
+```python
+def SegmentedControl(context: ComponentContext[SegmentedControlProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._segmented_control:SegmentedControl` · Exports: `from webcompy.ui.headless import SegmentedControl`
+
+Render a `radiogroup` of `radio` options with keyboard support.
+
+Options render inside a `role="radiogroup"` container as `role="radio"` items carrying `aria-checked`. The selection binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error. `ArrowRight` and `ArrowLeft` move across enabled options with wrapping, and `Home` and `End` move to the first and last enabled options.
+
+**Args:**
+
+- `context`: Component context carrying the segmented-control props plus the `cls` and `cls_option` props.
+
+**Returns:** The rendered headless segmented-control element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+- `ValueError`: When `options` is empty.
+
+### SegmentedControlProps
+
+```python
+class SegmentedControlProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._segmented_control:SegmentedControlProps` · Exports: `from webcompy.ui.headless import SegmentedControlProps`
+
+Props accepted by the headless `SegmentedControl` component.
+
 ### headless.Select
 
 ```python
@@ -1316,6 +1915,39 @@ The select binds to either a forms-module `Field` (`field` prop) or a raw value 
 **Raises:**
 
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+
+### headless.SelectSlider
+
+```python
+def SelectSlider(context: ComponentContext[SelectSliderProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._select_slider:SelectSlider` · Exports: `from webcompy.ui.headless import SelectSlider`
+
+Render a range input stepping through ordered discrete options.
+
+Each index of the non-empty `options` sequence maps onto one position of a native range input; moving the input writes the selected option back to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`), and supplying both is an error. The input exposes `aria-valuetext` matching the selected option label.
+
+**Args:**
+
+- `context`: Component context carrying the select-slider props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered headless select-slider element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+- `ValueError`: When `options` is empty.
+
+### SelectSliderProps
+
+```python
+class SelectSliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._select_slider:SelectSliderProps` · Exports: `from webcompy.ui.headless import SelectSliderProps`
+
+Props accepted by the headless `SelectSlider` component.
 
 ### headless.Sidebar
 
@@ -1352,6 +1984,39 @@ The placeholder is marked `aria-hidden="true"`: skeletons are visual decoration 
 - `context`: Component context carrying the `shape`, `width`, `height`, and `cls` props.
 
 **Returns:** The rendered headless skeleton element.
+
+### headless.Slider
+
+```python
+def Slider(context: ComponentContext[SliderProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._slider:Slider` · Exports: `from webcompy.ui.headless import Slider`
+
+Render a native range input bound to a numeric value.
+
+The slider binds to either a forms-module `Field` (`field` prop) or a raw numeric value (`value` plus optional `on_change`); supplying both is an error. The `min`, `max`, and `step` props bound the range, `marks` labels positions along it, and `format_value` formats the readout shown beside the input. Inside a `FormField` the control follows the canonical touched-and-invalid state attributes.
+
+**Args:**
+
+- `context`: Component context carrying the slider props plus the `cls`, `cls_input`, `cls_marks`, `cls_mark`, and `cls_readout` props.
+
+**Returns:** The rendered headless slider element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+- `ValueError`: When `min` is not below `max` or `step` is not positive.
+
+### SliderProps
+
+```python
+class SliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._slider:SliderProps` · Exports: `from webcompy.ui.headless import SliderProps`
+
+Props accepted by the headless `Slider` component.
 
 ### headless.Spinner
 
@@ -1826,6 +2491,85 @@ Container exposing typed CSS design token namespaces.
 - `control`: Control sizing token namespace.
 - `chart`: Chart palette token namespace.
 - `syntax`: Syntax highlighting token namespace.
+
+### use_focus_trap
+
+```python
+def use_focus_trap(ref: Any, *, enabled: bool = True) -> None
+```
+
+Key: `webcompy.ui.composables._focus_trap:use_focus_trap` · Exports: `from webcompy.ui.composables import use_focus_trap`
+
+Trap keyboard focus within a referenced element.
+
+Must be called inside component setup. Outside setup a `UserWarning` is emitted and no listener is registered. During server rendering no listener is registered either. In a live client a document keydown listener wraps `Tab` and `Shift+Tab` at the boundaries of the referenced element, recaptures focus to the first (`Tab`) or last (`Shift+Tab`) focusable element when the active element is outside the referenced element, and is removed when the component is destroyed, including when async setup fails or is cancelled.
+
+**Args:**
+
+- `ref`: Reference to the element within which focus is trapped.
+- `enabled`: Whether the trap is active.
+
+### use_id
+
+```python
+def use_id(prefix: str = 'wc') -> str
+```
+
+Key: `webcompy.ui.composables._id:use_id` · Exports: `from webcompy.ui.composables import use_id`
+
+Return a hydration-stable identifier for the calling component.
+
+The identifier is derived from the active component context's transfer id and a per-component call ordinal stored on that context, so repeated calls inside one component produce distinct ids while the same setup sequence produces the same ids on the server and during hydration.
+
+**Args:**
+
+- `prefix`: Prefix prepended to the generated identifier.
+
+**Returns:** A deterministic identifier derived from the component transfer id and the call ordinal within the component.
+
+### use_media_query
+
+```python
+def use_media_query(query: str, *, default: bool = False) -> ReadonlySignal[bool]
+```
+
+Key: `webcompy.ui.composables._media_query:use_media_query` · Exports: `from webcompy.ui.composables import use_media_query`
+
+Return a read-only signal tracking a media query.
+
+Must be called inside component setup. Outside setup a `UserWarning` is emitted and a read-only signal seeded with `default` is returned without subscribing. During server rendering the signal is seeded with `default` without subscribing. In a live client the signal is seeded from the resolved media query port and updated through its subscription, which is removed when the component is destroyed, including when async setup fails or is cancelled.
+
+**Args:**
+
+- `query`: Media query string to observe.
+- `default`: Value used on the server before any match is known.
+
+**Returns:** A read-only signal holding the current match state.
+
+### use_outside_click
+
+```python
+def use_outside_click(
+    ref: Any,
+    handler: Callable[[Any], Any],
+    *,
+    enabled: bool = True,
+    capture: bool = True,
+) -> None
+```
+
+Key: `webcompy.ui.composables._outside_click:use_outside_click` · Exports: `from webcompy.ui.composables import use_outside_click`
+
+Register a handler for clicks outside a referenced element.
+
+Must be called inside component setup. Outside setup a `UserWarning` is emitted and no listener is registered. During server rendering no listener is registered either. In a live client a document click listener is registered with the requested capture phase and removed when the component is destroyed, including when async setup fails or is cancelled.
+
+**Args:**
+
+- `ref`: Reference to the element treated as inside.
+- `handler`: Callable invoked with the event on an outside click.
+- `enabled`: Whether the listener is active.
+- `capture`: Whether to register in the capture phase.
 
 ### use_theme
 

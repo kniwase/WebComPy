@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 from webcompy.files._local_file import LocalFile
 from webcompy.ports._async_scheduler import AsyncSchedulerPort
 from webcompy.ports._blob_url import BlobUrlPort
+from webcompy.ports._clipboard import ClipboardPort
 from webcompy.ports._custom_element import CustomElementBinding, CustomElementPort
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode
 from webcompy.ports._download import DownloadPort
@@ -139,6 +140,8 @@ class FakeMediaQueryPort(MediaQueryPort):
     ) -> None:
         self._prefers_dark = prefers_dark
         self._prefers_reduced_motion = prefers_reduced_motion
+        self._queries: dict[str, bool] = {}
+        self._subscribers: dict[str, list[Callable[[bool], None]]] = {}
 
     def prefers_dark(self) -> bool:
         """Return the configured dark-mode preference.
@@ -166,6 +169,56 @@ class FakeMediaQueryPort(MediaQueryPort):
 
         """
         self._prefers_reduced_motion = value
+
+    def matches(self, query: str) -> bool:
+        """Return whether a media query currently matches.
+
+        Args:
+            query: Media query string to evaluate.
+
+        Returns:
+            The configured match state for the query, or ``False`` when
+            the query has not been configured.
+
+        """
+        return self._queries.get(query, False)
+
+    def subscribe(self, query: str, callback: Callable[[bool], None]) -> Callable[[], None]:
+        """Subscribe to changes of a media query.
+
+        Args:
+            query: Media query string to observe.
+            callback: Callable invoked with the new match state on change.
+
+        Returns:
+            An idempotent callable that removes the subscription.
+
+        """
+        subscribers = self._subscribers.setdefault(query, [])
+        subscribers.append(callback)
+        removed = False
+
+        def _unsubscribe() -> None:
+            nonlocal removed
+            if removed:
+                return
+            removed = True
+            with contextlib.suppress(ValueError):
+                subscribers.remove(callback)
+
+        return _unsubscribe
+
+    def set_query(self, query: str, matches: bool) -> None:
+        """Set the match state for a media query and notify subscribers.
+
+        Args:
+            query: Media query string to update.
+            matches: New match state for the query.
+
+        """
+        self._queries[query] = bool(matches)
+        for callback in list(self._subscribers.get(query, ())):
+            callback(bool(matches))
 
 
 class FakeBrowserDOMPort(ServerDOMPort):
@@ -1961,6 +2014,42 @@ class FakeDownloadPort(DownloadPort):
         """
         raw_bytes = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         self.downloads.append(DownloadRecord(filename=filename, data=raw_bytes, mime_type=mime_type))
+
+
+class FakeClipboardPort(ClipboardPort):
+    """In-memory ``ClipboardPort`` recording written text for assertions.
+
+    Args:
+        fail_with: Optional exception raised by ``write_text`` without
+            recording the attempted text.
+
+    Attributes:
+        noop: Always ``False`` unless overridden for testing.
+        written: Ordered list of text payloads passed to ``write_text``.
+        fail_with: Optional exception raised by ``write_text`` without
+            recording the attempted text.
+
+    """
+
+    def __init__(self, *, fail_with: Exception | None = None) -> None:
+        self.noop: bool = False
+        self.written: list[str] = []
+        self.fail_with: Exception | None = fail_with
+
+    async def write_text(self, text: str) -> None:
+        """Record text in ``written`` unless ``fail_with`` is configured.
+
+        Args:
+            text: Text to record.
+
+        Raises:
+            self.fail_with: The configured ``fail_with`` exception, without
+                appending to ``written``.
+
+        """
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.written.append(text)
 
 
 class FakeIndexedDBPort(IndexedDBPort):

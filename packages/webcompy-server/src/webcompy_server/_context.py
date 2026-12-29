@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from webcompy.app._render_context import RenderContext
+from webcompy.app._render_context import RenderContext, _provide_if_absent
 from webcompy.ports._keys import (
     ASYNC_SCHEDULER_PORT_KEY,
     BLOB_URL_PORT_KEY,
+    CLIPBOARD_PORT_KEY,
     COOKIE_PORT_KEY,
     CUSTOM_ELEMENT_PORT_KEY,
     DOM_PORT_KEY,
@@ -134,6 +135,11 @@ class ServerRenderContext(RenderContext):
 
             return ServerDownloadPort()
 
+        def _make_clipboard_port():
+            from webcompy_server.ports._clipboard import ServerClipboardPort
+
+            return ServerClipboardPort()
+
         def _make_indexed_db_port():
             from webcompy_server.ports._indexed_db import ServerIndexedDBPort
 
@@ -162,6 +168,7 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
+        _provide_if_absent(self._di_scope, CLIPBOARD_PORT_KEY, _make_clipboard_port)
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)

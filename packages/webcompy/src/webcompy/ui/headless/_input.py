@@ -10,6 +10,7 @@ from webcompy.elements import ClassValue
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
+from webcompy.signal import SignalBase
 from webcompy.ui._class_utils import reject_legacy_class_props
 from webcompy.ui.headless._form_utils import (
     bound_value,
@@ -39,6 +40,9 @@ class InputProps(TypedDict, total=False):
     name: str
     disabled: bool
     required: bool
+    min: int | float | str | SignalBase[Any] | None
+    max: int | float | str | SignalBase[Any] | None
+    step: int | float | str | SignalBase[Any] | None
     cls: ClassValue
 
 
@@ -48,10 +52,13 @@ def Input(context: ComponentContext[InputProps]) -> Any:
 
     The input binds to either a forms-module ``Field`` (``field`` prop) or
     a raw value (``value`` plus optional ``on_change``); supplying both is
-    an error. Inside a ``FormField`` the native element adopts the field's
-    generated ids so the label association and error description resolve;
-    standalone the control renders without them. In the touched-invalid
-    state the input carries ``data-state="invalid"`` and ``aria-invalid``.
+    an error. The ``min``, ``max``, and ``step`` props are forwarded to
+    the native element whenever they are not ``None``, so a bound numeric
+    zero renders as ``"0"`` or ``"0.0"`` instead of being omitted. Inside
+    a ``FormField`` the native element adopts the field's generated ids so
+    the label association and error description resolve; standalone the
+    control renders without them. In the touched-invalid state the input
+    carries ``data-state="invalid"`` and ``aria-invalid``.
 
     Args:
         context: Component context with the input props. ``input_type``
@@ -86,6 +93,9 @@ def Input(context: ComponentContext[InputProps]) -> Any:
         "type": input_type,
         **optional_text_attrs(props, ("placeholder", "name", "disabled", "required")),
     }
+    for numeric_attr in ("min", "max", "step"):
+        if props.get(numeric_attr) is not None:
+            base[numeric_attr] = props[numeric_attr]
     attrs = compose_attrs(
         base,
         framework_class=_FRAMEWORK_CLASS,

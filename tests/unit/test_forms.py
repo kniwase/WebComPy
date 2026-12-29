@@ -258,3 +258,127 @@ class TestForm:
         assert isinstance(form.submit_error.value, ValueError)
         assert str(form.submit_error.value) == "boom"
         assert form.submitting.value is False
+
+
+def _bind_number_field(field, input_type="number", events=None):
+    from types import SimpleNamespace
+
+    from webcompy.elements._bind import expand_bind_attr
+
+    bound_events = {} if events is None else events
+    expand_bind_attr("input", {"type": input_type, ":bind": field}, bound_events)
+    return bound_events, SimpleNamespace
+
+
+def _fire_input(events, raw):
+    from types import SimpleNamespace
+
+    events["input"](SimpleNamespace(target=SimpleNamespace(value=raw)))
+
+
+@pytest.mark.spec("TEST-FORMS-001")
+class TestFieldOptionCParseError:
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_parse_error_surfaces_in_errors_and_invalid(self, raw):
+        field = use_field(Signal(5))
+        events, _ns = _bind_number_field(field)
+        _fire_input(events, raw)
+        assert field.value.value == 5
+        assert field._parse_error.value is not None
+        assert field.errors.value
+        assert field.invalid.value is True
+        assert field.valid.value is False
+
+    def test_parse_error_clears_on_same_valid_value(self):
+        field = use_field(Signal(5))
+        events, _ns = _bind_number_field(field)
+        _fire_input(events, "")
+        assert field.invalid.value is True
+        _fire_input(events, "5")
+        assert field.value.value == 5
+        assert field._parse_error.value is None
+        assert field.errors.value == []
+        assert field.valid.value is True
+        assert field.invalid.value is False
+
+    def test_reset_clears_parse_error_touched_and_dirty(self):
+        field = use_field(Signal(5))
+        events, _ns = _bind_number_field(field)
+        _fire_input(events, "-")
+        field.value.value = 9
+        field.touched.value = True
+        assert field._parse_error.value is not None
+        field.reset()
+        assert field.value.value == 5
+        assert field._parse_error.value is None
+        assert field.errors.value == []
+        assert field.valid.value is True
+        assert field.touched.value is False
+        assert field.dirty.value is False
+
+    def test_parse_error_excluded_from_ssr_transfer(self):
+        from typing import Any, cast
+
+        from webcompy.components._context_manager import ComponentRenderState, component_context
+        from webcompy.signal import use_state
+        from webcompy.signal._effect import EffectScope
+
+        class _Ctx:
+            _component_name = "TestComp"
+
+            def __init__(self) -> None:
+                self._transferable_signals: dict = {}
+
+        ctx = _Ctx()
+        state = ComponentRenderState(
+            context=cast("Any", ctx),
+            effect_scope=EffectScope(),
+            framework_cleanup=lambda: None,
+        )
+        with component_context(state):
+            sig = use_state(lambda: 5)
+            field = use_field(sig)
+            events, _ns = _bind_number_field(field)
+            _fire_input(events, "")
+        transferable = list(ctx._transferable_signals.values())
+        assert field._parse_error.value is not None
+        assert field.errors.value
+        assert sig in transferable
+        assert field._parse_error not in transferable
+        assert field.touched not in transferable
+        assert field.dirty not in transferable
+
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_dirty_set_before_parse_attempt_on_unparseable_edit(self, raw):
+        field = use_field(Signal(5))
+        snapshots: list = []
+        field.dirty.on_after_updating(lambda _: snapshots.append(field._parse_error.value))
+        events, _ns = _bind_number_field(field)
+        _fire_input(events, raw)
+        assert snapshots == [None]
+        assert field.dirty.value is True
+        assert field._parse_error.value is not None
+        assert field.value.value == 5
+
+
+@pytest.mark.spec("TEST-FORMS-003")
+class TestBindFieldOptionCInteraction:
+    @pytest.mark.parametrize("raw", ["", "-"])
+    def test_option_c_failure_marks_dirty_without_mutating_value(self, raw):
+        field = use_field(Signal(5))
+        events, _ns = _bind_number_field(field)
+        _fire_input(events, raw)
+        assert field.dirty.value is True
+        assert field.value.value == 5
+        assert field.errors.value
+        assert field.invalid.value is True
+
+    def test_blur_touched_runs_before_user_blur_handler(self):
+        from types import SimpleNamespace
+
+        field = use_field(Signal(5))
+        seen: list = []
+        events, _ns = _bind_number_field(field, events={"blur": lambda ev: seen.append(field.touched.value)})
+        events["blur"](SimpleNamespace(target=SimpleNamespace()))
+        assert field.touched.value is True
+        assert seen == [True]

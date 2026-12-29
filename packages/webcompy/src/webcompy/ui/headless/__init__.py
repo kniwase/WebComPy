@@ -17,8 +17,13 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._checkbox import Checkbox
     from webcompy.ui.headless._code import Code
     from webcompy.ui.headless._collapse import Collapse
+    from webcompy.ui.headless._color_input import ColorInput, ColorInputProps
     from webcompy.ui.headless._container import Container
+    from webcompy.ui.headless._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.headless._date_input import DateInput, DateInputProps
+    from webcompy.ui.headless._date_range_input import DateRangeInput, DateRangeInputProps
     from webcompy.ui.headless._divider import Divider
+    from webcompy.ui.headless._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
@@ -30,11 +35,16 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._input import Input
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._modal import Modal
+    from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
+    from webcompy.ui.headless._parameter_form import ParameterForm, ParameterFormController, ParameterFormProps
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
+    from webcompy.ui.headless._segmented_control import SegmentedControl, SegmentedControlProps
     from webcompy.ui.headless._select import Select
+    from webcompy.ui.headless._select_slider import SelectSlider, SelectSliderProps
     from webcompy.ui.headless._sidebar import Sidebar
     from webcompy.ui.headless._skeleton import Skeleton
+    from webcompy.ui.headless._slider import Slider, SliderProps
     from webcompy.ui.headless._spinner import Spinner
     from webcompy.ui.headless._stack import Stack
     from webcompy.ui.headless._switch import Switch
@@ -56,8 +66,18 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Checkbox": ("._checkbox", "Checkbox"),
     "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
+    "ColorInput": ("._color_input", "ColorInput"),
+    "ColorInputProps": ("._color_input", "ColorInputProps"),
     "Container": ("._container", "Container"),
+    "CopyButton": ("._copy_button", "CopyButton"),
+    "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DateInput": ("._date_input", "DateInput"),
+    "DateInputProps": ("._date_input", "DateInputProps"),
+    "DateRangeInput": ("._date_range_input", "DateRangeInput"),
+    "DateRangeInputProps": ("._date_range_input", "DateRangeInputProps"),
     "Divider": ("._divider", "Divider"),
+    "DownloadButton": ("._download_button", "DownloadButton"),
+    "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
@@ -71,12 +91,23 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Input": ("._input", "Input"),
     "Kbd": ("._kbd", "Kbd"),
     "Modal": ("._modal", "Modal"),
+    "NumberInput": ("._number_input", "NumberInput"),
+    "NumberInputProps": ("._number_input", "NumberInputProps"),
+    "ParameterForm": ("._parameter_form", "ParameterForm"),
+    "ParameterFormController": ("._parameter_form", "ParameterFormController"),
+    "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
+    "SegmentedControl": ("._segmented_control", "SegmentedControl"),
+    "SegmentedControlProps": ("._segmented_control", "SegmentedControlProps"),
     "Select": ("._select", "Select"),
+    "SelectSlider": ("._select_slider", "SelectSlider"),
+    "SelectSliderProps": ("._select_slider", "SelectSliderProps"),
     "Sidebar": ("._sidebar", "Sidebar"),
     "Skeleton": ("._skeleton", "Skeleton"),
+    "Slider": ("._slider", "Slider"),
+    "SliderProps": ("._slider", "SliderProps"),
     "Spinner": ("._spinner", "Spinner"),
     "Stack": ("._stack", "Stack"),
     "Switch": ("._switch", "Switch"),
@@ -115,8 +146,18 @@ __all__ = [
     "Checkbox",
     "Code",
     "Collapse",
+    "ColorInput",
+    "ColorInputProps",
     "Container",
+    "CopyButton",
+    "CopyButtonProps",
+    "DateInput",
+    "DateInputProps",
+    "DateRangeInput",
+    "DateRangeInputProps",
     "Divider",
+    "DownloadButton",
+    "DownloadButtonProps",
     "Drawer",
     "Dropdown",
     "FileDropzone",
@@ -130,12 +171,23 @@ __all__ = [
     "Input",
     "Kbd",
     "Modal",
+    "NumberInput",
+    "NumberInputProps",
+    "ParameterForm",
+    "ParameterFormController",
+    "ParameterFormProps",
     "Progress",
     "Radio",
     "RadioGroup",
+    "SegmentedControl",
+    "SegmentedControlProps",
     "Select",
+    "SelectSlider",
+    "SelectSliderProps",
     "Sidebar",
     "Skeleton",
+    "Slider",
+    "SliderProps",
     "Spinner",
     "Stack",
     "Switch",

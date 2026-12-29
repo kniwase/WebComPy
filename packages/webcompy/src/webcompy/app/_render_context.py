@@ -60,6 +60,18 @@ def _detect_prerendered_theme(style_css: str) -> Any:
     return None
 
 
+def _provide_if_absent(scope: Any, key: object, factory: Callable[[], Any]) -> None:
+    parent_scope = getattr(scope, "_parent", None)
+    while isinstance(parent_scope, DIScope):
+        if key in parent_scope._providers:
+            return
+        parent_scope = parent_scope._parent
+    local_providers = getattr(scope, "_providers", None)
+    if isinstance(local_providers, dict) and key in local_providers:
+        return
+    scope.provide(key, factory)
+
+
 class RenderContext(ABC):
     """Per-render context encapsulating one application render operation.
 
@@ -789,6 +801,7 @@ class BrowserRenderContext(RenderContext):
         from webcompy.ports._keys import (
             ASYNC_SCHEDULER_PORT_KEY,
             BLOB_URL_PORT_KEY,
+            CLIPBOARD_PORT_KEY,
             COOKIE_PORT_KEY,
             CUSTOM_ELEMENT_PORT_KEY,
             DOM_PORT_KEY,
@@ -908,6 +921,11 @@ class BrowserRenderContext(RenderContext):
 
             return BrowserDownloadPort()
 
+        def _make_clipboard_port():
+            from webcompy.ports._browser._clipboard import BrowserClipboardPort
+
+            return BrowserClipboardPort()
+
         def _make_indexed_db_port():
             from webcompy.ports._browser._indexed_db import BrowserIndexedDBPort
 
@@ -937,6 +955,7 @@ class BrowserRenderContext(RenderContext):
         self._di_scope.provide(BLOB_URL_PORT_KEY, _make_blob_url_port)
         self._di_scope.provide(FILE_PORT_KEY, _make_file_port)
         self._di_scope.provide(DOWNLOAD_PORT_KEY, _make_download_port)
+        _provide_if_absent(self._di_scope, CLIPBOARD_PORT_KEY, _make_clipboard_port)
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)

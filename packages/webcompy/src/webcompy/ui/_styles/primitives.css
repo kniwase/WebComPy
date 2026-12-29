@@ -1099,7 +1099,441 @@
     .webcompy-file-dropzone-surface,
     .webcompy-button,
     .webcompy-icon-button,
-    .webcompy-theme-switch {
+    .webcompy-theme-switch,
+    .webcompy-copy-button,
+    .webcompy-download-button {
+      transition: none;
+    }
+  }
+
+  .webcompy-copy-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .webcompy-copy-button > button,
+  .webcompy-download-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-copy-button > button:hover:not(:disabled),
+  .webcompy-download-button:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-copy-button > button:focus-visible,
+  .webcompy-download-button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-copy-button > button:disabled,
+  .webcompy-download-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-copy-button[data-state="copied"] > button,
+  .webcompy-copy-button > button[data-state="copied"] {
+    color: var(--color-success-fg);
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-copy-button[data-state="error"] > button,
+  .webcompy-copy-button > button[data-state="error"] {
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-copy-button-status {
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-slider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .webcompy-slider-input {
+    accent-color: var(--color-accent);
+    width: 100%;
+  }
+
+  .webcompy-slider-input:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-slider-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .webcompy-slider-input[data-state="invalid"] {
+    accent-color: var(--color-danger);
+  }
+
+  .webcompy-slider-readout {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-fg);
+  }
+
+  .webcompy-slider-marks {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .webcompy-slider-mark {
+    font-size: var(--font-size-sm);
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-select-slider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .webcompy-select-slider-input {
+    accent-color: var(--color-accent);
+    width: 100%;
+  }
+
+  .webcompy-select-slider-input:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-select-slider-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .webcompy-select-slider-input[data-state="invalid"] {
+    accent-color: var(--color-danger);
+  }
+
+  .webcompy-number-input {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-number-input-input {
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+  }
+
+  .webcompy-number-input-input:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-number-input-input:disabled {
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg-muted);
+    cursor: not-allowed;
+  }
+
+  .webcompy-number-input-input[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  .webcompy-number-input-step-up,
+  .webcompy-number-input-step-down {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-height-md);
+    padding: 0 var(--space-2);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-number-input-step-up:hover:not(:disabled),
+  .webcompy-number-input-step-down:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-number-input-step-up:focus-visible,
+  .webcompy-number-input-step-down:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-number-input-step-up:disabled,
+  .webcompy-number-input-step-down:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-segmented-control {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .webcompy-segmented-control[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  .webcompy-segmented-control-option {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg-muted);
+    background-color: var(--color-bg);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-segmented-control-option:hover:not(:disabled) {
+    color: var(--color-fg);
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-segmented-control-option[aria-checked="true"] {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  .webcompy-segmented-control-option[aria-checked="true"]:hover:not(:disabled) {
+    color: var(--color-on-accent);
+    background-color: var(--color-link-hover);
+  }
+
+  .webcompy-segmented-control-option:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-segmented-control-option:disabled,
+  .webcompy-segmented-control-option[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-number-input-step-up,
+    .webcompy-number-input-step-down,
+    .webcompy-segmented-control-option {
+      transition: none;
+    }
+  }
+
+  .webcompy-date-input {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-date-input-input,
+  .webcompy-date-range-input-start,
+  .webcompy-date-range-input-end,
+  .webcompy-color-input-text {
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-date-input-input:focus-visible,
+  .webcompy-date-range-input-start:focus-visible,
+  .webcompy-date-range-input-end:focus-visible,
+  .webcompy-color-input-text:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-date-input-input:disabled,
+  .webcompy-date-range-input-start:disabled,
+  .webcompy-date-range-input-end:disabled,
+  .webcompy-color-input-text:disabled,
+  .webcompy-color-input-color:disabled {
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg-muted);
+    cursor: not-allowed;
+  }
+
+  .webcompy-date-input-input[data-state="invalid"],
+  .webcompy-date-range-input-start[data-state="invalid"],
+  .webcompy-date-range-input-end[data-state="invalid"],
+  .webcompy-color-input-text[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  .webcompy-date-range-input {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-color-input {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .webcompy-color-input-color {
+    width: var(--control-height-md);
+    min-width: var(--control-height-md);
+    height: auto;
+    padding: var(--space-1);
+    font: inherit;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-color-input-color:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+  }
+
+  .webcompy-parameter-form-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .webcompy-parameter-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: flex-end;
+  }
+
+  .webcompy-parameter-form-apply,
+  .webcompy-parameter-form-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-parameter-form-apply {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form-apply:hover:not(:disabled),
+  .webcompy-parameter-form-reset:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-parameter-form-apply:hover:not(:disabled) {
+    background-color: var(--color-link-hover);
+  }
+
+  .webcompy-parameter-form-apply:focus-visible,
+  .webcompy-parameter-form-reset:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-parameter-form-apply:disabled,
+  .webcompy-parameter-form-reset:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .webcompy-parameter-form[data-state="invalid"] {
+    border-color: var(--color-danger);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-date-input-input,
+    .webcompy-date-range-input-start,
+    .webcompy-date-range-input-end,
+    .webcompy-color-input-color,
+    .webcompy-color-input-text,
+    .webcompy-parameter-form-apply,
+    .webcompy-parameter-form-reset {
       transition: none;
     }
   }

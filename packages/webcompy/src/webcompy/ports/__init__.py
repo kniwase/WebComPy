@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from webcompy.ports._async_scheduler import AsyncSchedulerPort
     from webcompy.ports._blob_url import BlobUrlPort
+    from webcompy.ports._clipboard import ClipboardPort
     from webcompy.ports._cookie import CookiePort
     from webcompy.ports._custom_element import CustomElementPort
     from webcompy.ports._dom import BoundingClientRect, DOMNode, DOMNodeList, DOMPort
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from webcompy.ports._keys import (
         ASYNC_SCHEDULER_PORT_KEY,
         BLOB_URL_PORT_KEY,
+        CLIPBOARD_PORT_KEY,
         COOKIE_PORT_KEY,
         CUSTOM_ELEMENT_PORT_KEY,
         DOM_PORT_KEY,
@@ -60,6 +62,7 @@ if TYPE_CHECKING:
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ASYNC_SCHEDULER_PORT_KEY": ("._keys", "ASYNC_SCHEDULER_PORT_KEY"),
     "BLOB_URL_PORT_KEY": ("._keys", "BLOB_URL_PORT_KEY"),
+    "CLIPBOARD_PORT_KEY": ("._keys", "CLIPBOARD_PORT_KEY"),
     "COOKIE_PORT_KEY": ("._keys", "COOKIE_PORT_KEY"),
     "CUSTOM_ELEMENT_PORT_KEY": ("._keys", "CUSTOM_ELEMENT_PORT_KEY"),
     "DOM_PORT_KEY": ("._keys", "DOM_PORT_KEY"),
@@ -82,6 +85,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "AsyncSchedulerPort": ("._async_scheduler", "AsyncSchedulerPort"),
     "BlobUrlPort": ("._blob_url", "BlobUrlPort"),
     "BoundingClientRect": ("._dom", "BoundingClientRect"),
+    "ClipboardPort": ("._clipboard", "ClipboardPort"),
     "ByteFetchStream": ("._fetch", "ByteFetchStream"),
     "CookiePort": ("._cookie", "CookiePort"),
     "CustomElementPort": ("._custom_element", "CustomElementPort"),
@@ -137,6 +141,7 @@ def __dir__() -> list[str]:
 __all__ = [
     "ASYNC_SCHEDULER_PORT_KEY",
     "BLOB_URL_PORT_KEY",
+    "CLIPBOARD_PORT_KEY",
     "COOKIE_PORT_KEY",
     "CUSTOM_ELEMENT_PORT_KEY",
     "DOM_PORT_KEY",
@@ -160,6 +165,7 @@ __all__ = [
     "BlobUrlPort",
     "BoundingClientRect",
     "ByteFetchStream",
+    "ClipboardPort",
     "CookiePort",
     "CustomElementPort",
     "DOMNode",

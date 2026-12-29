@@ -18,6 +18,7 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
             [
                 "from webcompy import elements",
                 "from webcompy.elements import (",
+                "    ClassValue,",
                 "    DOMEvent,",
                 "    DomNodeRef,",
                 "    a,",
@@ -39,6 +40,9 @@ def test_pyi_stubs_validate_tag_specific_attributes_and_reject_invalid_types(tmp
                 "def fn(ev: DOMEvent) -> None:",
                 "    pass",
                 "ok_input = input_(type='email', bind=sig, on_input=fn)",
+                "ok_range = input_(type='range', value=0.5, min=0, max=1.5, step=Signal(0.1))",
+                "ok_range_none = input_(min=None)",
+                "ok_typed_cls: ClassValue = 'active'",
                 "ok_a = a(href='/docs', target='_blank')['Docs']",
                 "ok_btn = button(type='submit', disabled=flag, on_click=fn)['Go']",
                 "ok_form = form(action='/x', method='post')[ok_input, ok_btn]",
