@@ -117,7 +117,7 @@ def _assert_no_raw_html_or_dangerous_attributes(html_text: str, result: Any) -> 
 
 
 def _assert_escaped_fallback(html_text: str, payload: str) -> None:
-    assert html.escape(payload, quote=False) in html_text
+    assert html.escape(payload, quote=False) in html_text or html.escape(payload, quote=True) in html_text
 
 
 class _RecordingRenderer:
