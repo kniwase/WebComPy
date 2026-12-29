@@ -1342,3 +1342,16 @@ class TestClsAndThreeNamespaceParity:
             ids_asc = [row[0] for row in _row_cell_texts(body)]
             assert ids_asc[:5] == ["neg_inf", "neg", "zero", "one", "pos_inf"]
             assert set(ids_asc[5:]) == {"nan", "none"}
+
+    def test_selectable_table_row_uses_data_selected_without_aria_selected(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        rows = [{"id": "a", "name": "Alpha"}]
+        with _render(_element(DataTable, {"data": rows, "row_key": "id", "selectable": "single"})) as result:
+            body = result.body_node
+            row = _body_rows(body)[0]
+            assert row.getAttribute("aria-selected") is None
+            assert row.getAttribute("data-selected") == "false"
+            _set_row_selected(body, 0, True)
+            assert row.getAttribute("aria-selected") is None
+            assert row.getAttribute("data-selected") == "true"

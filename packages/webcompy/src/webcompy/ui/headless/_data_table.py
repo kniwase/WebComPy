@@ -692,6 +692,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Destroy the signal subscriptions and caches held by this table."""
         _base_cache[0] = None
         last_columns[0] = None
+        row_checkbox_refs.clear()
         for consumer in consumers:
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
@@ -1079,9 +1080,6 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         mode = _selectable_mode()
         row_attrs: dict[str, Any] = {"class": cls_attr(_ROW_CLASS, props.get("cls_row", None))}
         if mode != "none":
-            row_attrs["aria-selected"] = use_computed(
-                lambda item_key=key: "true" if item_key in _effective_selection() else "false"
-            )
             row_attrs["data-selected"] = use_computed(
                 lambda item_key=key: "true" if item_key in _effective_selection() else "false"
             )
