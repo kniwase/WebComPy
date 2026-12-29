@@ -104,7 +104,11 @@ async def test_popover_capture_phase_outside_own_and_sibling_handoff(app, dom_ro
                 },
                 slots={
                     "trigger": lambda: "Trigger B",
-                    "default": lambda: html.DIV({}, "Panel B body"),
+                    "default": lambda: html.DIV(
+                        {},
+                        "Panel B body",
+                        html.BUTTON({"type": "button", "id": "wc-popover-b-inner-btn"}, "Inner action"),
+                    ),
                 },
             ),
         )
@@ -194,6 +198,14 @@ async def test_popover_capture_phase_outside_own_and_sibling_handoff(app, dom_ro
         assert bool(triggers[0].hasAttribute("aria-controls")) is False
         assert str(triggers[1].getAttribute("aria-expanded")) == "true"
         assert str(triggers[1].getAttribute("aria-controls")) == str(open_panels[0].getAttribute("id"))
+
+        # Clicking a nested descendant inside the open panel must keep it open.
+        inner_btn = js.document.querySelector("#wc-popover-b-inner-btn")
+        assert inner_btn is not None
+        inner_btn.click()
+        await _flush()
+        assert sig_b.value is True
+        assert len(_open_panels()) == 1
     finally:
         if comp is not None:
             with contextlib.suppress(Exception):

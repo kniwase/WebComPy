@@ -1634,7 +1634,7 @@ Key: `webcompy.ui.headless._data_table:DataTable` · Exports: `from webcompy.ui.
 
 Render tabular data through a filter, sort, paginate pipeline.
 
-`data` accepts a plain or signal sequence of mappings, dataclass instances, or `to_dict` objects, or a duck-typed reactive query result exposing `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and `refetch`; non-sequence data raises `TypeError`. Query states render loading, error (with a Retry button scheduling `refetch()` on the async scheduler port), and empty views, while fetching/stale flags surface as root indicators. Rows transform in filter, sort, paginate order; sortable headers cycle `aria-sort` ascending, descending, none (the attribute is emitted only on sortable columns of a sortable table); inferred columns are the ordered union of keys across all rows. `filterable`, `exportable`, `sortable`, and the presence of `page_size` are structural props read once at setup, so toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, or footer pagination (the `page_size` value itself remains reactive). Selection (keyed by `row_key`) resets whenever the filter query or page changes; and CSV export writes filtered and sorted rows through the client download helper. Legacy `class_name`/`class_*` props and rows with unsupported shapes raise `TypeError`.
+`data` accepts a plain or signal sequence of mappings, dataclass instances, or `to_dict` objects, or a duck-typed reactive query result exposing `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and `refetch`; non-sequence data raises `TypeError`. Query states render loading, error (with a Retry button scheduling `refetch()` on the async scheduler port), and empty views, while fetching/stale flags surface as root indicators. Rows transform in filter, sort, paginate order; sortable headers cycle `aria-sort` ascending, descending, none (the attribute is emitted only on sortable columns of a sortable table); inferred columns are the ordered union of keys across all rows. `filterable`, `exportable`, `sortable`, `selectable`, and the presence of `page_size` are structural props read once at setup, so toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, selection checkboxes, or footer pagination (the `page_size` value itself remains reactive). Selection (keyed by `row_key`) resets whenever the filter query or page changes; and CSV export writes filtered and sorted rows through the client download helper. Legacy `class_name`/`class_*` props and rows with unsupported shapes raise `TypeError`.
 
 **Args:**
 
@@ -1652,7 +1652,7 @@ Key: `webcompy.ui.headless._data_table:DataTableProps` · Exports: `from webcomp
 
 Props accepted by the headless `DataTable` component.
 
-`filterable`, `exportable`, `sortable`, and the presence of `page_size` are structural props read once at setup; toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, or footer pagination.
+`filterable`, `exportable`, `sortable`, `selectable`, and the presence of `page_size` are structural props read once at setup; toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, selection checkboxes, or footer pagination.
 
 ### headless.DateInput
 

@@ -247,8 +247,20 @@ def Stat(context: ComponentContext[StatProps]) -> Any:
         ),
     ]
 
-    if delta_raw is not None:
-        delta_attrs: dict[str, Any] = {
+    if isinstance(delta_raw, SignalBase):
+        has_delta = use_computed(lambda: _read_float(delta_raw) is not None or bool(_read_text(delta_label_raw)))
+
+        def _make_delta() -> Any:
+            """Build the delta badge for the current signal value."""
+            delta_attrs: dict[str, Any] = {
+                "class": cls_attr(_DELTA_CLASS, props.get("cls_delta", None)),
+                "data-trend": use_computed(lambda: _trend_for(_read_float(delta_raw), _inverse())),
+            }
+            return create_element("span", delta_attrs, use_computed(_delta_text))
+
+        children.append(switch({"case": has_delta, "generator": _make_delta}))
+    elif delta_raw is not None:
+        delta_attrs = {
             "class": cls_attr(_DELTA_CLASS, props.get("cls_delta", None)),
             "data-trend": use_computed(lambda: _trend_for(_read_float(delta_raw), _inverse())),
         }

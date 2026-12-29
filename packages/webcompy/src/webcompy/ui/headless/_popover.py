@@ -160,7 +160,14 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
             with contextlib.suppress(Exception):
                 fn()
 
-    def _node_contains(ancestor: Any, target: Any) -> bool:
+    def _node_contains(ancestor: Any, target: Any, *, ancestor_id: str | None = None) -> bool:
+        contains = getattr(ancestor, "contains", None)
+        if callable(contains):
+            try:
+                if bool(contains(target)):
+                    return True
+            except Exception:
+                pass
         node: Any = target
         visited: set[int] = set()
         while node is not None:
@@ -169,6 +176,19 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
             visited.add(id(node))
             if node is ancestor:
                 return True
+            try:
+                if node == ancestor:
+                    return True
+            except Exception:
+                pass
+            if ancestor_id is not None:
+                get_attr = getattr(node, "getAttribute", None)
+                if callable(get_attr):
+                    try:
+                        if get_attr("id") == ancestor_id:
+                            return True
+                    except Exception:
+                        pass
             try:
                 node = node.parentNode
             except Exception:
@@ -209,9 +229,9 @@ def Popover(context: ComponentContext[PopoverProps]) -> Any:
                 trigger_el = trigger_ref[0]
             if panel_el is None:
                 panel_el = panel_ref[0]
-            if trigger_el is not None and _node_contains(trigger_el, target):
+            if trigger_el is not None and _node_contains(trigger_el, target, ancestor_id=trigger_id):
                 return
-            if panel_el is not None and _node_contains(panel_el, target):
+            if panel_el is not None and _node_contains(panel_el, target, ancestor_id=panel_id):
                 return
             _request_close()
 

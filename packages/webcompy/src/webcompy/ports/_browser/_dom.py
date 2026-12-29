@@ -14,6 +14,35 @@ from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
 _STATIC_TEMPLATE_MAX_HTML_CHARS = 65_536
+_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_SVG_TAGS: frozenset[str] = frozenset(
+    {
+        "svg",
+        "g",
+        "path",
+        "circle",
+        "ellipse",
+        "rect",
+        "line",
+        "polyline",
+        "polygon",
+        "defs",
+        "use",
+        "symbol",
+        "clipPath",
+        "linearGradient",
+        "radialGradient",
+        "stop",
+        "tspan",
+        "textPath",
+        "foreignObject",
+        "marker",
+        "mask",
+        "pattern",
+        "view",
+        "desc",
+    }
+)
 
 
 def _apply_static_attrs(node: DOMNode, attrs: dict[str, str | None]) -> None:
@@ -40,7 +69,7 @@ class BrowserDOMPort(DOMPort):
     ) -> DOMNode | None:
         single_text = static_spec.single_text
         if single_text is not None:
-            node = self._browser.document.createElement(tag)
+            node = self.create_element(tag)
             _apply_static_attrs(node, attrs)
             if single_text:
                 node.textContent = single_text
@@ -65,6 +94,8 @@ class BrowserDOMPort(DOMPort):
         return node
 
     def create_element(self, tag: str) -> DOMNode:
+        if tag in _SVG_TAGS:
+            return self._browser.document.createElementNS(_SVG_NAMESPACE, tag)
         return self._browser.document.createElement(tag)
 
     def create_text_node(self, text: str) -> DOMNode:

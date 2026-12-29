@@ -597,6 +597,18 @@ class TestStat:
             sparkline_sig.value = [10, 20]
             assert _find_all_tag(result.body_node, "svg")
 
+    def test_signal_none_delta_omits_badge_until_set(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import Stat
+
+        delta_sig: Signal[float | None] = Signal(None)
+        with _render(_element(Stat, {"label": "Revenue", "value": 42, "delta": delta_sig})) as result:
+            assert _trends(result.body_node) == []
+            delta_sig.value = 3.5
+            assert _trends(result.body_node) == ["positive"]
+            delta_sig.value = None
+            assert _trends(result.body_node) == []
+
 
 @pytest.mark.spec("TEST-UIDATA-006")
 class TestKeyValue:
@@ -627,6 +639,16 @@ class TestKeyValue:
         props = {"items": [("Model", "v2"), ("Seed", 42)]}
         with _render(_element(KeyValue, props)) as result:
             assert _buttons(result.body_node) == []
+
+    def test_copy_buttons_live_inside_dd_for_valid_dl(self) -> None:
+        from webcompy.ui.headless import KeyValue
+
+        props = {"items": [("Model", "v2"), ("Seed", 42)], "copyable": True}
+        with _render(_element(KeyValue, props)) as result:
+            buttons = _buttons(result.body_node)
+            assert len(buttons) == 2
+            for button in buttons:
+                assert (button.parentNode.nodeName or "").upper() == "DD"
 
     def test_copy_writes_stringified_value_via_scheduler(self) -> None:
         from webcompy.ui.headless import KeyValue

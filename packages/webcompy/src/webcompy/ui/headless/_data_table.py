@@ -57,10 +57,11 @@ class ColumnConfig:
 class DataTableProps(TypedDict, total=False):
     """Props accepted by the headless ``DataTable`` component.
 
-    ``filterable``, ``exportable``, ``sortable``, and the presence
-    of ``page_size`` are structural props read once at setup;
-    toggling them after mount does not add or remove the toolbar,
-    sort buttons, ``aria-sort`` attributes, or footer pagination.
+    ``filterable``, ``exportable``, ``sortable``, ``selectable``, and
+    the presence of ``page_size`` are structural props read once at
+    setup; toggling them after mount does not add or remove the toolbar,
+    sort buttons, ``aria-sort`` attributes, selection checkboxes, or
+    footer pagination.
     """
 
     data: Any
@@ -314,7 +315,9 @@ def _sort_key_for_value(value: Any) -> tuple[Any, Any, Any]:
         return (0, float(value), "")
     if isinstance(value, (int, float)):
         number = float(value)
-        return (0, number if math.isfinite(number) else 0.0, "")
+        if math.isnan(number):
+            return (3, 0.0, "nan")
+        return (0, number, "")
     if isinstance(value, str):
         return (1, 0.0, value)
     return (2, 0.0, str(value))
@@ -469,11 +472,12 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     headers cycle ``aria-sort`` ascending, descending, none (the
     attribute is emitted only on sortable columns of a sortable
     table); inferred columns are the ordered union of keys across
-    all rows. ``filterable``, ``exportable``, ``sortable``, and the
-    presence of ``page_size`` are structural props read once at
-    setup, so toggling them after mount does not add or remove the
-    toolbar, sort buttons, ``aria-sort`` attributes, or footer
-    pagination (the ``page_size`` value itself remains reactive).
+    all rows. ``filterable``, ``exportable``, ``sortable``,
+    ``selectable``, and the presence of ``page_size`` are structural
+    props read once at setup, so toggling them after mount does not add
+    or remove the toolbar, sort buttons, ``aria-sort`` attributes,
+    selection checkboxes, or footer pagination (the ``page_size`` value
+    itself remains reactive).
     Selection
     (keyed by ``row_key``) resets whenever the filter query or page
     changes; and CSV export writes filtered and sorted rows through the

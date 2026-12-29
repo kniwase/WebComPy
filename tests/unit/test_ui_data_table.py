@@ -1322,3 +1322,23 @@ class TestClsAndThreeNamespaceParity:
             assert _row_cell_texts(body) == [["1", "Replaced"]]
             result._instance._remove_element()
             assert rows_sig.consumers is None
+
+    def test_data_table_sorts_non_finite_floats_and_none_deterministically(self) -> None:
+        from webcompy.ui.headless import ColumnConfig, DataTable
+
+        rows = [
+            {"id": "nan", "val": float("nan")},
+            {"id": "pos_inf", "val": float("inf")},
+            {"id": "one", "val": 1.0},
+            {"id": "none", "val": None},
+            {"id": "neg", "val": -5.0},
+            {"id": "zero", "val": 0.0},
+            {"id": "neg_inf", "val": float("-inf")},
+        ]
+        columns = [ColumnConfig(key="id", sortable=False), ColumnConfig(key="val", sortable=True)]
+        with _render(_element(DataTable, {"data": rows, "columns": columns, "row_key": "id"})) as result:
+            body = result.body_node
+            _click_header(body, "val")
+            ids_asc = [row[0] for row in _row_cell_texts(body)]
+            assert ids_asc[:5] == ["neg_inf", "neg", "zero", "one", "pos_inf"]
+            assert set(ids_asc[5:]) == {"nan", "none"}

@@ -194,18 +194,6 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
         key, value = pair
         key_text = _stringify(key)
         value_text = _stringify(value)
-        item_children: list[Any] = [
-            create_element(
-                "dt",
-                {"class": cls_attr(_KEY_CLASS, props.get("cls_key", None))},
-                key_text,
-            ),
-            create_element(
-                "dd",
-                {"class": cls_attr(_VALUE_CLASS, props.get("cls_value", None))},
-                value_text,
-            ),
-        ]
 
         def _make_copy_button() -> Any:
             """Build the copy button for this item."""
@@ -221,7 +209,19 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
                 create_element("span", {"aria-hidden": "true"}, "Copy"),
             )
 
-        item_children.append(switch({"case": copyable_computed, "generator": _make_copy_button}))
+        item_children: list[Any] = [
+            create_element(
+                "dt",
+                {"class": cls_attr(_KEY_CLASS, props.get("cls_key", None))},
+                key_text,
+            ),
+            create_element(
+                "dd",
+                {"class": cls_attr(_VALUE_CLASS, props.get("cls_value", None))},
+                value_text,
+                switch({"case": copyable_computed, "generator": _make_copy_button}),
+            ),
+        ]
         return create_element(
             "div",
             {"class": cls_attr(_ITEM_CLASS, props.get("cls_item", None))},
