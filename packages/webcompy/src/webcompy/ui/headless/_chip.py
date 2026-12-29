@@ -138,7 +138,13 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
         elif _disabled():
             remove_attrs["disabled"] = True
             remove_attrs["aria-disabled"] = "true"
-        children.append(create_element("button", remove_attrs))
+        children.append(
+            create_element(
+                "button",
+                remove_attrs,
+                create_element("span", {"aria-hidden": "true"}, "\u00d7"),
+            )
+        )
 
     root_attrs: dict[str, Any] = {"class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None))}
     if variant_raw is not None:

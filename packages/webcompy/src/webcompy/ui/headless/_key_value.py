@@ -212,7 +212,13 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
                 "class": cls_attr(_COPY_CLASS, props.get("cls_copy", None)),
                 event("click"): _make_copy_handler(value_text),
             }
-            item_children.append(create_element("button", copy_attrs))
+            item_children.append(
+                create_element(
+                    "button",
+                    copy_attrs,
+                    create_element("span", {"aria-hidden": "true"}, "Copy"),
+                )
+            )
         return create_element(
             "div",
             {"class": cls_attr(_ITEM_CLASS, props.get("cls_item", None))},
