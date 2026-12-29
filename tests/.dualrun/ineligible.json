@@ -12,6 +12,7 @@
   "tests/acceptance/components/test_deferred_setup.py": "module-scope side-effecting call at line 18",
   "tests/acceptance/components/test_ui_design_system_and_layout.py": "module-scope side-effecting call at line 30",
   "tests/acceptance/components/test_ui_parameter_controls.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 40",
+  "tests/acceptance/components/test_ui_science_and_rich_views.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 32",
   "tests/acceptance/components/test_ui_workbench_and_data.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 25",
   "tests/acceptance/contracts/test_async_teleport_hydration.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 26",
   "tests/acceptance/contracts/test_dependency_resolver_consolidation.py": "top-level import from 'webcompy_cli' at line 16",
