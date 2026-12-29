@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._heading import Heading
     from webcompy.ui.components._icon_button import IconButton
     from webcompy.ui.components._input import Input
+    from webcompy.ui.components._json_viewer import JsonViewer, JsonViewerProps
     from webcompy.ui.components._kbd import Kbd
     from webcompy.ui.components._key_value import KeyValue, KeyValueProps
     from webcompy.ui.components._markdown import Markdown, MarkdownProps
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._split_pane import SplitPane, SplitPaneProps
     from webcompy.ui.components._stack import Stack
     from webcompy.ui.components._stat import Stat, StatProps
+    from webcompy.ui.components._status_box import StatusBox, StatusBoxProps
     from webcompy.ui.components._switch import Switch
     from webcompy.ui.components._tabs import Tabs
     from webcompy.ui.components._text import Text
@@ -115,6 +117,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Heading": ("._heading", "Heading"),
     "IconButton": ("._icon_button", "IconButton"),
     "Input": ("._input", "Input"),
+    "JsonViewer": ("._json_viewer", "JsonViewer"),
+    "JsonViewerProps": ("._json_viewer", "JsonViewerProps"),
     "Kbd": ("._kbd", "Kbd"),
     "KeyValue": ("._key_value", "KeyValue"),
     "KeyValueProps": ("._key_value", "KeyValueProps"),
@@ -152,6 +156,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Stack": ("._stack", "Stack"),
     "Stat": ("._stat", "Stat"),
     "StatProps": ("._stat", "StatProps"),
+    "StatusBox": ("._status_box", "StatusBox"),
+    "StatusBoxProps": ("._status_box", "StatusBoxProps"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
     "Text": ("._text", "Text"),
@@ -223,6 +229,8 @@ __all__ = [
     "Heading",
     "IconButton",
     "Input",
+    "JsonViewer",
+    "JsonViewerProps",
     "Kbd",
     "KeyValue",
     "KeyValueProps",
@@ -259,6 +267,8 @@ __all__ = [
     "Stack",
     "Stat",
     "StatProps",
+    "StatusBox",
+    "StatusBoxProps",
     "Switch",
     "Tabs",
     "Text",
