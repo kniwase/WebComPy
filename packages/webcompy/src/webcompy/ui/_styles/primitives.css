@@ -1614,4 +1614,269 @@
       transition: none;
     }
   }
+
+  .webcompy-split-pane {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-height: 0;
+    color: var(--color-fg);
+  }
+
+  .webcompy-split-pane[data-orientation="vertical"] {
+    flex-direction: column;
+  }
+
+  .webcompy-split-pane-first,
+  .webcompy-split-pane-second {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .webcompy-split-pane-second {
+    flex: 1 1 0%;
+  }
+
+  .webcompy-split-pane-handle {
+    flex: 0 0 var(--space-2);
+    background-color: var(--color-border);
+    cursor: col-resize;
+    touch-action: none;
+    transition: background-color 120ms ease;
+  }
+
+  .webcompy-split-pane[data-orientation="vertical"] .webcompy-split-pane-handle {
+    flex-basis: var(--space-2);
+    cursor: row-resize;
+  }
+
+  .webcompy-split-pane-handle:hover {
+    background-color: var(--color-accent);
+  }
+
+  .webcompy-split-pane-handle:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--color-fg);
+  }
+
+  .webcompy-stat-label {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-stat-value {
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--color-fg);
+  }
+
+  .webcompy-stat-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    align-self: flex-start;
+    padding: 0.0625rem var(--space-2);
+    border: 1px solid var(--color-border-muted);
+    border-radius: 999px;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-fg-muted);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .webcompy-stat-delta[data-trend="positive"] {
+    color: var(--color-success);
+    border-color: currentColor;
+  }
+
+  .webcompy-stat-delta[data-trend="negative"] {
+    color: var(--color-danger);
+    border-color: currentColor;
+  }
+
+  .webcompy-stat-delta[data-trend="neutral"] {
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-stat-sparkline {
+    display: block;
+    width: 100%;
+    height: var(--space-8);
+    margin-top: var(--space-1);
+    color: var(--color-accent);
+  }
+
+  .webcompy-stat-sparkline polyline {
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .webcompy-key-value {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-fg);
+  }
+
+  .webcompy-key-value-item {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .webcompy-key-value-key {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-key-value-value {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-fg);
+    overflow-wrap: anywhere;
+  }
+
+  .webcompy-key-value-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    padding: var(--space-1) var(--space-2);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg-muted);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-key-value-copy:hover {
+    color: var(--color-fg);
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-border);
+  }
+
+  .webcompy-key-value-copy:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+    color: var(--color-fg);
+  }
+
+  .webcompy-empty-state-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-8);
+    height: var(--space-8);
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-empty-state-title {
+    font-size: var(--font-size-lg);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--color-fg);
+  }
+
+  .webcompy-empty-state-description {
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-empty-state-action {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: center;
+    margin-top: var(--space-2);
+  }
+
+  .webcompy-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding: 0 var(--space-1) 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background-color: var(--color-bg-elevated);
+    color: var(--color-fg);
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+  }
+
+  .webcompy-chip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webcompy-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--space-5);
+    height: var(--space-5);
+    padding: 0;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg-muted);
+    background: none;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-chip-remove:hover:not(:disabled) {
+    color: var(--color-fg);
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-chip-remove:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-chip-remove:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-split-pane-handle,
+    .webcompy-key-value-copy,
+    .webcompy-chip-remove {
+      transition: none;
+    }
+  }
 }

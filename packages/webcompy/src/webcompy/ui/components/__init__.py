@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._button_group import ButtonGroup
     from webcompy.ui.components._card import Card
     from webcompy.ui.components._checkbox import Checkbox
+    from webcompy.ui.components._chip import Chip, ChipProps
     from webcompy.ui.components._code import Code
     from webcompy.ui.components._collapse import Collapse
     from webcompy.ui.components._color_input import ColorInput, ColorInputProps
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.components._drawer import Drawer
     from webcompy.ui.components._dropdown import Dropdown
+    from webcompy.ui.components._empty_state import EmptyState, EmptyStateProps
     from webcompy.ui.components._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.components._file_input import FileInput, FileInputProps
     from webcompy.ui.components._form_field import FormField
@@ -34,6 +36,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._icon_button import IconButton
     from webcompy.ui.components._input import Input
     from webcompy.ui.components._kbd import Kbd
+    from webcompy.ui.components._key_value import KeyValue, KeyValueProps
     from webcompy.ui.components._modal import Modal
     from webcompy.ui.components._number_input import NumberInput, NumberInputProps
     from webcompy.ui.components._parameter_form import (
@@ -51,7 +54,9 @@ if TYPE_CHECKING:
     from webcompy.ui.components._skeleton import Skeleton
     from webcompy.ui.components._slider import Slider, SliderProps
     from webcompy.ui.components._spinner import Spinner
+    from webcompy.ui.components._split_pane import SplitPane, SplitPaneProps
     from webcompy.ui.components._stack import Stack
+    from webcompy.ui.components._stat import Stat, StatProps
     from webcompy.ui.components._switch import Switch
     from webcompy.ui.components._tabs import Tabs
     from webcompy.ui.components._text import Text
@@ -70,6 +75,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ButtonGroup": ("._button_group", "ButtonGroup"),
     "Card": ("._card", "Card"),
     "Checkbox": ("._checkbox", "Checkbox"),
+    "Chip": ("._chip", "Chip"),
+    "ChipProps": ("._chip", "ChipProps"),
     "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
     "ColorInput": ("._color_input", "ColorInput"),
@@ -86,6 +93,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
+    "EmptyState": ("._empty_state", "EmptyState"),
+    "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
     "FileDropzoneProps": ("._file_dropzone", "FileDropzoneProps"),
     "FileInput": ("._file_input", "FileInput"),
@@ -96,6 +105,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "IconButton": ("._icon_button", "IconButton"),
     "Input": ("._input", "Input"),
     "Kbd": ("._kbd", "Kbd"),
+    "KeyValue": ("._key_value", "KeyValue"),
+    "KeyValueProps": ("._key_value", "KeyValueProps"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -117,7 +128,11 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Slider": ("._slider", "Slider"),
     "SliderProps": ("._slider", "SliderProps"),
     "Spinner": ("._spinner", "Spinner"),
+    "SplitPane": ("._split_pane", "SplitPane"),
+    "SplitPaneProps": ("._split_pane", "SplitPaneProps"),
     "Stack": ("._stack", "Stack"),
+    "Stat": ("._stat", "Stat"),
+    "StatProps": ("._stat", "StatProps"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
     "Text": ("._text", "Text"),
@@ -154,6 +169,8 @@ __all__ = [
     "ButtonGroup",
     "Card",
     "Checkbox",
+    "Chip",
+    "ChipProps",
     "Code",
     "Collapse",
     "ColorInput",
@@ -170,6 +187,8 @@ __all__ = [
     "DownloadButtonProps",
     "Drawer",
     "Dropdown",
+    "EmptyState",
+    "EmptyStateProps",
     "FileDropzone",
     "FileDropzoneProps",
     "FileInput",
@@ -180,6 +199,8 @@ __all__ = [
     "IconButton",
     "Input",
     "Kbd",
+    "KeyValue",
+    "KeyValueProps",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -201,7 +222,11 @@ __all__ = [
     "Slider",
     "SliderProps",
     "Spinner",
+    "SplitPane",
+    "SplitPaneProps",
     "Stack",
+    "Stat",
+    "StatProps",
     "Switch",
     "Tabs",
     "Text",
