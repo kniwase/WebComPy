@@ -626,3 +626,38 @@ class TestMarkdownStylingAndParity:
         with _render_value(Markdown, '<div srcdoc="<script>alert(1)</script>">safe</div>') as result:
             _drain(result)
             assert "srcdoc=" not in result.to_html().lower()
+
+    def test_token_coalescing_backtick_dest_and_srcset_whitespace_bypasses_blocked(self) -> None:
+        from webcompy.ui import Markdown
+
+        coalescing_cases = [
+            ("{<script></script>{ 1 + 1 }}", "2"),
+            ("{</script>{ 1 + 1 }}", "2"),
+            ("{[](javascript:alert(1)){ 1 + 1 }}", "2"),
+            ("{<xmp></xmp>{ 1 + 1 }}", "2"),
+            ("{<script></script>% if True %}{{ 1 + 1 }}{<script></script>% endif %}", "2"),
+            ("[x](https://a.com/`){{ 1+1 }}`", "2"),
+            ("[x](https://a.com/`){% if True %}{{ 1+1 }}{% endif %}`", "2"),
+            ("![x](https://a.com/`){{ 1+1 }}`", "2"),
+        ]
+        for payload, forbidden in coalescing_cases:
+            with _render_value(Markdown, payload) as result:
+                _drain(result)
+                md_node = result.query_selector("div")
+                assert md_node is not None
+                assert forbidden not in (md_node.textContent or ""), payload
+                assert "{{" not in result.to_html(), payload
+                assert "{%" not in result.to_html(), payload
+
+        srcset_payloads = [
+            '<img srcset="java\tscript:alert(1) 1x" alt="x">',
+            '<img srcset="java\nscript:alert(1) 1x" alt="x">',
+            '<img srcset="java\rscript:alert(1) 1x" alt="x">',
+            '<img srcset="java\x0cscript:alert(1) 1x" alt="x">',
+            '<img srcset="data\t:text/html,x 1x" alt="x">',
+            '<img srcset="vb\tscript:alert(1) 1x" alt="x">',
+        ]
+        for payload in srcset_payloads:
+            with _render_value(Markdown, payload) as result:
+                _drain(result)
+                assert "srcset=" not in result.to_html().lower(), payload

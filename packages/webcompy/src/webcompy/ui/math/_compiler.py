@@ -379,12 +379,21 @@ def _contains_dangerous_scheme(text: str) -> bool:
         text: LaTeX source to inspect.
 
     Returns:
-        ``True`` when a dangerous scheme is present after stripping
-        ASCII whitespace and control characters.
+        ``True`` when a dangerous scheme is present at a non-alphanumeric
+        boundary after stripping ASCII whitespace and control characters.
 
     """
     normalized, _indices = _normalized_for_scheme(text)
-    return any(scheme in normalized for scheme in _DANGEROUS_SCHEMES)
+    for scheme in _DANGEROUS_SCHEMES:
+        pos = 0
+        while pos < len(normalized):
+            found = normalized.find(scheme, pos)
+            if found < 0:
+                break
+            if found == 0 or not normalized[found - 1].isalnum():
+                return True
+            pos = found + len(scheme)
+    return False
 
 
 def _neutralize_dangerous_schemes(text: str) -> str:
@@ -394,7 +403,7 @@ def _neutralize_dangerous_schemes(text: str) -> str:
         text: LaTeX source containing dangerous schemes.
 
     Returns:
-        Source text with every dangerous scheme token removed.
+        Source text with every bounded dangerous scheme token removed.
 
     """
     normalized, indices = _normalized_for_scheme(text)
@@ -403,9 +412,16 @@ def _neutralize_dangerous_schemes(text: str) -> str:
     while position < len(normalized):
         earliest: tuple[int, str] | None = None
         for scheme in _DANGEROUS_SCHEMES:
-            found = normalized.find(scheme, position)
-            if found >= 0 and (earliest is None or found < earliest[0]):
-                earliest = (found, scheme)
+            search_pos = position
+            while search_pos < len(normalized):
+                found = normalized.find(scheme, search_pos)
+                if found < 0:
+                    break
+                if found == 0 or not normalized[found - 1].isalnum():
+                    if earliest is None or found < earliest[0]:
+                        earliest = (found, scheme)
+                    break
+                search_pos = found + len(scheme)
         if earliest is None:
             break
         start, scheme = earliest
@@ -1075,11 +1091,21 @@ class _Parser:
         variant = _FONT_VARIANTS[name]
         nodes = self._parse_argument(depth + 1)
         if not nodes:
-            return _el("mrow", {"mathvariant": variant})
+            return _el("mrow", {})
+        token_tags = frozenset({"mi", "mn", "mo", "mtext", "ms"})
+
+        def _apply_variant(node: Any) -> None:
+            tag = getattr(node, "_tag_name", None)
+            if tag in token_tags:
+                attrs = getattr(node, "_attrs", None)
+                if isinstance(attrs, dict):
+                    attrs["mathvariant"] = variant
+                return
+            for child in getattr(node, "_children", ()):
+                _apply_variant(child)
+
         for node in nodes:
-            attrs = getattr(node, "_attrs", None)
-            if isinstance(attrs, dict):
-                attrs["mathvariant"] = variant
+            _apply_variant(node)
         return _wrap_nodes(nodes)
 
     def _parse_accent_command(self, name: str, depth: int) -> ElementAbstract:

@@ -177,6 +177,7 @@ def _convert_for_copy(value: Any, ancestors: frozenset[int], depth: int) -> Any:
     """
     if depth >= _MAX_JSON_DEPTH:
         return "[Max depth exceeded]"
+    value = _read_value(value)
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
@@ -296,6 +297,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
     consumers: list[Any] = []
     computeds: list[Any] = []
     generation = [0]
+    destroyed = [False]
 
     def _bump_version() -> None:
         """Advance the monotonic render version."""
@@ -389,6 +391,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
 
     def _on_destroy() -> None:
         """Destroy signal observers and computeds owned by this component."""
+        destroyed[0] = True
         for consumer in consumers:
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
@@ -505,6 +508,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         """
         path_str = repr(path)
         node_class = cls_attr(_NODE_CLASS, props.get("cls_node", None))
+        value = _read_value(value)
         is_mapping = isinstance(value, Mapping)
         is_sequence = isinstance(value, (list, tuple))
         is_container = is_mapping or is_sequence
@@ -601,11 +605,11 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
             try:
                 await port.write_text(text_value)
             except Exception:
-                if generation[0] == click_generation:
+                if not destroyed[0] and generation[0] == click_generation:
                     copy_state.value = "error"
                     status_message.value = "Copy failed"
             else:
-                if generation[0] == click_generation:
+                if not destroyed[0] and generation[0] == click_generation:
                     copy_state.value = "copied"
                     status_message.value = "Copied"
 
@@ -615,7 +619,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         except Exception:
             with contextlib.suppress(Exception):
                 coro.close()
-            if generation[0] == click_generation:
+            if not destroyed[0] and generation[0] == click_generation:
                 copy_state.value = "error"
                 status_message.value = "Copy failed"
             return
@@ -625,7 +629,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
             except Exception:
                 with contextlib.suppress(Exception):
                     coro.close()
-                if generation[0] == click_generation:
+                if not destroyed[0] and generation[0] == click_generation:
                     copy_state.value = "error"
                     status_message.value = "Copy failed"
             return
@@ -636,7 +640,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
         except Exception:
             with contextlib.suppress(Exception):
                 coro.close()
-            if generation[0] == click_generation:
+            if not destroyed[0] and generation[0] == click_generation:
                 copy_state.value = "error"
                 status_message.value = "Copy failed"
 

@@ -137,6 +137,8 @@ _ATTR_RE = re.compile(
     r"(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'=<>`]+)))?"
 )
 _CONTROL_RE = re.compile(r"[\x00-\x20\x7f\\]+")
+_SRCSET_DESCRIPTOR_RE = re.compile(r"\s+(?:\d+(?:\.\d+)?x|\d+w)\s*$", re.IGNORECASE)
+_MAX_SANITIZE_PASSES = 8
 _TEMPLATE_ENTITY_RE = re.compile(
     r"&(?:(?:lbrace|lcub|rbrace|rcub|percnt|num);|#0*(?:123|125|37|35);?|#[xX]0*(?:7[bB]|7[dD]|25|23);?)",
     re.IGNORECASE,
@@ -797,6 +799,15 @@ class _MarkdownSanitizer:
             if char == "\\" and i + 1 < n and text[i + 1] in _ESCAPABLE:
                 i += 2
                 continue
+            if char == "[" or (char == "!" and i + 1 < n and text[i + 1] == "["):
+                link = _parse_inline_link_at(text, i)
+                if link is not None:
+                    if i > prose_start:
+                        self._process_prose(text[prose_start:i])
+                    end = self._emit_link(text, link, lambda: None)
+                    i = end
+                    prose_start = i
+                    continue
             if char == "`":
                 run_end = i
                 while run_end < n and text[run_end] == "`":
@@ -850,7 +861,6 @@ class _MarkdownSanitizer:
                 if end != -1:
                     i = end + 2
                 else:
-                    self._emit("{% raw %}" + marker + "{% endraw %}")
                     i += 2
                 continue
             if char == "<":
@@ -1008,7 +1018,9 @@ class _MarkdownSanitizer:
                 continue
             if lower in _URL_ATTRS and attr_value is not None:
                 if lower == "srcset":
-                    candidates = [part.strip().split(None, 1)[0] for part in attr_value.split(",") if part.strip()]
+                    candidates = [
+                        _SRCSET_DESCRIPTOR_RE.sub("", part.strip()) for part in attr_value.split(",") if part.strip()
+                    ]
                     if any(_is_dangerous_url(candidate) for candidate in candidates):
                         continue
                 elif _is_dangerous_url(attr_value):
@@ -1049,5 +1061,10 @@ def sanitize_markdown_source(source: str) -> str:
     """
     if not source:
         return ""
-    sanitizer = _MarkdownSanitizer()
-    return sanitizer.sanitize(source)
+    current = source
+    for _ in range(_MAX_SANITIZE_PASSES):
+        next_value = _MarkdownSanitizer().sanitize(current)
+        if next_value == current:
+            return current
+        current = next_value
+    return _escape_raw_html(_remove_template_spans(current))

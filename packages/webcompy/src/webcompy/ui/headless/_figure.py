@@ -182,7 +182,7 @@ def _is_dangerous_url(raw: str) -> bool:
         if unescaped == decoded:
             break
         decoded = unescaped
-    normalized = re.sub(r"[\x00-\x20\x7f]+", "", decoded).lower()
+    normalized = re.sub(r"[\x00-\x20\x7f\\]+", "", decoded).lower()
     return normalized.startswith(_DANGEROUS_SCHEMES)
 
 

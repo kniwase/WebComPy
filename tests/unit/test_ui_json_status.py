@@ -942,3 +942,19 @@ class TestScienceRichViewParityAndCls:
         with _render(JsonViewer, {"data": {"bad": _HostileList([1, 2])}, "expand_depth": 2}) as result:
             _drain(result)
             assert "bad" in (result.body_node.textContent or "")
+
+    def test_json_viewer_unwraps_nested_reactive_dict_and_list(self) -> None:
+        from webcompy.signal import ReactiveDict, ReactiveList
+        from webcompy.ui import JsonViewer
+
+        payload = {"d": ReactiveDict({"k": "v"}), "l": ReactiveList([10, 20])}
+        with _render(JsonViewer, {"data": payload, "expand_depth": 3}) as result:
+            _drain(result)
+            body = result.body_node
+            assert body is not None
+            text = body.textContent or ""
+            assert "ReactiveDict" not in text
+            assert "ReactiveList" not in text
+            assert "k" in text
+            assert "v" in text
+            assert "10" in text

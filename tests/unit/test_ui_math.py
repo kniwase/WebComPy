@@ -572,3 +572,17 @@ class TestMathRendererDIAndLazyLoading:
         with _render(Math, {"latex": r"\text{only = 1}", "display": False}) as result:
             assert result.query_selector("math") is not None
             assert result.query_selector("mtext") is not None
+
+    def test_text_metadata_colon_and_mathbf_descendant_mathvariant(self) -> None:
+        from webcompy.ui import Math
+
+        with _render(Math, {"latex": r"\text{metadata: 1}", "display": False}) as result:
+            assert result.query_selector("math") is not None
+            assert "metadata: 1" in (result.body_node.textContent or "")
+        with _render(Math, {"latex": r"\mathbf{x^2}", "display": False}) as result:
+            msup = result.query_selector("msup")
+            mi = result.query_selector("mi")
+            assert msup is not None
+            assert msup.getAttribute("mathvariant") is None
+            assert mi is not None
+            assert mi.getAttribute("mathvariant") == "bold"
