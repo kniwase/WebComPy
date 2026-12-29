@@ -294,6 +294,52 @@ class TestSplitPane:
             _dispatch(handle_b, "pointermove", clientX=160.0, clientY=50.0)
             assert changes_b == []
 
+    def test_pointercancel_ends_drag_and_cleans_up_document_listeners(self) -> None:
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy.ui.headless import SplitPane
+
+        changes: list[float] = []
+
+        class _Rect:
+            def __init__(self, width: float, height: float) -> None:
+                self.left = 0.0
+                self.top = 0.0
+                self.width = width
+                self.height = height
+
+        with _render(_element(SplitPane, {"orientation": "horizontal", "ratio": 0.5, "on_change": changes.append})) as (
+            result
+        ):
+            dom = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom is not None
+            doc_listeners: dict[str, list[Any]] = {}
+            orig_add = dom.add_document_event_listener
+
+            def _spy_add(event_type: str, listener: Any, capture: bool = False) -> Any:
+                doc_listeners.setdefault(event_type, []).append(listener)
+                remove = orig_add(event_type, listener, capture=capture)
+
+                def _spy_remove() -> None:
+                    if listener in doc_listeners.get(event_type, []):
+                        doc_listeners[event_type].remove(listener)
+                    remove()
+
+                return _spy_remove
+
+            dom.add_document_event_listener = _spy_add
+
+            handle = _separator(result.body_node)
+            handle.parentNode.getBoundingClientRect = lambda: _Rect(200.0, 100.0)
+            _dispatch(handle, "pointerdown", clientX=100.0, clientY=50.0)
+            assert doc_listeners.get("pointercancel")
+
+            cancel_event = VirtualDOMEvent("pointercancel", bubbles=True, cancelable=True)
+            handle.dispatchEvent(cancel_event)
+            assert all(not lst for lst in doc_listeners.values())
+
+            _dispatch(handle, "pointermove", clientX=160.0, clientY=50.0)
+            assert changes == []
+
     def test_vertical_keyboard_adjusts_within_bounds(self) -> None:
         from webcompy.ui import SplitPane
 
@@ -666,6 +712,14 @@ class TestEmptyState:
             assert "Slot title" in html_text
             assert "Prop title" not in html_text
             assert "Prop description" in html_text
+
+    def test_static_empty_string_title_and_description_omit_regions(self) -> None:
+        from webcompy.ui.headless import EmptyState
+
+        with _render(_element(EmptyState, {"title": "", "description": ""})) as result:
+            html_text = result.to_html()
+            assert "webcompy-headless-empty-state-title" not in html_text
+            assert "webcompy-headless-empty-state-description" not in html_text
 
     def test_signal_title_and_description_appear_from_none(self) -> None:
         from webcompy.signal import Signal

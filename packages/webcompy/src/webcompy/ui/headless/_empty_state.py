@@ -142,12 +142,12 @@ def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any:
 
                 has_text = use_computed(lambda r=raw: _read_text(r) != "")
                 children.append(switch({"case": has_text, "generator": _make_text_region}))
-            elif raw is not None and _unwrap(raw, None) is not None:
+            elif raw is not None and _read_text(raw) != "":
                 children.append(
                     create_element(
                         "div",
                         {"class": cls_attr(framework_class, part_cls)},
-                        use_computed(lambda r=raw: _read_text(r)),
+                        _read_text(raw),
                     )
                 )
 

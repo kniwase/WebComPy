@@ -181,6 +181,10 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         cleanups.append(dom.add_document_event_listener("keydown", _esc))
 
         # Anchor the open menu to the trigger and keep it anchored.
+        try:
+            anchor_host = inject(HOST_PORT_KEY, default=None)
+        except Exception:
+            anchor_host = None
         cleanups.append(
             setup_overlay_anchor(
                 trigger_id=trigger_id,
@@ -192,6 +196,8 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
                 get_trigger=lambda: trigger_ref[0],
                 get_target=lambda: menu_ref[0],
                 is_destroyed=lambda: destroyed[0],
+                dom=dom,
+                host=anchor_host,
             )
         )
 

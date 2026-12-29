@@ -389,6 +389,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
                 ("pointermove", _on_move),
                 ("mousemove", _on_move),
                 ("pointerup", _on_up),
+                ("pointercancel", _on_up),
                 ("mouseup", _on_up),
             ):
                 with contextlib.suppress(Exception):
@@ -459,6 +460,7 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         event("pointermove"): _on_move,
         event("mousemove"): _on_move,
         event("pointerup"): _on_up,
+        event("pointercancel"): _on_up,
         event("mouseup"): _on_up,
     }
     handle = create_element("div", handle_attrs)
