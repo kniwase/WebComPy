@@ -779,11 +779,10 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return (
                 "seq",
                 id(value),
-                getattr(value, "version", None),
                 len(value),
                 tuple(id(item) for item in value),
             )
-        return ("obj", id(value), getattr(value, "version", None))
+        return ("obj", id(value))
 
     def _rows_and_columns() -> tuple[list[dict[str, Any]], list[ColumnConfig]]:
         """Return normalized rows and columns, extracting once per source change."""
@@ -865,7 +864,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         _notify_selection(new_selection)
 
     def _on_row_toggle(event_obj: Any, key: Any) -> None:
-        """Toggle one row from its checkbox ``click``/``change`` event."""
+        """Toggle one row from its checkbox ``change`` event."""
         checked = _event_checked_value(event_obj)
         desired = _selection_key(key) not in _effective_selection() if checked is None else checked
         _apply_selection(key, desired)
@@ -1062,7 +1061,6 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 "aria-checked": use_computed(
                     lambda item_key=key: "true" if item_key in _effective_selection() else "false"
                 ),
-                event("click"): lambda ev, item_key=key: _on_row_toggle(ev, item_key),
                 event("change"): lambda ev, item_key=key: _on_row_toggle(ev, item_key),
             }
             checkbox = create_element("input", checkbox_attrs)
@@ -1164,12 +1162,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             )
         )
 
-    root_children.append(
-        switch(
-            {"case": fetching_case, "generator": _make_updating_status},
-            {"case": stale_case, "generator": _make_stale_status},
-        )
-    )
+    root_children.append(switch({"case": fetching_case, "generator": _make_updating_status}))
+    root_children.append(switch({"case": stale_case, "generator": _make_stale_status}))
     root_children.append(
         switch(
             {"case": loading_case, "generator": _make_loading},

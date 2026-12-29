@@ -233,6 +233,67 @@ class TestSplitPane:
             _dispatch(handle, "keydown", key="ArrowLeft")
             assert changes == [pytest.approx(0.2)]
 
+    def test_release_over_non_dragging_sibling_handle_ends_drag_and_cleans_up(self) -> None:
+        from webcompy.elements.raw import create_element
+        from webcompy.ports._keys import DOM_PORT_KEY
+        from webcompy.ui.headless import SplitPane
+
+        changes_a: list[float] = []
+        changes_b: list[float] = []
+
+        class _Rect:
+            def __init__(self, width: float, height: float) -> None:
+                self.left = 0.0
+                self.top = 0.0
+                self.width = width
+                self.height = height
+
+        def _page_factory() -> Any:
+            return create_element(
+                "div",
+                {},
+                SplitPane({"orientation": "horizontal", "ratio": 0.5, "on_change": changes_a.append}),
+                SplitPane({"orientation": "horizontal", "ratio": 0.5, "on_change": changes_b.append}),
+            )
+
+        with _render(_page_factory) as result:
+            dom = result._scope.inject(DOM_PORT_KEY, default=None)
+            assert dom is not None
+            doc_listeners: dict[str, list[Any]] = {}
+            orig_add = dom.add_document_event_listener
+
+            def _spy_add(event_type: str, listener: Any, capture: bool = False) -> Any:
+                doc_listeners.setdefault(event_type, []).append(listener)
+                remove = orig_add(event_type, listener, capture=capture)
+
+                def _spy_remove() -> None:
+                    if listener in doc_listeners.get(event_type, []):
+                        doc_listeners[event_type].remove(listener)
+                    remove()
+
+                return _spy_remove
+
+            dom.add_document_event_listener = _spy_add
+
+            handles = _find_all(result.body_node, lambda n: n.getAttribute("role") == "separator")
+            assert len(handles) == 2
+            handle_a, handle_b = handles
+            handle_a.parentNode.getBoundingClientRect = lambda: _Rect(200.0, 100.0)
+            handle_b.parentNode.getBoundingClientRect = lambda: _Rect(200.0, 100.0)
+
+            _dispatch(handle_b, "pointerdown", clientX=100.0, clientY=50.0)
+            assert any(doc_listeners.values())
+
+            release_event = VirtualDOMEvent("pointerup", bubbles=True, cancelable=True)
+            handle_a.dispatchEvent(release_event)
+            for listener in list(doc_listeners.get("pointerup", [])):
+                listener(release_event)
+
+            assert all(not lst for lst in doc_listeners.values())
+            assert changes_a == []
+            _dispatch(handle_b, "pointermove", clientX=160.0, clientY=50.0)
+            assert changes_b == []
+
     def test_vertical_keyboard_adjusts_within_bounds(self) -> None:
         from webcompy.ui import SplitPane
 

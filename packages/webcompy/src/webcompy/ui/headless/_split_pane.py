@@ -150,25 +150,6 @@ def _event_coord(event_obj: Any) -> tuple[float, float]:
     return (_part("clientX"), _part("clientY"))
 
 
-def _already_handled(event_obj: Any) -> bool:
-    """Mark an event as processed by SplitPane drag handling.
-
-    Args:
-        event_obj: Event object shared between handle and document listeners.
-
-    Returns:
-        ``True`` when the event was already marked, ``False`` otherwise.
-
-    """
-    try:
-        if getattr(event_obj, "_webcompy_split_pane_handled", False):
-            return True
-        event_obj._webcompy_split_pane_handled = True
-    except Exception:
-        return False
-    return False
-
-
 def _rect_tuple(node: Any) -> tuple[float, float, float, float] | None:
     """Read ``(left, top, width, height)`` for a DOM node.
 
@@ -344,6 +325,8 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
     drag_start_ratio = [0.5]
     drag_rect: list[tuple[float, float, float, float] | None] = [None]
     last_coord: list[tuple[float, float] | None] = [None]
+    last_move_event: list[Any] = [None]
+    last_up_event: list[Any] = [None]
     doc_cleanups: list[Callable[[], None]] = []
 
     def _cleanup_drag_listeners() -> None:
@@ -357,6 +340,8 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         """End any active drag and drop signal subscriptions."""
         dragging[0] = False
         drag_rect[0] = None
+        last_move_event[0] = None
+        last_up_event[0] = None
         _cleanup_drag_listeners()
         for consumer in consumers:
             with contextlib.suppress(Exception):
@@ -412,8 +397,9 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
 
     def _on_move(event_obj: Any = None) -> None:
         """Update the ratio from an active drag position."""
-        if not dragging[0] or _already_handled(event_obj):
+        if not dragging[0] or (event_obj is not None and event_obj is last_move_event[0]):
             return
+        last_move_event[0] = event_obj
         coord = _event_coord(event_obj)
         if last_coord[0] == coord:
             return
@@ -436,11 +422,14 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
 
     def _on_up(event_obj: Any = None) -> None:
         """End the drag and remove the document listeners."""
-        if _already_handled(event_obj) or not dragging[0]:
+        if not dragging[0] or (event_obj is not None and event_obj is last_up_event[0]):
             return
+        last_up_event[0] = event_obj
         dragging[0] = False
         drag_rect[0] = None
         last_coord[0] = None
+        last_move_event[0] = None
+        last_up_event[0] = None
         _cleanup_drag_listeners()
 
     _register_before_destroy_chained(_on_destroy)

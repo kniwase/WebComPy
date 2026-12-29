@@ -1272,3 +1272,39 @@ class TestClsAndThreeNamespaceParity:
             calls[0] = 0
             filter_sig.value = "row"
             assert calls[0] == 1
+
+    def test_data_table_shows_updating_and_stale_simultaneously(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        query_result, _calls = _make_query_result(
+            data=[{"id": "1", "name": "Alpha"}],
+            state=AsyncState.SUCCESS,
+            is_fetching=True,
+            is_stale=True,
+        )
+        with _render(_element(DataTable, {"data": query_result})) as result:
+            html_text = result.to_html()
+            assert "Updating" in html_text
+            assert "Stale data" in html_text
+
+    def test_data_table_checkbox_without_checked_attr_toggles_once_on_click_and_change(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        selections: list[Any] = []
+        rows = [{"id": "a", "name": "Alpha"}]
+        with _render(
+            _element(
+                DataTable,
+                {
+                    "data": rows,
+                    "row_key": "id",
+                    "selectable": "multiple",
+                    "on_selection_change": selections.append,
+                },
+            )
+        ) as result:
+            checkbox = _row_checkboxes(result.body_node)[0]
+            _click(checkbox)
+            _dispatch(checkbox, "change")
+            assert len(selections) == 1
+            assert selections[0] == ["a"]
