@@ -49,7 +49,8 @@ def Stat(context: ComponentContext[ThemedStatProps]) -> Any:
     stylesheet. Delta polarity (including neutral zero and ``inverse``
     semantics) and the guarded pure-SVG sparkline follow the headless
     component contract; user classes are appended after the themed
-    defaults.
+    defaults. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the stat props plus the
@@ -58,9 +59,6 @@ def Stat(context: ComponentContext[ThemedStatProps]) -> Any:
 
     Returns:
         The rendered themed stat element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

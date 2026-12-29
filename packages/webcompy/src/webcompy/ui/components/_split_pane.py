@@ -47,7 +47,9 @@ def SplitPane(context: ComponentContext[ThemedSplitPaneProps]) -> Any:
     shipped primitives stylesheet. Separator semantics, keyboard and
     pointer adjustment, clamping, and validation follow the headless
     component contract; user classes are appended after the themed
-    defaults.
+    defaults. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``, and invalid orientation or numeric props raise
+    ``ValueError``.
 
     Args:
         context: Component context carrying the split pane props plus
@@ -56,10 +58,6 @@ def SplitPane(context: ComponentContext[ThemedSplitPaneProps]) -> Any:
 
     Returns:
         The rendered themed split pane element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
-        ValueError: When the orientation or numeric props are invalid.
 
     """
     props = context.props or {}

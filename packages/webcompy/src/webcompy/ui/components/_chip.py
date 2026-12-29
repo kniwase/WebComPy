@@ -44,7 +44,8 @@ def Chip(context: ComponentContext[ThemedChipProps]) -> Any:
     classes whose token-based rules live in the shipped primitives
     stylesheet. Label rendering, dismiss behaviour, and disabled
     handling follow the headless component contract; user classes are
-    appended after the themed defaults.
+    appended after the themed defaults. Legacy ``class_name``/``class_*``
+    props raise ``TypeError``.
 
     Args:
         context: Component context carrying the chip props plus the
@@ -52,9 +53,6 @@ def Chip(context: ComponentContext[ThemedChipProps]) -> Any:
 
     Returns:
         The rendered themed chip element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

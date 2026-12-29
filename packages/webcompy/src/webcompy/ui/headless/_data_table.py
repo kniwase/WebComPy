@@ -446,7 +446,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     headers cycle ``aria-sort`` ascending, descending, none; selection
     (keyed by ``row_key``) resets whenever the filter query or page
     changes; and CSV export writes filtered and sorted rows through the
-    client download helper.
+    client download helper. Legacy ``class_name``/``class_*`` props and
+    rows with unsupported shapes raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
@@ -454,11 +455,6 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     Returns:
         The rendered headless data table element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given,
-            when ``data`` is not a sequence of rows, or when a row has
-            an unsupported shape.
 
     """
     props = context.props or {}

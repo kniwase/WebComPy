@@ -218,6 +218,7 @@
   "tests/unit/test_ui_layout_primitives.py": "module-scope side-effecting call at line 19",
   "tests/unit/test_ui_primitives_foundation.py": "pragma 'browser-dualrun: skip'",
   "tests/unit/test_ui_styles.py": "module-scope side-effecting call at line 7",
+  "tests/unit/test_ui_workbench_kpi.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 16",
   "tests/unit/test_unified_render_path.py": "top-level import of unmounted module 'tests.unit.conftest' at line 5",
   "tests/unit/test_use_indexed_db.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 22",
   "tests/unit/test_use_worker_lifecycle.py": "pragma 'browser-dualrun: skip'",

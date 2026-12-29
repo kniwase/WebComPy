@@ -45,7 +45,8 @@ def KeyValue(context: ComponentContext[ThemedKeyValueProps]) -> Any:
     ``webcompy-key-value`` classes whose token-based rules live in the
     shipped primitives stylesheet. Definition-list rendering and the
     clipboard copy actions follow the headless component contract;
-    user classes are appended after the themed defaults.
+    user classes are appended after the themed defaults. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the key-value props plus
@@ -54,9 +55,6 @@ def KeyValue(context: ComponentContext[ThemedKeyValueProps]) -> Any:
 
     Returns:
         The rendered themed key-value element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

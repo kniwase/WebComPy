@@ -44,6 +44,7 @@ def EmptyState(context: ComponentContext[ThemedEmptyStateProps]) -> Any:
     the shipped primitives stylesheet. Slot rendering and the
     title/description prop fallbacks follow the headless component
     contract; user classes are appended after the themed defaults.
+    Legacy ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the empty-state props plus
@@ -53,9 +54,6 @@ def EmptyState(context: ComponentContext[ThemedEmptyStateProps]) -> Any:
 
     Returns:
         The rendered themed empty-state element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

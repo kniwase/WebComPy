@@ -85,7 +85,8 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
     ``on_remove`` callback is provided; activating it invokes
     ``on_remove`` once unless the chip is ``disabled``.
     ``remove_label`` supplies the remove button's ``aria-label`` and
-    ``variant``, when given, is exposed as ``data-variant``.
+    ``variant``, when given, is exposed as ``data-variant``. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the chip props plus the
@@ -93,9 +94,6 @@ def Chip(context: ComponentContext[ChipProps]) -> Any:
 
     Returns:
         The rendered headless chip element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

@@ -150,7 +150,8 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
     When ``copyable`` is set, each item gains a copy button writing the
     stringified value through the DI clipboard port scheduled on the
     async scheduler port; failures never surface as unhandled task
-    exceptions. Items are read once at setup.
+    exceptions. Items are read once at setup. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the key-value props plus
@@ -159,9 +160,6 @@ def KeyValue(context: ComponentContext[KeyValueProps]) -> Any:
 
     Returns:
         The rendered headless key-value element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

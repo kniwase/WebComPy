@@ -196,7 +196,8 @@ def Stat(context: ComponentContext[StatProps]) -> Any:
     (omitted entirely when empty, with constant series on the
     ``y=50`` midline). A missing ``delta`` omits the trend badge.
     Non-finite numeric samples are dropped from the sparkline and a
-    non-finite delta renders with neutral polarity.
+    non-finite delta renders with neutral polarity. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the stat props plus the
@@ -205,9 +206,6 @@ def Stat(context: ComponentContext[StatProps]) -> Any:
 
     Returns:
         The rendered headless stat element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

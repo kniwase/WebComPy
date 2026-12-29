@@ -125,6 +125,7 @@ tests/unit/test_template_markdown.py
 tests/unit/test_template_naming.py
 tests/unit/test_template_parser.py
 tests/unit/test_theme.py
+tests/unit/test_ui_data_table.py
 tests/unit/test_ui_disclosure.py
 tests/unit/test_ui_form_controls.py
 tests/unit/test_ui_overlay.py

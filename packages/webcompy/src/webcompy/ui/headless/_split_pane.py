@@ -260,7 +260,8 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
     vertically) and ``Home``/``End`` jump to the bounds; pointer or mouse
     drags on the handle adjust the ratio live through document-level
     move/up listeners that are removed on release and on destroy.
-    Every adjustment is reported through ``on_change``.
+    Every adjustment is reported through ``on_change``. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the split pane props plus
@@ -271,7 +272,6 @@ def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any:
         The rendered headless split pane element.
 
     Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
         ValueError: When ``orientation`` is not ``"horizontal"`` or
             ``"vertical"``, a numeric prop is not finite, the ratio
             bounds do not satisfy ``0 <= min_ratio < max_ratio <= 1``, or

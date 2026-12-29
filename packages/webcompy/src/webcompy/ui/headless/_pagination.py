@@ -146,7 +146,8 @@ def Pagination(context: ComponentContext[PaginationProps]) -> Any:
     Next on the last page, and distant ranges collapse behind ellipsis
     indicators honouring ``sibling_count`` (default ``1``). Every effective
     navigation updates the active page and invokes ``on_page_change`` with
-    the new page.
+    the new page. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the pagination props plus the
@@ -155,9 +156,6 @@ def Pagination(context: ComponentContext[PaginationProps]) -> Any:
 
     Returns:
         The rendered headless pagination element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

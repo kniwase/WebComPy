@@ -51,7 +51,8 @@ def Pagination(context: ComponentContext[ThemedPaginationProps]) -> Any:
     shipped primitives stylesheet. Page clamping, boundary disabling,
     ellipsis collapsing, and ``on_page_change`` notification follow the
     headless component contract; user classes are appended after the
-    themed defaults.
+    themed defaults. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the pagination props plus the
@@ -60,9 +61,6 @@ def Pagination(context: ComponentContext[ThemedPaginationProps]) -> Any:
 
     Returns:
         The rendered themed pagination element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

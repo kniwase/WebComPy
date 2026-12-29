@@ -87,7 +87,8 @@ def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any:
     render their content when supplied; the ``title`` and
     ``description`` props act as fallbacks for the matching slots, and
     a supplied slot overrides its prop. A region element renders only
-    when its slot or fallback prop supplies content.
+    when its slot or fallback prop supplies content. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the empty-state props plus
@@ -97,9 +98,6 @@ def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any:
 
     Returns:
         The rendered headless empty-state element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}

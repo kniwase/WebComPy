@@ -100,7 +100,8 @@ def DataTable(context: ComponentContext[ThemedDataTableProps]) -> Any:
     footer pagination. Row normalization, query states, the
     filter-sort-paginate pipeline, selection, and CSV export follow the
     headless component contract; user classes are appended after the
-    themed defaults.
+    themed defaults. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
@@ -108,9 +109,6 @@ def DataTable(context: ComponentContext[ThemedDataTableProps]) -> Any:
 
     Returns:
         The rendered themed data table element.
-
-    Raises:
-        TypeError: When a legacy ``class_name``/``class_*`` prop is given.
 
     """
     props = context.props or {}
