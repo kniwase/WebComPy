@@ -884,7 +884,7 @@ Tracks the value, touched/dirty flags, and validation errors as signals so form 
 - `name`: Field name used for form aggregation, or `None`.
 - `value`: The wrapped `Signal[T]` holding the current value.
 - `touched`: `Signal[bool]` — set to true on the field's `blur` event when bound through `:bind`.
-- `dirty`: `Signal[bool]` — set to true when user input is written back to `value` through `:bind`.
+- `dirty`: `Signal[bool]` — set to true on each user-input write-back attempt through `:bind`, including unparseable or empty numeric edits that record a transient parse error without mutating `value`.
 - `errors`: `Computed[list[str]]` — validation messages produced by running the validators on the current value, merged with any transient parse error recorded on the field.
 - `valid`: `Computed[bool]` — true when `errors` is empty.
 - `invalid`: `Computed[bool]` — negation of `valid`.
