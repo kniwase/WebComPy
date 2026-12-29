@@ -2281,7 +2281,7 @@
     box-shadow: var(--shadow-lg);
   }
 
-  .webcompy-math {
+  .webcompy-math:not(math) {
     display: inline-block;
     max-width: 100%;
     overflow-x: auto;
@@ -2289,7 +2289,7 @@
     transition: opacity 120ms ease;
   }
 
-  .webcompy-math[data-display="block"] {
+  .webcompy-math:not(math)[data-display="block"] {
     display: block;
     padding: var(--space-3) var(--space-4);
     text-align: center;
