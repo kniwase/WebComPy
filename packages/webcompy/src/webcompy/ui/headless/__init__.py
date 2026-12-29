@@ -15,17 +15,20 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._button_group import ButtonGroup
     from webcompy.ui.headless._card import Card
     from webcompy.ui.headless._checkbox import Checkbox
+    from webcompy.ui.headless._chip import Chip, ChipProps
     from webcompy.ui.headless._code import Code
     from webcompy.ui.headless._collapse import Collapse
     from webcompy.ui.headless._color_input import ColorInput, ColorInputProps
     from webcompy.ui.headless._container import Container
     from webcompy.ui.headless._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.headless._data_table import ColumnConfig, DataTable, DataTableProps
     from webcompy.ui.headless._date_input import DateInput, DateInputProps
     from webcompy.ui.headless._date_range_input import DateRangeInput, DateRangeInputProps
     from webcompy.ui.headless._divider import Divider
     from webcompy.ui.headless._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
+    from webcompy.ui.headless._empty_state import EmptyState, EmptyStateProps
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.headless._file_input import FileInput, FileInputProps
     from webcompy.ui.headless._form_field import FormField
@@ -34,9 +37,12 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._icon_button import IconButton
     from webcompy.ui.headless._input import Input
     from webcompy.ui.headless._kbd import Kbd
+    from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
+    from webcompy.ui.headless._pagination import Pagination, PaginationProps
     from webcompy.ui.headless._parameter_form import ParameterForm, ParameterFormController, ParameterFormProps
+    from webcompy.ui.headless._popover import Popover, PopoverProps
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
     from webcompy.ui.headless._segmented_control import SegmentedControl, SegmentedControlProps
@@ -46,13 +52,16 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._skeleton import Skeleton
     from webcompy.ui.headless._slider import Slider, SliderProps
     from webcompy.ui.headless._spinner import Spinner
+    from webcompy.ui.headless._split_pane import SplitPane, SplitPaneProps
     from webcompy.ui.headless._stack import Stack
+    from webcompy.ui.headless._stat import Stat, StatProps
     from webcompy.ui.headless._switch import Switch
     from webcompy.ui.headless._tabs import Tabs
     from webcompy.ui.headless._text import Text
     from webcompy.ui.headless._textarea import Textarea
     from webcompy.ui.headless._theme_switch import ThemeSwitch
     from webcompy.ui.headless._toast import ToastHost
+    from webcompy.ui.headless._tooltip import Tooltip, TooltipProps
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
@@ -64,13 +73,18 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ButtonGroup": ("._button_group", "ButtonGroup"),
     "Card": ("._card", "Card"),
     "Checkbox": ("._checkbox", "Checkbox"),
+    "Chip": ("._chip", "Chip"),
+    "ChipProps": ("._chip", "ChipProps"),
     "Code": ("._code", "Code"),
     "Collapse": ("._collapse", "Collapse"),
     "ColorInput": ("._color_input", "ColorInput"),
     "ColorInputProps": ("._color_input", "ColorInputProps"),
+    "ColumnConfig": ("._data_table", "ColumnConfig"),
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DataTable": ("._data_table", "DataTable"),
+    "DataTableProps": ("._data_table", "DataTableProps"),
     "DateInput": ("._date_input", "DateInput"),
     "DateInputProps": ("._date_input", "DateInputProps"),
     "DateRangeInput": ("._date_range_input", "DateRangeInput"),
@@ -80,6 +94,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
+    "EmptyState": ("._empty_state", "EmptyState"),
+    "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
     "FileDropzoneProps": ("._file_dropzone", "FileDropzoneProps"),
     "FileInput": ("._file_input", "FileInput"),
@@ -90,12 +106,18 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "IconButton": ("._icon_button", "IconButton"),
     "Input": ("._input", "Input"),
     "Kbd": ("._kbd", "Kbd"),
+    "KeyValue": ("._key_value", "KeyValue"),
+    "KeyValueProps": ("._key_value", "KeyValueProps"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
+    "Pagination": ("._pagination", "Pagination"),
+    "PaginationProps": ("._pagination", "PaginationProps"),
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
+    "Popover": ("._popover", "Popover"),
+    "PopoverProps": ("._popover", "PopoverProps"),
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
@@ -109,13 +131,19 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Slider": ("._slider", "Slider"),
     "SliderProps": ("._slider", "SliderProps"),
     "Spinner": ("._spinner", "Spinner"),
+    "SplitPane": ("._split_pane", "SplitPane"),
+    "SplitPaneProps": ("._split_pane", "SplitPaneProps"),
     "Stack": ("._stack", "Stack"),
+    "Stat": ("._stat", "Stat"),
+    "StatProps": ("._stat", "StatProps"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
     "Text": ("._text", "Text"),
     "Textarea": ("._textarea", "Textarea"),
     "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
     "ToastHost": ("._toast", "ToastHost"),
+    "Tooltip": ("._tooltip", "Tooltip"),
+    "TooltipProps": ("._tooltip", "TooltipProps"),
 }
 
 
@@ -144,13 +172,18 @@ __all__ = [
     "ButtonGroup",
     "Card",
     "Checkbox",
+    "Chip",
+    "ChipProps",
     "Code",
     "Collapse",
     "ColorInput",
     "ColorInputProps",
+    "ColumnConfig",
     "Container",
     "CopyButton",
     "CopyButtonProps",
+    "DataTable",
+    "DataTableProps",
     "DateInput",
     "DateInputProps",
     "DateRangeInput",
@@ -160,6 +193,8 @@ __all__ = [
     "DownloadButtonProps",
     "Drawer",
     "Dropdown",
+    "EmptyState",
+    "EmptyStateProps",
     "FileDropzone",
     "FileDropzoneProps",
     "FileInput",
@@ -170,12 +205,18 @@ __all__ = [
     "IconButton",
     "Input",
     "Kbd",
+    "KeyValue",
+    "KeyValueProps",
     "Modal",
     "NumberInput",
     "NumberInputProps",
+    "Pagination",
+    "PaginationProps",
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "Popover",
+    "PopoverProps",
     "Progress",
     "Radio",
     "RadioGroup",
@@ -189,11 +230,17 @@ __all__ = [
     "Slider",
     "SliderProps",
     "Spinner",
+    "SplitPane",
+    "SplitPaneProps",
     "Stack",
+    "Stat",
+    "StatProps",
     "Switch",
     "Tabs",
     "Text",
     "Textarea",
     "ThemeSwitch",
     "ToastHost",
+    "Tooltip",
+    "TooltipProps",
 ]

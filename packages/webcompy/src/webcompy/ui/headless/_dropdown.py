@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 from collections.abc import Callable
 from typing import Any, TypedDict
 
-from webcompy.aio._aio import resolve_async
 from webcompy.components import ComponentContext, define_component
 from webcompy.di import inject
 from webcompy.elements import ClassValue, Teleport, Transition
@@ -16,7 +14,7 @@ from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
-from webcompy.ui.headless._overlay_utils import overlay_dom_id
+from webcompy.ui.headless._overlay_utils import overlay_dom_id, setup_overlay_anchor
 
 
 class DropdownProps(TypedDict, total=False):
@@ -91,62 +89,12 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     trigger_ref: list[Any] = [None]
     menu_ref: list[Any] = [None]
     destroyed: list[bool] = [False]
-    measure_seq: list[int] = [0]
 
     def _clear() -> None:
         while cleanups:
             fn = cleanups.pop()
             with contextlib.suppress(Exception):
                 fn()
-
-    def _apply_anchor_rect(dom: Any, bottom: float, left: float, right: float) -> None:
-        if align == "end":
-            style = f"top: {bottom}px; right: calc(100vw - {right}px); left: auto;"
-        else:
-            style = f"top: {bottom}px; left: {left}px; right: auto;"
-        menu_el = dom.get_element_by_id(menu_id)
-        if menu_el is None:
-            menu_el = menu_ref[0]
-        if menu_el is not None and hasattr(menu_el, "setAttribute"):
-            menu_el.setAttribute("style", style)
-
-    def _measure_anchor() -> None:
-        if destroyed[0] or positioning != "anchor" or not is_open():
-            return
-        try:
-            dom = inject(DOM_PORT_KEY, default=None)
-            if dom is None:
-                return
-            trigger_el = dom.get_element_by_id(trigger_id)
-            if trigger_el is None:
-                trigger_el = trigger_ref[0]
-            if trigger_el is None:
-                return
-            if hasattr(trigger_el, "getBoundingClientRect"):
-                rect = trigger_el.getBoundingClientRect()
-                _apply_anchor_rect(dom, float(rect.bottom), float(rect.left), float(rect.right))
-                return
-            if hasattr(dom, "query_bounding_client_rect"):
-                try:
-                    asyncio.get_running_loop()
-                except RuntimeError:
-                    return
-                measure_seq[0] += 1
-                seq = measure_seq[0]
-
-                def _on_rect(rect: Any) -> None:
-                    if seq != measure_seq[0] or destroyed[0] or not is_open() or rect is None:
-                        return
-                    try:
-                        _apply_anchor_rect(dom, float(rect["bottom"]), float(rect["left"]), float(rect["right"]))
-                        if hasattr(dom, "flush"):
-                            dom.flush()
-                    except Exception:
-                        pass
-
-                resolve_async(dom.query_bounding_client_rect(trigger_el), on_done=_on_rect, on_error=lambda _e: None)
-        except Exception:
-            pass
 
     def _setup_outside() -> None:
         _clear()
@@ -233,18 +181,25 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
         cleanups.append(dom.add_document_event_listener("keydown", _esc))
 
         # Anchor the open menu to the trigger and keep it anchored.
-        # The scroll listener uses the capture phase so scrolling inside
-        # inner scrollable containers is observed as well. The macro
-        # task re-measures after the menu node has mounted.
-        _measure_anchor()
         try:
-            host = inject(HOST_PORT_KEY, default=None)
-            if host is not None:
-                host.schedule_macro_task(_measure_anchor)
-                cleanups.append(host.add_window_event_listener("resize", lambda _ev: _measure_anchor()))
+            anchor_host = inject(HOST_PORT_KEY, default=None)
         except Exception:
-            pass
-        cleanups.append(dom.add_document_event_listener("scroll", lambda _ev: _measure_anchor(), capture=True))
+            anchor_host = None
+        cleanups.append(
+            setup_overlay_anchor(
+                trigger_id=trigger_id,
+                target_id=menu_id,
+                placement="bottom",
+                align=align,
+                positioning=positioning,
+                is_open=is_open,
+                get_trigger=lambda: trigger_ref[0],
+                get_target=lambda: menu_ref[0],
+                is_destroyed=lambda: destroyed[0],
+                dom=dom,
+                host=anchor_host,
+            )
+        )
 
     def _on_open_change(new_val: bool) -> None:
         if new_val:

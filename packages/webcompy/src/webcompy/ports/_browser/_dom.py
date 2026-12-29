@@ -14,6 +14,35 @@ from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
 _STATIC_TEMPLATE_MAX_HTML_CHARS = 65_536
+_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_SVG_TAGS: frozenset[str] = frozenset(
+    {
+        "svg",
+        "g",
+        "path",
+        "circle",
+        "ellipse",
+        "rect",
+        "line",
+        "polyline",
+        "polygon",
+        "defs",
+        "use",
+        "symbol",
+        "clipPath",
+        "linearGradient",
+        "radialGradient",
+        "stop",
+        "tspan",
+        "textPath",
+        "foreignObject",
+        "marker",
+        "mask",
+        "pattern",
+        "view",
+        "desc",
+    }
+)
 
 
 def _apply_static_attrs(node: DOMNode, attrs: dict[str, str | None]) -> None:
@@ -40,31 +69,36 @@ class BrowserDOMPort(DOMPort):
     ) -> DOMNode | None:
         single_text = static_spec.single_text
         if single_text is not None:
-            node = self._browser.document.createElement(tag)
+            node = self.create_element(tag)
             _apply_static_attrs(node, attrs)
             if single_text:
                 node.textContent = single_text
             return node
-        cache_key = (static_spec.spec_id, "")
+        is_svg_subroot = tag in _SVG_TAGS and tag != "svg"
+        cache_key = (static_spec.spec_id, "svg" if is_svg_subroot else "")
         tpl = self._static_template_cache.get(cache_key)
         if tpl is not None:
             self._static_template_cache.move_to_end(cache_key)
         else:
             inner_html = static_spec.render_inner_html("")
             full_html = f"<{tag}>{inner_html}</{tag}>"
+            tpl_html = f"<svg>{full_html}</svg>" if is_svg_subroot else full_html
             tpl = self._browser.document.createElement("template")
-            tpl.innerHTML = full_html
-            if len(full_html) <= _STATIC_TEMPLATE_MAX_HTML_CHARS:
+            tpl.innerHTML = tpl_html
+            if len(tpl_html) <= _STATIC_TEMPLATE_MAX_HTML_CHARS:
                 self._static_template_cache[cache_key] = tpl
                 if len(self._static_template_cache) > _STATIC_TEMPLATE_CACHE_MAX_SIZE:
                     self._static_template_cache.popitem(last=False)
-        node = tpl.content.firstChild.cloneNode(True)
+        parsed_root = tpl.content.firstChild.firstChild if is_svg_subroot else tpl.content.firstChild
+        node = parsed_root.cloneNode(True)
         for name, value in attrs.items():
             if value is not None:
                 node.setAttribute(name, value)
         return node
 
     def create_element(self, tag: str) -> DOMNode:
+        if tag in _SVG_TAGS:
+            return self._browser.document.createElementNS(_SVG_NAMESPACE, tag)
         return self._browser.document.createElement(tag)
 
     def create_text_node(self, text: str) -> DOMNode:

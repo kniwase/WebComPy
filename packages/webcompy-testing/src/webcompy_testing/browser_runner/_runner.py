@@ -69,6 +69,15 @@ def _shim_parametrize(argnames: Any, values: list[Any]):
     return decorate
 
 
+def _shim_spec(*spec_ids: str):
+    def decorate(func):
+        existing = getattr(func, "pytestmark", [])
+        func.pytestmark = [*existing, _ShimMark("spec", spec_ids)]
+        return func
+
+    return decorate
+
+
 def _shim_skip(reason: str = "") -> None:
     raise _Skipped(reason or "skipped")
 
@@ -80,6 +89,7 @@ def _shim_fail(message: str = "") -> None:
 def _build_pytest_shim() -> ModuleType:
     mark = ModuleType("pytest.mark")
     cast("Any", mark).parametrize = _shim_parametrize
+    cast("Any", mark).spec = _shim_spec
     shim = ModuleType("pytest")
     shim_any = cast("Any", shim)
     shim_any.mark = mark

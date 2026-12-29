@@ -179,6 +179,24 @@ Composes the headless `Checkbox` and supplies token-based default classes for th
 
 **Returns:** The themed checkbox element.
 
+### components.Chip
+
+```python
+def Chip(context: ComponentContext[ThemedChipProps]) -> Any
+```
+
+Key: `webcompy.ui.components._chip:Chip` · Exports: `from webcompy.ui import Chip`, `from webcompy.ui.components import Chip`
+
+Render a themed tag label with an optional dismiss button.
+
+Composes the headless `Chip` with the default `webcompy-chip` classes whose token-based rules live in the shipped primitives stylesheet. Label rendering, dismiss behaviour, and disabled handling follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chip props plus the `cls`, `cls_label`, and `cls_remove` props.
+
+**Returns:** The rendered themed chip element.
+
 ### components.Code
 
 ```python
@@ -272,6 +290,24 @@ Composes the headless `CopyButton` with the default `webcompy-copy-button` class
 - `context`: Component context carrying the copy props plus the `cls` and `cls_status` props and the `default` slot.
 
 **Returns:** The rendered themed copy button element.
+
+### components.DataTable
+
+```python
+def DataTable(context: ComponentContext[ThemedDataTableProps]) -> Any
+```
+
+Key: `webcompy.ui.components._data_table:DataTable` · Exports: `from webcompy.ui import DataTable`, `from webcompy.ui.components import DataTable`
+
+Render a themed data table with filtering, sorting, and pagination.
+
+Composes the headless `DataTable` with the default `webcompy-data-table` classes whose token-based rules live in the shipped primitives stylesheet, including themed styling for the footer pagination. Row normalization, query states, the filter-sort-paginate pipeline, selection, and CSV export follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the data table props plus the `cls` and `cls_*` part props.
+
+**Returns:** The rendered themed data table element.
 
 ### components.DateInput
 
@@ -386,6 +422,24 @@ The menu is anchored to the trigger by default: the framework measures the trigg
 - `context`: Component context with dropdown props and slots.
 
 **Returns:** The themed dropdown element.
+
+### components.EmptyState
+
+```python
+def EmptyState(context: ComponentContext[ThemedEmptyStateProps]) -> Any
+```
+
+Key: `webcompy.ui.components._empty_state:EmptyState` · Exports: `from webcompy.ui import EmptyState`, `from webcompy.ui.components import EmptyState`
+
+Render a themed empty-state placeholder with icon, text, and action areas.
+
+Composes the headless `EmptyState` with the default `webcompy-empty-state` classes whose token-based rules live in the shipped primitives stylesheet. Slot rendering and the title/description prop fallbacks follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the empty-state props plus the `cls`, `cls_icon`, `cls_title`, `cls_description`, and `cls_action` props and the `icon`, `title`, `description`, and `action` slots.
+
+**Returns:** The rendered themed empty-state element.
 
 ### components.FileDropzone
 
@@ -563,6 +617,24 @@ Composes the headless `Kbd` with the default `webcompy-kbd` class. User classes 
 
 **Returns:** The rendered themed kbd element.
 
+### components.KeyValue
+
+```python
+def KeyValue(context: ComponentContext[ThemedKeyValueProps]) -> Any
+```
+
+Key: `webcompy.ui.components._key_value:KeyValue` · Exports: `from webcompy.ui import KeyValue`, `from webcompy.ui.components import KeyValue`
+
+Render themed key-value pairs inside a definition list.
+
+Composes the headless `KeyValue` with the default `webcompy-key-value` classes whose token-based rules live in the shipped primitives stylesheet. Definition-list rendering and the clipboard copy actions follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the key-value props plus the `cls`, `cls_item`, `cls_key`, `cls_value`, and `cls_copy` props.
+
+**Returns:** The rendered themed key-value element.
+
 ### components.Modal
 
 ```python
@@ -597,6 +669,24 @@ Decimal stepping, bounds, blur clamping, stepper disabling, and touched-and-inva
 
 **Returns:** The rendered themed number-input element.
 
+### components.Pagination
+
+```python
+def Pagination(context: ComponentContext[ThemedPaginationProps]) -> Any
+```
+
+Key: `webcompy.ui.components._pagination:Pagination` · Exports: `from webcompy.ui import Pagination`, `from webcompy.ui.components import Pagination`
+
+Render themed pagination controls with bounded page navigation.
+
+Composes the headless `Pagination` with the default `webcompy-pagination` classes whose token-based rules live in the shipped primitives stylesheet. Page clamping, boundary disabling, ellipsis collapsing, and `on_page_change` notification follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the pagination props plus the `cls`, `cls_list`, `cls_item`, `cls_button`, `cls_prev`, `cls_next`, and `cls_ellipsis` props.
+
+**Returns:** The rendered themed pagination element.
+
 ### components.ParameterForm
 
 ```python
@@ -614,6 +704,34 @@ Composes the headless `ParameterForm` with the default `webcompy-parameter-form`
 - `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered themed parameter-form element.
+
+### components.Popover
+
+```python
+def Popover(context: ComponentContext[PopoverProps]) -> Any
+```
+
+Key: `webcompy.ui.components._popover:Popover` · Exports: `from webcompy.ui import Popover`, `from webcompy.ui.components import Popover`
+
+Render a themed popover.
+
+Composes the headless popover with the `webcompy-popover` class hooks and transition. The panel toggles on trigger click, closes on outside click or Escape, and anchors to its trigger by default; pass `positioning="none"` to position the panel entirely through consumer CSS.
+
+**Args:**
+
+- `context`: Component context with popover props and slots.
+
+**Returns:** The themed popover element.
+
+### components.PopoverProps
+
+```python
+class PopoverProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._popover:PopoverProps` · Exports: `from webcompy.ui import PopoverProps`, `from webcompy.ui.components import PopoverProps`
+
+Props for the themed `Popover` component.
 
 ### components.Progress
 
@@ -793,6 +911,24 @@ Composes the headless `Spinner` and supplies the default `webcompy-spinner` clas
 
 **Returns:** The rendered themed spinner element.
 
+### components.SplitPane
+
+```python
+def SplitPane(context: ComponentContext[ThemedSplitPaneProps]) -> Any
+```
+
+Key: `webcompy.ui.components._split_pane:SplitPane` · Exports: `from webcompy.ui import SplitPane`, `from webcompy.ui.components import SplitPane`
+
+Render a themed keyboard- and pointer-resizable two-pane container.
+
+Composes the headless `SplitPane` with the default `webcompy-split-pane` classes whose token-based rules live in the shipped primitives stylesheet. Separator semantics, keyboard and pointer adjustment, clamping, and validation follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`, and invalid orientation or numeric props raise `ValueError`.
+
+**Args:**
+
+- `context`: Component context carrying the split pane props plus the `cls`, `cls_first`, `cls_second`, and `cls_handle` props and the `first` and `second` slots.
+
+**Returns:** The rendered themed split pane element.
+
 ### components.Stack
 
 ```python
@@ -814,6 +950,24 @@ Composes the headless `Stack` with the default `webcompy-stack` class plus a `we
 **Raises:**
 
 - `ValueError`: If `direction` is not `vertical` or `horizontal`.
+
+### components.Stat
+
+```python
+def Stat(context: ComponentContext[ThemedStatProps]) -> Any
+```
+
+Key: `webcompy.ui.components._stat:Stat` · Exports: `from webcompy.ui import Stat`, `from webcompy.ui.components import Stat`
+
+Render a themed KPI metric with an optional delta badge and sparkline.
+
+Composes the headless `Stat` with the default `webcompy-stat` classes whose token-based rules live in the shipped primitives stylesheet. Delta polarity (including neutral zero and `inverse` semantics) and the guarded pure-SVG sparkline follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the stat props plus the `cls`, `cls_label`, `cls_value`, `cls_delta`, and `cls_sparkline` props.
+
+**Returns:** The rendered themed stat element.
 
 ### components.Switch
 
@@ -891,6 +1045,16 @@ Composes the headless `Textarea` and supplies token-based default classes; behav
 
 **Returns:** The themed textarea element.
 
+### ThemedChipProps
+
+```python
+class ThemedChipProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._chip:ThemedChipProps` · Exports: `from webcompy.ui import ChipProps`, `from webcompy.ui.components import ChipProps`
+
+Props accepted by the themed `Chip` component.
+
 ### ThemedColorInputProps
 
 ```python
@@ -910,6 +1074,16 @@ class ThemedCopyButtonProps(TypedDict, total=False)
 Key: `webcompy.ui.components._copy_button:ThemedCopyButtonProps` · Exports: `from webcompy.ui import CopyButtonProps`, `from webcompy.ui.components import CopyButtonProps`
 
 Props accepted by the themed `CopyButton` component.
+
+### ThemedDataTableProps
+
+```python
+class ThemedDataTableProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._data_table:ThemedDataTableProps` · Exports: `from webcompy.ui import DataTableProps`, `from webcompy.ui.components import DataTableProps`
+
+Props accepted by the themed `DataTable` component.
 
 ### ThemedDateInputProps
 
@@ -941,6 +1115,26 @@ Key: `webcompy.ui.components._download_button:ThemedDownloadButtonProps` · Expo
 
 Props accepted by the themed `DownloadButton` component.
 
+### ThemedEmptyStateProps
+
+```python
+class ThemedEmptyStateProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._empty_state:ThemedEmptyStateProps` · Exports: `from webcompy.ui import EmptyStateProps`, `from webcompy.ui.components import EmptyStateProps`
+
+Props accepted by the themed `EmptyState` component.
+
+### ThemedKeyValueProps
+
+```python
+class ThemedKeyValueProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._key_value:ThemedKeyValueProps` · Exports: `from webcompy.ui import KeyValueProps`, `from webcompy.ui.components import KeyValueProps`
+
+Props accepted by the themed `KeyValue` component.
+
 ### ThemedNumberInputProps
 
 ```python
@@ -950,6 +1144,16 @@ class ThemedNumberInputProps(TypedDict, total=False)
 Key: `webcompy.ui.components._number_input:ThemedNumberInputProps` · Exports: `from webcompy.ui import NumberInputProps`, `from webcompy.ui.components import NumberInputProps`
 
 Props accepted by the themed `NumberInput` component.
+
+### ThemedPaginationProps
+
+```python
+class ThemedPaginationProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._pagination:ThemedPaginationProps` · Exports: `from webcompy.ui import PaginationProps`, `from webcompy.ui.components import PaginationProps`
+
+Props accepted by the themed `Pagination` component.
 
 ### ThemedParameterFormProps
 
@@ -991,6 +1195,26 @@ Key: `webcompy.ui.components._slider:ThemedSliderProps` · Exports: `from webcom
 
 Props accepted by the themed `Slider` component.
 
+### ThemedSplitPaneProps
+
+```python
+class ThemedSplitPaneProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._split_pane:ThemedSplitPaneProps` · Exports: `from webcompy.ui import SplitPaneProps`, `from webcompy.ui.components import SplitPaneProps`
+
+Props accepted by the themed `SplitPane` component.
+
+### ThemedStatProps
+
+```python
+class ThemedStatProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._stat:ThemedStatProps` · Exports: `from webcompy.ui import StatProps`, `from webcompy.ui.components import StatProps`
+
+Props accepted by the themed `Stat` component.
+
 ### components.ThemeSwitch
 
 ```python
@@ -1028,6 +1252,34 @@ Render a themed toast host.
 - `context`: Component context with toast host props.
 
 **Returns:** The themed toast host element.
+
+### components.Tooltip
+
+```python
+def Tooltip(context: ComponentContext[TooltipProps]) -> Any
+```
+
+Key: `webcompy.ui.components._tooltip:Tooltip` · Exports: `from webcompy.ui import Tooltip`, `from webcompy.ui.components import Tooltip`
+
+Render a themed tooltip.
+
+Composes the headless tooltip with the `webcompy-tooltip` class hooks and transition. The tooltip opens on hover or focus, closes on leave, blur, or Escape, and anchors to its trigger by default; pass `positioning="none"` to position the content entirely through consumer CSS.
+
+**Args:**
+
+- `context`: Component context with tooltip props and slots.
+
+**Returns:** The themed tooltip element.
+
+### components.TooltipProps
+
+```python
+class TooltipProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._tooltip:TooltipProps` · Exports: `from webcompy.ui import TooltipProps`, `from webcompy.ui.components import TooltipProps`
+
+Props for the themed `Tooltip` component.
 
 ## Headless Primitives
 
@@ -1201,6 +1453,34 @@ The checkbox binds to either a forms-module `Field` carrying a `bool` value (`fi
 
 - `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
+### headless.Chip
+
+```python
+def Chip(context: ComponentContext[ChipProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._chip:Chip` · Exports: `from webcompy.ui.headless import Chip`
+
+Render a tag label with an optional dismiss button.
+
+The remove button renders when `removable` is set or an `on_remove` callback is provided; activating it invokes `on_remove` once unless the chip is `disabled`. A signal `removable` shows and hides the remove button reactively, and a signal `variant` updates `data-variant` reactively (the attribute is omitted while the variant is `None`). `remove_label` supplies the remove button's `aria-label` and `variant`, when given, is exposed as `data-variant`. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chip props plus the `cls`, `cls_label`, and `cls_remove` props.
+
+**Returns:** The rendered headless chip element.
+
+### ChipProps
+
+```python
+class ChipProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._chip:ChipProps` · Exports: `from webcompy.ui.headless import ChipProps`
+
+Props accepted by the headless `Chip` component.
+
 ### headless.Code
 
 ```python
@@ -1269,6 +1549,31 @@ Key: `webcompy.ui.headless._color_input:ColorInputProps` · Exports: `from webco
 
 Props accepted by the headless `ColorInput` component.
 
+### ColumnConfig
+
+```python
+class ColumnConfig:
+    key: str
+    label: str | None = None
+    sortable: bool = True
+    filterable: bool = True
+    formatter: Callable[[Any], str] | None = None
+    align: Literal['left', 'center', 'right'] = 'left'
+```
+
+Key: `webcompy.ui.headless._data_table:ColumnConfig` · Exports: `from webcompy.ui import ColumnConfig`, `from webcompy.ui.components import ColumnConfig`, `from webcompy.ui.headless import ColumnConfig`
+
+Configuration for a single data table column.
+
+**Attributes:**
+
+- `key`: Row mapping key identifying the column values.
+- `label`: Header label shown for the column, or `None` to fall back to `key`.
+- `sortable`: Whether clicking the header cycles the sort order.
+- `filterable`: Whether the column values participate in text filtering.
+- `formatter`: Optional callable formatting a cell value for display.
+- `align`: Horizontal alignment of the column cells.
+
 ### headless.Container
 
 ```python
@@ -1318,6 +1623,36 @@ class CopyButtonProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._copy_button:CopyButtonProps` · Exports: `from webcompy.ui.headless import CopyButtonProps`
 
 Props accepted by the headless `CopyButton` component.
+
+### headless.DataTable
+
+```python
+def DataTable(context: ComponentContext[DataTableProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._data_table:DataTable` · Exports: `from webcompy.ui.headless import DataTable`
+
+Render tabular data through a filter, sort, paginate pipeline.
+
+`data` accepts a plain or signal sequence of mappings, dataclass instances, or `to_dict` objects, or a duck-typed reactive query result exposing `data`, `error`, `state`, `is_loading`, `is_fetching`, `is_stale`, and `refetch`; non-sequence data raises `TypeError`. Query states render loading, error (with a Retry button scheduling `refetch()` on the async scheduler port), and empty views, while fetching/stale flags surface as root indicators. Rows transform in filter, sort, paginate order; sortable headers cycle `aria-sort` ascending, descending, none (the attribute is emitted only on sortable columns of a sortable table); inferred columns are the ordered union of keys across all rows. `filterable`, `exportable`, `sortable`, `selectable`, and the presence of `page_size` are structural props read once at setup, so toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, selection checkboxes, or footer pagination (the `page_size` value itself remains reactive). Selection (keyed by `row_key`) resets whenever the filter query or page changes; and CSV export writes filtered and sorted rows through the client download helper. Legacy `class_name`/`class_*` props and rows with unsupported shapes raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the data table props plus the `cls` and `cls_*` part props.
+
+**Returns:** The rendered headless data table element.
+
+### DataTableProps
+
+```python
+class DataTableProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._data_table:DataTableProps` · Exports: `from webcompy.ui.headless import DataTableProps`
+
+Props accepted by the headless `DataTable` component.
+
+`filterable`, `exportable`, `sortable`, `selectable`, and the presence of `page_size` are structural props read once at setup; toggling them after mount does not add or remove the toolbar, sort buttons, `aria-sort` attributes, selection checkboxes, or footer pagination.
 
 ### headless.DateInput
 
@@ -1470,6 +1805,34 @@ The trigger is a button and the menu is a `role="menu"` list whose items carry `
 - `context`: Component context with dropdown props and named slots `trigger` and `default`. `align` (`"start"` or `"end"`) picks the horizontal anchor edge; `positioning` (`"anchor"` or `"none"`) disables the built-in anchoring when set to `"none"`.
 
 **Returns:** The rendered dropdown element.
+
+### headless.EmptyState
+
+```python
+def EmptyState(context: ComponentContext[EmptyStateProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._empty_state:EmptyState` · Exports: `from webcompy.ui.headless import EmptyState`
+
+Render an empty-state placeholder with icon, text, and action areas.
+
+The `icon`, `title`, `description`, and `action` slots render their content when supplied; the `title` and `description` props act as fallbacks for the matching slots, and a supplied slot overrides its prop. A region element renders only when its slot or fallback prop supplies content; a signal `title` or `description` region appears and disappears reactively as its text becomes non-empty or empty. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the empty-state props plus the `cls`, `cls_icon`, `cls_title`, `cls_description`, and `cls_action` props and the `icon`, `title`, `description`, and `action` slots.
+
+**Returns:** The rendered headless empty-state element.
+
+### EmptyStateProps
+
+```python
+class EmptyStateProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._empty_state:EmptyStateProps` · Exports: `from webcompy.ui.headless import EmptyStateProps`
+
+Props accepted by the headless `EmptyState` component.
 
 ### headless.FileDropzone
 
@@ -1655,6 +2018,34 @@ The `default` slot supplies the keyboard shortcut content.
 
 **Returns:** The rendered headless kbd element.
 
+### headless.KeyValue
+
+```python
+def KeyValue(context: ComponentContext[KeyValueProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._key_value:KeyValue` · Exports: `from webcompy.ui.headless import KeyValue`
+
+Render key-value pairs inside a definition list.
+
+Items are supplied as an ordered mapping or a sequence of `(key, value)` pairs rendered as `<dt>`/`<dd>` elements in order, each pair wrapped in an item element carrying `cls_item`. When `copyable` is set, each item gains a copy button writing the stringified value through the DI clipboard port scheduled on the async scheduler port; failures never surface as unhandled task exceptions. A signal `copyable` shows and hides the copy buttons reactively. When `items` is a signal, adding, removing, or updating entries re-renders the definition list reactively, and a signal `layout` updates `data-layout` reactively. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the key-value props plus the `cls`, `cls_item`, `cls_key`, `cls_value`, and `cls_copy` props.
+
+**Returns:** The rendered headless key-value element.
+
+### KeyValueProps
+
+```python
+class KeyValueProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._key_value:KeyValueProps` · Exports: `from webcompy.ui.headless import KeyValueProps`
+
+Props accepted by the headless `KeyValue` component.
+
 ### headless.Modal
 
 ```python
@@ -1705,6 +2096,34 @@ class NumberInputProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._number_input:NumberInputProps` · Exports: `from webcompy.ui.headless import NumberInputProps`
 
 Props accepted by the headless `NumberInput` component.
+
+### headless.Pagination
+
+```python
+def Pagination(context: ComponentContext[PaginationProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._pagination:Pagination` · Exports: `from webcompy.ui.headless import Pagination`
+
+Render bounded pagination controls with an `aria-current` page.
+
+The `page` prop may be a plain integer (uncontrolled: an internal state seeded from it drives the active page), a `SignalBase` (written through on navigation when writable), or omitted (uncontrolled starting at page 1). `total_pages` accepts the same shapes; values of `0` or `1` disable both navigation buttons. The displayed page is clamped to `[1, max(1, total_pages)]`, Previous is disabled on the first page and Next on the last page, and distant ranges collapse behind ellipsis indicators honouring `sibling_count` (default `1`). Every effective navigation updates the active page and invokes `on_page_change` with the new page. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the pagination props plus the `cls`, `cls_list`, `cls_item`, `cls_button`, `cls_prev`, `cls_next`, and `cls_ellipsis` props.
+
+**Returns:** The rendered headless pagination element.
+
+### PaginationProps
+
+```python
+class PaginationProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._pagination:PaginationProps` · Exports: `from webcompy.ui.headless import PaginationProps`
+
+Props accepted by the headless `Pagination` component.
 
 ### headless.ParameterForm
 
@@ -1798,6 +2217,34 @@ class ParameterFormProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._parameter_form:ParameterFormProps` · Exports: `from webcompy.ui.headless import ParameterFormProps`
 
 Props accepted by the headless `ParameterForm` component.
+
+### headless.Popover
+
+```python
+def Popover(context: ComponentContext[PopoverProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._popover:Popover` · Exports: `from webcompy.ui.headless import Popover`
+
+Render a non-modal popover toggled by its trigger button.
+
+The trigger is a `button` with `aria-haspopup="dialog"`; the panel renders through `Teleport` to `body` wrapped in a `Transition` as a non-modal `role="dialog"` element anchored to the trigger by default. Clicking the trigger toggles the panel (stopping propagation); a capture-phase outside click or the Escape key closes it and returns focus to the trigger. Every close path (trigger toggle, outside click, and Escape) invokes both `on_close` and `on_open_change(False)` when provided; when neither callback is provided the component writes its internal state or external signal directly, and with callbacks the internal uncontrolled state is also closed while an external signal remains the callback's responsibility. While open, the trigger carries `aria-controls` pointing at the panel; the attribute is omitted while closed. Listeners are registered only while open and removed on close or destroy.
+
+**Args:**
+
+- `context`: Component context carrying popover props and the `trigger` and `default` slots. `placement` and `align` select the anchor position; `positioning` set to `"none"` disables built-in anchoring.
+
+**Returns:** The rendered popover element.
+
+### headless.PopoverProps
+
+```python
+class PopoverProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._popover:PopoverProps` · Exports: `from webcompy.ui.headless import PopoverProps`
+
+Props for the headless `Popover` component.
 
 ### headless.Progress
 
@@ -2036,6 +2483,38 @@ The root element carries `role="status"`, `data-state="loading"`, and the framew
 
 **Returns:** The rendered headless spinner element.
 
+### headless.SplitPane
+
+```python
+def SplitPane(context: ComponentContext[SplitPaneProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._split_pane:SplitPane` · Exports: `from webcompy.ui.headless import SplitPane`
+
+Render a keyboard- and pointer-resizable two-pane container.
+
+The two panes named by the `first` and `second` slots are separated by a `role="separator"` handle whose split ratio is clamped to `[min_ratio, max_ratio]`. The handle exposes the percent-scale (`0` to `100`) `aria-valuemin`, `aria-valuemax`, and `aria-valuenow` attributes; `aria-orientation` is `"vertical"` for a horizontal split and `"horizontal"` for a vertical split, while the root carries `data-orientation` with the configured orientation. Arrow keys adjust the ratio by `step` (`ArrowRight`/`ArrowLeft` horizontally, `ArrowDown`/`ArrowUp` vertically) and `Home`/`End` jump to the bounds; pointer or mouse drags on the handle adjust the ratio live through document-level move/up listeners that are removed on release and on destroy. Every adjustment is reported through `on_change`. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the split pane props plus the `cls`, `cls_first`, `cls_second`, and `cls_handle` props and the `first` and `second` slots.
+
+**Returns:** The rendered headless split pane element.
+
+**Raises:**
+
+- `ValueError`: When `orientation` is not `"horizontal"` or `"vertical"`, a numeric prop is not finite, the ratio bounds do not satisfy `0 <= min_ratio < max_ratio <= 1`, or `step` is not positive.
+
+### SplitPaneProps
+
+```python
+class SplitPaneProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._split_pane:SplitPaneProps` · Exports: `from webcompy.ui.headless import SplitPaneProps`
+
+Props accepted by the headless `SplitPane` component.
+
 ### headless.Stack
 
 ```python
@@ -2057,6 +2536,34 @@ The `direction` prop (`vertical` or `horizontal`; default `vertical`) is exposed
 **Raises:**
 
 - `ValueError`: If `direction` is not `vertical` or `horizontal`.
+
+### headless.Stat
+
+```python
+def Stat(context: ComponentContext[StatProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._stat:Stat` · Exports: `from webcompy.ui.headless import Stat`
+
+Render a KPI metric with an optional delta badge and sparkline.
+
+A zero `delta` renders with neutral trend polarity, `inverse` inverts the polarity of non-zero deltas, and the `sparkline` series renders as a pure-SVG polyline normalized to `[0, 100]` (omitted entirely when empty, including when a signal series later becomes empty, with constant series on the `y=50` midline). A missing `delta` omits the trend badge. Non-finite numeric samples are dropped from the sparkline and a non-finite delta renders with neutral polarity. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the stat props plus the `cls`, `cls_label`, `cls_value`, `cls_delta`, and `cls_sparkline` props.
+
+**Returns:** The rendered headless stat element.
+
+### StatProps
+
+```python
+class StatProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._stat:StatProps` · Exports: `from webcompy.ui.headless import StatProps`
+
+Props accepted by the headless `Stat` component.
 
 ### headless.Switch
 
@@ -2184,6 +2691,34 @@ Each toast item is wrapped in its own `Transition` with `on_leave_end` removing 
 - `context`: Component context with toast queue and handlers.
 
 **Returns:** The rendered host element.
+
+### headless.Tooltip
+
+```python
+def Tooltip(context: ComponentContext[TooltipProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._tooltip:Tooltip` · Exports: `from webcompy.ui.headless import Tooltip`
+
+Render a non-modal tooltip that opens on hover or focus.
+
+The trigger wraps the trigger content and the tooltip content renders through `Teleport` to `body` wrapped in a `Transition`, anchored to the trigger by default. While open, the trigger carries `aria-describedby` pointing at the tooltip element (`role="tooltip"`); the attribute is omitted while closed. Hover/focus opens the tooltip, leave/blur and the document Escape key close it, and a disabled tooltip never opens on hover or focus. Trigger content should be focusable so keyboard and screen-reader users can reach it: a plain-text trigger receives `tabindex="0"` on the wrapper span, while content containing a focusable element (such as a button or link) leaves the wrapper unfocusable to avoid an extra tab stop and opens from the descendant's `focusin`. Movement between trigger descendants (a `relatedTarget` inside the trigger) does not close and reopen the tooltip.
+
+**Args:**
+
+- `context`: Component context carrying tooltip props and slots. When a `trigger` slot is provided it becomes the trigger content and the content element uses the `content` prop (or the `default` slot); otherwise the `default` slot becomes the trigger content and the content element uses the `content` prop. `placement` and `align` select the anchor position; `positioning` set to `"none"` disables built-in anchoring.
+
+**Returns:** The rendered tooltip element.
+
+### headless.TooltipProps
+
+```python
+class TooltipProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._tooltip:TooltipProps` · Exports: `from webcompy.ui.headless import TooltipProps`
+
+Props for the headless `Tooltip` component.
 
 ## Theme, Tokens, Composables & Styles
 
