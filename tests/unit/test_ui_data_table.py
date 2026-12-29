@@ -1308,3 +1308,17 @@ class TestClsAndThreeNamespaceParity:
             _dispatch(checkbox, "change")
             assert len(selections) == 1
             assert selections[0] == ["a"]
+
+    def test_data_table_replaces_rows_cleanly_and_detaches_data_signal_on_unmount(self) -> None:
+        from webcompy.signal import Signal
+        from webcompy.ui.headless import DataTable
+
+        rows_sig = Signal([{"id": "1", "name": "First"}])
+        with _render(_element(DataTable, {"data": rows_sig, "row_key": "id"})) as result:
+            body = result.body_node
+            assert _row_cell_texts(body) == [["1", "First"]]
+            rows_sig.value = []
+            rows_sig.value = [{"id": "1", "name": "Replaced"}]
+            assert _row_cell_texts(body) == [["1", "Replaced"]]
+            result._instance._remove_element()
+            assert rows_sig.consumers is None

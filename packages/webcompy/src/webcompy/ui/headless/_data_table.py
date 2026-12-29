@@ -564,10 +564,6 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return _query_field("data", None)
         return _unwrap(data_raw, None)
 
-    def _normalized_rows() -> list[dict[str, Any]]:
-        """Return the validated, normalized row mappings."""
-        return _normalize_rows(_resolved_data())
-
     def _columns_now(rows: list[dict[str, Any]], raw_columns: Any) -> list[ColumnConfig]:
         """Return explicit columns or the ordered union of row keys."""
         if raw_columns is not None:
@@ -689,7 +685,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             consumers.append(external_filter_signal.on_after_updating(lambda _v=None: _on_external_filter_change()))
 
     def _destroy_consumers() -> None:
-        """Destroy the signal subscriptions registered by this table."""
+        """Destroy the signal subscriptions and caches held by this table."""
+        _base_cache[0] = None
+        last_columns[0] = None
         for consumer in consumers:
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
@@ -732,13 +730,29 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Return the effective page clamped to the filtered row count."""
         return max(1, min(max(1, _total_pages_for(row_count)), _raw_page()))
 
-    col_sig_ids: dict[tuple[Any, ...], int] = {}
+    last_columns: list[list[ColumnConfig] | None] = [None]
+    col_sig_counter: list[int] = [0]
 
-    def _columns_signature(columns: Sequence[ColumnConfig]) -> tuple[Any, ...]:
-        """Return a hashable column schema signature for row reconciliation."""
-        return tuple(
-            (col.key, col.label, col.sortable, col.filterable, col.align, id(col.formatter)) for col in columns
+    def _same_col_sig(prev: Sequence[ColumnConfig] | None, curr: Sequence[ColumnConfig]) -> bool:
+        """Return whether two column sequences share the exact same schema."""
+        if prev is None or len(prev) != len(curr):
+            return False
+        return all(
+            a.key == b.key
+            and a.label == b.label
+            and a.sortable == b.sortable
+            and a.filterable == b.filterable
+            and a.align == b.align
+            and a.formatter is b.formatter
+            for a, b in zip(prev, curr, strict=True)
         )
+
+    def _current_col_sig_id(columns: list[ColumnConfig]) -> int:
+        """Return a monotonic id that bumps when the column schema changes."""
+        if not _same_col_sig(last_columns[0], columns):
+            last_columns[0] = list(columns)
+            col_sig_counter[0] += 1
+        return col_sig_counter[0]
 
     def _page_items(filtered: list[dict[str, Any]], columns: list[ColumnConfig]) -> list[dict[str, Any]]:
         """Return the paginated display items carrying row identity."""
@@ -751,7 +765,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             page_number = _clamped_page(len(filtered))
             offset = (page_number - 1) * size
             page_rows = filtered[offset : offset + size]
-        sig_id = col_sig_ids.setdefault(_columns_signature(columns), len(col_sig_ids))
+        sig_id = _current_col_sig_id(columns)
         row_key = _unwrap(row_key_raw, None)
         items: list[dict[str, Any]] = []
         for position, row in enumerate(page_rows):
@@ -769,32 +783,51 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             )
         return items
 
-    _base_cache: list[tuple[Any, tuple[list[dict[str, Any]], list[ColumnConfig]]] | None] = [None]
+    _base_cache: list[
+        tuple[
+            Any,
+            tuple[Any, ...] | None,
+            Any,
+            tuple[Any, ...] | None,
+            tuple[list[dict[str, Any]], list[ColumnConfig]],
+        ]
+        | None
+    ] = [None]
 
-    def _seq_fingerprint(value: Any) -> Any:
-        """Return a cheap identity fingerprint for a sequence value."""
-        if value is None:
-            return ("none",)
+    def _seq_snapshot(value: Any) -> tuple[Any, ...] | None:
+        """Return a strong-reference tuple snapshot of a sequence value."""
         if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
-            return (
-                "seq",
-                id(value),
-                len(value),
-                tuple(id(item) for item in value),
-            )
-        return ("obj", id(value))
+            return tuple(value)
+        return None
+
+    def _same_ref_and_items(
+        value: Any,
+        cached_obj: Any,
+        cached_items: tuple[Any, ...] | None,
+    ) -> bool:
+        """Return whether ``value`` keeps the exact cached identity and elements."""
+        if value is not cached_obj:
+            return False
+        if cached_items is None:
+            return True
+        if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
+            return False
+        return len(value) == len(cached_items) and all(a is b for a, b in zip(value, cached_items, strict=True))
 
     def _rows_and_columns() -> tuple[list[dict[str, Any]], list[ColumnConfig]]:
-        """Return normalized rows and columns, extracting once per source change."""
+        """Normalize rows and resolve columns once per source change."""
         data_value = _resolved_data()
         raw_columns = _unwrap(columns_raw, None)
-        fingerprint = (_seq_fingerprint(data_value), _seq_fingerprint(raw_columns))
         cached = _base_cache[0]
-        if cached is not None and cached[0] == fingerprint:
-            return cached[1]
+        if (
+            cached is not None
+            and _same_ref_and_items(data_value, cached[0], cached[1])
+            and _same_ref_and_items(raw_columns, cached[2], cached[3])
+        ):
+            return cached[4]
         rows = _normalize_rows(data_value)
         result = (rows, _columns_now(rows, raw_columns))
-        _base_cache[0] = (fingerprint, result)
+        _base_cache[0] = (data_value, _seq_snapshot(data_value), raw_columns, _seq_snapshot(raw_columns), result)
         return result
 
     def _derived_filtered() -> list[dict[str, Any]]:
@@ -1114,6 +1147,26 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     )
     fetching_case = use_computed(lambda: _is_fetching())
     stale_case = use_computed(lambda: _is_stale())
+    aria_busy_computed = use_computed(lambda: "true" if (_is_loading() or _is_fetching()) else False)
+    data_fetching_computed = use_computed(lambda: "true" if _is_fetching() else False)
+    data_stale_computed = use_computed(lambda: "true" if _is_stale() else False)
+    consumers.extend(
+        (
+            columns_computed,
+            filtered_computed,
+            rows_computed,
+            rows_by_key_computed,
+            total_pages_computed,
+            loading_case,
+            error_case,
+            empty_case,
+            fetching_case,
+            stale_case,
+            aria_busy_computed,
+            data_fetching_computed,
+            data_stale_computed,
+        )
+    )
 
     def _make_updating_status() -> Any:
         """Build the background-fetch status indicator."""
@@ -1200,8 +1253,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     root_attrs: dict[str, Any] = {
         "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
-        "aria-busy": use_computed(lambda: "true" if (_is_loading() or _is_fetching()) else False),
-        "data-fetching": use_computed(lambda: "true" if _is_fetching() else False),
-        "data-stale": use_computed(lambda: "true" if _is_stale() else False),
+        "aria-busy": aria_busy_computed,
+        "data-fetching": data_fetching_computed,
+        "data-stale": data_stale_computed,
     }
     return create_element("div", root_attrs, *root_children)

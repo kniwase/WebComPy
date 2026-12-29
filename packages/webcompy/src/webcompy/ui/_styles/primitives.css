@@ -1696,12 +1696,12 @@
   }
 
   .webcompy-stat-delta[data-trend="positive"] {
-    color: var(--color-success);
+    color: var(--color-success-fg);
     border-color: currentColor;
   }
 
   .webcompy-stat-delta[data-trend="negative"] {
-    color: var(--color-danger);
+    color: var(--color-danger-fg);
     border-color: currentColor;
   }
 
@@ -1985,7 +1985,7 @@
   }
 
   .webcompy-data-table-header-button:hover {
-    color: var(--color-accent);
+    color: var(--color-info-fg);
   }
 
   .webcompy-data-table-header-button:focus-visible {
@@ -1996,7 +1996,7 @@
 
   .webcompy-data-table-header[aria-sort="ascending"],
   .webcompy-data-table-header[aria-sort="descending"] {
-    color: var(--color-accent);
+    color: var(--color-info-fg);
   }
 
   .webcompy-data-table-row {
@@ -2063,7 +2063,7 @@
   }
 
   .webcompy-data-table-error {
-    color: var(--color-danger, var(--color-fg));
+    color: var(--color-danger-fg);
     border-color: var(--color-danger-border, var(--color-border));
   }
 
