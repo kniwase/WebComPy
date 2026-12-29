@@ -851,9 +851,32 @@ class TestScienceRichViewParityAndCls:
                     with pytest.raises(TypeError, match=re.escape(legacy_key)), _render(component, props):
                         pass
 
-    def test_json_and_status_themed_props_aliases(self) -> None:
-        from webcompy.ui.components._json_viewer import ThemedJsonViewerProps
-        from webcompy.ui.components._status_box import ThemedStatusBoxProps
+    def test_json_viewer_distinct_key_types_and_nan_safe_copy(self) -> None:
+        from webcompy.ui import JsonViewer
 
-        assert ThemedJsonViewerProps is not None
-        assert ThemedStatusBoxProps is not None
+        fake = FakeClipboardPort()
+        parent = DIScope()
+        parent.provide(CLIPBOARD_PORT_KEY, fake)
+        data = {1: {"nested_int": True}, "1": {"nested_str": True}, "nan_val": float("nan")}
+        with _render(JsonViewer, {"data": data, "expand_depth": 1}, parent_scope=parent) as result:
+            _drain(result)
+            toggles = _find_all(
+                result.body_node,
+                lambda n: n.nodeName.lower() == "button" and n.getAttribute("aria-expanded") == "false",
+            )
+            assert len(toggles) == 2
+            _click(toggles[0])
+            _drain(result)
+            text_after = result.body_node.textContent or ""
+            assert "nested_int" in text_after
+            assert "nested_str" not in text_after
+            copy_btn = _find_all(
+                result.body_node,
+                lambda n: n.nodeName.lower() == "button" and (n.getAttribute("data-copy-state") is not None),
+            )[0]
+            _click(copy_btn)
+            _drain(result)
+            assert len(fake.written) == 1
+            parsed = json.loads(fake.written[0])
+            assert parsed["nan_val"] is None
+        parent.dispose()

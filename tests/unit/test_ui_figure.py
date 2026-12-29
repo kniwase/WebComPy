@@ -638,3 +638,28 @@ class TestFigureStylingAndParity:
 
         assert ui_ns.FigureProps is ThemedFigureProps
         assert components_ns.FigureProps is ThemedFigureProps
+
+    def test_signal_src_transitions_bytes_to_url_to_bytes_without_type_error(self) -> None:
+        from webcompy.ui import Figure
+
+        blob_port = FakeBlobUrlPort()
+        src_sig: Signal[Any] = Signal(_PNG_BYTES)
+        parent = DIScope()
+        parent.provide(BLOB_URL_PORT_KEY, blob_port)
+        with _render(Figure, {"src": src_sig, "alt": "Plot"}, parent_scope=parent) as result:
+            _drain(result)
+            img = result.query_selector("img")
+            assert img is not None
+            first_blob = img.getAttribute("src")
+            assert first_blob and first_blob.startswith("blob:")
+            src_sig.value = "https://example.com/plot.png"
+            _drain(result)
+            img_url = result.query_selector("img")
+            assert img_url is not None
+            assert img_url.getAttribute("src") == "https://example.com/plot.png"
+            src_sig.value = _SVG_BYTES
+            _drain(result)
+            img_back = result.query_selector("img")
+            assert img_back is not None
+            assert (img_back.getAttribute("src") or "").startswith("blob:")
+        parent.dispose()

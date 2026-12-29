@@ -232,10 +232,10 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
     consumers: list[Any] = []
     computeds: list[Any] = []
 
-    if is_src_signal and (_is_buffer_like(initial) or initial is None):
-        buf_sig = cast("SignalBase[BufferLike | None]", src_raw)
-    elif is_src_signal:
-        local_buf: Signal[BufferLike | None] = Signal(None)
+    if is_src_signal:
+        local_buf: Signal[BufferLike | None] = Signal(
+            cast("BufferLike | None", initial) if _is_buffer_like(initial) else None
+        )
 
         def _mirror_to_buf(value: Any) -> None:
             """Mirror a signalled source into the local buffer signal.
@@ -247,7 +247,7 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
             local_buf.value = cast("BufferLike | None", value) if _is_buffer_like(value) else None
 
         consumers.append(src_raw.on_after_updating(_mirror_to_buf))
-        buf_sig = local_buf
+        buf_sig: SignalBase[BufferLike | None] = local_buf
     elif _is_buffer_like(initial):
         buf_sig = Signal(cast("BufferLike", initial))
     else:

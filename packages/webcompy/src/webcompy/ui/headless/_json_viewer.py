@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 from collections.abc import Mapping
 from typing import Any, TypedDict
 
@@ -176,8 +177,10 @@ def _convert_for_copy(value: Any, ancestors: frozenset[int], depth: int) -> Any:
     """
     if depth >= _MAX_JSON_DEPTH:
         return "[Max depth exceeded]"
-    if value is None or isinstance(value, (bool, int, float, str)):
+    if value is None or isinstance(value, (bool, int, str)):
         return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
     if isinstance(value, Mapping):
         if id(value) in ancestors:
             return "[Circular]"
@@ -219,7 +222,7 @@ def _safe_json_text(data: Any) -> str:
     """
     converted = _convert_for_copy(data, frozenset(), 0)
     try:
-        return json.dumps(converted, ensure_ascii=False, default=_safe_default)
+        return json.dumps(converted, ensure_ascii=False, allow_nan=False, default=_safe_default)
     except Exception:
         return _safe_text(converted)
 
@@ -547,7 +550,7 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
                 for child_key, child_value in entries:
                     if is_mapping:
                         child_label: str | None = _key_text(child_key)
-                        child_path = (*path, child_label)
+                        child_path = (*path, f"{type(child_key).__name__}:{child_key!r}")
                     else:
                         child_label = str(child_key)
                         child_path = (*path, child_key)
@@ -662,12 +665,16 @@ def JsonViewer(context: ComponentContext[JsonViewerProps]) -> Any:
 
     root_attrs: dict[str, Any] = {
         "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),
-        "role": "tree",
         "data-copy-state": copy_state_value,
     }
+    tree_el = create_element(
+        "div",
+        {"role": "tree"},
+        repeat(versions, _make_root, key=lambda version: version),
+    )
     return create_element(
         "div",
         root_attrs,
-        repeat(versions, _make_root, key=lambda version: version),
+        tree_el,
         switch({"case": copyable_value, "generator": _make_copy_section}),
     )

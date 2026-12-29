@@ -531,3 +531,26 @@ class TestMarkdownStylingAndParity:
 
         assert ui_ns.MarkdownProps is ThemedMarkdownProps
         assert components_ns.MarkdownProps is ThemedMarkdownProps
+
+    def test_markdown_does_not_mutate_caller_di_scope_and_hardens_style_tags_srcset(self) -> None:
+        from webcompy.ports._keys import MARKDOWN_PORT_KEY
+        from webcompy.ui import Markdown
+
+        content_sig: Signal[str] = Signal(
+            '<div style="background:url(data:text/html,x)">styled</div>\n\n'
+            '<img srcset="javascript:alert(1) 1x, https://example.com/ok.png 2x" alt="sr">\n\n'
+            "<form><input><button>click</button></form>"
+        )
+        with _render_props(Markdown, {"content": content_sig}) as result:
+            _drain(result)
+            html_text = result.to_html()
+            assert "data:text/html" not in html_text.lower()
+            assert "srcset=" not in html_text.lower()
+            assert result.query_selector("form") is None
+            assert result.query_selector("input") is None
+            assert result.query_selector("button") is None
+            assert result._scope.inject(MARKDOWN_PORT_KEY, default=None) is None
+            content_sig.value = "## After mutation"
+            _drain(result)
+            assert result._scope.inject(MARKDOWN_PORT_KEY, default=None) is None
+            assert result.query_selector("h2") is not None

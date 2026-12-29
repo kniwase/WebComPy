@@ -378,22 +378,23 @@ class TestMathMathMLCore:
     def test_cls_appends_after_framework_and_themed_defaults(self) -> None:
         for name, component in _math_components():
             with _render(component, {"latex": "x + y", "display": False, "cls": "user-math-cls"}) as result:
-                math_node = result.query_selector("math")
-                assert math_node is not None
-                classes = _classes(math_node)
+                host_node = _find_by_class_fragment(result.body_node, "user-math-cls")
+                classes = _classes(host_node)
                 assert classes[-1] == "user-math-cls"
                 assert "webcompy-headless-math" in classes
                 assert classes.index("webcompy-headless-math") < classes.index("user-math-cls")
                 if name == "themed":
                     assert "webcompy-math" in classes
                     assert classes.index("webcompy-math") < classes.index("user-math-cls")
+                math_node = result.query_selector("math")
+                assert math_node is not None
+                assert "user-math-cls" not in _classes(math_node)
             with _render(
                 component,
                 {"latex": "x + y", "display": False, "cls": ["user-a", {"user-b": True, "user-c": False}]},
             ) as result:
-                math_node = result.query_selector("math")
-                assert math_node is not None
-                classes = _classes(math_node)
+                host_node = _find_by_class_fragment(result.body_node, "user-a")
+                classes = _classes(host_node)
                 assert classes[-2:] == ["user-a", "user-b"]
 
     def test_cls_fallback_appends_after_fallback_defaults(self) -> None:
@@ -549,3 +550,18 @@ class TestMathRendererDIAndLazyLoading:
 
         assert ui_ns.MathProps is ThemedMathProps
         assert components_ns.MathProps is ThemedMathProps
+
+    def test_reactive_math_renders_once_per_update_and_omits_math_version(self) -> None:
+        from webcompy.ui import MATH_RENDERER_KEY, Math
+
+        renderer = _RecordingRenderer()
+        scope = DIScope()
+        scope.provide(MATH_RENDERER_KEY, renderer)
+        latex_sig: Signal[str] = Signal("x^2")
+        with _render(Math, {"latex": latex_sig, "display": False}, parent_scope=scope) as result:
+            assert len(renderer.calls) == 1
+            assert "math-version" not in result.to_html()
+            latex_sig.value = "y^2"
+            _drain(result)
+            assert len(renderer.calls) == 2
+        scope.dispose()

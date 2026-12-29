@@ -11,10 +11,8 @@ from webcompy.di import inject
 from webcompy.elements import ClassValue, repeat
 from webcompy.elements.raw import create_element
 from webcompy.elements.types._abstract import ElementAbstract
-from webcompy.elements.types._element import Element
-from webcompy.signal import use_computed, use_state
+from webcompy.signal import Signal, use_computed
 from webcompy.signal._base import SignalBase
-from webcompy.signal._computed import _claim_owned_computed
 from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.math import MATH_RENDERER_KEY
@@ -90,23 +88,6 @@ def _render_content(renderer: Any, latex_str: str, display_bool: bool) -> tuple[
     return compile_latex_to_mathml(latex_str, display=display_bool)
 
 
-def _compiler_is_fallback(renderer: Any, latex_str: str, display_bool: bool) -> bool:
-    """Report whether the built-in compiler falls back for an expression.
-
-    Args:
-        renderer: Optional DI ``MathRenderer`` override.
-        latex_str: LaTeX source to check.
-        display_bool: Whether to render as block-level display math.
-
-    Returns:
-        Whether compilation would use the escaped text fallback.
-
-    """
-    if renderer is not None:
-        return False
-    return compile_latex_to_mathml(latex_str, display=display_bool)[1]
-
-
 @define_component(custom_element_name="headless-math")
 def Math(context: ComponentContext[MathProps]) -> Any:
     """Render a LaTeX expression as MathML Core.
@@ -135,15 +116,14 @@ def Math(context: ComponentContext[MathProps]) -> Any:
     renderer = inject(MATH_RENDERER_KEY, default=None)
 
     def _wrap(rendered: ElementAbstract, is_fallback: bool) -> Any:
-        """Wrap a rendered or fallback element for display.
+        """Wrap a fallback element or return the rendered element.
 
         Args:
             rendered: Compiled or DI-rendered element.
             is_fallback: Whether rendering used the escaped fallback.
 
         Returns:
-            The fallback wrapper, the classed math element, or the
-            rendered element unchanged.
+            The fallback wrapper or the rendered element unchanged.
 
         """
         if is_fallback:
@@ -152,25 +132,7 @@ def Math(context: ComponentContext[MathProps]) -> Any:
                 {"class": cls_attr(_FALLBACK_CLASS, props.get("cls_fallback", None))},
                 rendered,
             )
-        if isinstance(rendered, Element) and getattr(rendered, "_tag_name", None) == "math":
-            math_cls = cls_attr(_FRAMEWORK_CLASS, props.get("cls", None))
-            rendered._attrs["class"] = math_cls
-            _claim_owned_computed(rendered, "__attr_class", math_cls)
         return rendered
-
-    def _build(latex_str: str, display_bool: bool) -> Any:
-        """Render and wrap one expression.
-
-        Args:
-            latex_str: LaTeX source to render.
-            display_bool: Whether to render as block-level display math.
-
-        Returns:
-            The wrapped rendered element.
-
-        """
-        rendered, is_fallback = _render_content(renderer, latex_str, display_bool)
-        return _wrap(rendered, is_fallback)
 
     is_reactive = isinstance(latex_raw, SignalBase) or isinstance(display_raw, SignalBase)
     if not is_reactive:
@@ -183,19 +145,29 @@ def Math(context: ComponentContext[MathProps]) -> Any:
         }
         return create_element("span", root_attrs, _wrap(rendered, is_fallback))
 
-    version_state = use_state("math-version", lambda: 0)
+    initial_latex = _read_str(latex_raw)
+    initial_display = _read_bool(display_raw)
+    initial_rendered, initial_fallback = _render_content(renderer, initial_latex, initial_display)
+    cached_result: list[tuple[int, ElementAbstract, bool]] = [(0, initial_rendered, initial_fallback)]
+    version_state: Signal[int] = Signal(0)
+    fallback_state: Signal[bool] = Signal(initial_fallback)
     version_counter = [0]
     consumers: list[Any] = []
 
     def _bump(_value: Any = None) -> None:
-        """Advance the monotonic render version.
+        """Recompile once and advance the monotonic render version.
 
         Args:
             _value: New value reported by the observed prop signal.
 
         """
-        version_counter[0] += 1
-        version_state.value = version_counter[0]
+        del _value
+        next_version = version_counter[0] + 1
+        version_counter[0] = next_version
+        rendered_el, is_fb = _render_content(renderer, _read_str(latex_raw), _read_bool(display_raw))
+        cached_result[0] = (next_version, rendered_el, is_fb)
+        fallback_state.value = is_fb
+        version_state.value = next_version
 
     if isinstance(latex_raw, SignalBase):
         consumers.append(latex_raw.on_after_updating(_bump))
@@ -204,11 +176,7 @@ def Math(context: ComponentContext[MathProps]) -> Any:
 
     versions = use_computed(lambda: [version_state.value])
     data_display = use_computed(lambda: "block" if _read_bool(display_raw) else "inline")
-    data_state = use_computed(
-        lambda: (
-            "fallback" if _compiler_is_fallback(renderer, _read_str(latex_raw), _read_bool(display_raw)) else "rendered"
-        )
-    )
+    data_state = use_computed(lambda: "fallback" if fallback_state.value else "rendered")
 
     def _on_destroy() -> None:
         """Destroy signal observers and computeds owned by this component."""
@@ -232,8 +200,11 @@ def Math(context: ComponentContext[MathProps]) -> Any:
             The wrapped rendered element for the current props.
 
         """
-        del version
-        return _build(_read_str(latex_raw), _read_bool(display_raw))
+        cached_ver, cached_el, cached_fb = cached_result[0]
+        if cached_ver == version:
+            return _wrap(cached_el, cached_fb)
+        rendered_el, is_fb = _render_content(renderer, _read_str(latex_raw), _read_bool(display_raw))
+        return _wrap(rendered_el, is_fb)
 
     reactive_attrs: dict[str, Any] = {
         "class": cls_attr(_FRAMEWORK_CLASS, props.get("cls", None)),

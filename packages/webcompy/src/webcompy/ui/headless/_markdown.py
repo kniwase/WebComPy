@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.components._hooks import _register_before_destroy_chained
-from webcompy.di import inject, provide
+from webcompy.di import inject
+from webcompy.di._scope import DIScope, _active_di_scope
 from webcompy.elements import ClassValue, repeat
 from webcompy.elements.raw import create_element
 from webcompy.exception import WebComPyException
@@ -52,19 +53,32 @@ def _read_content(raw: Any) -> str:
     return value if isinstance(value, str) else str(value)
 
 
-def _ensure_markdown_port() -> None:
-    """Provide the default Markdown parser when no port is in scope."""
+@contextlib.contextmanager
+def _with_markdown_port() -> Generator[None]:
+    """Ensure a Markdown parser is visible without mutating active DI scopes.
+
+    Yields:
+        None: Control while ``MARKDOWN_PORT_KEY`` resolves in scope.
+
+    """
     try:
         markdown_port = inject(MARKDOWN_PORT_KEY, default=None)
     except Exception:
         markdown_port = None
-    if markdown_port is None:
-        try:
-            from webcompy.template._markdown_default import DefaultMarkdownParser
+    if markdown_port is not None:
+        yield
+    else:
+        from webcompy.template._markdown_default import DefaultMarkdownParser
 
-            provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
-        except Exception:
-            pass
+        parent = _active_di_scope.get()
+        temp_scope = DIScope(parent=parent)
+        temp_scope.provide(MARKDOWN_PORT_KEY, DefaultMarkdownParser())
+        token = _active_di_scope.set(temp_scope)
+        try:
+            yield
+        finally:
+            _active_di_scope.reset(token)
+            temp_scope.dispose()
 
 
 def _render_content(raw: Any, heading_ids: bool, code_blocks: bool, copyable_code_blocks: bool) -> Any:
@@ -82,16 +96,16 @@ def _render_content(raw: Any, heading_ids: bool, code_blocks: bool, copyable_cod
 
     """
     source = _read_content(raw)
-    _ensure_markdown_port()
     try:
         sanitized = sanitize_markdown_source(source)
-        return render_markdown(
-            sanitized,
-            context=None,
-            heading_ids=heading_ids,
-            code_blocks=code_blocks,
-            copyable_code_blocks=copyable_code_blocks,
-        )
+        with _with_markdown_port():
+            return render_markdown(
+                sanitized,
+                context=None,
+                heading_ids=heading_ids,
+                code_blocks=code_blocks,
+                copyable_code_blocks=copyable_code_blocks,
+            )
     except WebComPyException:
         return create_element("p", {}, source)
     except Exception:
@@ -117,7 +131,6 @@ def Markdown(context: ComponentContext[MarkdownProps | str | SignalBase[str] | N
         The rendered headless Markdown element.
 
     """
-    _ensure_markdown_port()
     raw_props: Any = context.props
     if isinstance(raw_props, Mapping):
         reject_legacy_class_props(raw_props)

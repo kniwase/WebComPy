@@ -25,8 +25,6 @@ _ALLOWED_TAGS = frozenset(
         "bdi",
         "bdo",
         "blockquote",
-        "body",
-        "button",
         "canvas",
         "caption",
         "cite",
@@ -39,7 +37,6 @@ _ALLOWED_TAGS = frozenset(
         "del",
         "details",
         "dfn",
-        "dialog",
         "div",
         "dl",
         "dt",
@@ -48,20 +45,16 @@ _ALLOWED_TAGS = frozenset(
         "figcaption",
         "figure",
         "footer",
-        "form",
         "h1",
         "h2",
         "h3",
         "h4",
         "h5",
         "h6",
-        "head",
         "header",
         "hr",
-        "html",
         "i",
         "img",
-        "input",
         "ins",
         "kbd",
         "label",
@@ -73,7 +66,6 @@ _ALLOWED_TAGS = frozenset(
         "menu",
         "meter",
         "nav",
-        "noscript",
         "ol",
         "optgroup",
         "option",
@@ -91,7 +83,6 @@ _ALLOWED_TAGS = frozenset(
         "search",
         "section",
         "select",
-        "slot",
         "small",
         "source",
         "span",
@@ -102,7 +93,6 @@ _ALLOWED_TAGS = frozenset(
         "table",
         "tbody",
         "td",
-        "template",
         "tfoot",
         "th",
         "thead",
@@ -117,7 +107,19 @@ _ALLOWED_TAGS = frozenset(
     }
 )
 _URL_ATTRS = frozenset(
-    {"href", "src", "action", "formaction", "xlink:href", "poster", "data", "cite", "background", "longdesc"}
+    {
+        "href",
+        "src",
+        "srcset",
+        "action",
+        "formaction",
+        "xlink:href",
+        "poster",
+        "data",
+        "cite",
+        "background",
+        "longdesc",
+    }
 )
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
@@ -677,10 +679,12 @@ def _parse_tag_at(text: str, index: int) -> dict[str, Any] | None:
 
 
 class _MarkdownSanitizer:
-    """Stateful sanitizer tracking output chunks and open tags."""
+    """Stateful sanitizer tracking output chunks and open tags.
+
+    Initializes with empty output chunks and an empty open-tag stack.
+    """
 
     def __init__(self) -> None:
-        """Initialize empty output chunks and an empty open-tag stack."""
         self._chunks: list[str] = []
         self._stack: list[tuple[str, int]] = []
 
@@ -978,11 +982,21 @@ class _MarkdownSanitizer:
             lower = attr_name.lower()
             if lower.startswith("on") or lower.startswith("@") or ":" in lower:
                 continue
-            if lower in _URL_ATTRS and attr_value is not None and _is_dangerous_url(attr_value):
-                continue
+            if lower in _URL_ATTRS and attr_value is not None:
+                if lower == "srcset":
+                    candidates = [part.strip().split(None, 1)[0] for part in attr_value.split(",") if part.strip()]
+                    if any(_is_dangerous_url(candidate) for candidate in candidates):
+                        continue
+                elif _is_dangerous_url(attr_value):
+                    continue
             if lower == "style" and attr_value is not None:
                 normalized = _normalize_for_check(attr_value)
-                if "javascript:" in normalized or "vbscript:" in normalized or "expression(" in normalized:
+                if (
+                    "javascript:" in normalized
+                    or "vbscript:" in normalized
+                    or "data:" in normalized
+                    or "expression(" in normalized
+                ):
                     continue
             if attr_value is None:
                 parts.append(" " + attr_name)
