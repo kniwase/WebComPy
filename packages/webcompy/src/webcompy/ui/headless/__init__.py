@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._button import Button
     from webcompy.ui.headless._button_group import ButtonGroup
     from webcompy.ui.headless._card import Card
+    from webcompy.ui.headless._chat_input import ChatInput, ChatInputProps
+    from webcompy.ui.headless._chat_message import ChatMessage, ChatMessageProps
+    from webcompy.ui.headless._chat_thread import ChatThread, ChatThreadProps
     from webcompy.ui.headless._checkbox import Checkbox
     from webcompy.ui.headless._chip import Chip, ChipProps
     from webcompy.ui.headless._code import Code
@@ -87,6 +90,12 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Button": ("._button", "Button"),
     "ButtonGroup": ("._button_group", "ButtonGroup"),
     "Card": ("._card", "Card"),
+    "ChatInput": ("._chat_input", "ChatInput"),
+    "ChatInputProps": ("._chat_input", "ChatInputProps"),
+    "ChatMessage": ("._chat_message", "ChatMessage"),
+    "ChatMessageProps": ("._chat_message", "ChatMessageProps"),
+    "ChatThread": ("._chat_thread", "ChatThread"),
+    "ChatThreadProps": ("._chat_thread", "ChatThreadProps"),
     "Checkbox": ("._checkbox", "Checkbox"),
     "Chip": ("._chip", "Chip"),
     "ChipProps": ("._chip", "ChipProps"),
@@ -215,6 +224,12 @@ __all__ = [
     "Button",
     "ButtonGroup",
     "Card",
+    "ChatInput",
+    "ChatInputProps",
+    "ChatMessage",
+    "ChatMessageProps",
+    "ChatThread",
+    "ChatThreadProps",
     "Checkbox",
     "Chip",
     "ChipProps",
