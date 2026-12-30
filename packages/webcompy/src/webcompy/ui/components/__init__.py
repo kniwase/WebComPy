@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._code import Code
     from webcompy.ui.components._collapse import Collapse
     from webcompy.ui.components._color_input import ColorInput, ColorInputProps
+    from webcompy.ui.components._combobox import Combobox, ComboboxOption, ComboboxProps
     from webcompy.ui.components._container import Container
     from webcompy.ui.components._copy_button import CopyButton, CopyButtonProps
     from webcompy.ui.components._data_table import ColumnConfig, DataTable, DataTableProps
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._popover import Popover, PopoverProps
     from webcompy.ui.components._progress import Progress
     from webcompy.ui.components._radio import Radio, RadioGroup
+    from webcompy.ui.components._range_slider import RangeSlider, RangeSliderProps
     from webcompy.ui.components._segmented_control import SegmentedControl, SegmentedControlProps
     from webcompy.ui.components._select import Select
     from webcompy.ui.components._select_slider import SelectSlider, SelectSliderProps
@@ -90,6 +92,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ColorInput": ("._color_input", "ColorInput"),
     "ColorInputProps": ("._color_input", "ColorInputProps"),
     "ColumnConfig": ("._data_table", "ColumnConfig"),
+    "Combobox": ("._combobox", "Combobox"),
+    "ComboboxOption": ("._combobox", "ComboboxOption"),
+    "ComboboxProps": ("._combobox", "ComboboxProps"),
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
@@ -141,6 +146,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Progress": ("._progress", "Progress"),
     "Radio": ("._radio", "Radio"),
     "RadioGroup": ("._radio", "RadioGroup"),
+    "RangeSlider": ("._range_slider", "RangeSlider"),
+    "RangeSliderProps": ("._range_slider", "RangeSliderProps"),
     "SegmentedControl": ("._segmented_control", "SegmentedControl"),
     "SegmentedControlProps": ("._segmented_control", "SegmentedControlProps"),
     "Select": ("._select", "Select"),
@@ -202,6 +209,9 @@ __all__ = [
     "ColorInput",
     "ColorInputProps",
     "ColumnConfig",
+    "Combobox",
+    "ComboboxOption",
+    "ComboboxProps",
     "Container",
     "CopyButton",
     "CopyButtonProps",
@@ -252,6 +262,8 @@ __all__ = [
     "Progress",
     "Radio",
     "RadioGroup",
+    "RangeSlider",
+    "RangeSliderProps",
     "SegmentedControl",
     "SegmentedControlProps",
     "Select",
