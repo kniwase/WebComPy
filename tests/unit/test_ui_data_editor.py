@@ -1129,3 +1129,33 @@ def test_data_editor_on_diff_rebaseline_skips_stale_on_change() -> None:
         _flush(result)
         assert rows_sig.value == [{"name": "External"}]
         assert changes == []
+
+
+def test_data_editor_fail_closed_queryresult_add_row_transitions_to_ready() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    qr, _calls = _make_fake_query_result(data=[{"name": "Alice"}])
+    props: dict[str, Any] = {
+        "value": qr,
+        "columns": [{"key": "name"}],
+        "num_rows": "dynamic",
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            qr.data.value = "bad"
+            _flush(result)
+            assert _root_state(body) == "empty"
+            _click(_find_button(body, "add"))
+            _flush(result)
+            assert _root_state(body) == "ready"
+            assert len(_body_rows(body)) == 1
+            assert len(_by_tag(body, "input")) == 1
+            _click(_find_button(body, "delete", 0))
+            _flush(result)
+            assert _root_state(body) == "empty"
+    finally:
+        _active_app_context.reset(token)

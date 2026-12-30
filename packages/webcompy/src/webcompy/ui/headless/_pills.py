@@ -462,10 +462,7 @@ def Pills(context: ComponentContext[PillsProps]) -> Any:
         else:
 
             def _checked(v: Any = opt_value) -> str:
-                current = effective_signal.value
-                if current is not None and v is not None:
-                    return "true" if current == v else "false"
-                return "true" if current is v else "false"
+                return "true" if _values_equal(effective_signal.value, v) else "false"
 
             def _tabindex(i: int = idx) -> str:
                 return "0" if _tabbable_index() == i else "-1"

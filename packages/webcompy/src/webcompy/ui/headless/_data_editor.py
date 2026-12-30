@@ -1082,10 +1082,10 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 return "error"
             if bool(qr_obj.is_loading.value):
                 return "loading"
-            if failed_empty_box[0]:
-                return "empty"
             if added_keys_box[0]:
                 return "ready"
+            if failed_empty_box[0]:
+                return "empty"
             raw_data = qr_obj.data.value
             if raw_data is None or _is_invalid_raw_shape(raw_data):
                 return "empty"
@@ -1205,6 +1205,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         """Detach every observer and internal computed owned by this editor."""
         destroyed_box[0] = True
         editor_refs_box[0].clear()
+        added_initials_box[0].clear()
         add_event_box[0] = None
         delete_event_box[0] = None
         for consumer in consumers:

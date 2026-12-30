@@ -388,3 +388,32 @@ def test_temporal_apply_valid_does_not_overwrite_sync_subscriber_rewrite() -> No
         assert dt_rewrote[0] is True
         assert dt_sig.value == "2026-01-03T11:00"
         assert node.getAttribute("value") == "2026-01-03T11:00"
+
+
+def test_pills_single_does_not_conflate_false_with_zero() -> None:
+    from webcompy.ui.headless import Pills
+
+    value_sig: Signal[Any] = Signal(False)
+    props: dict[str, Any] = {
+        "value": value_sig,
+        "options": [{"value": 0, "label": "Zero"}, {"value": 1, "label": "One"}],
+    }
+    with _render(_element(Pills, props)) as result:
+        body = result.body_node
+        assert body is not None
+        buttons = _by_tag(body, "button")
+        assert buttons[0].getAttribute("aria-checked") == "false"
+        assert buttons[1].getAttribute("aria-checked") == "false"
+        buttons[1].dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+        _flush(result)
+        assert value_sig.value == 1
+        assert type(value_sig.value) is int
+        assert buttons[1].getAttribute("aria-checked") == "true"
+        buttons[0].dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+        _flush(result)
+        assert value_sig.value == 0
+        assert type(value_sig.value) is int
+        assert buttons[0].getAttribute("aria-checked") == "true"
+        buttons[0].dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+        _flush(result)
+        assert value_sig.value is None
