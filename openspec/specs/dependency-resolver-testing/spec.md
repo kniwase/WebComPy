@@ -140,14 +140,14 @@ Verification specification for `dependency-resolver`: each requirement traces ex
 - **WHEN** dependency resolution runs against each server-only package and against `webcompy`
 - **THEN** all server-only packages SHALL be rejected with diagnostic errors and `webcompy` SHALL succeed
 
-### Requirement: Worker archive webcompy.ui pruning verification [TEST-DEPRES-013]
+### Requirement: Worker archive webcompy.ui and webcompy.flow pruning verification [TEST-DEPRES-013]
 
 - **Traces**: `REQ-DEPRES-013`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; data-only worker (UI pruned even with `import webcompy`), direct/transitive `import webcompy.ui`, `from webcompy.ui import ...`, `from webcompy import ui` (UI retained), `zipfile` entry inspection
-- **Pass-Criteria**: SHALL hold: a non-UI worker archive contains zero `webcompy/ui/` entries and includes `webcompy/data/`; direct or transitive `webcompy.ui` import forms retain `webcompy/ui/` entries.
+- **Boundary-Classes**: `contract`; data-only worker (even with `import webcompy`, prunes `ui`/`flow`), UI-only/flow workers (full archive), `zipfile` inspection
+- **Pass-Criteria**: SHALL hold: non-UI/non-flow archive omits `webcompy/ui/` and `webcompy/flow/` and includes `webcompy/data/`; UI-only and `webcompy.flow` workers retain `webcompy/ui/` and `webcompy/flow/`.
 
 #### Scenario: Traced requirement 013 holds
 
-- **WHEN** worker archives are built for a data-only worker and for direct and transitive UI-importing workers
+- **WHEN** worker archives are built for a data-only worker, a UI-only worker, and a direct or transitive `webcompy.flow`-importing worker
 - **THEN** `zipfile` inspection SHALL confirm exact pruning and retention criteria

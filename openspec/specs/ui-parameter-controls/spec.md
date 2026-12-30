@@ -115,3 +115,14 @@ Construction SHALL raise `ValueError` for invalid bounds/step/empty options/blan
 
 - **WHEN** `Slider` (`min>=max`/`step<=0`), `SelectSlider`/`SegmentedControl` (empty), `NumberInput` (`step<=0`/`min>max`/`int`+fractional step), `DownloadButton` (blank `filename`), dual `field`+`value`, and all 10 controls' `cls`/`cls_*`, `class_name`/`class_*`, and 3-namespace imports run
 - **THEN** every `ValueError`/`WebComPyException`/`TypeError` SHALL be raised, `cls`/`cls_*` SHALL append after defaults, and all 10 SHALL satisfy `ui.<Name> is ui.components.<Name>` (`is not ui.headless.<Name>`) with matching custom-element names
+
+### Requirement: ParameterForm SHALL accept an optional pre-constructed ParameterFormController [REQ-UIPARAM-011]
+
+- **Boundary**: `api`
+
+`ParameterForm` SHALL accept `controller: ParameterFormController` (`controller is not None`; w/ `fields is not None` or `on_apply is not None`→`WebComPyException`), delegating Apply/Reset/`dirty` and idempotent `dispose()`. `ParameterFormController(fields=None, on_apply=None)` `register(key, committed, draft)` SHALL reject dup/non-writable (incl. `Field.value` failing `is_bind_target`)/mismatch (`WebComPyException`) and bump a reactive `dirty` version signal.
+
+#### Scenario: [API] External ParameterFormController registers staged pairs and rejects conflicting props
+
+- **WHEN** `ParameterForm` uses an external controller via `register(...)` (reading `dirty` before/after registration, applying, resetting, unmounting twice), registers a duplicate/mismatched pair or non-writable `Field.value` failing `is_bind_target`, uses `controller` with `fields=None`/`on_apply=None` vs combines `controller` with `fields={}` or `on_apply=cb` (headless and themed)
+- **THEN** `dirty`, Apply, Reset, and idempotent `dispose()` SHALL work, and duplicate/mismatched/conflicting calls SHALL raise `WebComPyException`

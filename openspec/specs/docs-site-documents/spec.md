@@ -393,12 +393,12 @@ Examples SHALL present each page as narrative plus live demo iframe plus full de
 
 - **Boundary**: `end-user`
 
-The manifest SHALL contain a standalone Migration category with from-jinja2-fastapi and compatibility-notes pages under the migration prefix. Among standalone categories the order SHALL be Examples, Migration, API Reference, following Server & Tooling.
+The manifest SHALL contain a standalone Migration category with `from-jinja2-fastapi`, `from-streamlit`, and `compatibility-notes` pages in that order under the migration prefix. Among standalone categories the order SHALL be Examples, Migration, API Reference, following Server & Tooling.
 
 #### Scenario: [EndUser] Migration pages registered
 
 - **WHEN** the manifest is validated
-- **THEN** both Migration pages SHALL exist at their prefixed paths and Prev/Next SHALL walk them in order
+- **THEN** all three Migration pages SHALL exist in order (`from-jinja2-fastapi`, `from-streamlit`, `compatibility-notes`) at their prefixed paths and Prev/Next SHALL walk them before `/documents/api/app-and-components`
 
 ### Requirement: The API Reference category shall be registered last [REQ-DOCSSITE-024]
 
@@ -767,7 +767,7 @@ The documentation site SHALL provide `/documents/basic/reactive-view` documentin
 
 - **Boundary**: `end-user`
 
-Every `/_demos/` application and reference deployment blueprint SHALL build Python element views with `webcompy.elements` lowercase tag factories and zero `webcompy.elements.raw` uppercase calls while preserving rendered DOM behavior, using `slot()` where slot content is projected and `with reactive_view:` where conditionals, lists, or derived expressions are rendered. Views demonstrating `render_template` migration are exempt.
+Every `/_demos/` application and reference deployment blueprint SHALL build Python element views with `webcompy.elements` lowercase tag factories and zero `webcompy.elements.raw` uppercase calls while preserving rendered DOM behavior, using `slot()` where slot content is projected and `with reactive_view:` where conditionals, lists, or derived expressions are rendered. Views demonstrating `render_template` or `webcompy.flow` migration are exempt.
 
 #### Scenario: [EndUser] Loading migrated interactive demos across the documentation site
 
@@ -783,9 +783,20 @@ Every `/_demos/` application and reference deployment blueprint SHALL build Pyth
 
 - **Boundary**: `end-user`
 
-Python element examples in docs, the home showcase, core API docstring excerpts, and READMEs SHALL use `webcompy.elements` lowercase factories, confining `webcompy.elements.raw` reference to `/documents/advanced/programmatic-elements` and `render_template` to template and Jinja2-migration pages. Where applicable, examples SHALL use `slot()`, zero-arg/keyword component calls, `RouterLink[...]`, and `with reactive_view:`.
+Python element examples in docs, the home showcase, core API docstring excerpts, and READMEs SHALL use `webcompy.elements` lowercase factories, confining `webcompy.elements.raw` to `/documents/advanced/programmatic-elements`, `render_template` to template/Jinja2-migration pages, and `webcompy.flow` to Streamlit-migration/Flow API pages. Where applicable, examples SHALL use `slot()`, zero-arg/keyword calls, `RouterLink[...]`, and `with reactive_view:`.
 
 #### Scenario: [EndUser] Auditing documentation pages and home showcase for standard notation
 
 - **WHEN** a reader inspects the home-page code preview and Python element examples across Basic, Guide, Example, Advanced, UI, Data, Server, and API Reference documentation pages
-- **THEN** every Python element example outside `/documents/advanced/programmatic-elements` SHALL use `webcompy.elements` lowercase tag syntax
+- **THEN** every Python element example outside `/documents/advanced/programmatic-elements` (excluding dedicated `render_template` and `webcompy.flow` migration/API examples) SHALL use `webcompy.elements` lowercase tag syntax
+
+### Requirement: Migration documentation SHALL include a Streamlit migration guide and interactive webcompy.flow demo [REQ-DOCSSITE-053]
+
+- **Boundary**: `api`
+
+The `Migration` documentation category SHALL include a Streamlit migration guide covering side-by-side `st.*` to `webcompy.flow` mappings, fine-grained signal semantics vs script reruns, double-decorator routing, `ParameterForm` staging, and an interactive iframe-isolated `webcompy.flow` demo.
+
+#### Scenario: [API] Streamlit migration guide and interactive demo are registered in docs manifest
+
+- **WHEN** the documentation site builds and renders the `Migration` category
+- **THEN** the Streamlit migration guide and its isolated interactive `webcompy.flow` demo SHALL be reachable via the manifest without broken cross-links

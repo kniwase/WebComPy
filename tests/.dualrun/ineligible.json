@@ -116,7 +116,7 @@
   "tests/unit/test_event_source_port.py": "top-level import of 'webcompy_testing.FakeEventSourcePort' at line 10",
   "tests/unit/test_fetch_port_binary.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 18",
   "tests/unit/test_files_api_blob_destroy_private.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 16",
-  "tests/unit/test_flow_controls_and_widgets.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 28",
+  "tests/unit/test_flow_controls_and_widgets.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 29",
   "tests/unit/test_fragment.py": "top-level import of unmounted module 'tests.unit.conftest' at line 5",
   "tests/unit/test_framework_css_bundling.py": "top-level import from 'webcompy_cli._wheel_builder' at line 6",
   "tests/unit/test_framework_ui_html.py": "module-scope side-effecting call at line 7",
