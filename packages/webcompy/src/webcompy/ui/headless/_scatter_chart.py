@@ -59,4 +59,5 @@ def ScatterChart(context: ComponentContext[ScatterChartProps]) -> Any:
         context.props or {},
         default_prefix="webcompy-headless-scatter-chart",
         fallback_label="Scatter chart",
+        context=context,
     )

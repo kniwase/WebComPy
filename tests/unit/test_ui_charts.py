@@ -510,3 +510,48 @@ def test_live_signal_update_to_none_then_bad_reports_once_and_recovers() -> None
             assert _root(body).getAttribute("data-state") == "ready"
     finally:
         _active_app_context.reset(token)
+
+
+def test_same_component_multi_instance_active_tooltip_ids_are_unique() -> None:
+    from webcompy.elements import raw as html
+
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}, {"x": "C", "v": 30}]
+    props: Any = {"data": rows, "x": "x", "y": "v"}
+
+    @define_component(custom_element_name=_next_name("unit-uichart-two-line"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        return html.DIV(
+            {},
+            ui_headless.LineChart(cast("Any", dict(props))),
+            ui_headless.LineChart(cast("Any", dict(props))),
+        )
+
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with TestRenderer.render(Page) as result:
+            body = result.body_node
+            assert body is not None
+            roots = [node for node in _find_all(body, lambda n: n.getAttribute("data-state") == "ready")]
+            assert len(roots) == 2
+            for root in roots:
+                markers = [node for node in _series_nodes(root, "circle") if node.getAttribute("tabindex") == "0"]
+                assert markers
+                markers[0].dispatchEvent(VirtualDOMEvent("focus", bubbles=True, cancelable=True))
+            _flush(result)
+
+            fresh_roots = [node for node in _find_all(body, lambda n: n.getAttribute("data-state") == "ready")]
+            assert len(fresh_roots) == 2
+            tooltip_ids: list[str] = []
+            for root in fresh_roots:
+                tooltips = [node for node in _find_all(root, lambda n: n.getAttribute("role") == "tooltip")]
+                assert len(tooltips) == 1
+                tooltip_id = tooltips[0].getAttribute("id")
+                assert tooltip_id
+                markers = [node for node in _series_nodes(root, "circle") if node.getAttribute("tabindex") == "0"]
+                assert markers
+                assert markers[0].getAttribute("aria-describedby") == tooltip_id
+                tooltip_ids.append(tooltip_id)
+            assert tooltip_ids[0] != tooltip_ids[1]
+    finally:
+        _active_app_context.reset(token)

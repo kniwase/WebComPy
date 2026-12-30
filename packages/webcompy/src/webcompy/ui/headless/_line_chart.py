@@ -56,4 +56,5 @@ def LineChart(context: ComponentContext[LineChartProps]) -> Any:
         context.props or {},
         default_prefix="webcompy-headless-line-chart",
         fallback_label="Line chart",
+        context=context,
     )

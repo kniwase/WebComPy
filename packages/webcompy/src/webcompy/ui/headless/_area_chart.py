@@ -58,4 +58,5 @@ def AreaChart(context: ComponentContext[AreaChartProps]) -> Any:
         context.props or {},
         default_prefix="webcompy-headless-area-chart",
         fallback_label="Area chart",
+        context=context,
     )

@@ -58,4 +58,5 @@ def BarChart(context: ComponentContext[BarChartProps]) -> Any:
         context.props or {},
         default_prefix="webcompy-headless-bar-chart",
         fallback_label="Bar chart",
+        context=context,
     )

@@ -19,10 +19,10 @@ from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
 from webcompy.di import inject, provide
-from webcompy.elements import div
-from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.elements import div, switch
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
 from webcompy.signal import Signal
-from webcompy_testing import TestRenderer, VirtualDOMEvent, create_test_app, run_sync
+from webcompy_testing import TestRenderer, VirtualDOMEvent, create_test_app, render_app_html, run_sync
 
 _CHARTS = (
     ("LineChart", "line-chart", "Line chart"),
@@ -74,6 +74,52 @@ class _SpyScheduler:
     async def drain(self) -> None:
         """Delegate draining queued coroutines."""
         await self.delegate.drain()
+
+
+class _RecordingDOMPort:
+    """DOM port wrapper recording document listener registrations.
+
+    Delegates every other operation to the wrapped root DOM port so the
+    rendered DOM tree is not split between two ports.
+    """
+
+    def __init__(self, delegate: Any) -> None:
+        self.delegate = delegate
+        self.document_listeners: list[dict[str, Any]] = []
+
+    def add_document_event_listener(self, event_type: str, handler: Any, *, capture: bool = False) -> Any:
+        record: dict[str, Any] = {
+            "event_type": event_type,
+            "handler": handler,
+            "capture": capture,
+            "active": True,
+        }
+        self.document_listeners.append(record)
+        remove = self.delegate.add_document_event_listener(event_type, handler, capture=capture)
+
+        def _remove() -> None:
+            if record["active"]:
+                record["active"] = False
+                remove()
+
+        return _remove
+
+    def __getattr__(self, name: str) -> Any:
+        delegate = object.__getattribute__(self, "delegate")
+        return getattr(delegate, name)
+
+
+class _SpyKeydownEvent(VirtualDOMEvent):
+    """Keydown spy event recording whether propagation was stopped."""
+
+    def __init__(self, key: str = "Escape") -> None:
+        super().__init__("keydown", bubbles=True, cancelable=True)
+        self.key = key
+        self.propagation_stopped = False
+
+    def stopPropagation(self) -> None:
+        self.propagation_stopped = True
+        super().stopPropagation()
 
 
 def _next_name(prefix: str) -> str:
@@ -288,6 +334,87 @@ def _page_with_spy(component: Any, props: dict[str, Any], holder: dict[str, Any]
         return _component(_props)
 
     return Page
+
+
+def _tooltip_page(component: Any, props: dict[str, Any], holder: dict[str, Any]) -> Any:
+    @define_component(custom_element_name=_next_name("acc-uichart-tooltip"))
+    def Page(
+        _context: ComponentContext[None],
+        _component: Any = component,
+        _props: Any = props,
+        _holder: Any = holder,
+    ) -> Any:
+        _holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom_port = inject(DOM_PORT_KEY)
+        recording = _RecordingDOMPort(root_dom_port)
+        _holder["recording"] = recording
+        provide(DOM_PORT_KEY, recording)
+        return _component(_props)
+
+    return Page
+
+
+def _active_keydown_records(recording: Any, *, capture: bool = True) -> list[dict[str, Any]]:
+    return [
+        record
+        for record in recording.document_listeners
+        if record["event_type"] == "keydown" and record["capture"] is capture and record["active"]
+    ]
+
+
+def _keydown_registrations(recording: Any) -> list[dict[str, Any]]:
+    return [
+        record for record in recording.document_listeners if record["event_type"] == "keydown" and record["capture"]
+    ]
+
+
+def _dispatch_document_keydown(recording: Any, event: Any) -> None:
+    for record in list(_active_keydown_records(recording)):
+        if record["active"]:
+            record["handler"](event)
+
+
+def _chart_markers(body: Any, tag: str) -> list[Any]:
+    return _series_nodes(_root(body), tag)
+
+
+def _tooltips(body: Any) -> list[Any]:
+    return [node for node in _find_all(body, lambda n: n.getAttribute("role") == "tooltip")]
+
+
+def _dispatch_on(node: Any, event_type: str) -> None:
+    node.dispatchEvent(VirtualDOMEvent(event_type, bubbles=True, cancelable=True))
+
+
+def _assert_tooltip_open(body: Any, marker: Any, *, series: str, x_text: str, y_text: str) -> str:
+    tooltips = _tooltips(body)
+    assert len(tooltips) == 1
+    text = tooltips[0].textContent or ""
+    assert series in text
+    assert x_text in text
+    assert y_text in text
+    tooltip_id = tooltips[0].getAttribute("id")
+    assert tooltip_id
+    assert marker.getAttribute("aria-describedby") == tooltip_id
+    return tooltip_id
+
+
+def _assert_no_tooltip(body: Any) -> None:
+    assert _tooltips(body) == []
+    for marker in _chart_markers(body, "circle") + _chart_markers(body, "rect"):
+        assert marker.getAttribute("aria-describedby") is None
+
+
+def _render_ssr_html(page: Any) -> str:
+    app = create_test_app(root_component=page, base_url="/")
+    return render_app_html(
+        app,
+        "/",
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+    )
 
 
 @contextlib.contextmanager
@@ -1408,3 +1535,300 @@ def test_charts_cls_hooks_append_after_defaults_and_legacy_rejected() -> None:
             bad_props = {"data": rows, legacy_key: "legacy"}
             with pytest.raises(TypeError, match=legacy_key), TestRenderer.render(_page_for(component, bad_props)):
                 pass
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_markers_are_focusable_with_descriptive_labels() -> None:
+    rows = [{"x": "Jan", "v": 10}, {"x": "Feb", "v": 20}]
+    scatter_rows = [{"x": 1, "v": 10}, {"x": 2, "v": 20}]
+    cases = [
+        (ui_headless.LineChart, "circle", rows),
+        (ui_headless.AreaChart, "circle", rows),
+        (ui_headless.ScatterChart, "circle", scatter_rows),
+        (ui_headless.BarChart, "rect", rows),
+    ]
+    for component, tag, case_rows in cases:
+        rows = case_rows
+        with TestRenderer.render(_page_for(component, {"data": rows, "x": "x", "y": "v"})) as result:
+            body = result.body_node
+            assert body is not None
+            markers = _chart_markers(body, tag)
+            assert markers
+            labels: list[str] = []
+            for marker in markers:
+                label = marker.getAttribute("aria-label")
+                assert marker.getAttribute("tabindex") == "0"
+                assert label
+                assert "v" in label
+                labels.append(label)
+            assert any("10" in label for label in labels)
+            assert any("20" in label for label in labels)
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_focus_and_blur_toggle_tooltip_linkage() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}, {"x": "C", "v": 30}]
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"})) as result:
+        body = result.body_node
+        assert body is not None
+        _assert_no_tooltip(body)
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "focus")
+        markers = _chart_markers(body, "circle")
+        _assert_tooltip_open(body, markers[0], series="v", x_text="A", y_text="10")
+        assert markers[1].getAttribute("aria-describedby") is None
+        assert markers[2].getAttribute("aria-describedby") is None
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "blur")
+        _assert_no_tooltip(body)
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_mouseenter_and_mouseleave_toggle_tooltip_linkage() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}, {"x": "C", "v": 30}]
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"})) as result:
+        body = result.body_node
+        assert body is not None
+        _assert_no_tooltip(body)
+
+        _dispatch_on(_chart_markers(body, "circle")[1], "mouseenter")
+        markers = _chart_markers(body, "circle")
+        _assert_tooltip_open(body, markers[1], series="v", x_text="B", y_text="20")
+        assert markers[0].getAttribute("aria-describedby") is None
+
+        _dispatch_on(_chart_markers(body, "circle")[1], "mouseleave")
+        _assert_no_tooltip(body)
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_hover_only_escape_on_document_capture_dismisses_tooltip() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+    holder: dict[str, Any] = {}
+    page = _tooltip_page(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"}, holder)
+    with TestRenderer.render(page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        assert len(_active_keydown_records(recording)) == 1
+        assert len(_keydown_registrations(recording)) == 1
+
+        spy = _SpyKeydownEvent("Escape")
+        _dispatch_document_keydown(recording, spy)
+        _flush(holder, result)
+        assert spy.propagation_stopped is True
+        _assert_no_tooltip(body)
+        assert _active_keydown_records(recording) == []
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_focused_escape_on_marker_dismisses_tooltip() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+    holder: dict[str, Any] = {}
+    page = _tooltip_page(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"}, holder)
+    with TestRenderer.render(page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "focus")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        assert len(_active_keydown_records(recording)) == 1
+
+        spy = _SpyKeydownEvent("Escape")
+        _chart_markers(body, "circle")[0].dispatchEvent(spy)
+        _flush(holder, result)
+        assert spy.propagation_stopped is True
+        _assert_no_tooltip(body)
+        assert _active_keydown_records(recording) == []
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_direct_marker_switch_keeps_single_document_listener() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}, {"x": "C", "v": 30}]
+    holder: dict[str, Any] = {}
+    page = _tooltip_page(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"}, holder)
+    with TestRenderer.render(page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        assert len(_active_keydown_records(recording)) == 1
+        assert len(_keydown_registrations(recording)) == 1
+
+        _dispatch_on(_chart_markers(body, "circle")[1], "mouseenter")
+        _flush(holder, result)
+        markers = _chart_markers(body, "circle")
+        _assert_tooltip_open(body, markers[1], series="v", x_text="B", y_text="20")
+        assert markers[0].getAttribute("aria-describedby") is None
+        assert len(_active_keydown_records(recording)) == 1
+        assert len(_keydown_registrations(recording)) == 1
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_tooltip_clears_when_leaving_ready_states() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+
+    def _to_loading(query_result: Any) -> None:
+        query_result.is_loading.value = True
+
+    def _to_error(query_result: Any) -> None:
+        query_result.error.value = RuntimeError("boom")
+
+    def _to_empty(query_result: Any) -> None:
+        query_result.data.value = []
+
+    cases = [
+        ("loading", _to_loading),
+        ("error", _to_error),
+        ("empty", _to_empty),
+    ]
+    for expected_state, apply_transition in cases:
+        fake_qr, _calls = _make_fake_query_result(data=rows)
+        holder: dict[str, Any] = {}
+        page = _tooltip_page(ui_headless.LineChart, {"data": fake_qr, "x": "x", "y": "v"}, holder)
+        with TestRenderer.render(page) as result:
+            body = result.body_node
+            assert body is not None
+            recording = holder["recording"]
+            assert _root(body).getAttribute("data-state") == "ready"
+
+            _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+            _flush(holder, result)
+            _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+            assert len(_active_keydown_records(recording)) == 1
+
+            apply_transition(fake_qr)
+            _flush(holder, result)
+            assert _root(body).getAttribute("data-state") == expected_state
+            assert _tooltips(body) == []
+            for marker in _chart_markers(body, "circle"):
+                assert marker.getAttribute("aria-describedby") is None
+            assert _active_keydown_records(recording) == []
+
+            spy = _SpyKeydownEvent("Escape")
+            _dispatch_document_keydown(recording, spy)
+            assert spy.propagation_stopped is False
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_tooltip_clears_on_dataset_update_while_ready() -> None:
+    rows_signal: Signal[Any] = Signal([{"x": "A", "v": 10}, {"x": "B", "v": 20}])
+    holder: dict[str, Any] = {}
+    page = _tooltip_page(ui_headless.LineChart, {"data": rows_signal, "x": "x", "y": "v"}, holder)
+    with TestRenderer.render(page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        assert len(_active_keydown_records(recording)) == 1
+
+        rows_signal.value = [{"x": "A", "v": 99}, {"x": "B", "v": 88}]
+        _flush(holder, result)
+        assert _root(body).getAttribute("data-state") == "ready"
+        _assert_no_tooltip(body)
+        assert _active_keydown_records(recording) == []
+
+        spy = _SpyKeydownEvent("Escape")
+        _dispatch_document_keydown(recording, spy)
+        assert spy.propagation_stopped is False
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_unmount_via_switch_removes_document_listener() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+    show_signal: Signal[bool] = Signal(True)
+    holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uichart-tooltip-wrapper"))
+    def Wrapper(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom_port = inject(DOM_PORT_KEY)
+        recording = _RecordingDOMPort(root_dom_port)
+        holder["recording"] = recording
+        provide(DOM_PORT_KEY, recording)
+        return ui_headless.LineChart({"data": rows, "x": "x", "y": "v"})
+
+    @define_component(custom_element_name=_next_name("acc-uichart-tooltip-host"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {"case": show_signal, "generator": lambda: Wrapper(None)},
+            default=lambda: div(),
+        )
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+        assert _root(body).getAttribute("data-state") == "ready"
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        assert len(_active_keydown_records(recording)) == 1
+
+        show_signal.value = False
+        _flush(holder, result)
+        assert _active_keydown_records(recording) == []
+        assert [node for node in _find_all(body, lambda n: n.getAttribute("data-state") is not None)] == []
+
+        spy = _SpyKeydownEvent("Escape")
+        _dispatch_document_keydown(recording, spy)
+        assert spy.propagation_stopped is False
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_closed_tooltip_escape_propagates() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+    holder: dict[str, Any] = {}
+    page = _tooltip_page(ui_headless.LineChart, {"data": rows, "x": "x", "y": "v"}, holder)
+    with TestRenderer.render(page) as result:
+        body = result.body_node
+        assert body is not None
+        recording = holder["recording"]
+        _assert_no_tooltip(body)
+
+        spy = _SpyKeydownEvent("Escape")
+        _chart_markers(body, "circle")[0].dispatchEvent(spy)
+        _flush(holder, result)
+        assert spy.propagation_stopped is False
+        _assert_no_tooltip(body)
+        assert _active_keydown_records(recording) == []
+
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseenter")
+        _flush(holder, result)
+        _assert_tooltip_open(body, _chart_markers(body, "circle")[0], series="v", x_text="A", y_text="10")
+        _dispatch_on(_chart_markers(body, "circle")[0], "mouseleave")
+        _flush(holder, result)
+        _assert_no_tooltip(body)
+        assert _active_keydown_records(recording) == []
+
+        document_spy = _SpyKeydownEvent("Escape")
+        _dispatch_document_keydown(recording, document_spy)
+        assert document_spy.propagation_stopped is False
+
+
+@pytest.mark.spec("TEST-UICHART-003")
+def test_chart_ssr_omits_tooltip_role_and_describedby() -> None:
+    rows = [{"x": "A", "v": 10}, {"x": "B", "v": 20}]
+
+    @define_component(custom_element_name=_next_name("acc-uichart-tooltip-ssr"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        return ui_headless.LineChart({"data": rows, "x": "x", "y": "v"})
+
+    html_text = _render_ssr_html(Page)
+    markup = re.sub(r"<script\b[^>]*>.*?</script>", "", html_text, flags=re.DOTALL)
+    assert "<svg" in markup
+    assert 'role="tooltip"' not in markup
+    assert "aria-describedby" not in markup

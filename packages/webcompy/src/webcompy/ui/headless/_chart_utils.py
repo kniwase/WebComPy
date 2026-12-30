@@ -9,7 +9,7 @@ import inspect
 import math
 import sys
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from webcompy.aio._aio import _aio_run_task
@@ -17,11 +17,12 @@ from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.elements import repeat, switch
 from webcompy.elements.raw import create_element, event
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-from webcompy.signal import use_computed, use_state
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+from webcompy.signal import Signal, use_computed, use_state
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
+from webcompy.ui.headless._dom_id import component_dom_id
 
 if TYPE_CHECKING:
     from webcompy.data import QueryResult
@@ -458,6 +459,29 @@ def _resolve_model(
             return str(row_index)
         return _fmt_number(rows[row_index].get(x_column))
 
+    def _point_info(series_index: int, row_index: int, y_value: float) -> dict[str, Any]:
+        """Build the accessible point info for one data marker.
+
+        Args:
+            series_index: Index of the plotted series.
+            row_index: Index of the source row.
+            y_value: Finite plotted y value.
+
+        Returns:
+            Marker key and series, x, and y labels for tooltip linkage.
+
+        """
+        x_label = _x_label(row_index)
+        y_label = _fmt_number(y_value)
+        series_name = str(y_columns[series_index])
+        return {
+            "key": f"{series_index}:{row_index}",
+            "series": series_name,
+            "x": x_label,
+            "y": y_label,
+            "label": f"{series_name}: x={x_label}, y={y_label}",
+        }
+
     series_names = [str(column) for column in y_columns]
     elements: list[dict[str, Any]] = []
     zero_py = _scale_y(0.0) if kind in ("bar", "area") else None
@@ -476,6 +500,7 @@ def _resolve_model(
                 value_py = _scale_y(y_value)
                 assert zero_py is not None
                 rect_x = _PLOT_LEFT + slot * slot_width + (slot_width - group_width) / 2 + series_index * bar_width
+                point_info = _point_info(series_index, row_index, y_value)
                 elements.append(
                     {
                         "tag": "rect",
@@ -486,9 +511,10 @@ def _resolve_model(
                             "height": _fmt_coord(abs(zero_py - value_py)),
                             "data-series-index": str(series_index % 8),
                             "tabindex": "0",
-                            "aria-label": f"{series_names[series_index]}: x={_x_label(row_index)}, "
-                            f"y={_fmt_number(y_value)}",
+                            "aria-label": point_info["label"],
                         },
+                        "marker_key": point_info["key"],
+                        "point_info": point_info,
                     }
                 )
     elif kind == "scatter":
@@ -496,6 +522,7 @@ def _resolve_model(
             for row_index, entry in enumerate(entries):
                 if entry is None:
                     continue
+                point_info = _point_info(series_index, row_index, entry[1])
                 elements.append(
                     {
                         "tag": "circle",
@@ -505,9 +532,10 @@ def _resolve_model(
                             "r": "4",
                             "data-series-index": str(series_index % 8),
                             "tabindex": "0",
-                            "aria-label": f"{series_names[series_index]}: x={_x_label(row_index)}, "
-                            f"y={_fmt_number(entry[1])}",
+                            "aria-label": point_info["label"],
                         },
+                        "marker_key": point_info["key"],
+                        "point_info": point_info,
                     }
                 )
     else:
@@ -565,6 +593,7 @@ def _resolve_model(
             for row_index, entry in enumerate(entries):
                 if entry is None:
                     continue
+                point_info = _point_info(series_index, row_index, entry[1])
                 elements.append(
                     {
                         "tag": "circle",
@@ -574,9 +603,10 @@ def _resolve_model(
                             "r": "4",
                             "data-series-index": str(series_index % 8),
                             "tabindex": "0",
-                            "aria-label": f"{series_names[series_index]}: x={_x_label(row_index)}, "
-                            f"y={_fmt_number(entry[1])}",
+                            "aria-label": point_info["label"],
                         },
+                        "marker_key": point_info["key"],
+                        "point_info": point_info,
                     }
                 )
 
@@ -743,6 +773,7 @@ def build_chart(
     *,
     default_prefix: str,
     fallback_label: str,
+    context: Any = None,
 ) -> Any:
     """Build a chart element tree for one chart component invocation.
 
@@ -752,6 +783,8 @@ def build_chart(
         default_prefix: Headless class prefix used when no themed prefix
             prop is present.
         fallback_label: Chart type fallback aria label.
+        context: Component context of the invoking chart component,
+            used to derive the per-instance tooltip id.
 
     Returns:
         The rendered chart root element. Legacy class props, invalid
@@ -770,6 +803,160 @@ def build_chart(
     legend_prop = props.get("legend")
 
     setup_scheduler = _inject_scheduler()
+
+    try:
+        dom_port = inject(DOM_PORT_KEY, default=None)
+    except Exception:
+        dom_port = None
+
+    tooltip_id = component_dom_id(f"{kind}-tooltip", context)
+    active_tooltip: Signal[dict[str, Any] | None] = Signal(None)
+    doc_keydown_cleanup: list[Callable[[], None] | None] = [None]
+    doc_focusout_cleanup: list[Callable[[], None] | None] = [None]
+
+    def _detach_doc_keydown() -> None:
+        """Remove the document keydown and focusout listeners, if attached."""
+        if doc_keydown_cleanup[0] is not None:
+            cleanup = doc_keydown_cleanup[0]
+            doc_keydown_cleanup[0] = None
+            with contextlib.suppress(Exception):
+                cleanup()
+        if doc_focusout_cleanup[0] is not None:
+            focusout_cleanup = doc_focusout_cleanup[0]
+            doc_focusout_cleanup[0] = None
+            with contextlib.suppress(Exception):
+                focusout_cleanup()
+
+    def _clear_tooltip() -> None:
+        """Hide the active tooltip and detach the document keydown listener."""
+        active_tooltip.value = None
+        _detach_doc_keydown()
+
+    def _on_doc_keydown(ev: Any) -> None:
+        """Dismiss an open tooltip on Escape at the document capture phase.
+
+        Args:
+            ev: Keydown event object.
+
+        """
+        if active_tooltip.value is None:
+            return
+        key = str(getattr(ev, "key", "") or "")
+        if key == "Escape":
+            _clear_tooltip()
+            if hasattr(ev, "stopPropagation"):
+                ev.stopPropagation()
+
+    def _on_marker_keydown(ev: Any) -> None:
+        """Dismiss an open tooltip on Escape from a focused marker.
+
+        Args:
+            ev: Keydown event object.
+
+        """
+        _on_doc_keydown(ev)
+
+    def _attach_doc_keydown() -> None:
+        """Attach the capture-phase document keydown and focusout listeners."""
+        if doc_keydown_cleanup[0] is not None:
+            return
+        if dom_port is None:
+            return
+        with contextlib.suppress(Exception):
+            doc_keydown_cleanup[0] = dom_port.add_document_event_listener(
+                "keydown",
+                _on_doc_keydown,
+                capture=True,
+            )
+        if doc_focusout_cleanup[0] is None:
+            with contextlib.suppress(Exception):
+                doc_focusout_cleanup[0] = dom_port.add_document_event_listener(
+                    "focusout",
+                    _on_doc_focusout,
+                )
+
+    def _open_tooltip(point_info: dict[str, Any], *, focus_pinned: bool = False) -> None:
+        """Show the tooltip for one marker and attach the document listeners.
+
+        Args:
+            point_info: Marker point info carrying series, x, and y labels.
+            focus_pinned: Whether focus opened the tooltip, so it stays
+                open while focus remains on any chart marker.
+
+        """
+        active = dict(point_info)
+        active["focus_pinned"] = focus_pinned
+        active_tooltip.value = active
+        _attach_doc_keydown()
+
+    def _clear_tooltip_for(point_info: dict[str, Any]) -> None:
+        """Hide the tooltip only when it still shows the given marker.
+
+        Args:
+            point_info: Marker point info whose tooltip may be hidden.
+
+        """
+        active = active_tooltip.value
+        if active is not None and active.get("key") == point_info.get("key"):
+            _clear_tooltip()
+
+    def _is_chart_marker_node(node: Any) -> bool:
+        """Return whether ``node`` is a focusable chart data marker.
+
+        Args:
+            node: Candidate DOM node.
+
+        Returns:
+            ``True`` for circle and rect markers with a series index.
+
+        """
+        if node is None:
+            return False
+        tag = str(getattr(node, "nodeName", "") or getattr(node, "tagName", "") or "").lower()
+        if tag not in ("circle", "rect"):
+            return False
+        get_attr = getattr(node, "getAttribute", None)
+        if not callable(get_attr):
+            return False
+        with contextlib.suppress(Exception):
+            if str(get_attr("tabindex")) == "0":
+                series_index = get_attr("data-series-index")
+                return series_index is not None and str(series_index) not in ("jsnull", "None", "null")
+        return False
+
+    def _clear_tooltip_on_blur(ev: Any, point_info: dict[str, Any]) -> None:
+        """Hide a marker tooltip on blur unless focus moves to another marker.
+
+        Args:
+            ev: Blur event object.
+            point_info: Marker point info whose tooltip may be hidden.
+
+        """
+        active = active_tooltip.value
+        if active is None or active.get("key") != point_info.get("key"):
+            return
+        related = ev.get("relatedTarget") if isinstance(ev, dict) else getattr(ev, "relatedTarget", None)
+        if related is not None and _is_chart_marker_node(related):
+            return
+        _clear_tooltip()
+
+    def _on_doc_focusout(ev: Any) -> None:
+        """Close a focus-pinned tooltip when focus leaves every chart marker.
+
+        Args:
+            ev: Focusout event object bubbling from a chart marker.
+
+        """
+        active = active_tooltip.value
+        if active is None or not active.get("focus_pinned"):
+            return
+        target = ev.get("target") if isinstance(ev, dict) else getattr(ev, "target", None)
+        if not _is_chart_marker_node(target):
+            return
+        related = ev.get("relatedTarget") if isinstance(ev, dict) else getattr(ev, "relatedTarget", None)
+        if related is not None and _is_chart_marker_node(related):
+            return
+        _clear_tooltip()
 
     data_raw = props.get("data")
     unwrapped = data_raw.value if isinstance(data_raw, SignalBase) else data_raw
@@ -812,12 +999,15 @@ def build_chart(
                 return
             last_qr_state[0] = state_key
             if deferred:
+                _clear_tooltip()
                 return
             try:
                 normalized = _normalize_rows(raw_data)
             except TypeError:
+                _clear_tooltip()
                 internal_rows.value = []
                 raise
+            _clear_tooltip()
             internal_rows.value = normalized
 
         if _qr_deferred():
@@ -835,8 +1025,10 @@ def build_chart(
             try:
                 normalized = _normalize_rows(data_raw.value)
             except TypeError:
+                _clear_tooltip()
                 internal_rows.value = []
                 raise
+            _clear_tooltip()
             internal_rows.value = normalized
 
         internal_rows.value = _normalize_rows(data_raw.value)
@@ -846,6 +1038,8 @@ def build_chart(
 
     with contextlib.suppress(Exception):
         _register_before_destroy_chained(_destroy_consumers)
+    with contextlib.suppress(Exception):
+        _register_before_destroy_chained(_detach_doc_keydown)
 
     def _on_retry(_event_obj: Any = None) -> None:
         """Schedule a contained query ``refetch()`` on retry click."""
@@ -915,6 +1109,19 @@ def build_chart(
     )
     ready_items: Any = use_computed(lambda: [model_computed.value] if model_computed.value is not None else [])
 
+    def _tooltip_text() -> str:
+        """Return the active tooltip text, or an empty string when closed."""
+        info = active_tooltip.value
+        if info is None:
+            return ""
+        label = info.get("label")
+        if isinstance(label, str) and label:
+            return label
+        return f"{info.get('series', '')}: x={info.get('x', '')}, y={info.get('y', '')}"
+
+    tooltip_open_case: Any = use_computed(lambda: active_tooltip.value is not None)
+    tooltip_text_computed: Any = use_computed(_tooltip_text)
+
     def _descriptor_element(descriptor: dict[str, Any]) -> Any:
         """Build one SVG element from a model descriptor.
 
@@ -943,6 +1150,32 @@ def build_chart(
         if cls_value is not None:
             attrs["class"] = cls_value
         attrs.update(descriptor["attrs"])
+        if tag == "circle" or tag == "rect":
+            point_info_raw = descriptor.get("point_info")
+            if isinstance(point_info_raw, dict):
+                point_info: dict[str, Any] = point_info_raw
+            else:
+                fallback_label_text = str(attrs.get("aria-label", ""))
+                point_info = {
+                    "key": fallback_label_text,
+                    "series": "",
+                    "x": "",
+                    "y": "",
+                    "label": fallback_label_text,
+                }
+            marker_key = str(point_info.get("key", ""))
+            attrs["aria-describedby"] = use_computed(
+                lambda marker_key=marker_key: (
+                    tooltip_id
+                    if active_tooltip.value is not None and active_tooltip.value.get("key") == marker_key
+                    else False
+                )
+            )
+            attrs[event("mouseenter")] = lambda _ev, info=point_info: _open_tooltip(info)
+            attrs[event("mouseleave")] = lambda _ev, info=point_info: _clear_tooltip_for(info)
+            attrs[event("focus")] = lambda _ev, info=point_info: _open_tooltip(info, focus_pinned=True)
+            attrs[event("blur")] = lambda _ev, info=point_info: _clear_tooltip_on_blur(_ev, info)
+            attrs[event("keydown")] = _on_marker_keydown
         text = descriptor.get("text")
         if text is not None:
             return create_element(tag, attrs, str(text))
@@ -1005,10 +1238,19 @@ def build_chart(
                 )
             )
 
+        def _make_tooltip() -> Any:
+            """Build the active tooltip element with reactive text."""
+            return create_element(
+                "div",
+                {"id": tooltip_id, "role": "tooltip"},
+                tooltip_text_computed,
+            )
+
         children.append(
             create_element(
                 "div",
                 {"class": cls_attr(f"{prefix}-tooltip", props.get("cls_tooltip", None))},
+                switch({"case": tooltip_open_case, "generator": _make_tooltip}),
             )
         )
         return create_element("div", {"class": f"{prefix}-content"}, *children)
