@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -21,7 +22,7 @@ from webcompy.di import inject, provide
 from webcompy.elements import div, switch
 from webcompy.exception import WebComPyException
 from webcompy.forms import use_field
-from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import Computed, ReactiveList, Signal, readonly
 from webcompy_testing import (
     FakeAsyncSchedulerPort,
@@ -2200,3 +2201,1136 @@ def test_data_editor_external_replacement_emits_one_empty_diff_without_on_change
 
         _edit_text_cell(body, 0, 0, "Alice")
         assert diffs[-1] == {"added": [], "edited": {0: {"name": "Alice"}}, "deleted": []}
+
+
+def _by_role(body: Any, role: str) -> list[Any]:
+    return _find_all(body, lambda n: _attr(n, "role") == role)
+
+
+def _pill_buttons(body: Any) -> list[Any]:
+    return _by_tag(body, "button")
+
+
+def _checked_indices(body: Any) -> list[int]:
+    return [i for i, node in enumerate(_by_role(body, "radio")) if _attr(node, "aria-checked") == "true"]
+
+
+def _pressed_indices(body: Any) -> list[int]:
+    return [i for i, node in enumerate(_pill_buttons(body)) if _attr(node, "aria-pressed") == "true"]
+
+
+def _is_disabled_node(node: Any) -> bool:
+    return _attr(node, "disabled") is not None or bool(getattr(node, "disabled", False))
+
+
+def _press_key(node: Any, key: str) -> Any:
+    event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+    cast("Any", event).key = key
+    node.dispatchEvent(event)
+    return event
+
+
+def _active_element(holder: dict[str, Any]) -> Any:
+    host = holder.get("host")
+    if host is None:
+        return None
+    getter = host.create_js_global_getter(
+        "document",
+        wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+    )
+    return getter()
+
+
+def _pills_options() -> Any:
+    return [
+        {"value": "a", "label": "A"},
+        {"value": "b", "label": "B", "disabled": True},
+        {"value": "c", "label": "C"},
+    ]
+
+
+def _input_by_type(body: Any, input_type: str, index: int = 0) -> Any:
+    inputs = [node for node in _by_tag(body, "input") if _attr(node, "type") == input_type]
+    assert len(inputs) > index, f"expected an input of type {input_type}"
+    return inputs[index]
+
+
+def _dom_value(node: Any) -> Any:
+    value = getattr(node, "value", None)
+    if value not in (None, ""):
+        return value
+    return node.getAttribute("value")
+
+
+def _type_into(node: Any, value: Any) -> None:
+    node.value = value
+    _dispatch(node, "input")
+    _dispatch(node, "change")
+
+
+def _type_empty_with_validity(node: Any, bad_input: bool) -> None:
+    node.value = ""
+    node.validity = SimpleNamespace(badInput=bad_input)
+    _dispatch(node, "input")
+    _dispatch(node, "change")
+
+
+def _error_region_id(body: Any) -> Any:
+    region = next(n for n in _find_all(body, lambda n: _attr(n, "role") == "alert"))
+    return region.getAttribute("id")
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_single_defaults_falsy_values_and_clearable_keyboard() -> None:
+    holder: dict[str, Any] = {}
+    signal: Signal[Any] = Signal("a")
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-pills-single"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["host"] = inject(HOST_PORT_KEY, default=None)
+        return ui_headless.Pills({"value": signal, "options": _pills_options()})
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_by_role(body, "radiogroup")) == 1
+        radios = _by_role(body, "radio")
+        assert [r.textContent.strip() for r in radios] == ["A", "B", "C"]
+        assert _checked_indices(body) == [0]
+        assert [r.getAttribute("tabindex") for r in radios] == ["0", "-1", "-1"]
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("name") is None
+        assert root.getAttribute("required") is None
+
+        _press_key(radios[0], "ArrowRight")
+        assert signal.value == "c"
+        assert _checked_indices(body) == [2]
+        assert _active_element(holder) is _by_role(body, "radio")[2]
+        assert [_attr(r, "tabindex") for r in _by_role(body, "radio")] == ["-1", "-1", "0"]
+
+        _press_key(_by_role(body, "radio")[2], "ArrowRight")
+        assert signal.value == "a"
+        _press_key(_by_role(body, "radio")[0], "ArrowLeft")
+        assert signal.value == "c"
+        _press_key(_by_role(body, "radio")[2], "Home")
+        assert signal.value == "a"
+        _press_key(_by_role(body, "radio")[0], "End")
+        assert signal.value == "c"
+
+        _click(_by_role(body, "radio")[2])
+        assert signal.value is None
+        assert _checked_indices(body) == []
+
+    retained: Signal[Any] = Signal("a")
+    retained_props: dict[str, Any] = {"value": retained, "options": _pills_options(), "clearable": False}
+    with TestRenderer.render(_page_for(ui_headless.Pills, retained_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_by_role(body, "radio")[0])
+        assert retained.value == "a"
+
+    falsy_signal: Signal[Any] = Signal(0)
+    falsy_options: list[dict[str, Any]] = [
+        {"value": 0, "label": "Zero"},
+        {"value": "", "label": "Empty"},
+        {"value": "x", "label": "X"},
+    ]
+    with TestRenderer.render(_page_for(ui_headless.Pills, {"value": falsy_signal, "options": falsy_options})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[1])
+        assert falsy_signal.value == ""
+        assert _checked_indices(body) == [1]
+        _click(_by_role(body, "radio")[2])
+        assert falsy_signal.value == "x"
+        assert _checked_indices(body) == [2]
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_multi_none_focus_only_arrows_and_space_enter_prevent_default() -> None:
+    holder: dict[str, Any] = {}
+    signal: Signal[Any] = Signal(None)
+    changes: list[Any] = []
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-pills-multi"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["host"] = inject(HOST_PORT_KEY, default=None)
+        return ui_headless.Pills(
+            {
+                "value": signal,
+                "options": _pills_options(),
+                "selection_mode": "multi",
+                "on_change": changes.append,
+            }
+        )
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_by_role(body, "group")) == 1
+        assert _by_role(body, "radio") == []
+        assert _pressed_indices(body) == []
+
+        buttons = _pill_buttons(body)
+        _press_key(buttons[0], "ArrowRight")
+        assert signal.value is None
+        assert changes == []
+        assert _active_element(holder) is _pill_buttons(body)[2]
+        _press_key(_pill_buttons(body)[2], "ArrowRight")
+        assert _active_element(holder) is _pill_buttons(body)[0]
+        _press_key(_pill_buttons(body)[0], "End")
+        assert _active_element(holder) is _pill_buttons(body)[2]
+        _press_key(_pill_buttons(body)[2], "Home")
+        assert _active_element(holder) is _pill_buttons(body)[0]
+        assert signal.value is None
+        assert changes == []
+
+        space_event = _press_key(_pill_buttons(body)[0], " ")
+        assert space_event.defaultPrevented is True
+        assert signal.value == ["a"]
+        assert changes[-1] == ["a"]
+        assert _pressed_indices(body) == [0]
+
+        enter_event = _press_key(_pill_buttons(body)[2], "Enter")
+        assert enter_event.defaultPrevented is True
+        assert signal.value == ["a", "c"]
+        assert changes[-1] == ["a", "c"]
+        assert _pressed_indices(body) == [0, 2]
+
+        space_again = _press_key(_pill_buttons(body)[0], " ")
+        assert space_again.defaultPrevented is True
+        assert signal.value == ["c"]
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_disabled_and_required_attrs() -> None:
+    signal: Signal[Any] = Signal("a")
+    props: dict[str, Any] = {"value": signal, "options": _pills_options(), "required": True}
+    with TestRenderer.render(_page_for(ui_headless.Pills, props)) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("aria-required") == "true"
+        radios = _by_role(body, "radio")
+        assert not _is_disabled_node(radios[0])
+        assert radios[0].getAttribute("aria-disabled") is None
+        assert _is_disabled_node(radios[1])
+        assert radios[1].getAttribute("aria-disabled") == "true"
+        assert not _is_disabled_node(radios[2])
+        _click(radios[1])
+        assert signal.value == "a"
+
+    multi_signal: Signal[Any] = Signal(None)
+    multi_props: dict[str, Any] = {
+        "value": multi_signal,
+        "options": _pills_options(),
+        "selection_mode": "multi",
+        "required": True,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, multi_props)) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "group")[0]
+        assert root.getAttribute("aria-required") is None
+        assert root.getAttribute("name") is None
+        assert root.getAttribute("required") is None
+
+    group_disabled: Signal[Any] = Signal("a")
+    disabled_props: dict[str, Any] = {
+        "value": group_disabled,
+        "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}],
+        "disabled": True,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, disabled_props)) as result:
+        body = result.body_node
+        assert body is not None
+        for radio in _by_role(body, "radio"):
+            assert _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") == "true"
+        _click(_by_role(body, "radio")[1])
+        assert group_disabled.value == "a"
+        _press_key(_by_role(body, "radio")[0], "ArrowRight")
+        assert group_disabled.value == "a"
+
+    reactive_disabled: Signal[Any] = Signal(False)
+    reactive_signal: Signal[Any] = Signal("a")
+    reactive_props: dict[str, Any] = {
+        "value": reactive_signal,
+        "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}],
+        "disabled": reactive_disabled,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, reactive_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_by_role(body, "radio")[1])
+        assert reactive_signal.value == "b"
+        reactive_disabled.value = True
+        for radio in _by_role(body, "radio"):
+            assert _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") == "true"
+        _click(_by_role(body, "radio")[0])
+        assert reactive_signal.value == "b"
+        reactive_disabled.value = False
+        _click(_by_role(body, "radio")[0])
+        assert reactive_signal.value == "a"
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_all_disabled_noop() -> None:
+    signal: Signal[Any] = Signal("a")
+    options: list[dict[str, Any]] = [
+        {"value": "a", "label": "A", "disabled": True},
+        {"value": "b", "label": "B", "disabled": True},
+    ]
+    with TestRenderer.render(_page_for(ui_headless.Pills, {"value": signal, "options": options})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _checked_indices(body) == [0]
+        for key in ("ArrowRight", "ArrowLeft", "Home", "End"):
+            _press_key(_by_role(body, "radio")[0], key)
+            assert signal.value == "a"
+            assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[1])
+        assert signal.value == "a"
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_invalid_options_and_selection_mode_raise_sync_errors() -> None:
+    component = ui_headless.Pills
+    for bad_options in ([], 123, "abc", b"abc", bytearray(b"abc"), memoryview(b"abc")):
+        _assert_render_raises(component, {"options": bad_options, "value": "a"}, ValueError)
+
+    _assert_render_raises(component, {"options": [123], "value": "a"}, TypeError)
+    _assert_render_raises(component, {"options": [{"value": 1}], "value": 1}, ValueError)
+    _assert_render_raises(component, {"options": [{"label": "A"}], "value": "a"}, ValueError)
+    _assert_render_raises(component, {"options": [{"value": 1, "label": 2}], "value": 1}, ValueError)
+    _assert_render_raises(
+        component,
+        {"options": _pills_options(), "value": "a", "selection_mode": "x"},
+        ValueError,
+    )
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_dual_binding_bare_on_change_and_non_writable_raise() -> None:
+    field = use_field(cast("Any", Signal("a")))
+    for editor in (ui_headless.Pills, ui.Pills, ui_components.Pills):
+        _assert_render_raises(editor, {"field": field, "value": None, "options": _pills_options()}, WebComPyException)
+        _assert_render_raises(
+            editor,
+            {"field": field, "value": "a", "options": _pills_options()},
+            WebComPyException,
+        )
+        _assert_render_raises(editor, {"on_change": lambda _v: None, "options": _pills_options()}, WebComPyException)
+
+    backing: Signal[Any] = Signal("a")
+    computed = Computed(lambda: backing.value)
+    reactive_list = ReactiveList(["a"])
+    readonly_sig = readonly(Signal("a"))
+    for bad_value in (computed, readonly_sig):
+        _assert_render_raises(
+            ui_headless.Pills,
+            {"value": bad_value, "options": _pills_options()},
+            WebComPyException,
+        )
+    _assert_render_raises(
+        ui_headless.Pills,
+        {"value": reactive_list, "options": _pills_options(), "selection_mode": "multi"},
+        WebComPyException,
+    )
+    _assert_render_raises(
+        ui.Pills,
+        {"value": computed, "options": _pills_options()},
+        WebComPyException,
+    )
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_multi_bad_value_sync_and_live_type_error_without_mutating_producer() -> None:
+    for bad_value in ("abc", 123, b"abc", bytearray(b"abc"), memoryview(b"abc")):
+        _assert_render_raises(
+            ui_headless.Pills,
+            {"value": bad_value, "options": _pills_options(), "selection_mode": "multi"},
+            TypeError,
+        )
+    _assert_render_raises(
+        ui_headless.Pills,
+        {"value": Signal("abc"), "options": _pills_options(), "selection_mode": "multi"},
+        TypeError,
+    )
+
+    signal: Signal[Any] = Signal(["a"])
+    props: dict[str, Any] = {"value": signal, "options": _pills_options(), "selection_mode": "multi"}
+    with _captured_render(_page_for(ui_headless.Pills, props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _pressed_indices(body) == [0]
+        errors.clear()
+        signal.value = cast("Any", "abc")
+        type_errors = [e for e in errors if isinstance(e, TypeError)]
+        assert len(type_errors) == 1
+        assert signal.value == "abc"
+        assert _pressed_indices(body) == []
+        _click(_pill_buttons(body)[0])
+        assert signal.value == ["a"]
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_value_none_binding_headless_and_themed() -> None:
+    for editor in (ui_headless.Pills, ui.Pills, ui_components.Pills):
+        signal: Signal[Any] = Signal(None)
+        changes: list[Any] = []
+        props: dict[str, Any] = {"value": signal, "options": _pills_options(), "on_change": changes.append}
+        with TestRenderer.render(_page_for(editor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _checked_indices(body) == []
+            _click(_by_role(body, "radio")[0])
+            assert signal.value == "a"
+            assert changes == ["a"]
+
+    static_changes: list[Any] = []
+    static_props: dict[str, Any] = {
+        "value": None,
+        "options": _pills_options(),
+        "selection_mode": "multi",
+        "on_change": static_changes.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, static_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_pill_buttons(body)[2])
+        assert static_changes == [["c"]]
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_field_formfield_gating() -> None:
+    def require_value(value: Any) -> str | None:
+        return "required" if value is None else None
+
+    field = use_field(cast("Any", Signal(None)), validators=[require_value])
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-pills-field"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        return ui.FormField(
+            {"field": field, "label": "Choice"},
+            slots={"default": lambda: ui.Pills({"field": field, "options": _pills_options()})},
+        )
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("data-state") != "invalid"
+        _dispatch(_by_role(body, "radio")[0], "blur")
+        assert field.touched.value is True
+        assert root.getAttribute("data-state") == "invalid"
+        assert root.getAttribute("aria-invalid") == "true"
+        assert root.getAttribute("aria-describedby") == _error_region_id(body)
+        _click(_by_role(body, "radio")[0])
+        assert field.value.value == "a"
+        assert field.dirty.value is True
+        assert field.invalid.value is False
+        assert root.getAttribute("data-state") != "invalid"
+        assert root.getAttribute("aria-invalid") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-003")
+def test_pills_unmount_via_switch_detaches_observers() -> None:
+    signal: Signal[Any] = Signal(["a"])
+    show_signal: Signal[bool] = Signal(True)
+    holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-pills-switch"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {
+                "case": show_signal,
+                "generator": lambda: ui_headless.Pills(
+                    {"value": signal, "options": _pills_options(), "selection_mode": "multi"}
+                ),
+            },
+            default=lambda: div(),
+        )
+
+    with _captured_render(Page) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _pressed_indices(body) == [0]
+        show_signal.value = False
+        _flush(holder, result)
+        assert _pill_buttons(body) == []
+        errors.clear()
+        signal.value = cast("Any", "abc")
+        _flush(holder, result)
+        assert [e for e in errors if isinstance(e, TypeError)] == []
+        assert signal.value == "abc"
+
+
+@pytest.mark.spec("TEST-UIEDIT-017")
+def test_pills_multi_on_change_fresh_copy_signal_and_field() -> None:
+    signal: Signal[Any] = Signal(["a"])
+    changes: list[Any] = []
+    props: dict[str, Any] = {
+        "value": signal,
+        "options": _pills_options(),
+        "selection_mode": "multi",
+        "on_change": changes.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_pill_buttons(body)[2])
+        assert changes[-1] == ["a", "c"]
+        assert signal.value == ["a", "c"]
+        assert changes[-1] is not signal.value
+        changes[-1][0] = "hacked"
+        changes[-1].append("hacked")
+        assert signal.value == ["a", "c"]
+        _click(_pill_buttons(body)[2])
+        assert signal.value == ["a"]
+        assert changes[-1] == ["a"]
+
+    backing: Signal[Any] = Signal(["a"])
+    field = use_field(backing)
+    field_changes: list[Any] = []
+    field_props: dict[str, Any] = {
+        "field": field,
+        "options": _pills_options(),
+        "selection_mode": "multi",
+        "on_change": field_changes.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, field_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_pill_buttons(body)[2])
+        assert field_changes[-1] == ["a", "c"]
+        assert field.value.value == ["a", "c"]
+        assert field_changes[-1] is not field.value.value
+        field_changes[-1][0] = "hacked"
+        field_changes[-1].append("hacked")
+        assert field.value.value == ["a", "c"]
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_input_valid_commits_precision_clear_and_option_c_retention() -> None:
+    signal: Signal[Any] = Signal("09:30")
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, props)) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert _dom_value(node) == "09:30"
+
+        _type_into(node, "25:00")
+        assert signal.value == "09:30"
+        assert changes == []
+        assert _dom_value(node) == "25:00"
+        assert node.getAttribute("data-state") == "invalid"
+
+        _type_into(node, "09:30")
+        assert signal.value == "09:30"
+        assert changes == ["09:30"]
+        assert node.getAttribute("data-state") != "invalid"
+
+        _type_into(node, "09:30:15")
+        assert signal.value == "09:30:15"
+        assert changes[-1] == "09:30:15"
+
+        _type_into(node, "")
+        assert signal.value is None
+        assert changes[-1] is None
+        assert _dom_value(node) in (None, "")
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_date_time_input_valid_commits_precision_clear_and_option_c_retention() -> None:
+    signal: Signal[Any] = Signal("2026-02-10T10:00")
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+    with TestRenderer.render(_page_for(ui_headless.DateTimeInput, props)) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        assert _dom_value(node) == "2026-02-10T10:00"
+
+        _type_into(node, "2026-02-30T10:00")
+        assert signal.value == "2026-02-10T10:00"
+        assert changes == []
+        assert _dom_value(node) == "2026-02-30T10:00"
+        assert node.getAttribute("data-state") == "invalid"
+
+        _type_into(node, "2026-02-10T10:00")
+        assert signal.value == "2026-02-10T10:00"
+        assert changes == ["2026-02-10T10:00"]
+        assert node.getAttribute("data-state") != "invalid"
+
+        _type_into(node, "2026-02-10T10:00:15")
+        assert signal.value == "2026-02-10T10:00:15"
+        assert changes[-1] == "2026-02-10T10:00:15"
+
+        _type_into(node, "")
+        assert signal.value is None
+        assert changes[-1] is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_invalid_programmatic_values_raise_sync_errors() -> None:
+    for bad in (datetime.time(9, 30), 123, Signal(datetime.time(9, 30))):
+        _assert_render_raises(ui_headless.TimeInput, {"value": bad}, TypeError)
+
+    time_field = use_field(cast("Any", Signal(datetime.time(9, 30))))
+    _assert_render_raises(ui_headless.TimeInput, {"field": time_field}, TypeError)
+
+    for bad_iso in (
+        "",
+        "25:00",
+        "12:30Z",
+        "09:30\n",
+        "\uff10\uff19:\uff13\uff10",
+        "9:30",
+        "09:30:00.123",
+        "09:30+09:00",
+    ):
+        _assert_render_raises(ui_headless.TimeInput, {"value": bad_iso}, ValueError)
+        _assert_render_raises(ui_headless.TimeInput, {"value": Signal(bad_iso)}, ValueError)
+
+    for bad in (
+        datetime.datetime(2026, 1, 1, 9, 30),
+        datetime.date(2026, 1, 1),
+        123,
+        Signal(datetime.datetime(2026, 1, 1, 9, 30)),
+    ):
+        _assert_render_raises(ui_headless.DateTimeInput, {"value": bad}, TypeError)
+
+    date_time_field = use_field(cast("Any", Signal(datetime.datetime(2026, 1, 1, 9, 30))))
+    _assert_render_raises(ui_headless.DateTimeInput, {"field": date_time_field}, TypeError)
+
+    for bad_iso in (
+        "",
+        "2026-02-30T10:00",
+        "2026-02-10 10:00",
+        "2026-02-10T10:00Z",
+        "2026-02-10T10:00+09:00",
+        "2026-02-10T25:00",
+        "2026-02-10T10:00\n",
+        "\uff12\uff10\uff12\uff16-02-10T10:00",
+    ):
+        _assert_render_raises(ui_headless.DateTimeInput, {"value": bad_iso}, ValueError)
+
+    out_signal: Signal[Any] = Signal("08:00")
+    with TestRenderer.render(
+        _page_for(ui_headless.TimeInput, {"value": out_signal, "min": "09:00", "max": "17:00"})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _dom_value(_input_by_type(body, "time")) == "08:00"
+
+    out_dt_signal: Signal[Any] = Signal("2026-01-01T08:00")
+    with TestRenderer.render(
+        _page_for(
+            ui_headless.DateTimeInput,
+            {"value": out_dt_signal, "min": "2026-01-01T09:00", "max": "2026-01-01T17:00"},
+        )
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _dom_value(_input_by_type(body, "datetime-local")) == "2026-01-01T08:00"
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_user_invalid_inputs_retained_and_bad_input() -> None:
+    time_signal: Signal[Any] = Signal("09:30")
+    time_changes: list[Any] = []
+    with TestRenderer.render(
+        _page_for(ui_headless.TimeInput, {"value": time_signal, "on_change": time_changes.append})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        for bad_text in ("09:30\n", "\uff10\uff19:\uff13\uff10", "12:30Z", "2026-02-10 10:00", "09:30:00.5"):
+            _type_into(node, bad_text)
+            assert time_signal.value == "09:30"
+            assert time_changes == []
+            assert _dom_value(node) == bad_text
+            assert node.getAttribute("data-state") == "invalid"
+        _type_empty_with_validity(node, True)
+        assert time_signal.value == "09:30"
+        assert time_changes == []
+        assert node.getAttribute("data-state") == "invalid"
+        _type_empty_with_validity(node, False)
+        assert time_signal.value is None
+        assert time_changes == [None]
+
+    dt_signal: Signal[Any] = Signal("2026-02-10T10:00")
+    dt_changes: list[Any] = []
+    with TestRenderer.render(
+        _page_for(ui_headless.DateTimeInput, {"value": dt_signal, "on_change": dt_changes.append})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        for bad_text in ("2026-02-30T10:00", "2026-02-10 10:00", "2026-02-10T10:00Z", "2026-02-10T10:00\n"):
+            _type_into(node, bad_text)
+            assert dt_signal.value == "2026-02-10T10:00"
+            assert dt_changes == []
+            assert _dom_value(node) == bad_text
+            assert node.getAttribute("data-state") == "invalid"
+        _type_empty_with_validity(node, True)
+        assert dt_signal.value == "2026-02-10T10:00"
+        assert node.getAttribute("data-state") == "invalid"
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_name_disabled_required_step_and_bounds_forwarding() -> None:
+    time_signal: Signal[Any] = Signal("10:00")
+    time_props: dict[str, Any] = {
+        "value": time_signal,
+        "name": "start-time",
+        "required": True,
+        "step": 1,
+        "min": "09:00",
+        "max": "17:00",
+    }
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, time_props)) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert node.getAttribute("name") == "start-time"
+        assert node.getAttribute("required") is not None
+        assert node.getAttribute("step") == "1"
+        assert node.getAttribute("min") == "09:00"
+        assert node.getAttribute("max") == "17:00"
+        assert not _is_disabled_node(node)
+
+        _type_into(node, "08:00")
+        assert time_signal.value == "10:00"
+        assert node.getAttribute("data-state") == "invalid"
+        _type_into(node, "18:00")
+        assert time_signal.value == "10:00"
+        assert node.getAttribute("data-state") == "invalid"
+        _type_into(node, "11:00")
+        assert time_signal.value == "11:00"
+
+    step_signal: Signal[Any] = Signal(None)
+    step_value: Signal[Any] = Signal("10:00")
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, {"value": step_value, "step": step_signal})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert node.getAttribute("step") is None
+        step_signal.value = 60
+        assert node.getAttribute("step") == "60"
+        step_signal.value = None
+        assert node.getAttribute("step") is None
+
+    disabled_signal: Signal[bool] = Signal(True)
+    disabled_time: Signal[Any] = Signal("10:00")
+    with TestRenderer.render(
+        _page_for(ui_headless.TimeInput, {"value": disabled_time, "disabled": disabled_signal})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert _is_disabled_node(node)
+        _type_into(node, "11:00")
+        assert disabled_time.value == "10:00"
+        disabled_signal.value = False
+        _type_into(node, "11:00")
+        assert disabled_time.value == "11:00"
+
+    min_signal: Signal[Any] = Signal("09:00")
+    min_time: Signal[Any] = Signal("10:00")
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, {"value": min_time, "min": min_signal})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert node.getAttribute("min") == "09:00"
+        min_signal.value = "25:00"
+        assert node.getAttribute("min") is None
+        min_signal.value = "09:00+09:00"
+        assert node.getAttribute("min") is None
+        min_signal.value = cast("Any", datetime.time(9, 0))
+        assert node.getAttribute("min") is None
+
+    static_bad_signal: Signal[Any] = Signal("10:00")
+    with TestRenderer.render(
+        _page_for(
+            ui_headless.TimeInput,
+            {"value": static_bad_signal, "min": datetime.time(9, 0), "max": "25:00"},
+        )
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        assert node.getAttribute("min") is None
+        assert node.getAttribute("max") is None
+        _type_into(node, "08:00")
+        assert static_bad_signal.value == "08:00"
+
+    dt_signal: Signal[Any] = Signal("2026-01-01T10:00")
+    dt_props_typed: dict[str, Any] = {
+        "value": dt_signal,
+        "name": "start-at",
+        "required": True,
+        "step": 1,
+        "min": "2026-01-01T09:00",
+        "max": "2026-01-01T17:00",
+    }
+    with TestRenderer.render(_page_for(ui_headless.DateTimeInput, dt_props_typed)) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        assert node.getAttribute("name") == "start-at"
+        assert node.getAttribute("required") is not None
+        assert node.getAttribute("step") == "1"
+        assert node.getAttribute("min") == "2026-01-01T09:00"
+        assert node.getAttribute("max") == "2026-01-01T17:00"
+        _type_into(node, "2026-01-01T08:00")
+        assert dt_signal.value == "2026-01-01T10:00"
+        assert node.getAttribute("data-state") == "invalid"
+        _type_into(node, "2026-01-01T18:00")
+        assert dt_signal.value == "2026-01-01T10:00"
+        _type_into(node, "2026-01-01T11:00")
+        assert dt_signal.value == "2026-01-01T11:00"
+
+    dt_min_signal: Signal[Any] = Signal("2026-01-01T09:00")
+    dt_min_value: Signal[Any] = Signal("2026-01-01T10:00")
+    with TestRenderer.render(
+        _page_for(ui_headless.DateTimeInput, {"value": dt_min_value, "min": dt_min_signal})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        assert node.getAttribute("min") == "2026-01-01T09:00"
+        dt_min_signal.value = "2026-01-01T09:00+09:00"
+        assert node.getAttribute("min") is None
+        dt_min_signal.value = cast("Any", datetime.datetime(2026, 1, 1, 9, 0))
+        assert node.getAttribute("min") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_live_signal_invalid_clears_draft_and_reports() -> None:
+    time_signal: Signal[Any] = Signal("09:30")
+    time_changes: list[Any] = []
+    with _captured_render(
+        _page_for(ui_headless.TimeInput, {"value": time_signal, "on_change": time_changes.append})
+    ) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        _type_into(node, "99:99")
+        assert _dom_value(node) == "99:99"
+        errors.clear()
+        bad_time = datetime.time(9, 30)
+        time_signal.value = bad_time
+        type_errors = [e for e in errors if isinstance(e, TypeError)]
+        assert len(type_errors) == 1
+        assert time_signal.value is bad_time
+        assert time_changes == []
+        assert _dom_value(_input_by_type(body, "time")) in (None, "")
+        time_signal.value = "10:00"
+        _flush({}, result)
+        assert _dom_value(_input_by_type(body, "time")) == "10:00"
+
+    dt_signal: Signal[Any] = Signal("2026-01-01T09:30")
+    with _captured_render(_page_for(ui_headless.DateTimeInput, {"value": dt_signal})) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        _type_into(node, "99:99")
+        assert _dom_value(node) == "99:99"
+        errors.clear()
+        bad_dt = datetime.datetime(2026, 1, 1, 9, 30)
+        dt_signal.value = bad_dt
+        type_errors = [e for e in errors if isinstance(e, TypeError)]
+        assert len(type_errors) == 1
+        assert dt_signal.value is bad_dt
+        assert _dom_value(_input_by_type(body, "datetime-local")) in (None, "")
+        dt_signal.value = "2026-01-01T10:00"
+        _flush({}, result)
+        assert _dom_value(_input_by_type(body, "datetime-local")) == "2026-01-01T10:00"
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_live_field_invalid_clears_parse_error_and_valid_update_clears_draft() -> None:
+    time_backing: Signal[Any] = Signal("09:30")
+    time_field = use_field(time_backing)
+    with _captured_render(_page_for(ui_headless.TimeInput, {"field": time_field})) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        _type_into(node, "99:99")
+        assert time_field.invalid.value is True
+        assert time_field.errors.value
+        errors.clear()
+        bad_time = datetime.time(9, 30)
+        time_backing.value = bad_time
+        type_errors = [e for e in errors if isinstance(e, TypeError)]
+        assert len(type_errors) == 1
+        assert time_backing.value is bad_time
+        assert time_field.invalid.value is False
+        assert time_field.errors.value == []
+        assert _dom_value(_input_by_type(body, "time")) in (None, "")
+
+        _type_into(_input_by_type(body, "time"), "99:99")
+        assert time_field.invalid.value is True
+        time_backing.value = "11:00"
+        _flush({}, result)
+        assert time_field.invalid.value is False
+        assert time_field.errors.value == []
+        assert _dom_value(_input_by_type(body, "time")) == "11:00"
+
+    dt_backing: Signal[Any] = Signal("2026-01-01T09:30")
+    dt_field = use_field(dt_backing)
+    with _captured_render(_page_for(ui_headless.DateTimeInput, {"field": dt_field})) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        _type_into(node, "99:99")
+        assert dt_field.invalid.value is True
+        errors.clear()
+        dt_backing.value = cast("Any", 123)
+        type_errors = [e for e in errors if isinstance(e, TypeError)]
+        assert len(type_errors) == 1
+        assert dt_field.invalid.value is False
+        assert dt_field.errors.value == []
+        assert _dom_value(_input_by_type(body, "datetime-local")) in (None, "")
+
+        _type_into(_input_by_type(body, "datetime-local"), "99:99")
+        assert dt_field.invalid.value is True
+        dt_backing.value = "2026-01-01T11:00"
+        _flush({}, result)
+        assert dt_field.invalid.value is False
+        assert _dom_value(_input_by_type(body, "datetime-local")) == "2026-01-01T11:00"
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_field_reset_clears_invalid_draft_via_controller() -> None:
+    committed_signal: Signal[Any] = Signal("09:30")
+    committed_field = use_field(committed_signal)
+    applied: list[Any] = []
+    controller = ui_headless.ParameterFormController({"at": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["at"])
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, {"field": draft})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        _type_into(node, "99:99")
+        assert draft.invalid.value is True
+        assert _dom_value(node) == "99:99"
+        controller.reset()
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert _dom_value(_input_by_type(body, "time")) == "09:30"
+        assert applied == []
+
+    dt_committed: Signal[Any] = Signal("2026-01-01T09:30")
+    dt_committed_field = use_field(dt_committed)
+    dt_applied: list[Any] = []
+    dt_controller = ui_headless.ParameterFormController({"at": dt_committed_field}, on_apply=dt_applied.append)
+    dt_draft = cast("Any", dt_controller.drafts["at"])
+    with TestRenderer.render(_page_for(ui_headless.DateTimeInput, {"field": dt_draft})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "datetime-local")
+        _type_into(node, "99:99")
+        assert dt_draft.invalid.value is True
+        dt_controller.reset()
+        assert dt_draft.invalid.value is False
+        assert dt_draft.errors.value == []
+        assert _dom_value(_input_by_type(body, "datetime-local")) == "2026-01-01T09:30"
+        assert dt_applied == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_raw_and_field_formfield_gating() -> None:
+    cases: list[tuple[Any, str, str, str, str]] = [
+        (ui_headless.TimeInput, "time", "09:30", "25:00", "09:45"),
+        (ui_headless.DateTimeInput, "datetime-local", "2026-01-01T09:30", "2026-02-30T10:00", "2026-01-01T09:45"),
+    ]
+    for component, input_type, initial, invalid_text, valid_text in cases:
+        raw_signal: Signal[Any] = Signal(initial)
+        with TestRenderer.render(_page_for(component, {"value": raw_signal})) as result:
+            body = result.body_node
+            assert body is not None
+            node = _input_by_type(body, input_type)
+            assert node.getAttribute("data-state") != "invalid"
+            _type_into(node, invalid_text)
+            assert raw_signal.value == initial
+            assert node.getAttribute("data-state") == "invalid"
+            _type_into(node, valid_text)
+            assert raw_signal.value == valid_text
+            assert node.getAttribute("data-state") != "invalid"
+
+        field = use_field(cast("Any", Signal(initial)))
+
+        @define_component(custom_element_name=_next_name("acc-uiedit-temporal-field"))
+        def FieldPage(_context: ComponentContext[None], _c: Any = component, _f: Any = field) -> Any:
+            return ui.FormField(
+                {"field": _f, "label": "Value"},
+                slots={"default": lambda: _c({"field": _f})},
+            )
+
+        with TestRenderer.render(FieldPage) as result:
+            body = result.body_node
+            assert body is not None
+            node = _input_by_type(body, input_type)
+            assert node.getAttribute("data-state") != "invalid"
+            assert node.getAttribute("aria-invalid") is None
+            _type_into(node, invalid_text)
+            assert field.value.value == initial
+            assert node.getAttribute("data-state") != "invalid"
+            assert node.getAttribute("aria-invalid") is None
+            _dispatch(node, "blur")
+            assert field.touched.value is True
+            assert node.getAttribute("data-state") == "invalid"
+            assert node.getAttribute("aria-invalid") == "true"
+            assert node.getAttribute("aria-describedby") == _error_region_id(body)
+            _type_into(node, valid_text)
+            assert field.value.value == valid_text
+            assert field.invalid.value is False
+            assert node.getAttribute("data-state") != "invalid"
+            assert node.getAttribute("aria-invalid") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_dual_binding_bare_on_change_non_writable_and_value_none() -> None:
+    time_field = use_field(cast("Any", Signal("09:30")))
+    dt_field = use_field(cast("Any", Signal("2026-01-01T09:30")))
+    for editor in (ui_headless.TimeInput, ui.TimeInput, ui_components.TimeInput):
+        _assert_render_raises(editor, {"field": time_field, "value": None}, WebComPyException)
+        _assert_render_raises(editor, {"field": time_field, "value": "09:30"}, WebComPyException)
+        _assert_render_raises(editor, {"on_change": lambda _v: None}, WebComPyException)
+    for editor in (ui_headless.DateTimeInput, ui.DateTimeInput, ui_components.DateTimeInput):
+        _assert_render_raises(editor, {"field": dt_field, "value": None}, WebComPyException)
+        _assert_render_raises(editor, {"field": dt_field, "value": "2026-01-01T09:30"}, WebComPyException)
+        _assert_render_raises(editor, {"on_change": lambda _v: None}, WebComPyException)
+
+    time_backing: Signal[Any] = Signal("09:30")
+    time_computed = Computed(lambda: time_backing.value)
+    dt_backing: Signal[Any] = Signal("2026-01-01T09:30")
+    dt_computed = Computed(lambda: dt_backing.value)
+    _assert_render_raises(ui_headless.TimeInput, {"value": time_computed}, WebComPyException)
+    _assert_render_raises(ui.TimeInput, {"value": time_computed}, WebComPyException)
+    _assert_render_raises(ui_headless.DateTimeInput, {"value": dt_computed}, WebComPyException)
+    _assert_render_raises(ui.DateTimeInput, {"value": dt_computed}, WebComPyException)
+
+    for editor in (ui_headless.TimeInput, ui.TimeInput):
+        time_none: Signal[Any] = Signal(None)
+        time_changes: list[Any] = []
+        with TestRenderer.render(_page_for(editor, {"value": time_none, "on_change": time_changes.append})) as result:
+            body = result.body_node
+            assert body is not None
+            node = _input_by_type(body, "time")
+            _type_into(node, "09:30")
+            assert time_none.value == "09:30"
+            assert time_changes == ["09:30"]
+
+    for editor in (ui_headless.DateTimeInput, ui.DateTimeInput):
+        dt_none: Signal[Any] = Signal(None)
+        dt_changes: list[Any] = []
+        with TestRenderer.render(_page_for(editor, {"value": dt_none, "on_change": dt_changes.append})) as result:
+            body = result.body_node
+            assert body is not None
+            node = _input_by_type(body, "datetime-local")
+            _type_into(node, "2026-01-01T09:30")
+            assert dt_none.value == "2026-01-01T09:30"
+            assert dt_changes == ["2026-01-01T09:30"]
+
+    static_changes: list[Any] = []
+    with TestRenderer.render(
+        _page_for(ui_headless.TimeInput, {"value": None, "on_change": static_changes.append})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        _type_into(_input_by_type(body, "time"), "10:00")
+        assert static_changes == ["10:00"]
+
+
+@pytest.mark.spec("TEST-UIEDIT-004")
+def test_time_and_date_time_unmount_via_switch_detaches_observers() -> None:
+    time_signal: Signal[Any] = Signal("09:30")
+    time_show: Signal[bool] = Signal(True)
+    time_holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-time-switch"))
+    def TimePage(_context: ComponentContext[None]) -> Any:
+        time_holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {"case": time_show, "generator": lambda: ui_headless.TimeInput({"value": time_signal})},
+            default=lambda: div(),
+        )
+
+    with _captured_render(TimePage) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _input_by_type(body, "time") is not None
+        time_show.value = False
+        _flush(time_holder, result)
+        assert _by_tag(body, "input") == []
+        errors.clear()
+        time_signal.value = cast("Any", 123)
+        _flush(time_holder, result)
+        assert [e for e in errors if isinstance(e, TypeError)] == []
+        assert time_signal.value == 123
+
+    dt_signal: Signal[Any] = Signal("2026-01-01T09:30")
+    dt_show: Signal[bool] = Signal(True)
+    dt_holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-dt-switch"))
+    def DtPage(_context: ComponentContext[None]) -> Any:
+        dt_holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {"case": dt_show, "generator": lambda: ui_headless.DateTimeInput({"value": dt_signal})},
+            default=lambda: div(),
+        )
+
+    with _captured_render(DtPage) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _input_by_type(body, "datetime-local") is not None
+        dt_show.value = False
+        _flush(dt_holder, result)
+        assert _by_tag(body, "input") == []
+        errors.clear()
+        dt_signal.value = cast("Any", 123)
+        _flush(dt_holder, result)
+        assert [e for e in errors if isinstance(e, TypeError)] == []
+        assert dt_signal.value == 123
+
+    committed_signal: Signal[Any] = Signal("09:30")
+    committed_field = use_field(committed_signal)
+    applied: list[Any] = []
+    controller = ui_headless.ParameterFormController({"at": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["at"])
+    field_show: Signal[bool] = Signal(True)
+    field_holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-time-field-switch"))
+    def FieldPage(_context: ComponentContext[None]) -> Any:
+        field_holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {"case": field_show, "generator": lambda: ui_headless.TimeInput({"field": draft})},
+            default=lambda: div(),
+        )
+
+    with _captured_render(FieldPage) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        node = _input_by_type(body, "time")
+        _type_into(node, "99:99")
+        assert draft.invalid.value is True
+        field_show.value = False
+        _flush(field_holder, result)
+        assert _by_tag(body, "input") == []
+        errors.clear()
+        committed_signal.value = cast("Any", 123)
+        controller.reset()
+        _flush(field_holder, result)
+        assert [e for e in errors if isinstance(e, TypeError)] == []
+        assert draft.invalid.value is False

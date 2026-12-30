@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._data_table import ColumnConfig, DataTable, DataTableProps
     from webcompy.ui.components._date_input import DateInput, DateInputProps
     from webcompy.ui.components._date_range_input import DateRangeInput, DateRangeInputProps
+    from webcompy.ui.components._date_time_input import DateTimeInput, DateTimeInputProps
     from webcompy.ui.components._divider import Divider
     from webcompy.ui.components._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.components._drawer import Drawer
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
         ParameterFormController,
         ParameterFormProps,
     )
+    from webcompy.ui.components._pills import PillOption, Pills, PillsProps
     from webcompy.ui.components._popover import Popover, PopoverProps
     from webcompy.ui.components._progress import Progress
     from webcompy.ui.components._radio import Radio, RadioGroup
@@ -83,6 +85,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._text import Text
     from webcompy.ui.components._textarea import Textarea
     from webcompy.ui.components._theme_switch import ThemeSwitch
+    from webcompy.ui.components._time_input import TimeInput, TimeInputProps
     from webcompy.ui.components._toast import ToastHost
     from webcompy.ui.components._tooltip import Tooltip, TooltipProps
     from webcompy.ui.components._tree_view import TreeNode, TreeView, TreeViewProps
@@ -137,6 +140,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "DateInputProps": ("._date_input", "DateInputProps"),
     "DateRangeInput": ("._date_range_input", "DateRangeInput"),
     "DateRangeInputProps": ("._date_range_input", "DateRangeInputProps"),
+    "DateTimeInput": ("._date_time_input", "DateTimeInput"),
+    "DateTimeInputProps": ("._date_time_input", "DateTimeInputProps"),
     "Divider": ("._divider", "Divider"),
     "DownloadButton": ("._download_button", "DownloadButton"),
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
@@ -178,6 +183,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
+    "PillOption": ("._pills", "PillOption"),
+    "Pills": ("._pills", "Pills"),
+    "PillsProps": ("._pills", "PillsProps"),
     "Popover": ("._popover", "Popover"),
     "PopoverProps": ("._popover", "PopoverProps"),
     "Progress": ("._progress", "Progress"),
@@ -212,6 +220,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Text": ("._text", "Text"),
     "Textarea": ("._textarea", "Textarea"),
     "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
+    "TimeInput": ("._time_input", "TimeInput"),
+    "TimeInputProps": ("._time_input", "TimeInputProps"),
     "ToastHost": ("._toast", "ToastHost"),
     "Tooltip": ("._tooltip", "Tooltip"),
     "TooltipProps": ("._tooltip", "TooltipProps"),
@@ -287,6 +297,8 @@ __all__ = [
     "DateInputProps",
     "DateRangeInput",
     "DateRangeInputProps",
+    "DateTimeInput",
+    "DateTimeInputProps",
     "Divider",
     "DownloadButton",
     "DownloadButtonProps",
@@ -327,6 +339,9 @@ __all__ = [
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "PillOption",
+    "Pills",
+    "PillsProps",
     "Popover",
     "PopoverProps",
     "Progress",
@@ -361,6 +376,8 @@ __all__ = [
     "Text",
     "Textarea",
     "ThemeSwitch",
+    "TimeInput",
+    "TimeInputProps",
     "ToastHost",
     "Tooltip",
     "TooltipProps",
