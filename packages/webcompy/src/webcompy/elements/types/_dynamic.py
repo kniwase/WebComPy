@@ -17,7 +17,7 @@ from webcompy.elements.types._base import (
     _normalize_hydration_text_runs,
     _safe_component_id,
 )
-from webcompy.elements.types._element import ElementBase
+from webcompy.elements.types._element import ElementBase, _resolve_namespace
 from webcompy.elements.types._static import has_unmaterialized_static_children
 from webcompy.elements.types._text import TextElement
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
@@ -249,13 +249,31 @@ class DynamicElement(ElementWithChildren):
     def _on_set_parent(self): ...
 
 
-def _is_patchable(old: ElementAbstract, new: ElementAbstract) -> bool:
+def _is_patchable(
+    old: ElementAbstract,
+    new: ElementAbstract,
+    *,
+    new_parent: ElementWithChildren | None = None,
+) -> bool:
     if isinstance(old, TextElement) and isinstance(new, TextElement):
         return True
     if isinstance(old, DynamicElement) or isinstance(new, DynamicElement):
         return False
     if isinstance(old, ElementBase) and isinstance(new, ElementBase):
-        if old._tag_name != new._tag_name:
+        old_ns, old_canonical = _resolve_namespace(old)
+        if new_parent is not None:
+            new_ns, new_canonical = _resolve_namespace(new, parent_override=new_parent)
+        elif getattr(new, "_parent", None) is not None:
+            new_ns, new_canonical = _resolve_namespace(new)
+        else:
+            old_parent = getattr(old, "_parent", None)
+            if old_parent is not None:
+                new_ns, new_canonical = _resolve_namespace(new, parent_override=old_parent)
+            else:
+                new_ns, new_canonical = _resolve_namespace(new)
+        if old_ns != new_ns:
+            return False
+        if old_canonical != new_canonical:
             return False
         old_static = old._static_children
         new_static = new._static_children

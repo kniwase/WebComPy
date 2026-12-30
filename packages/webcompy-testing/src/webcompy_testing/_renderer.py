@@ -429,8 +429,7 @@ class TestRenderer:
 
 
 def _dfs_first(node: VirtualDOMNode, tag: str) -> VirtualDOMNode | None:
-    tag_upper = tag.upper()
-    if node.nodeName == tag_upper:
+    if node.nodeName.lower() == tag.lower():
         return node
     for i in range(node.childNodes.length):
         child = node.childNodes[i]
@@ -443,8 +442,7 @@ def _dfs_first(node: VirtualDOMNode, tag: str) -> VirtualDOMNode | None:
 
 def _dfs_all(node: VirtualDOMNode, tag: str) -> list[VirtualDOMNode]:
     results: list[VirtualDOMNode] = []
-    tag_upper = tag.upper()
-    if node.nodeName == tag_upper:
+    if node.nodeName.lower() == tag.lower():
         results.append(node)
     for i in range(node.childNodes.length):
         child = node.childNodes[i]

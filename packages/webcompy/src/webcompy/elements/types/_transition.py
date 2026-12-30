@@ -279,7 +279,7 @@ class TransitionElement(DynamicElement):
                 return
 
             if self._sequence == "leave":
-                if current is not None and _is_patchable(current, desired):
+                if current is not None and _is_patchable(current, desired, new_parent=self._parent):
                     self._replace_pending_child(desired)
                     return
                 self._finalize_leave_now()
@@ -288,7 +288,7 @@ class TransitionElement(DynamicElement):
                 self._cancel_sequence_handles()
                 current = self._children[0] if self._children else None
 
-            if current is not None and _is_patchable(current, desired):
+            if current is not None and _is_patchable(current, desired, new_parent=self._parent):
                 if current is desired:
                     return
                 self._discard_pending_child_if_not(desired)

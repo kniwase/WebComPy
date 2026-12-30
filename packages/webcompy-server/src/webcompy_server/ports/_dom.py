@@ -8,7 +8,7 @@ from typing import Any
 
 from webcompy.ports._dom import BoundingClientRect, DOMEvent, DOMNode, DOMPort
 from webcompy_server.ports._selector import parse_selector, resolve_parsed
-from webcompy_server.ports._virtual_dom import VirtualDOMEvent, VirtualDOMNode
+from webcompy_server.ports._virtual_dom import _HTML_NAMESPACE, VirtualDOMEvent, VirtualDOMNode
 
 _VOID_ELEMENTS = frozenset(
     {
@@ -78,6 +78,19 @@ class ServerDOMPort(DOMPort):
 
         """
         return VirtualDOMNode(tag)
+
+    def create_element_ns(self, namespace: str, tag: str) -> DOMNode:
+        """Create an element node in the given namespace.
+
+        Args:
+            namespace: Namespace URI for the new element.
+            tag: Tag name for the new element.
+
+        Returns:
+            New virtual element node in the given namespace.
+
+        """
+        return VirtualDOMNode(tag, namespace_uri=namespace)
 
     def create_text_node(self, text: str) -> DOMNode:
         """Create a text node.
@@ -370,21 +383,26 @@ def _serialize_node(node: DOMNode) -> str:
     if node.nodeType == 3:
         text = node.textContent or ""
         parent = node.parentNode
-        if parent is not None and parent.nodeName.lower() in _RAW_CONTENT_ELEMENTS:
+        if (
+            parent is not None
+            and getattr(parent, "namespaceURI", _HTML_NAMESPACE) == _HTML_NAMESPACE
+            and parent.nodeName.lower() in _RAW_CONTENT_ELEMENTS
+        ):
             return text
         return html_module.escape(text)
-    tag_lower = node.nodeName.lower()
+    is_html = getattr(node, "namespaceURI", _HTML_NAMESPACE) == _HTML_NAMESPACE
+    tag = node.nodeName.lower() if is_html else node.nodeName
     attrs_str = _serialize_attrs(node)
-    if tag_lower in _VOID_ELEMENTS:
-        return f"<{tag_lower}{attrs_str}>"
+    if is_html and tag in _VOID_ELEMENTS:
+        return f"<{tag}{attrs_str}>"
     inner_html = getattr(node, "innerHTML", None)
     if inner_html is not None:
-        return f"<{tag_lower}{attrs_str}>{inner_html}</{tag_lower}>"
+        return f"<{tag}{attrs_str}>{inner_html}</{tag}>"
     lazy_inner_html = getattr(node, "_lazy_inner_html", None)
     if lazy_inner_html is not None:
-        return f"<{tag_lower}{attrs_str}>{lazy_inner_html}</{tag_lower}>"
+        return f"<{tag}{attrs_str}>{lazy_inner_html}</{tag}>"
     children_html = "".join(_serialize_node(node.childNodes[i]) for i in range(node.childNodes.length))
-    return f"<{tag_lower}{attrs_str}>{children_html}</{tag_lower}>"
+    return f"<{tag}{attrs_str}>{children_html}</{tag}>"
 
 
 def _serialize_attrs(node: DOMNode) -> str:

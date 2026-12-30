@@ -9,6 +9,8 @@ from typing import Any
 
 from webcompy.ports._dom import DOMEvent, DOMNode, DOMNodeList
 
+_HTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
+
 _LAZY_VOID_ELEMENTS = frozenset(
     {
         "area",
@@ -194,14 +196,20 @@ class VirtualDOMNode:
         tag_name: Tag name or ``#text``/``#comment`` marker.
         node_type: DOM node type.
         text_content: Initial text content for text/comment nodes.
+        namespace_uri: Namespace URI for element nodes; defaults to the
+            HTML namespace, empty values normalize to ``None``, and
+            text/comment nodes always use ``None``.
 
     Attributes:
         __webcompy_node__: Marker flag identifying framework-created
             nodes; always ``True`` on virtual nodes.
         __webcompy_prerendered_node__: Marker flag for nodes adopted from
             pre-rendered markup; always ``False`` on virtual nodes.
-        nodeName: Uppercased tag name, or ``#text``/``#comment`` for
-            text and comment nodes.
+        nodeName: Uppercased tag name for HTML-namespace elements,
+            exact-case tag name for other namespaces, or
+            ``#text``/``#comment`` for text and comment nodes.
+        namespaceURI: Namespace URI of this node, or ``None`` for
+            text/comment nodes and empty-namespace elements.
         nodeType: DOM node type number.
         textContent: Concatenated descendant text content; assignment
             replaces all children of an element node.
@@ -217,10 +225,12 @@ class VirtualDOMNode:
         *,
         node_type: int = 1,
         text_content: str | None = None,
+        namespace_uri: str | None = _HTML_NAMESPACE,
     ) -> None:
         self._tag_name: str = tag_name
         self._node_type: int = node_type
         self._text_content: str | None = text_content
+        self._namespace_uri: str | None = (namespace_uri or None) if node_type == 1 else None
         self._attributes: dict[str, str | None] = {}
         self._children: list[DOMNode] = []
         self._event_listeners: list[tuple[str, Callable[..., Any]]] = []
@@ -259,17 +269,24 @@ class VirtualDOMNode:
 
     @property
     def nodeName(self) -> str:
-        """Return the node name."""
+        """Return the node name, preserving exact case outside the HTML namespace."""
         if self._node_type == 3:
             return "#text"
         if self._node_type == 8:
             return "#comment"
-        return self._tag_name.upper()
+        if self._namespace_uri == _HTML_NAMESPACE:
+            return self._tag_name.upper()
+        return self._tag_name
 
     @property
     def nodeType(self) -> int:
         """Return the DOM node type."""
         return self._node_type
+
+    @property
+    def namespaceURI(self) -> str | None:
+        """Return the namespace URI of this node."""
+        return self._namespace_uri
 
     @property
     def textContent(self) -> str | None:
@@ -559,6 +576,7 @@ class VirtualDOMNode:
         if name.startswith("_") or name in {
             "nodeName",
             "nodeType",
+            "namespaceURI",
             "textContent",
             "childNodes",
             "firstChild",

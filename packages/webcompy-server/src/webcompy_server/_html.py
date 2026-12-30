@@ -80,7 +80,7 @@ class _HtmlElement(Element):
         *children: ElementChildren,
     ) -> None:
         super().__init__(
-            tag_name,  # type: ignore
+            tag_name,
             attrs,  # type: ignore
             {},
             None,

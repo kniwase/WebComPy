@@ -9,8 +9,11 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._accordion import Accordion
     from webcompy.ui.headless._alert import Alert
     from webcompy.ui.headless._app_shell import AppShell
+    from webcompy.ui.headless._area_chart import AreaChart, AreaChartProps
+    from webcompy.ui.headless._audio_player import AudioPlayer, AudioPlayerProps
     from webcompy.ui.headless._avatar import Avatar
     from webcompy.ui.headless._badge import Badge
+    from webcompy.ui.headless._bar_chart import BarChart, BarChartProps
     from webcompy.ui.headless._breadcrumb import Breadcrumb, BreadcrumbItem, BreadcrumbProps
     from webcompy.ui.headless._button import Button
     from webcompy.ui.headless._button_group import ButtonGroup
@@ -46,6 +49,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._json_viewer import JsonViewer, JsonViewerProps
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
+    from webcompy.ui.headless._line_chart import LineChart, LineChartProps
     from webcompy.ui.headless._markdown import Markdown, MarkdownProps
     from webcompy.ui.headless._math import Math, MathProps
     from webcompy.ui.headless._modal import Modal
@@ -56,6 +60,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._progress import Progress
     from webcompy.ui.headless._radio import Radio, RadioGroup
     from webcompy.ui.headless._range_slider import RangeSlider, RangeSliderProps
+    from webcompy.ui.headless._scatter_chart import ScatterChart, ScatterChartProps
     from webcompy.ui.headless._segmented_control import SegmentedControl, SegmentedControlProps
     from webcompy.ui.headless._select import Select
     from webcompy.ui.headless._select_slider import SelectSlider, SelectSliderProps
@@ -76,14 +81,21 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._toast import ToastHost
     from webcompy.ui.headless._tooltip import Tooltip, TooltipProps
     from webcompy.ui.headless._tree_view import TreeNode, TreeView, TreeViewProps
+    from webcompy.ui.headless._video_player import MediaTrack, VideoPlayer, VideoPlayerProps
     from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
     "Alert": ("._alert", "Alert"),
     "AppShell": ("._app_shell", "AppShell"),
+    "AreaChart": ("._area_chart", "AreaChart"),
+    "AreaChartProps": ("._area_chart", "AreaChartProps"),
+    "AudioPlayer": ("._audio_player", "AudioPlayer"),
+    "AudioPlayerProps": ("._audio_player", "AudioPlayerProps"),
     "Avatar": ("._avatar", "Avatar"),
     "Badge": ("._badge", "Badge"),
+    "BarChart": ("._bar_chart", "BarChart"),
+    "BarChartProps": ("._bar_chart", "BarChartProps"),
     "Breadcrumb": ("._breadcrumb", "Breadcrumb"),
     "BreadcrumbItem": ("._breadcrumb", "BreadcrumbItem"),
     "BreadcrumbProps": ("._breadcrumb", "BreadcrumbProps"),
@@ -141,12 +153,15 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Kbd": ("._kbd", "Kbd"),
     "KeyValue": ("._key_value", "KeyValue"),
     "KeyValueProps": ("._key_value", "KeyValueProps"),
+    "LineChart": ("._line_chart", "LineChart"),
+    "LineChartProps": ("._line_chart", "LineChartProps"),
     "Markdown": ("._markdown", "Markdown"),
     "MarkdownProps": ("._markdown", "MarkdownProps"),
     "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
     "Math": ("._math", "Math"),
     "MathProps": ("._math", "MathProps"),
     "MathRenderer": ("..math", "MathRenderer"),
+    "MediaTrack": ("._video_player", "MediaTrack"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -162,6 +177,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "RadioGroup": ("._radio", "RadioGroup"),
     "RangeSlider": ("._range_slider", "RangeSlider"),
     "RangeSliderProps": ("._range_slider", "RangeSliderProps"),
+    "ScatterChart": ("._scatter_chart", "ScatterChart"),
+    "ScatterChartProps": ("._scatter_chart", "ScatterChartProps"),
     "SegmentedControl": ("._segmented_control", "SegmentedControl"),
     "SegmentedControlProps": ("._segmented_control", "SegmentedControlProps"),
     "Select": ("._select", "Select"),
@@ -193,6 +210,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "TreeNode": ("._tree_view", "TreeNode"),
     "TreeView": ("._tree_view", "TreeView"),
     "TreeViewProps": ("._tree_view", "TreeViewProps"),
+    "VideoPlayer": ("._video_player", "VideoPlayer"),
+    "VideoPlayerProps": ("._video_player", "VideoPlayerProps"),
 }
 
 
@@ -216,8 +235,14 @@ __all__ = [
     "Accordion",
     "Alert",
     "AppShell",
+    "AreaChart",
+    "AreaChartProps",
+    "AudioPlayer",
+    "AudioPlayerProps",
     "Avatar",
     "Badge",
+    "BarChart",
+    "BarChartProps",
     "Breadcrumb",
     "BreadcrumbItem",
     "BreadcrumbProps",
@@ -275,11 +300,14 @@ __all__ = [
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "LineChart",
+    "LineChartProps",
     "Markdown",
     "MarkdownProps",
     "Math",
     "MathProps",
     "MathRenderer",
+    "MediaTrack",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -295,6 +323,8 @@ __all__ = [
     "RadioGroup",
     "RangeSlider",
     "RangeSliderProps",
+    "ScatterChart",
+    "ScatterChartProps",
     "SegmentedControl",
     "SegmentedControlProps",
     "Select",
@@ -326,4 +356,6 @@ __all__ = [
     "TreeNode",
     "TreeView",
     "TreeViewProps",
+    "VideoPlayer",
+    "VideoPlayerProps",
 ]

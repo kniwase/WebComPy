@@ -257,6 +257,19 @@ class FakeBrowserDOMPort(ServerDOMPort):
         """
         return FakeDOMNode(tag)
 
+    def create_element_ns(self, namespace: str, tag: str) -> FakeDOMNode:
+        """Create an element node in the given namespace.
+
+        Args:
+            namespace: Namespace URI for the new element.
+            tag: Tag name for the new element.
+
+        Returns:
+            A new ``FakeDOMNode`` with the given tag and namespace.
+
+        """
+        return FakeDOMNode(tag, namespace_uri=namespace)
+
     def create_text_node(self, text: str) -> FakeDOMNode:
         """Create a text node.
 
@@ -440,7 +453,7 @@ class FakeBrowserDOMPort(ServerDOMPort):
 
 
 def _find_by_tag(node: FakeDOMNode, tag: str) -> FakeDOMNode | None:
-    if node.nodeName == tag.upper():
+    if node.nodeName.lower() == tag.lower():
         return node
     for i in range(node.childNodes.length):
         child = node.childNodes[i]
@@ -477,7 +490,7 @@ def _find_by_tag_attr_present(node: FakeDOMNode, tag: str, attr_name: str) -> Fa
 
 
 def _find_by_tag_attr(node: FakeDOMNode, tag: str, attr_name: str, attr_value: str) -> FakeDOMNode | None:
-    if node.nodeName == tag.upper() and node.getAttribute(attr_name) == attr_value:
+    if node.nodeName.lower() == tag.lower() and node.getAttribute(attr_name) == attr_value:
         return node
     for i in range(node.childNodes.length):
         child = node.childNodes[i]

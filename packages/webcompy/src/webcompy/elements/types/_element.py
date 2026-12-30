@@ -16,7 +16,7 @@ from webcompy.elements.typealias._element_property import (
     EventHandler,
 )
 from webcompy.elements.typealias._html_tag_names import HtmlTags
-from webcompy.elements.types._abstract import _is_unclaimed_prerendered
+from webcompy.elements.types._abstract import ElementAbstract, _is_unclaimed_prerendered
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.ports._keys import DOM_PORT_KEY, FFI_PORT_KEY
@@ -45,6 +45,84 @@ def _generate_event_handler(_event_handler: EventHandler, element: ElementBase) 
                 _route_error(err)
 
     return inject(FFI_PORT_KEY).create_proxy(event_handler)
+
+
+_HTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
+_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
+
+
+def _is_component_node(node: Any) -> bool:
+    return any(
+        cls.__name__ == "Component" and cls.__module__ == "webcompy.components._component" for cls in type(node).__mro__
+    )
+
+
+def _is_teleport_node(node: Any) -> bool:
+    return any(
+        cls.__name__ == "TeleportElement" and cls.__module__ == "webcompy.elements.types._teleport"
+        for cls in type(node).__mro__
+    )
+
+
+def _resolve_namespace(element: Any, *, parent_override: Any = None) -> tuple[str, str]:
+    element_tag = getattr(element, "_tag_name", None)
+    if _is_component_node(element):
+        return (_HTML_NAMESPACE, element_tag.lower() if isinstance(element_tag, str) else "")
+    if not isinstance(element_tag, str):
+        return (_HTML_NAMESPACE, str(element_tag or ""))
+    chain: list[Any] = [element]
+    visited: set[int] = {id(element)}
+    current: Any = element
+    while True:
+        if current is element and parent_override is not None:
+            parent = parent_override
+        else:
+            parent = getattr(current, "_parent", None)
+        if parent is None or not isinstance(parent, ElementAbstract):
+            break
+        parent_id = id(parent)
+        if parent_id in visited:
+            break
+        visited.add(parent_id)
+        if _is_component_node(parent):
+            break
+        if _is_teleport_node(parent) and not getattr(parent, "_inline", False):
+            break
+        chain.append(parent)
+        current = parent
+    active_ns = _HTML_NAMESPACE
+    node_ns = _HTML_NAMESPACE
+    canonical = element_tag.lower()
+    for node in reversed(chain):
+        tag = getattr(node, "_tag_name", None)
+        if not isinstance(tag, str):
+            continue
+        tag_lower = tag.lower()
+        if active_ns == _HTML_NAMESPACE:
+            if tag_lower == "svg":
+                node_ns = _SVG_NAMESPACE
+                canonical = "svg"
+                active_ns = _SVG_NAMESPACE
+            elif tag_lower == "math":
+                node_ns = _MATHML_NAMESPACE
+                canonical = "math"
+                active_ns = _MATHML_NAMESPACE
+            else:
+                node_ns = _HTML_NAMESPACE
+                canonical = tag_lower
+        elif active_ns == _SVG_NAMESPACE:
+            if tag_lower == "foreignobject":
+                node_ns = _SVG_NAMESPACE
+                canonical = "foreignObject"
+                active_ns = _HTML_NAMESPACE
+            else:
+                node_ns = _SVG_NAMESPACE
+                canonical = tag
+        else:
+            node_ns = _MATHML_NAMESPACE
+            canonical = tag
+    return (node_ns, canonical)
 
 
 _WEBCOMPY_INTERNAL_ATTRS = frozenset({"id", "webcompy-component", "data-wc-id"})
@@ -140,8 +218,17 @@ class ElementBase(ElementWithChildren):
                 node.removeAttribute(name)
         self._bind_node_interactions(node)
 
+    def _get_node_identity(self) -> str:
+        return _resolve_namespace(self)[1]
+
     def _node_matches_existing(self, existing: DOMNode) -> bool:
-        return existing.nodeName.lower() == self._tag_name
+        ns, canonical = _resolve_namespace(self)
+        existing_ns = getattr(existing, "namespaceURI", _HTML_NAMESPACE)
+        if existing_ns != ns:
+            return False
+        if ns == _HTML_NAMESPACE:
+            return existing.nodeName.lower() == canonical
+        return existing.nodeName == canonical
 
     def _preserves_all_node_attributes(self) -> bool:
         return False
@@ -149,7 +236,7 @@ class ElementBase(ElementWithChildren):
     def _init_node(self) -> DOMNode:
         existing_node = self._get_existing_node()
         if existing_node:
-            if _is_unclaimed_prerendered(existing_node) and existing_node.nodeName.lower() == self._tag_name:
+            if _is_unclaimed_prerendered(existing_node) and self._node_matches_existing(existing_node):
                 self._adopt_node(existing_node)
                 return existing_node
             # preserve framework-managed sibling nodes at this index
@@ -166,7 +253,7 @@ class ElementBase(ElementWithChildren):
 
                     record_mismatch(
                         "tag",
-                        self._tag_name,
+                        self._get_node_identity(),
                         getattr(existing_node, "nodeName", None),
                         self._get_belonging_component(),
                     )
@@ -178,18 +265,20 @@ class ElementBase(ElementWithChildren):
 
     def _build_new_or_static_node(self) -> DOMNode:
         if self._static_children is not None:
-            processed_attrs = self._get_processed_attrs()
-            belonging = "" if "webcompy-component" in self._attrs else (self._get_belonging_component() or "")
-            static_node = inject(DOM_PORT_KEY)._create_static_element(
-                self._tag_name,
-                processed_attrs,
-                static_spec=self._static_children,
-                belonging_component=belonging,
-            )
-            if static_node is not None:
-                self._static_dom_populated = True
-                self._init_static_new_node(static_node)
-                return static_node
+            ns, canonical = _resolve_namespace(self)
+            if ns == _HTML_NAMESPACE:
+                processed_attrs = self._get_processed_attrs()
+                belonging = "" if "webcompy-component" in self._attrs else (self._get_belonging_component() or "")
+                static_node = inject(DOM_PORT_KEY)._create_static_element(
+                    canonical,
+                    processed_attrs,
+                    static_spec=self._static_children,
+                    belonging_component=belonging,
+                )
+                if static_node is not None:
+                    self._static_dom_populated = True
+                    self._init_static_new_node(static_node)
+                    return static_node
             self._materialize_static_children()
         node = self._create_node()
         self._created_fresh_empty_node = True
@@ -197,7 +286,10 @@ class ElementBase(ElementWithChildren):
         return node
 
     def _create_node(self) -> DOMNode:
-        return inject(DOM_PORT_KEY).create_element(self._tag_name)
+        ns, canonical = _resolve_namespace(self)
+        if ns == _HTML_NAMESPACE:
+            return inject(DOM_PORT_KEY).create_element(canonical)
+        return inject(DOM_PORT_KEY).create_element_ns(ns, canonical)
 
     def _bind_node_interactions(self, node: DOMNode) -> None:
         self._ensure_reactive_attrs()
@@ -304,7 +396,7 @@ class Element(ElementBase):
     up two-way form control binding.
 
     Args:
-        tag_name: HTML tag name rendered by this element.
+        tag_name: HTML, SVG, or MathML tag name rendered by this element.
         attrs: Attribute name-to-value mapping; values may be reactive.
         events: Event name-to-handler mapping.
         ref: Reference receiving the created DOM node.
@@ -323,7 +415,7 @@ class Element(ElementBase):
 
     def __init__(
         self,
-        tag_name: HtmlTags,
+        tag_name: HtmlTags | str,
         attrs: dict[str, AttrValue] | None = None,
         events: dict[str, EventHandler] | None = None,
         ref: DomNodeRef | None = None,
@@ -335,7 +427,7 @@ class Element(ElementBase):
         _defer_bind_computed: bool = False,
         _key: str | int | None = None,
     ) -> None:
-        self._tag_name = cast("HtmlTags", tag_name.lower())
+        self._tag_name = cast("HtmlTags", tag_name)
         attrs = attrs if attrs else dict()
         events = events if events else dict()
         children = list(children) if children else list()
@@ -349,7 +441,7 @@ class Element(ElementBase):
         self._pending_css_refs: tuple[Any, ...] = ()
         if ":bind" in attrs:
             self._bind_property_attrs, self._bind_property_callbacks = expand_bind_attr(
-                self._tag_name,
+                self._tag_name.lower(),
                 attrs,
                 events,
                 children,
@@ -408,7 +500,7 @@ class Element(ElementBase):
     @classmethod
     def _with_static_children(
         cls,
-        tag_name: HtmlTags,
+        tag_name: HtmlTags | str,
         attrs: dict[str, AttrValue] | None,
         events: dict[str, EventHandler] | None,
         ref: DomNodeRef | None,
@@ -417,7 +509,7 @@ class Element(ElementBase):
         preserve_children: bool = False,
     ) -> Element:
         inst = cls.__new__(cls)
-        inst._tag_name = cast("HtmlTags", tag_name.lower())
+        inst._tag_name = cast("HtmlTags", tag_name)
         inst._bind_property_attrs = set()
         inst._bind_property_callbacks = []
         inst._attrs = attrs if attrs else {}
