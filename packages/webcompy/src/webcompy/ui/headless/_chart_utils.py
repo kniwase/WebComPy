@@ -1015,14 +1015,18 @@ def build_chart(
             last_qr_state[0] = state_key
             if deferred:
                 _clear_tooltip()
+                _destroy_marker_computeds()
                 return
             try:
                 normalized = _normalize_rows(raw_data)
             except TypeError:
                 _clear_tooltip()
+                _destroy_marker_computeds()
                 internal_rows.value = []
                 raise
             _clear_tooltip()
+            if not normalized:
+                _destroy_marker_computeds()
             internal_rows.value = normalized
 
         if _qr_deferred():
@@ -1041,9 +1045,12 @@ def build_chart(
                 normalized = _normalize_rows(data_raw.value)
             except TypeError:
                 _clear_tooltip()
+                _destroy_marker_computeds()
                 internal_rows.value = []
                 raise
             _clear_tooltip()
+            if not normalized:
+                _destroy_marker_computeds()
             internal_rows.value = normalized
 
         internal_rows.value = _normalize_rows(data_raw.value)
