@@ -103,6 +103,34 @@ Composes the headless `Badge` with the default `webcompy-badge` class plus a `we
 
 **Returns:** The rendered themed badge element.
 
+### components.Breadcrumb
+
+```python
+def Breadcrumb(context: ComponentContext[ThemedBreadcrumbProps]) -> Any
+```
+
+Key: `webcompy.ui.components._breadcrumb:Breadcrumb` · Exports: `from webcompy.ui import Breadcrumb`, `from webcompy.ui.components import Breadcrumb`
+
+Render a themed semantic trail composing the headless breadcrumb.
+
+Safe links, the final `aria-current` item, and decorative separators follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the breadcrumb props plus the `cls`, `cls_list`, `cls_item`, `cls_link`, `cls_current`, and `cls_separator` props.
+
+**Returns:** The rendered themed breadcrumb element.
+
+### components.BreadcrumbItem
+
+```python
+class BreadcrumbItem(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._breadcrumb:BreadcrumbItem` · Exports: `from webcompy.ui import BreadcrumbItem`, `from webcompy.ui.components import BreadcrumbItem`
+
+One item entry accepted by the themed `Breadcrumb` component.
+
 ### components.Button
 
 ```python
@@ -161,6 +189,60 @@ Composes the headless `Card` with the default `webcompy-card` and region classes
 
 **Returns:** The rendered themed card element.
 
+### components.ChatInput
+
+```python
+def ChatInput(context: ComponentContext[ThemedChatInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._chat_input:ChatInput` · Exports: `from webcompy.ui import ChatInput`, `from webcompy.ui.components import ChatInput`
+
+Render a themed conversational message composer.
+
+Composes the headless `ChatInput` component with token-based default classes. Enter-to-send, IME, auto-grow, and Stop-toggle behavior follows the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat input props plus the `cls`, `cls_textarea`, `cls_actions`, `cls_submit`, and `cls_stop` props.
+
+**Returns:** The rendered themed chat input element.
+
+### components.ChatMessage
+
+```python
+def ChatMessage(context: ComponentContext[ThemedChatMessageProps]) -> Any
+```
+
+Key: `webcompy.ui.components._chat_message:ChatMessage` · Exports: `from webcompy.ui import ChatMessage`, `from webcompy.ui.components import ChatMessage`
+
+Render a themed role-scoped conversational message bubble.
+
+Composes the headless `ChatMessage` component with token-based default classes. When Markdown rendering is requested without slot content, the themed Markdown component renders the content so prose styling applies. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat message props plus the `cls`, `cls_avatar`, `cls_body`, `cls_header`, `cls_content`, `cls_timestamp`, and `cls_streaming` props.
+
+**Returns:** The rendered themed chat message element.
+
+### components.ChatThread
+
+```python
+def ChatThread(context: ComponentContext[ThemedChatThreadProps]) -> Any
+```
+
+Key: `webcompy.ui.components._chat_thread:ChatThread` · Exports: `from webcompy.ui import ChatThread`, `from webcompy.ui.components import ChatThread`
+
+Render a themed scrolling log region holding conversational messages.
+
+Composes the headless `ChatThread` component with token-based default classes and forwards the default slot. Auto-scroll, pin tracking, and teardown follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat thread props plus the `cls`, `cls_list`, and `cls_jump_button` props.
+
+**Returns:** The rendered themed chat thread element.
+
 ### components.Checkbox
 
 ```python
@@ -215,6 +297,24 @@ Composes the headless `Code` with the default `webcompy-code` class. User classe
 
 **Returns:** The rendered themed code element.
 
+### components.CodeInput
+
+```python
+def CodeInput(context: ComponentContext[ThemedCodeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._code_input:CodeInput` · Exports: `from webcompy.ui import CodeInput`, `from webcompy.ui.components import CodeInput`
+
+Render a themed monospace editor composing the headless code input.
+
+Line-number gutter counts, Tab indentation, and Escape focus escape follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the code input props plus the `cls`, `cls_gutter`, `cls_line_number`, `cls_textarea`, and `cls_language` props.
+
+**Returns:** The rendered themed code input element.
+
 ### components.Collapse
 
 ```python
@@ -250,6 +350,34 @@ Composes the headless `ColorInput` with the default `webcompy-color-input` class
 - `context`: Component context carrying the color-input props plus the `cls`, `cls_color`, and `cls_text` props.
 
 **Returns:** The rendered themed color-input element.
+
+### components.Combobox
+
+```python
+def Combobox(context: ComponentContext[ThemedComboboxProps]) -> Any
+```
+
+Key: `webcompy.ui.components._combobox:Combobox` · Exports: `from webcompy.ui import Combobox`, `from webcompy.ui.components import Combobox`
+
+Render a themed combobox composing the headless combobox.
+
+Search filtering, keyboard navigation, overlay anchoring, and chip removal follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the combobox props plus the `cls`, `cls_control`, `cls_input`, `cls_chips`, `cls_chip`, `cls_listbox`, `cls_option`, and `cls_empty` props.
+
+**Returns:** The rendered themed combobox element.
+
+### components.ComboboxOption
+
+```python
+class ComboboxOption(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._combobox:ComboboxOption` · Exports: `from webcompy.ui import ComboboxOption`, `from webcompy.ui.components import ComboboxOption`
+
+Props accepted by one themed `Combobox` option entry.
 
 ### components.Container
 
@@ -859,6 +987,24 @@ Composes the headless `RadioGroup` and supplies token-based default classes for 
 
 **Returns:** The themed fieldset element.
 
+### components.RangeSlider
+
+```python
+def RangeSlider(context: ComponentContext[ThemedRangeSliderProps]) -> Any
+```
+
+Key: `webcompy.ui.components._range_slider:RangeSlider` · Exports: `from webcompy.ui import RangeSlider`, `from webcompy.ui.components import RangeSlider`
+
+Render a themed range slider composing the headless control.
+
+Dual-thumb clamping, accessible bounds, overlap elevation, and readout formatting follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the range slider props plus the `cls`, `cls_track`, `cls_range`, `cls_thumb`, `cls_thumb_low`, `cls_thumb_high`, and `cls_readout` props.
+
+**Returns:** The rendered themed range slider element.
+
 ### components.SegmentedControl
 
 ```python
@@ -1061,6 +1207,34 @@ Composes the headless `StatusBox` with the `webcompy-status-box` class family pl
 
 **Returns:** The rendered themed status box element.
 
+### components.Stepper
+
+```python
+def Stepper(context: ComponentContext[ThemedStepperProps]) -> Any
+```
+
+Key: `webcompy.ui.components._stepper:Stepper` · Exports: `from webcompy.ui import Stepper`, `from webcompy.ui.components import Stepper`
+
+Render themed ordered step progress composing the headless stepper.
+
+Step states, the active `aria-current` marker, and disabled click blocking follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the stepper props plus the `cls`, `cls_list`, `cls_step`, `cls_indicator`, `cls_label`, `cls_description`, and `cls_connector` props.
+
+**Returns:** The rendered themed stepper element.
+
+### components.StepperStep
+
+```python
+class StepperStep(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._stepper:StepperStep` · Exports: `from webcompy.ui import StepperStep`, `from webcompy.ui.components import StepperStep`
+
+One step entry accepted by the themed `Stepper` component.
+
 ### components.Switch
 
 ```python
@@ -1137,6 +1311,46 @@ Composes the headless `Textarea` and supplies token-based default classes; behav
 
 **Returns:** The themed textarea element.
 
+### ThemedBreadcrumbProps
+
+```python
+class ThemedBreadcrumbProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._breadcrumb:ThemedBreadcrumbProps` · Exports: `from webcompy.ui import BreadcrumbProps`, `from webcompy.ui.components import BreadcrumbProps`
+
+Props accepted by the themed `Breadcrumb` component.
+
+### ThemedChatInputProps
+
+```python
+class ThemedChatInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._chat_input:ThemedChatInputProps` · Exports: `from webcompy.ui import ChatInputProps`, `from webcompy.ui.components import ChatInputProps`
+
+Props accepted by the themed `ChatInput` component.
+
+### ThemedChatMessageProps
+
+```python
+class ThemedChatMessageProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._chat_message:ThemedChatMessageProps` · Exports: `from webcompy.ui import ChatMessageProps`, `from webcompy.ui.components import ChatMessageProps`
+
+Props accepted by the themed `ChatMessage` component.
+
+### ThemedChatThreadProps
+
+```python
+class ThemedChatThreadProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._chat_thread:ThemedChatThreadProps` · Exports: `from webcompy.ui import ChatThreadProps`, `from webcompy.ui.components import ChatThreadProps`
+
+Props accepted by the themed `ChatThread` component.
+
 ### ThemedChipProps
 
 ```python
@@ -1147,6 +1361,16 @@ Key: `webcompy.ui.components._chip:ThemedChipProps` · Exports: `from webcompy.u
 
 Props accepted by the themed `Chip` component.
 
+### ThemedCodeInputProps
+
+```python
+class ThemedCodeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._code_input:ThemedCodeInputProps` · Exports: `from webcompy.ui import CodeInputProps`, `from webcompy.ui.components import CodeInputProps`
+
+Props accepted by the themed `CodeInput` component.
+
 ### ThemedColorInputProps
 
 ```python
@@ -1156,6 +1380,16 @@ class ThemedColorInputProps(TypedDict, total=False)
 Key: `webcompy.ui.components._color_input:ThemedColorInputProps` · Exports: `from webcompy.ui import ColorInputProps`, `from webcompy.ui.components import ColorInputProps`
 
 Props accepted by the themed `ColorInput` component.
+
+### ThemedComboboxProps
+
+```python
+class ThemedComboboxProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._combobox:ThemedComboboxProps` · Exports: `from webcompy.ui import ComboboxProps`, `from webcompy.ui.components import ComboboxProps`
+
+Props accepted by the themed `Combobox` component.
 
 ### ThemedCopyButtonProps
 
@@ -1297,6 +1531,16 @@ Key: `webcompy.ui.components._parameter_form:ThemedParameterFormProps` · Export
 
 Props accepted by the themed `ParameterForm` component.
 
+### ThemedRangeSliderProps
+
+```python
+class ThemedRangeSliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._range_slider:ThemedRangeSliderProps` · Exports: `from webcompy.ui import RangeSliderProps`, `from webcompy.ui.components import RangeSliderProps`
+
+Props accepted by the themed `RangeSlider` component.
+
 ### ThemedSegmentedControlProps
 
 ```python
@@ -1356,6 +1600,26 @@ class ThemedStatusBoxProps(TypedDict, total=False)
 Key: `webcompy.ui.components._status_box:ThemedStatusBoxProps` · Exports: `from webcompy.ui import StatusBoxProps`, `from webcompy.ui.components import StatusBoxProps`
 
 Props accepted by the themed `StatusBox` component.
+
+### ThemedStepperProps
+
+```python
+class ThemedStepperProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._stepper:ThemedStepperProps` · Exports: `from webcompy.ui import StepperProps`, `from webcompy.ui.components import StepperProps`
+
+Props accepted by the themed `Stepper` component.
+
+### ThemedTreeViewProps
+
+```python
+class ThemedTreeViewProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._tree_view:ThemedTreeViewProps` · Exports: `from webcompy.ui import TreeViewProps`, `from webcompy.ui.components import TreeViewProps`
+
+Props accepted by the themed `TreeView` component.
 
 ### components.ThemeSwitch
 
@@ -1422,6 +1686,34 @@ class TooltipProps(TypedDict, total=False)
 Key: `webcompy.ui.components._tooltip:TooltipProps` · Exports: `from webcompy.ui import TooltipProps`, `from webcompy.ui.components import TooltipProps`
 
 Props for the themed `Tooltip` component.
+
+### components.TreeNode
+
+```python
+class TreeNode(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._tree_view:TreeNode` · Exports: `from webcompy.ui import TreeNode`, `from webcompy.ui.components import TreeNode`
+
+One node entry accepted by the themed `TreeView` component.
+
+### components.TreeView
+
+```python
+def TreeView(context: ComponentContext[ThemedTreeViewProps]) -> Any
+```
+
+Key: `webcompy.ui.components._tree_view:TreeView` · Exports: `from webcompy.ui import TreeView`, `from webcompy.ui.components import TreeView`
+
+Render a themed hierarchical tree view composing the headless tree.
+
+Expansion, selection, roving focus, and keyboard navigation follow the headless component contract, with token-based default classes supplied by the themed layer. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the tree view props plus the `cls`, `cls_item`, `cls_row`, `cls_toggle`, `cls_label`, and `cls_group` props.
+
+**Returns:** The rendered themed tree view element.
 
 ## Headless Primitives
 
@@ -1515,6 +1807,44 @@ The `data-variant` attribute carries the variant for styling hooks (unknown valu
 
 **Returns:** The rendered headless badge element.
 
+### headless.Breadcrumb
+
+```python
+def Breadcrumb(context: ComponentContext[BreadcrumbProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._breadcrumb:Breadcrumb` · Exports: `from webcompy.ui.headless import Breadcrumb`
+
+Render a semantic navigation trail.
+
+The trail renders as a `nav` landmark containing an ordered list. Non-final items with a safe href render as links, unsafe hrefs render as plain text without an `href`, and the final item carries `aria-current="page"`. Decorative separators render only between items. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the breadcrumb props plus the `cls`, `cls_list`, `cls_item`, `cls_link`, `cls_current`, and `cls_separator` props.
+
+**Returns:** The rendered headless breadcrumb element.
+
+### headless.BreadcrumbItem
+
+```python
+class BreadcrumbItem(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._breadcrumb:BreadcrumbItem` · Exports: `from webcompy.ui.headless import BreadcrumbItem`
+
+One item entry accepted by the headless `Breadcrumb` component.
+
+### BreadcrumbProps
+
+```python
+class BreadcrumbProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._breadcrumb:BreadcrumbProps` · Exports: `from webcompy.ui.headless import BreadcrumbProps`
+
+Props accepted by the headless `Breadcrumb` component.
+
 ### headless.Button
 
 ```python
@@ -1572,6 +1902,90 @@ Card is behavior-free: it only wires named regions through so layout containers 
 - `context`: Component context carrying the region class pass-through props and the `header` / `default` / `footer` slots.
 
 **Returns:** The rendered headless card element.
+
+### headless.ChatInput
+
+```python
+def ChatInput(context: ComponentContext[ChatInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._chat_input:ChatInput` · Exports: `from webcompy.ui.headless import ChatInput`
+
+Render a conversational message composer with a textarea and actions.
+
+Enter submits trimmed non-empty text while idle, Shift+Enter inserts a newline, and Enter is suppressed during IME composition, while streaming, or while disabled. The textarea auto-grows in a live client up to `max_rows` and keeps fixed rows without inline height during server rendering. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat input props plus the `cls`, `cls_textarea`, `cls_actions`, `cls_submit`, and `cls_stop` props.
+
+**Returns:** The rendered headless chat input element.
+
+### ChatInputProps
+
+```python
+class ChatInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._chat_input:ChatInputProps` · Exports: `from webcompy.ui.headless import ChatInputProps`
+
+Props accepted by the headless `ChatInput` component.
+
+### headless.ChatMessage
+
+```python
+def ChatMessage(context: ComponentContext[ChatMessageProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._chat_message:ChatMessage` · Exports: `from webcompy.ui.headless import ChatMessage`
+
+Render a single role-scoped conversational message bubble.
+
+Unsafe avatar schemes are omitted entirely rather than rendered. Raw text content renders strictly as a text node, Markdown content delegates to the sanitized headless Markdown component, and default slot content renders directly. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat message props plus the `cls`, `cls_avatar`, `cls_body`, `cls_header`, `cls_content`, `cls_timestamp`, and `cls_streaming` props.
+
+**Returns:** The rendered headless chat message element.
+
+### ChatMessageProps
+
+```python
+class ChatMessageProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._chat_message:ChatMessageProps` · Exports: `from webcompy.ui.headless import ChatMessageProps`
+
+Props accepted by the headless `ChatMessage` component.
+
+### headless.ChatThread
+
+```python
+def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._chat_thread:ChatThread` · Exports: `from webcompy.ui.headless import ChatThread`
+
+Render a scrolling log region holding conversational messages.
+
+A pinned log auto-scrolls on appended and in-place growth in a live client, scrolling up pauses it and reveals a jump-to-bottom button, and server rendering performs no scroll reads or observer registration. All observers, listeners, proxies, and consumers are torn down on destroy. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chat thread props plus the `cls`, `cls_list`, and `cls_jump_button` props.
+
+**Returns:** The rendered headless chat thread element.
+
+### ChatThreadProps
+
+```python
+class ChatThreadProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._chat_thread:ChatThreadProps` · Exports: `from webcompy.ui.headless import ChatThreadProps`
+
+Props accepted by the headless `ChatThread` component.
 
 ### headless.Checkbox
 
@@ -1640,6 +2054,34 @@ The `default` slot supplies the inline code content.
 - `context`: Component context carrying the `cls` prop plus the `default` slot.
 
 **Returns:** The rendered headless code element.
+
+### headless.CodeInput
+
+```python
+def CodeInput(context: ComponentContext[CodeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._code_input:CodeInput` · Exports: `from webcompy.ui.headless import CodeInput`
+
+Render a monospace code editor with optional line numbers.
+
+The editor renders a textarea with spellcheck disabled, an optional line-number gutter counting lines from the current value, and an optional language badge. Tab inserts the configured indent at the selection unless Escape armed focus escape, the control is disabled, or it is readonly, in which case Tab moves focus out without inserting. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the code input props plus the `cls`, `cls_gutter`, `cls_line_number`, `cls_textarea`, and `cls_language` props.
+
+**Returns:** The rendered headless code input element.
+
+### CodeInputProps
+
+```python
+class CodeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._code_input:CodeInputProps` · Exports: `from webcompy.ui.headless import CodeInputProps`
+
+Props accepted by the headless `CodeInput` component.
 
 ### headless.Collapse
 
@@ -1715,6 +2157,44 @@ Configuration for a single data table column.
 - `filterable`: Whether the column values participate in text filtering.
 - `formatter`: Optional callable formatting a cell value for display.
 - `align`: Horizontal alignment of the column cells.
+
+### headless.Combobox
+
+```python
+def Combobox(context: ComponentContext[ComboboxProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._combobox:Combobox` · Exports: `from webcompy.ui.headless import Combobox`
+
+Render a searchable single or multi-select combobox control.
+
+The input carries `role="combobox"` and the options render through `Teleport` to `body` wrapped in a `Transition` as a `role="listbox"` anchored to the input by default. Typing filters options case-insensitively in `client` search mode or reports the query through `on_search` leaving the options unfiltered in `external` mode. Arrow keys, Home, and End move the active option, Enter selects it, and Escape closes the listbox. Selecting in single mode sets the value and closes; in multiple mode selected values render as removable chips and toggling keeps the listbox open. While open, capture-phase outside-click and Escape listeners plus anchor scroll/resize listeners are registered and removed on close or destroy.
+
+**Args:**
+
+- `context`: Component context carrying the combobox props plus the `cls`, `cls_control`, `cls_input`, `cls_chips`, `cls_chip`, `cls_listbox`, `cls_option`, and `cls_empty` props.
+
+**Returns:** The rendered headless combobox element.
+
+### headless.ComboboxOption
+
+```python
+class ComboboxOption(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._combobox:ComboboxOption` · Exports: `from webcompy.ui.headless import ComboboxOption`
+
+Props accepted by one headless `Combobox` option entry.
+
+### ComboboxProps
+
+```python
+class ComboboxProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._combobox:ComboboxProps` · Exports: `from webcompy.ui.headless import ComboboxProps`
+
+Props accepted by the headless `Combobox` component.
 
 ### headless.Container
 
@@ -2562,6 +3042,38 @@ The group binds the selected item's string value to either a forms-module `Field
 
 - `WebComPyException`: When both binding modes are supplied or no binding is given.
 
+### headless.RangeSlider
+
+```python
+def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._range_slider:RangeSlider` · Exports: `from webcompy.ui.headless import RangeSlider`
+
+Render two synchronized range thumbs bound to a numeric pair.
+
+Both thumbs share the full `min` to `max` track coordinate space while their accessible value bounds clamp to the bound pair, so thumb movement never crosses: the low thumb clamps to `[min, high]` and the high thumb to `[low, max]`. Updates write the `(low, high)` tuple atomically and invoke `on_change` once. When both thumbs meet, the active thumb is elevated so either thumb remains operable.
+
+**Args:**
+
+- `context`: Component context carrying the range slider props plus the `cls`, `cls_track`, `cls_range`, `cls_thumb`, `cls_thumb_low`, `cls_thumb_high`, and `cls_readout` props.
+
+**Returns:** The rendered headless range slider element.
+
+**Raises:**
+
+- `ValueError`: When `min` is not below `max` or `step` is not positive.
+
+### RangeSliderProps
+
+```python
+class RangeSliderProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._range_slider:RangeSliderProps` · Exports: `from webcompy.ui.headless import RangeSliderProps`
+
+Props accepted by the headless `RangeSlider` component.
+
 ### headless.SegmentedControl
 
 ```python
@@ -2851,6 +3363,44 @@ Key: `webcompy.ui.headless._status_box:StatusBoxProps` · Exports: `from webcomp
 
 Props accepted by the headless `StatusBox` component.
 
+### headless.Stepper
+
+```python
+def Stepper(context: ComponentContext[StepperProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._stepper:Stepper` · Exports: `from webcompy.ui.headless import Stepper`
+
+Render ordered step progress.
+
+Each step carries `data-state` reflecting `completed`, `active`, `upcoming`, or `error`; the active step also carries `aria-current="step"`. Disabled steps carry `aria-disabled` and `data-disabled` and never invoke `on_step_click`. Steps render inside an ordered list on a root container exposing `data-orientation`. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the stepper props plus the `cls`, `cls_list`, `cls_step`, `cls_indicator`, `cls_label`, `cls_description`, and `cls_connector` props.
+
+**Returns:** The rendered headless stepper element.
+
+### StepperProps
+
+```python
+class StepperProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._stepper:StepperProps` · Exports: `from webcompy.ui.headless import StepperProps`
+
+Props accepted by the headless `Stepper` component.
+
+### headless.StepperStep
+
+```python
+class StepperStep(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._stepper:StepperStep` · Exports: `from webcompy.ui.headless import StepperStep`
+
+One step entry accepted by the headless `Stepper` component.
+
 ### headless.Switch
 
 ```python
@@ -3005,6 +3555,44 @@ class TooltipProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._tooltip:TooltipProps` · Exports: `from webcompy.ui.headless import TooltipProps`
 
 Props for the headless `Tooltip` component.
+
+### headless.TreeNode
+
+```python
+class TreeNode(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._tree_view:TreeNode` · Exports: `from webcompy.ui.headless import TreeNode`
+
+One node entry accepted by the headless `TreeView` component.
+
+### headless.TreeView
+
+```python
+def TreeView(context: ComponentContext[TreeViewProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._tree_view:TreeView` · Exports: `from webcompy.ui.headless import TreeView`
+
+Render a hierarchical tree view with keyboard navigation.
+
+The root renders as `role="tree"` and each node as a nested `role="treeitem"` carrying `aria-level`, `aria-selected`, a roving `tabindex`, and `aria-expanded` only on branches. Expanded branches render their children inside a `role="group"` list. Arrow keys move focus between visible items, ArrowRight expands a collapsed branch or moves to its first child, ArrowLeft collapses an expanded branch or moves to the parent, Home and End jump to the first and last visible items, and Enter or Space selects the focused item unless disabled. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the tree view props plus the `cls`, `cls_item`, `cls_row`, `cls_toggle`, `cls_label`, and `cls_group` props.
+
+**Returns:** The rendered headless tree view element.
+
+### TreeViewProps
+
+```python
+class TreeViewProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._tree_view:TreeViewProps` · Exports: `from webcompy.ui.headless import TreeViewProps`
+
+Props accepted by the headless `TreeView` component.
 
 ## Math Rendering
 
