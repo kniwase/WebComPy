@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._combobox import Combobox, ComboboxOption, ComboboxProps
     from webcompy.ui.components._container import Container
     from webcompy.ui.components._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.components._data_editor import DataEditor, DataEditorProps, EditorColumnConfig
     from webcompy.ui.components._data_table import ColumnConfig, DataTable, DataTableProps
     from webcompy.ui.components._date_input import DateInput, DateInputProps
     from webcompy.ui.components._date_range_input import DateRangeInput, DateRangeInputProps
@@ -128,6 +129,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DataEditor": ("._data_editor", "DataEditor"),
+    "DataEditorProps": ("._data_editor", "DataEditorProps"),
     "DataTable": ("._data_table", "DataTable"),
     "DataTableProps": ("._data_table", "DataTableProps"),
     "DateInput": ("._date_input", "DateInput"),
@@ -139,6 +142,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
+    "EditorColumnConfig": ("._data_editor", "EditorColumnConfig"),
     "EmptyState": ("._empty_state", "EmptyState"),
     "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
     "Figure": ("._figure", "Figure"),
@@ -275,6 +279,8 @@ __all__ = [
     "Container",
     "CopyButton",
     "CopyButtonProps",
+    "DataEditor",
+    "DataEditorProps",
     "DataTable",
     "DataTableProps",
     "DateInput",
@@ -286,6 +292,7 @@ __all__ = [
     "DownloadButtonProps",
     "Drawer",
     "Dropdown",
+    "EditorColumnConfig",
     "EmptyState",
     "EmptyStateProps",
     "Figure",
