@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypedDict
 
 from webcompy.components import ComponentContext, define_component
+from webcompy.components._hooks import _register_before_destroy_chained
 from webcompy.di import inject
 from webcompy.elements import ClassValue, Teleport, Transition, repeat, switch
 from webcompy.elements.raw import create_element, event
@@ -622,8 +623,6 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
 
             with contextlib.suppress(Exception):
                 host.schedule_macro_task(_deferred)
-
-    from webcompy.components._hooks import _register_before_destroy_chained
 
     def _on_destroy_combobox() -> None:
         destroyed[0] = True

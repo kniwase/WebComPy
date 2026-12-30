@@ -1170,10 +1170,30 @@ class TestRangeSlider:
         with _render(_element(RangeSlider, props)) as result:
             _drain(result)
             min_sig.value = 200
+            _drain(result)
+            low = _thumb_by_label(result, "Low")
+            high = _thumb_by_label(result, "High")
+            assert low.getAttribute("min") == "0"
+            assert low.getAttribute("max") == "100"
+            assert high.getAttribute("min") == "0"
+            assert high.getAttribute("max") == "100"
+            assert low.getAttribute("aria-valuemin") == "0"
+            assert low.getAttribute("aria-valuemax") == "80"
+            assert high.getAttribute("aria-valuemin") == "20"
+            assert high.getAttribute("aria-valuemax") == "100"
+
             max_sig.value = 300
             _drain(result)
-            assert _thumb_by_label(result, "Low").getAttribute("aria-valuenow") == "200"
-            assert _thumb_by_label(result, "High").getAttribute("aria-valuenow") == "200"
+            low = _thumb_by_label(result, "Low")
+            high = _thumb_by_label(result, "High")
+            assert low.getAttribute("min") == "200"
+            assert low.getAttribute("max") == "300"
+            assert high.getAttribute("min") == "200"
+            assert high.getAttribute("max") == "300"
+            assert low.getAttribute("aria-valuemin") == "200"
+            assert low.getAttribute("aria-valuenow") == "200"
+            assert high.getAttribute("aria-valuemax") == "300"
+            assert high.getAttribute("aria-valuenow") == "200"
 
     def test_signal_backed_bounds_update_clamping_after_mount(self) -> None:
         from webcompy.ui.headless import RangeSlider

@@ -267,7 +267,8 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
 
         def _value_min() -> str:
             if is_low:
-                return _attr_number(min_raw, 0)
+                current_min_dec, _current_max_dec = _bounds()
+                return str(_convert(current_min_dec))
             low, _high = _pair_decimals()
             return str(_convert(low))
 
@@ -275,7 +276,8 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
             if is_low:
                 _low, high = _pair_decimals()
                 return str(_convert(high))
-            return _attr_number(max_raw, 100)
+            _current_min_dec, current_max_dec = _bounds()
+            return str(_convert(current_max_dec))
 
         def _style() -> str:
             return "z-index: 3;" if _is_elevated(which) else "z-index: 2;"
@@ -285,8 +287,8 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
 
         thumb_attrs: dict[str, Any] = {
             "type": "range",
-            "min": use_computed(lambda: _attr_number(min_raw, 0)),
-            "max": use_computed(lambda: _attr_number(max_raw, 100)),
+            "min": use_computed(lambda: str(_convert(_bounds()[0]))),
+            "max": use_computed(lambda: str(_convert(_bounds()[1]))),
             "step": use_computed(lambda: _attr_number(step_raw, 1)),
             "value": use_computed(_now),
             "aria-valuemin": use_computed(_value_min),

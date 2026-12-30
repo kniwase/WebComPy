@@ -223,7 +223,7 @@
   "tests/unit/test_ui_json_status.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 17",
   "tests/unit/test_ui_layout_primitives.py": "module-scope side-effecting call at line 19",
   "tests/unit/test_ui_math.py": "module-scope side-effecting call at line 24",
-  "tests/unit/test_ui_navigation_code.py": "module-scope side-effecting call at line 54",
+  "tests/unit/test_ui_navigation_code.py": "module-scope side-effecting call at line 53",
   "tests/unit/test_ui_primitives_foundation.py": "pragma 'browser-dualrun: skip'",
   "tests/unit/test_ui_styles.py": "module-scope side-effecting call at line 7",
   "tests/unit/test_ui_workbench_kpi.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 16",

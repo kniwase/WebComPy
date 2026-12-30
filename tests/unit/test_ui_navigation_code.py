@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import re
-import types
 from typing import Any, cast
 
 import pytest
@@ -841,8 +840,8 @@ class TestAdvancedControlsValidationAndParity:
     @pytest.mark.parametrize("layer", ["headless", "themed"])
     @pytest.mark.parametrize("component_name", ["TreeView", "Breadcrumb", "Stepper", "CodeInput"])
     def test_cls_hooks_append_after_defaults(self, layer: str, component_name: str) -> None:
+        namespace: Any
         if layer == "headless":
-            namespace = types.ModuleType("unused")
             import webcompy.ui.headless as namespace_module
 
             namespace = namespace_module
