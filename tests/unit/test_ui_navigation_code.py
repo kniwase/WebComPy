@@ -391,6 +391,47 @@ class TestTreeView:
             assert _treeitem_by_label(result, "Readme").getAttribute("aria-selected") == "true"
             assert _treeitem_by_label(result, "Guides").getAttribute("aria-selected") != "true"
 
+    def test_arrow_keys_do_not_toggle_disabled_branch(self) -> None:
+        from webcompy.ui.headless import TreeView
+
+        items: list[dict[str, Any]] = [
+            {
+                "id": "docs",
+                "label": "Docs",
+                "disabled": True,
+                "children": [
+                    {
+                        "id": "guides",
+                        "label": "Guides",
+                        "children": [
+                            {"id": "intro", "label": "Introduction"},
+                            {"id": "advanced", "label": "Advanced"},
+                        ],
+                    },
+                    {"id": "readme", "label": "Readme"},
+                ],
+            },
+            {
+                "id": "src",
+                "label": "Source",
+                "children": [
+                    {"id": "main", "label": "Main"},
+                ],
+            },
+        ]
+        with _render(_element(TreeView, {"items": items, "default_expanded": []})) as result:
+            _drain(result)
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "false"
+            _press_on_treeitem(result, "Docs", "ArrowRight")
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "false"
+            _press_on_treeitem(result, "Docs", "ArrowDown")
+            assert _focused_treeitem_label(result) == "Source"
+        with _render(_element(TreeView, {"items": items, "default_expanded": ["docs"]})) as result:
+            _drain(result)
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "true"
+            _press_on_treeitem(result, "Docs", "ArrowLeft")
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "true"
+
 
 def _breadcrumb_nav(result: Any) -> Any:
     navs = _find_all_result(result, lambda n: _node_name(n) == "NAV")
@@ -560,6 +601,16 @@ class TestStepper:
             _click(_step_by_state(result, "completed"))
             _drain(result)
             assert len(clicks) == 1
+
+    def test_aria_labelled_stepper_exposes_group_role(self) -> None:
+        from webcompy.ui.headless import Stepper
+
+        props: dict[str, Any] = {"steps": self._steps(), "aria_label": "Progress"}
+        with _render(_element(Stepper, props)) as result:
+            _drain(result)
+            labelled = [node for node in _all_nodes(result) if node.getAttribute("aria-label") == "Progress"]
+            assert labelled, "expected a labelled stepper container"
+            assert any(node.getAttribute("role") == "group" for node in labelled)
 
 
 def _code_textarea(result: Any) -> Any:

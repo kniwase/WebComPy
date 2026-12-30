@@ -708,6 +708,43 @@ class TestChatInputKeyboard:
             style = style_match.group(1).lower() if style_match else ""
             assert "height" not in style
 
+    def test_initial_multiline_value_renders_base_rows_when_live_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _enable_live_client(monkeypatch)
+        for _name, component in _chat_components("ChatInput"):
+            props = _input_props(Signal("a\nb\nc"), [], [], rows=1, max_rows=6)
+            with _render(component, props) as result:
+                _drain(result)
+                textarea = _textarea(result)
+                assert textarea.getAttribute("rows") == "1"
+
+    def test_submit_clears_value_without_wiping_text_child(self) -> None:
+        for _name, component in _chat_components("ChatInput"):
+            value_sig: Signal[str] = Signal("")
+            changes: list[str] = []
+            submits: list[str] = []
+            props = _input_props(value_sig, changes, submits)
+            with _render(component, props) as result:
+                _drain(result)
+                textarea = _textarea(result)
+                textarea.value = "hello"
+                _dispatch(textarea, "input")
+                _drain(result)
+                textarea = _textarea(result)
+                child_nodes = getattr(textarea, "childNodes", None)
+                assert child_nodes is not None
+                assert child_nodes.length == 1
+                text_child = child_nodes[0]
+                assert getattr(text_child, "nodeName", "") == "#text"
+                _press_enter(result)
+                assert submits == ["hello"]
+                assert value_sig.value == ""
+                textarea_after = _textarea(result)
+                assert getattr(textarea_after, "value", None) in ("", None)
+                children_after = getattr(textarea_after, "childNodes", None)
+                assert children_after is not None
+                assert children_after.length == 1
+                assert children_after[0] is text_child
+
 
 @pytest.mark.spec("TEST-UICHAT-003")
 class TestChatThreadAutoScroll:
@@ -862,6 +899,21 @@ class TestChatThreadAutoScroll:
                 assert host.live_window_listener_count("resize") == 0
                 assert ffi.created_proxies, "expected FFI proxies to be created for observers/listeners"
                 assert set(ffi.created_proxies) <= set(ffi.destroyed_proxies)
+
+    def test_resize_listener_receives_raw_callable_not_ffi_proxy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _enable_live_client(monkeypatch)
+        for _name, component in _chat_components("ChatThread"):
+            host = _FakeChatHostPort()
+            ffi = _RecordingFFIPort()
+            props: dict[str, Any] = {"bottom_threshold": 0, "jump_label": "Jump to bottom"}
+            with _render(component, props, slots={"default": lambda: "hello"}, host=host, ffi=ffi) as result:
+                _drain(result)
+                resize_handlers = list(host._window_listeners.get("resize", []))
+                assert resize_handlers, "expected a window resize listener"
+                assert ffi.created_proxies, "expected FFI proxies for the growth observers"
+                for handler in resize_handlers:
+                    assert callable(handler)
+                    assert all(handler is not proxy for proxy in ffi.created_proxies)
 
 
 @pytest.mark.spec("TEST-UICHAT-004")

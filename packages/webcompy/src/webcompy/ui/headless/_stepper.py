@@ -79,7 +79,7 @@ def _to_int(raw: Any, default: int) -> int:
     """
     value = _unwrap(raw, None)
     if isinstance(value, bool):
-        return int(value)
+        return default
     try:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError, OverflowError):
@@ -323,6 +323,7 @@ def Stepper(context: ComponentContext[StepperProps]) -> Any:
     }
     if aria_label is not None:
         root_attrs["aria-label"] = use_computed(lambda: str(_unwrap(aria_label, "") or ""))
+        root_attrs["role"] = "group"
     list_el = create_element(
         "ol",
         {"class": cls_attr(_LIST_CLASS, props.get("cls_list", None))},

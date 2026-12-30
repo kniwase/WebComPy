@@ -402,7 +402,7 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
         add_listener = getattr(host, "add_window_event_listener", None)
         if callable(add_listener):
             try:
-                remover = add_listener("resize", growth_callback)
+                remover = add_listener("resize", _on_growth)
             except Exception:
                 remover = None
             if callable(remover):

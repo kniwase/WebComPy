@@ -109,6 +109,27 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         and step_dec == step_dec.to_integral_value()
     )
 
+    def _bounds() -> tuple[Decimal, Decimal, Decimal]:
+        current_min = _unwrap(min_raw, 0)
+        if current_min is None:
+            current_min = 0
+        current_max = _unwrap(max_raw, 100)
+        if current_max is None:
+            current_max = 100
+        current_step = _unwrap(step_raw, 1)
+        if current_step is None:
+            current_step = 1
+        current_min_dec = _to_decimal(current_min, "min")
+        current_max_dec = _to_decimal(current_max, "max")
+        current_step_dec = _to_decimal(current_step, "step")
+        if current_min_dec >= current_max_dec:
+            raise ValueError("min must be less than max")
+        if current_step_dec <= 0:
+            raise ValueError("step must be greater than zero")
+        return (current_min_dec, current_max_dec, current_step_dec)
+
+    _bounds()
+
     value_raw = props.get("value")
     external_value: Any = value_raw if isinstance(value_raw, SignalBase) else None
     internal_value: Any = None
@@ -127,22 +148,25 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
     def _raw_pair() -> tuple[Any, Any]:
         raw = _bound_raw()
         if raw is None:
-            return (min_value, max_value)
+            current_min_dec, current_max_dec, _current_step_dec = _bounds()
+            return (current_min_dec, current_max_dec)
         if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
             items = list(raw)
             if len(items) >= 2:
                 return (items[0], items[1])
             if len(items) == 1:
                 return (items[0], items[0])
-            return (min_value, max_value)
+            current_min_dec, current_max_dec, _current_step_dec = _bounds()
+            return (current_min_dec, current_max_dec)
         return (raw, raw)
 
     def _pair_decimals() -> tuple[Decimal, Decimal]:
+        current_min_dec, current_max_dec, _current_step_dec = _bounds()
         low_raw, high_raw = _raw_pair()
-        low = min_dec if low_raw is None else _to_decimal(low_raw, "value")
-        high = max_dec if high_raw is None else _to_decimal(high_raw, "value")
-        low = min(max(low, min_dec), max_dec)
-        high = min(max(high, min_dec), max_dec)
+        low = current_min_dec if low_raw is None else _to_decimal(low_raw, "value")
+        high = current_max_dec if high_raw is None else _to_decimal(high_raw, "value")
+        low = min(max(low, current_min_dec), current_max_dec)
+        high = min(max(high, current_min_dec), current_max_dec)
         if low > high:
             low = high
         return (low, high)
@@ -164,12 +188,13 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         return str(default if value is None else value)
 
     def _is_elevated(which: str) -> bool:
+        current_min_dec, current_max_dec, _current_step_dec = _bounds()
         low, high = _pair_decimals()
         if low != high:
             return False
-        if which == "low" and low == max_dec:
+        if which == "low" and low == current_max_dec:
             return True
-        if which == "high" and high == min_dec:
+        if which == "high" and high == current_min_dec:
             return True
         return bool(active_thumb.value == which)
 
@@ -190,13 +215,14 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         except ValueError:
             return
         _set_active(which)
+        current_min_dec, current_max_dec, _current_step_dec = _bounds()
         low, high = _pair_decimals()
         if which == "low":
-            new_low = min(max(parsed, min_dec), high)
+            new_low = min(max(parsed, current_min_dec), high)
             new_high = high
         else:
             new_low = low
-            new_high = min(max(parsed, low), max_dec)
+            new_high = min(max(parsed, low), current_max_dec)
         pair = (_convert(new_low), _convert(new_high))
         clamped = pair[0] if which == "low" else pair[1]
         with contextlib.suppress(Exception):
@@ -258,7 +284,6 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
             ),
             "style": use_computed(_style),
             "data-active": use_computed(_data_active),
-            "disabled": use_computed(lambda: _is_disabled()),
             event("input"): lambda ev, w=which: _on_thumb_input(w, ev),
             event("focus"): _make_active_handler(which),
             event("pointerdown"): _make_active_handler(which),
@@ -266,12 +291,17 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         }
         if label_raw is not None:
             thumb_attrs["aria-label"] = str(_unwrap(label_raw, ""))
+        if isinstance(disabled_raw, SignalBase):
+            thumb_attrs["disabled"] = use_computed(lambda: _is_disabled())
+        elif bool(disabled_raw):
+            thumb_attrs["disabled"] = True
         return create_element("input", thumb_attrs)
 
     def _range_style() -> str:
+        current_min_dec, current_max_dec, _current_step_dec = _bounds()
         low, high = _pair_decimals()
-        span = max_dec - min_dec
-        left = float((low - min_dec) / span * 100)
+        span = current_max_dec - current_min_dec
+        left = float((low - current_min_dec) / span * 100)
         width = float((high - low) / span * 100)
         return f"left: {left:g}%; width: {width:g}%;"
 

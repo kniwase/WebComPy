@@ -389,12 +389,18 @@ def CodeInput(context: ComponentContext[CodeInputProps]) -> Any:
         "class": cls_attr(_TEXTAREA_CLASS, props.get("cls_textarea", None)),
         "style": "font-family: monospace;",
         "rows": use_computed(_rows_value),
-        "disabled": use_computed(_is_disabled),
-        "readonly": use_computed(_is_readonly),
         event("input"): _on_input,
         event("keydown"): _on_keydown,
         event("blur"): _on_blur,
     }
+    if isinstance(disabled_raw, SignalBase):
+        textarea_attrs["disabled"] = use_computed(_is_disabled)
+    elif bool(disabled_raw):
+        textarea_attrs["disabled"] = True
+    if isinstance(readonly_raw, SignalBase):
+        textarea_attrs["readonly"] = use_computed(_is_readonly)
+    elif bool(readonly_raw):
+        textarea_attrs["readonly"] = True
     if props.get("id") is not None:
         textarea_attrs["id"] = _read_text(props.get("id"))
     if props.get("name") is not None:

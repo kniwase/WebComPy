@@ -481,12 +481,14 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
         elif key == "ArrowRight":
             if children:
                 if current not in _expanded_values():
-                    _toggle_expanded(current)
+                    if not disabled:
+                        _toggle_expanded(current)
                 else:
                     target = str(children[0]["id"])
         elif key == "ArrowLeft":
             if children and current in _expanded_values():
-                _toggle_expanded(current)
+                if not disabled:
+                    _toggle_expanded(current)
             else:
                 parent = parents.get(current)
                 if parent is not None:

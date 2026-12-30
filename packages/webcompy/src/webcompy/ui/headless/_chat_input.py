@@ -172,7 +172,6 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
     streaming_raw = props.get("streaming", False)
     disabled_raw = props.get("disabled", False)
     textarea_id = component_dom_id("chat-input-textarea", context)
-    live_at_setup = bool(_environment_module.is_live_client())
 
     value_raw = props.get("value")
     external_value: Any = value_raw if isinstance(value_raw, SignalBase) else None
@@ -318,6 +317,18 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
         node = target if target is not None else _resolve_textarea()
         if node is None:
             return
+        desired = _desired_rows()
+        set_rows_attr = getattr(node, "setAttribute", None)
+        if callable(set_rows_attr):
+            with contextlib.suppress(Exception):
+                set_rows_attr("rows", str(desired))
+        with contextlib.suppress(Exception):
+            node.rows = desired
+        style_obj = getattr(node, "style", None)
+        if style_obj is not None and not isinstance(style_obj, str):
+            with contextlib.suppress(Exception):
+                style_obj.height = "auto"
+        scroll_height: Any = None
         with contextlib.suppress(Exception):
             scroll_height = getattr(node, "scrollHeight", None)
         if not isinstance(scroll_height, (int, float)) or isinstance(scroll_height, bool):
@@ -325,11 +336,9 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
         if scroll_height <= 0:
             return
         lines = _line_count(_current_value())
-        desired = _desired_rows()
         per_line = float(scroll_height) / max(lines, 1)
         height = per_line * desired
         overflow = "auto" if lines > _max_rows() else "hidden"
-        style_obj = getattr(node, "style", None)
         if style_obj is not None and not isinstance(style_obj, str):
             with contextlib.suppress(Exception):
                 style_obj.height = f"{height:g}px"
@@ -361,6 +370,10 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
                 style_obj.overflowY = ""
         with contextlib.suppress(Exception):
             target.rows = _base_rows()
+        set_rows_attr = getattr(target, "setAttribute", None)
+        if callable(set_rows_attr):
+            with contextlib.suppress(Exception):
+                set_rows_attr("rows", str(_base_rows()))
 
     def _submit(target: Any = None) -> None:
         """Submit the trimmed composer text once when allowed.
@@ -384,8 +397,6 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
         if clear_node is not None:
             with contextlib.suppress(Exception):
                 clear_node.value = ""
-            with contextlib.suppress(Exception):
-                clear_node.textContent = ""
         _reset_auto_grow(clear_node)
         if callable(on_change):
             on_change("")
@@ -497,15 +508,19 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
             The rendered send button element.
 
         """
+        submit_attrs: dict[str, Any] = {
+            "type": "button",
+            "aria-label": use_computed(_submit_label),
+            "class": cls_attr(_SUBMIT_CLASS, props.get("cls_submit", None)),
+            event("click"): _on_submit_click,
+        }
+        if isinstance(disabled_raw, SignalBase):
+            submit_attrs["disabled"] = use_computed(_is_disabled)
+        elif bool(disabled_raw):
+            submit_attrs["disabled"] = True
         return create_element(
             "button",
-            {
-                "type": "button",
-                "aria-label": use_computed(_submit_label),
-                "class": cls_attr(_SUBMIT_CLASS, props.get("cls_submit", None)),
-                "disabled": use_computed(_is_disabled),
-                event("click"): _on_submit_click,
-            },
+            submit_attrs,
             use_computed(_submit_label),
         )
 
@@ -530,13 +545,16 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
     textarea_attrs: dict[str, Any] = {
         "id": textarea_id,
         "class": cls_attr(_TEXTAREA_CLASS, props.get("cls_textarea", None)),
-        "rows": use_computed(_desired_rows) if live_at_setup else _base_rows(),
-        "disabled": use_computed(_is_disabled),
+        "rows": _base_rows(),
         event("input"): _on_input,
         event("keydown"): _on_keydown,
         event("compositionstart"): _on_composition_start,
         event("compositionend"): _on_composition_end,
     }
+    if isinstance(disabled_raw, SignalBase):
+        textarea_attrs["disabled"] = use_computed(_is_disabled)
+    elif bool(disabled_raw):
+        textarea_attrs["disabled"] = True
     if props.get("placeholder") is not None:
         textarea_attrs["placeholder"] = use_computed(lambda: str(_unwrap(props.get("placeholder"), "") or ""))
     if props.get("aria_label") is not None:

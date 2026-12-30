@@ -333,15 +333,18 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         if destroyed[0] or not _is_open() or close_in_flight[0]:
             return
         close_in_flight[0] = True
-        has_callback = on_close is not None or on_open_change is not None
-        if on_close is not None:
-            on_close()
-        if on_open_change is not None:
-            on_open_change(False)
-        if not has_callback:
-            _write_open(False)
-        elif internal_open is not None:
-            internal_open.value = False
+        try:
+            has_callback = on_close is not None or on_open_change is not None
+            if on_close is not None:
+                on_close()
+            if on_open_change is not None:
+                on_open_change(False)
+            if not has_callback:
+                _write_open(False)
+            elif internal_open is not None:
+                internal_open.value = False
+        finally:
+            close_in_flight[0] = False
 
     def _request_open() -> None:
         if destroyed[0] or _is_open():
@@ -555,12 +558,6 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
                 listbox_el = _resolve_ref(listbox_ref[0])
             if input_el is not None:
                 candidates.append((input_el, input_id))
-                parent = getattr(input_el, "parentNode", None)
-                if parent is not None:
-                    candidates.append((parent, None))
-                    grandparent = getattr(parent, "parentNode", None)
-                    if grandparent is not None:
-                        candidates.append((grandparent, None))
             if listbox_el is not None:
                 candidates.append((listbox_el, listbox_id))
             for ref in (root_ref[0], control_ref[0]):

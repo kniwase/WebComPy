@@ -705,6 +705,40 @@ class TestCombobox:
             assert _combobox(result).getAttribute("aria-expanded") == "true"
             assert _listbox(result) is not None
 
+    def test_controlled_parent_declining_close_receives_second_escape(self, live_client) -> None:
+        from webcompy.ui.headless import Combobox
+
+        open_sig: Signal[bool] = Signal(True)
+        closes: list[str] = []
+        open_changes: list[bool] = []
+
+        def _on_close() -> None:
+            closes.append("close")
+
+        def _on_open_change(value: bool) -> None:
+            open_changes.append(bool(value))
+
+        props: dict[str, Any] = {
+            "options": list(_OPTIONS),
+            "value": Signal(""),
+            "open": open_sig,
+            "on_close": _on_close,
+            "on_open_change": _on_open_change,
+        }
+        with _render(_element(Combobox, props)) as result:
+            _drain(result)
+            assert _listbox(result) is not None
+            _press_key(result, "Escape")
+            _drain(result)
+            assert closes == ["close"]
+            assert open_changes == [False]
+            assert open_sig.value is True
+            _press_key(result, "Escape")
+            _drain(result)
+            assert closes == ["close", "close"]
+            assert open_changes == [False, False]
+            assert open_sig.value is True
+
 
 def _range_inputs(result: Any) -> list[Any]:
     return _find_all_result(
@@ -940,6 +974,35 @@ class TestRangeSlider:
             _drain(result)
             assert _is_disabled(_thumb_by_label(result, "Low"))
             assert _is_disabled(_thumb_by_label(result, "High"))
+
+    def test_signal_backed_bounds_update_clamping_after_mount(self) -> None:
+        from webcompy.ui.headless import RangeSlider
+
+        value_sig: Signal[Any] = Signal((20, 80))
+        min_sig: Signal[Any] = Signal(0)
+        max_sig: Signal[Any] = Signal(100)
+        changes: list[Any] = []
+        props: dict[str, Any] = {
+            "value": value_sig,
+            "on_change": changes.append,
+            "min": min_sig,
+            "max": max_sig,
+            "step": 1,
+            "aria_label_low": "Low",
+            "aria_label_high": "High",
+        }
+        with _render(_element(RangeSlider, props)) as result:
+            _drain(result)
+            min_sig.value = 10
+            max_sig.value = 90
+            _drain(result)
+            _set_range(_thumb_by_label(result, "Low"), 0)
+            _drain(result)
+            assert value_sig.value == (10, 80)
+            _set_range(_thumb_by_label(result, "High"), 999)
+            _drain(result)
+            assert value_sig.value == (10, 90)
+            assert changes == [(10, 80), (10, 90)]
 
 
 @pytest.mark.spec("TEST-UIADV-007")
