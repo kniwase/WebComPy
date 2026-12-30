@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._alert import Alert
     from webcompy.ui.components._app_shell import AppShell
     from webcompy.ui.components._area_chart import AreaChart, AreaChartProps
+    from webcompy.ui.components._audio_player import AudioPlayer, AudioPlayerProps
     from webcompy.ui.components._avatar import Avatar
     from webcompy.ui.components._badge import Badge
     from webcompy.ui.components._bar_chart import BarChart, BarChartProps
@@ -84,6 +85,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._toast import ToastHost
     from webcompy.ui.components._tooltip import Tooltip, TooltipProps
     from webcompy.ui.components._tree_view import TreeNode, TreeView, TreeViewProps
+    from webcompy.ui.components._video_player import MediaTrack, VideoPlayer, VideoPlayerProps
     from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
@@ -92,6 +94,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "AppShell": ("._app_shell", "AppShell"),
     "AreaChart": ("._area_chart", "AreaChart"),
     "AreaChartProps": ("._area_chart", "AreaChartProps"),
+    "AudioPlayer": ("._audio_player", "AudioPlayer"),
+    "AudioPlayerProps": ("._audio_player", "AudioPlayerProps"),
     "Avatar": ("._avatar", "Avatar"),
     "Badge": ("._badge", "Badge"),
     "BarChart": ("._bar_chart", "BarChart"),
@@ -161,6 +165,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Math": ("._math", "Math"),
     "MathProps": ("._math", "MathProps"),
     "MathRenderer": ("..math", "MathRenderer"),
+    "MediaTrack": ("._video_player", "MediaTrack"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -209,6 +214,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "TreeNode": ("._tree_view", "TreeNode"),
     "TreeView": ("._tree_view", "TreeView"),
     "TreeViewProps": ("._tree_view", "TreeViewProps"),
+    "VideoPlayer": ("._video_player", "VideoPlayer"),
+    "VideoPlayerProps": ("._video_player", "VideoPlayerProps"),
 }
 
 
@@ -234,6 +241,8 @@ __all__ = [
     "AppShell",
     "AreaChart",
     "AreaChartProps",
+    "AudioPlayer",
+    "AudioPlayerProps",
     "Avatar",
     "Badge",
     "BarChart",
@@ -302,6 +311,7 @@ __all__ = [
     "Math",
     "MathProps",
     "MathRenderer",
+    "MediaTrack",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -350,4 +360,6 @@ __all__ = [
     "TreeNode",
     "TreeView",
     "TreeViewProps",
+    "VideoPlayer",
+    "VideoPlayerProps",
 ]

@@ -4063,4 +4063,71 @@
   .webcompy-scatter-chart-legend-item[data-series-index="7"] .webcompy-scatter-chart-legend-swatch {
     background-color: var(--color-chart-8);
   }
+
+  .webcompy-audio-player,
+  .webcompy-video-player {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 100%;
+    color: var(--color-fg);
+  }
+
+  .webcompy-audio-player audio,
+  .webcompy-video-player video {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .webcompy-video-player video {
+    height: auto;
+  }
+
+  .webcompy-audio-player button,
+  .webcompy-video-player button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-audio-player button:hover:not(:disabled),
+  .webcompy-video-player button:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-audio-player button:focus-visible,
+  .webcompy-video-player button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-audio-player button:disabled,
+  .webcompy-video-player button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-audio-player button,
+    .webcompy-video-player button {
+      transition: none;
+    }
+  }
 }

@@ -18,6 +18,8 @@ if TYPE_CHECKING:
         AppShell,
         AreaChart,
         AreaChartProps,
+        AudioPlayer,
+        AudioPlayerProps,
         Avatar,
         Badge,
         BarChart,
@@ -85,6 +87,7 @@ if TYPE_CHECKING:
         MarkdownProps,
         Math,
         MathProps,
+        MediaTrack,
         Modal,
         NumberInput,
         NumberInputProps,
@@ -133,6 +136,8 @@ if TYPE_CHECKING:
         TreeNode,
         TreeView,
         TreeViewProps,
+        VideoPlayer,
+        VideoPlayerProps,
     )
     from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
@@ -144,6 +149,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "AppShell": (".components", "AppShell"),
     "AreaChart": (".components", "AreaChart"),
     "AreaChartProps": (".components", "AreaChartProps"),
+    "AudioPlayer": (".components", "AudioPlayer"),
+    "AudioPlayerProps": (".components", "AudioPlayerProps"),
     "Avatar": (".components", "Avatar"),
     "Badge": (".components", "Badge"),
     "BarChart": (".components", "BarChart"),
@@ -213,6 +220,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Math": (".components", "Math"),
     "MathProps": (".components", "MathProps"),
     "MathRenderer": (".math", "MathRenderer"),
+    "MediaTrack": (".components", "MediaTrack"),
     "Modal": (".components", "Modal"),
     "NumberInput": (".components", "NumberInput"),
     "NumberInputProps": (".components", "NumberInputProps"),
@@ -261,6 +269,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "TreeNode": (".components", "TreeNode"),
     "TreeView": (".components", "TreeView"),
     "TreeViewProps": (".components", "TreeViewProps"),
+    "VideoPlayer": (".components", "VideoPlayer"),
+    "VideoPlayerProps": (".components", "VideoPlayerProps"),
 }
 
 
@@ -290,6 +300,8 @@ __all__ = [
     "AppShell",
     "AreaChart",
     "AreaChartProps",
+    "AudioPlayer",
+    "AudioPlayerProps",
     "Avatar",
     "Badge",
     "BarChart",
@@ -358,6 +370,7 @@ __all__ = [
     "Math",
     "MathProps",
     "MathRenderer",
+    "MediaTrack",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -406,6 +419,8 @@ __all__ = [
     "TreeNode",
     "TreeView",
     "TreeViewProps",
+    "VideoPlayer",
+    "VideoPlayerProps",
     "code_block",
     "components",
     "headless",

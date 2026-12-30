@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, get_type_hints
 
 import pytest
 
@@ -18,11 +18,26 @@ import webcompy.ui.headless as ui_headless
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
-from webcompy.di import inject, provide
+from webcompy.di import DIScope, inject, provide
 from webcompy.elements import div, switch
-from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+from webcompy.ports import (
+    ASYNC_SCHEDULER_PORT_KEY,
+    BLOB_URL_PORT_KEY,
+    DOM_PORT_KEY,
+    DOWNLOAD_PORT_KEY,
+    HOST_PORT_KEY,
+)
 from webcompy.signal import Signal
-from webcompy_testing import TestRenderer, VirtualDOMEvent, create_test_app, render_app_html, run_sync
+from webcompy_testing import (
+    FakeBlobUrlPort,
+    FakeBrowserHostPort,
+    FakeDownloadPort,
+    TestRenderer,
+    VirtualDOMEvent,
+    create_test_app,
+    render_app_html,
+    run_sync,
+)
 
 _CHARTS = (
     ("LineChart", "line-chart", "Line chart"),
@@ -1832,3 +1847,1032 @@ def test_chart_ssr_omits_tooltip_role_and_describedby() -> None:
     assert "<svg" in markup
     assert 'role="tooltip"' not in markup
     assert "aria-describedby" not in markup
+
+
+class _QueuingHostPort(FakeBrowserHostPort):
+    """Fake host port that defers macro tasks until flushed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tasks: list[Any] = []
+
+    def schedule_macro_task(self, callback: Any) -> None:
+        self.tasks.append(callback)
+
+    def flush(self) -> None:
+        while self.tasks:
+            callback = self.tasks.pop(0)
+            callback()
+
+
+class _CountingBlobUrlPort(FakeBlobUrlPort):
+    """Fake blob URL port counting ``create_object_url`` calls."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.create_calls = 0
+
+    def create_object_url(
+        self,
+        data: bytes | bytearray | memoryview,
+        mime_type: str = "application/octet-stream",
+    ) -> str:
+        self.create_calls += 1
+        return super().create_object_url(data, mime_type)
+
+
+_INVALID_MEDIA_URLS = [
+    "",
+    "   ",
+    " https://example.com",
+    "//evil.example/x",
+    r" /\evil.example/x",
+    r"/ \evil.example/x",
+    r" \evil.example/x",
+    r"\evil.example/x",
+    r"\\evil.example/x",
+    r"/\evil.example/x",
+    r"\/evil.example/x",
+    "ht tp://example.com/a.mp3",
+    "java script:1",
+    "http:foo",
+    "https:foo",
+    "http://",
+    "https://",
+    "http: //evil.com",
+    "https: //evil.com",
+    "http:/ /evil.com",
+    "https:/ /evil.com",
+    "https: / /evil.com",
+    "http://\u00a0evil.com",
+    "http://evil .com",
+    "blob:",
+    "blob: ",
+    "blob://",
+    "blob:// ",
+    "blob://\u00a0",
+    "blob:// /",
+    "blob: /",
+    "blob:///",
+    "blob:?",
+    "blob:#",
+    "blob:\u00a0",
+    "java\tscript:1",
+    "/media/clip\x00.mp3",
+    "https://example.com/a\nb",
+    "\x7fjavascript:1",
+    "vbscript:1",
+    "data:text/html,x",
+    "file:///etc/passwd",
+]
+
+
+def _media_scope(blob_port: Any, download_port: Any) -> DIScope:
+    scope = DIScope()
+    scope.provide(BLOB_URL_PORT_KEY, blob_port)
+    scope.provide(DOWNLOAD_PORT_KEY, download_port)
+    return scope
+
+
+@contextlib.contextmanager
+def _rendered_media(
+    component: Any,
+    props: dict[str, Any],
+    blob_port: Any,
+    download_port: Any,
+    holder: Any = None,
+) -> Any:
+    with TestRenderer.render(
+        _page_for(component, props, holder=holder),
+        parent_scope=_media_scope(blob_port, download_port),
+    ) as result:
+        yield result
+
+
+@contextlib.contextmanager
+def _media_captured_render(page: Any, blob_port: Any, download_port: Any) -> Any:
+    errors: list[Exception] = []
+
+    @define_component(custom_element_name=_next_name("acc-uichart-media-empty-root"))
+    def EmptyRoot(_context: ComponentContext[None]) -> Any:
+        return div()
+
+    app = create_test_app(root_component=EmptyRoot, on_error=errors.append)
+    ctx = app.create_render_context("/")
+    parent_scope = DIScope(parent=ctx.di_scope)
+    parent_scope.provide(BLOB_URL_PORT_KEY, blob_port)
+    parent_scope.provide(DOWNLOAD_PORT_KEY, download_port)
+    try:
+        with TestRenderer.render(page, parent_scope=parent_scope) as result:
+            yield result, errors
+    finally:
+        ctx.dispose()
+
+
+def _switch_media_page(
+    component: Any,
+    props: dict[str, Any],
+    holder: dict[str, Any],
+    queued_host: Any,
+    show_signal: Any,
+) -> Any:
+    @define_component(custom_element_name=_next_name("acc-uichart-media-wrapper"))
+    def Wrapper(
+        _context: ComponentContext[None],
+        _component: Any = component,
+        _props: Any = props,
+        _host: Any = queued_host,
+    ) -> Any:
+        provide(HOST_PORT_KEY, _host)
+        return _component(_props)
+
+    @define_component(custom_element_name=_next_name("acc-uichart-media-host"))
+    def Page(
+        _context: ComponentContext[None],
+        _show: Any = show_signal,
+        _holder: Any = holder,
+    ) -> Any:
+        _holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {"case": _show, "generator": lambda: Wrapper(None)},
+            default=lambda: div(),
+        )
+
+    return Page
+
+
+def _media_node(body: Any, tag: str) -> Any:
+    nodes = _by_tag(body, tag)
+    assert len(nodes) == 1, f"expected exactly one <{tag}> element, found {len(nodes)}"
+    return nodes[0]
+
+
+def _has_attr(node: Any, name: str) -> bool:
+    return node.getAttribute(name) is not None
+
+
+def _button_by_label(body: Any, label: str) -> Any:
+    for node in _by_tag(body, "button"):
+        if (node.textContent or "").strip() == label:
+            return node
+    return None
+
+
+def _download_button(body: Any, label: str) -> Any:
+    button = _button_by_label(body, label)
+    assert button is not None, f"expected a {label!r} button"
+    assert button.getAttribute("type") == "button"
+    return button
+
+
+def _base_blob_url(src_attr: str) -> str:
+    return src_attr.split("#", 1)[0]
+
+
+def _media_tag_markup(html_text: str, tag: str) -> str:
+    cleaned = re.sub(r"<script\b[^>]*>.*?</script>", "", html_text, flags=re.DOTALL)
+    match = re.search(rf"<{tag}\b[^>]*>", cleaned)
+    assert match is not None, f"expected a <{tag}> element in SSR markup"
+    return match.group(0)
+
+
+def _assert_no_data_state(body: Any) -> None:
+    offenders = [node for node in _find_all(body, lambda n: n.getAttribute("data-state") is not None)]
+    assert offenders == []
+
+
+def _assert_media_playback_attrs(component: Any, tag: str, url: str) -> None:
+    with TestRenderer.render(_page_for(component, {"src": url})) as result:
+        body = result.body_node
+        assert body is not None
+        _assert_no_data_state(body)
+        node = _media_node(body, tag)
+        assert node.getAttribute("src") == url
+        assert _has_attr(node, "controls")
+        assert not _has_attr(node, "autoplay")
+        assert not _has_attr(node, "loop")
+        assert not _has_attr(node, "muted")
+        assert node.getAttribute("aria-label") is None
+
+    with TestRenderer.render(_page_for(component, {"src": url, "controls": False})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, tag)
+        assert not _has_attr(node, "controls")
+
+    with TestRenderer.render(
+        _page_for(component, {"src": url, "autoplay": True, "loop": True, "muted": True})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, tag)
+        assert _has_attr(node, "controls")
+        assert _has_attr(node, "autoplay")
+        assert _has_attr(node, "loop")
+        assert _has_attr(node, "muted")
+
+    with TestRenderer.render(_page_for(component, {"src": url, "aria_label": "Podcast theme"})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, tag)
+        assert node.getAttribute("aria-label") == "Podcast theme"
+
+    with TestRenderer.render(_page_for(component, {"src": url, "aria_label": None})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, tag)
+        assert node.getAttribute("aria-label") is None
+
+
+def _assert_start_time_url_fragments(component: Any, tag: str, cases: list[tuple[Any, str]]) -> None:
+    base_url = "https://example.com/clip#old"
+    for start_time, expected_fragment in cases:
+        props: dict[str, Any] = {"src": base_url, "start_time": start_time}
+        with TestRenderer.render(_page_for(component, props)) as result:
+            body = result.body_node
+            assert body is not None
+            node = _media_node(body, tag)
+            assert node.getAttribute("src") == f"https://example.com/clip{expected_fragment}"
+
+
+def _assert_none_src_omitted(component: Any, tag: str) -> None:
+    omitted_cases: list[dict[str, Any]] = [
+        {},
+        {"src": None},
+        {"src": Signal[Any](None)},
+        {"src": None, "start_time": 60},
+        {"start_time": 60},
+    ]
+    for props in omitted_cases:
+        with TestRenderer.render(_page_for(component, props)) as result:
+            body = result.body_node
+            assert body is not None
+            node = _media_node(body, tag)
+            assert node.getAttribute("src") is None
+            assert _has_attr(node, "controls")
+
+    if tag == "video":
+        with TestRenderer.render(_page_for(component, {"src": None, "poster": None})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("poster") is None
+
+    src_signal: Signal[Any] = Signal(b"v1")
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_page_for(component, {"src": src_signal}, holder=holder)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _media_node(body, tag).getAttribute("src") is not None
+        src_signal.value = None
+        _flush(holder, result)
+        assert _media_node(body, tag).getAttribute("src") is None
+        src_signal.value = b""
+        _flush(holder, result)
+        assert _media_node(body, tag).getAttribute("src") is not None
+
+    ssr_cases: list[dict[str, Any]] = [
+        {},
+        {"src": None, "start_time": 60},
+        {"src": b"v1", "start_time": 12.5},
+    ]
+    for props in ssr_cases:
+        html_text = _render_ssr_html(_page_for(component, props))
+        markup = _media_tag_markup(html_text, tag)
+        assert "src=" not in markup
+        assert 'src="None"' not in html_text
+        assert "#t=" not in markup
+        assert "None" not in markup
+
+
+def _assert_download_matrix(
+    component: Any,
+    tag: str,
+    label: str,
+    cases: list[tuple[dict[str, Any], str, str, str]],
+) -> None:
+    for extra_props, expected_filename, expected_mime, expected_playback_mime in cases:
+        blob_port = _CountingBlobUrlPort()
+        download_port = FakeDownloadPort()
+        holder: dict[str, Any] = {}
+        props: dict[str, Any] = {"src": b"payload", "downloadable": True, **extra_props}
+        with _rendered_media(component, props, blob_port, download_port, holder=holder) as result:
+            body = result.body_node
+            assert body is not None
+            node = _media_node(body, tag)
+            src_attr = node.getAttribute("src")
+            assert src_attr is not None
+            base_url = _base_blob_url(src_attr)
+            assert base_url in blob_port.blobs
+            assert blob_port.blobs[base_url] == (b"payload", expected_playback_mime)
+            button = _download_button(body, label)
+            assert not _has_attr(button, "disabled")
+            _click(button)
+            _flush(holder, result)
+            assert len(download_port.downloads) == 1
+            record = download_port.downloads[0]
+            assert record.data == b"payload"
+            assert record.filename == expected_filename
+            assert record.mime_type == expected_mime
+
+
+def _assert_live_download_latest(component: Any, tag: str, label: str) -> None:
+    src_signal: Signal[Any] = Signal(b"v1")
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    holder: dict[str, Any] = {}
+    props: dict[str, Any] = {
+        "src": src_signal,
+        "downloadable": True,
+        "mime_type": "audio/mpeg" if tag == "audio" else "video/mp4",
+    }
+    with _rendered_media(component, props, blob_port, download_port, holder=holder) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, label)
+        assert not _has_attr(button, "disabled")
+        _click(button)
+        _flush(holder, result)
+        assert len(download_port.downloads) == 1
+        assert download_port.downloads[0].data == b"v1"
+
+        src_signal.value = b"v2"
+        _flush(holder, result)
+        button = _download_button(body, label)
+        assert not _has_attr(button, "disabled")
+        _click(button)
+        _flush(holder, result)
+        assert len(download_port.downloads) == 2
+        assert download_port.downloads[1].data == b"v2"
+
+        src_signal.value = None
+        _flush(holder, result)
+        assert _media_node(body, tag).getAttribute("src") is None
+        button = _download_button(body, label)
+        assert _has_attr(button, "disabled")
+
+        src_signal.value = b""
+        _flush(holder, result)
+        assert _media_node(body, tag).getAttribute("src") is not None
+        button = _download_button(body, label)
+        assert not _has_attr(button, "disabled")
+        _click(button)
+        _flush(holder, result)
+        assert len(download_port.downloads) == 3
+        assert download_port.downloads[2].data == b""
+
+
+def _assert_blob_lifecycle(component: Any, tag: str, start_time: Any, fragment: str) -> None:
+    src_signal: Signal[Any] = Signal(b"v1")
+    show_signal: Signal[bool] = Signal(True)
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    queued_host = _QueuingHostPort()
+    holder: dict[str, Any] = {}
+    props: dict[str, Any] = {"src": src_signal, "start_time": start_time, "downloadable": True}
+    page = _switch_media_page(component, props, holder, queued_host, show_signal)
+    with TestRenderer.render(page, parent_scope=_media_scope(blob_port, download_port)) as result:
+        body = result.body_node
+        assert body is not None
+        first_src = _media_node(body, tag).getAttribute("src")
+        assert first_src is not None
+        first_base = _base_blob_url(first_src)
+        assert first_src == f"{first_base}{fragment}"
+        assert blob_port.blobs[first_base][0] == b"v1"
+        assert first_base in blob_port.active_urls
+
+        src_signal.value = b"v2"
+        _flush(holder, result)
+        second_src = _media_node(body, tag).getAttribute("src")
+        assert second_src is not None
+        second_base = _base_blob_url(second_src)
+        assert second_base != first_base
+        assert second_src == f"{second_base}{fragment}"
+        assert blob_port.blobs[second_base][0] == b"v2"
+        assert second_base in blob_port.active_urls
+        assert first_base in blob_port.active_urls
+        assert first_base not in blob_port.revoked_urls
+        assert queued_host.tasks
+
+        queued_host.flush()
+        assert first_base in blob_port.revoked_urls
+        assert first_base not in blob_port.active_urls
+        assert second_base in blob_port.active_urls
+
+        src_signal.value = None
+        _flush(holder, result)
+        assert _media_node(body, tag).getAttribute("src") is None
+        queued_host.flush()
+        assert second_base in blob_port.revoked_urls
+        assert blob_port.active_urls == set()
+
+        src_signal.value = b"v3"
+        _flush(holder, result)
+        third_src = _media_node(body, tag).getAttribute("src")
+        assert third_src is not None
+        third_base = _base_blob_url(third_src)
+        assert third_base in blob_port.active_urls
+
+        show_signal.value = False
+        _flush(holder, result)
+        assert _by_tag(body, tag) == []
+        assert third_base in blob_port.revoked_urls
+        assert third_base not in blob_port.active_urls
+        assert blob_port.active_urls == set()
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_playback_attrs_aria_and_no_data_state() -> None:
+    _assert_media_playback_attrs(ui_headless.AudioPlayer, "audio", "https://example.com/a.mp3")
+
+    with TestRenderer.render(_page_for(ui.AudioPlayer, {"src": "https://example.com/a.mp3"})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, "audio")
+        assert node.getAttribute("src") == "https://example.com/a.mp3"
+        assert _has_attr(node, "controls")
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_start_time_fragments() -> None:
+    _assert_start_time_url_fragments(
+        ui_headless.AudioPlayer,
+        "audio",
+        [(60, "#t=60"), (5, "#t=5"), (0, "#old"), (None, "#old"), (-0.0, "#old")],
+    )
+
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    with _rendered_media(
+        ui_headless.AudioPlayer,
+        {"src": b"v1", "start_time": 12.5},
+        blob_port,
+        download_port,
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        src_attr = _media_node(body, "audio").getAttribute("src")
+        assert src_attr is not None
+        base_url = _base_blob_url(src_attr)
+        assert src_attr == f"{base_url}#t=12.5"
+        assert blob_port.blobs[base_url] == (b"v1", "audio/mpeg")
+
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    with _rendered_media(ui_headless.AudioPlayer, {"src": b"v1"}, blob_port, download_port) as result:
+        body = result.body_node
+        assert body is not None
+        src_attr = _media_node(body, "audio").getAttribute("src")
+        assert src_attr is not None
+        assert src_attr == _base_blob_url(src_attr)
+        assert "#" not in src_attr
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_none_src_omitted_in_csr_and_ssr() -> None:
+    _assert_none_src_omitted(ui_headless.AudioPlayer, "audio")
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_download_button_mime_and_filename_matrix() -> None:
+    cases: list[tuple[dict[str, Any], str, str, str]] = [
+        ({}, "audio.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/wav", "filename": "clip"}, "clip.wav", "audio/wav", "audio/wav"),
+        (
+            {"mime_type": "AUDIO/OGG; codecs=opus"},
+            "audio.ogg",
+            "audio/ogg",
+            "AUDIO/OGG; codecs=opus",
+        ),
+        ({"mime_type": "   "}, "audio.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "; codecs=opus"}, "audio.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/x-custom", "filename": "clip."}, "clip", "audio/x-custom", "audio/x-custom"),
+        ({"mime_type": "audio/x-custom"}, "audio", "audio/x-custom", "audio/x-custom"),
+        ({"mime_type": "audio/mpeg", "filename": "clip."}, "clip.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/mpeg", "filename": ".mp3"}, ".mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/mpeg", "filename": ".hidden"}, ".hidden.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/mpeg", "filename": "clip.mp3."}, "clip.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/mpeg", "filename": "dir/.mp3"}, "dir/.mp3", "audio/mpeg", "audio/mpeg"),
+        ({"mime_type": "audio/ogg", "filename": "clip.ogg"}, "clip.ogg", "audio/ogg", "audio/ogg"),
+        ({"mime_type": "audio/wav", "filename": None}, "audio.wav", "audio/wav", "audio/wav"),
+    ]
+    _assert_download_matrix(ui_headless.AudioPlayer, "audio", "Download audio", cases)
+
+    for props in ({"src": b"payload"}, {"src": b"payload", "downloadable": False}):
+        with TestRenderer.render(_page_for(ui_headless.AudioPlayer, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _button_by_label(body, "Download audio") is None
+
+    with TestRenderer.render(
+        _page_for(ui_headless.AudioPlayer, {"src": "https://example.com/a.mp3", "downloadable": True})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download audio")
+        assert _has_attr(button, "disabled")
+
+    with TestRenderer.render(_page_for(ui_headless.AudioPlayer, {"src": None, "downloadable": True})) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download audio")
+        assert _has_attr(button, "disabled")
+
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    holder: dict[str, Any] = {}
+    with _rendered_media(
+        ui_headless.AudioPlayer,
+        {"src": b"", "downloadable": True},
+        blob_port,
+        download_port,
+        holder=holder,
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download audio")
+        assert not _has_attr(button, "disabled")
+        _click(button)
+        _flush(holder, result)
+        assert len(download_port.downloads) == 1
+        assert download_port.downloads[0].data == b""
+        assert download_port.downloads[0].filename == "audio.mp3"
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_live_download_uses_latest_binary_and_disabled_state() -> None:
+    _assert_live_download_latest(ui_headless.AudioPlayer, "audio", "Download audio")
+
+
+@pytest.mark.spec("TEST-UICHART-004")
+def test_audio_player_blob_url_macro_task_and_switch_unmount_revocation() -> None:
+    _assert_blob_lifecycle(ui_headless.AudioPlayer, "audio", 12.5, "#t=12.5")
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_playback_attrs_aria_and_no_data_state() -> None:
+    _assert_media_playback_attrs(ui_headless.VideoPlayer, "video", "https://example.com/v.mp4")
+
+    with TestRenderer.render(_page_for(ui.VideoPlayer, {"src": "https://example.com/v.mp4"})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _media_node(body, "video")
+        assert node.getAttribute("src") == "https://example.com/v.mp4"
+        assert _has_attr(node, "controls")
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_start_time_fragments() -> None:
+    _assert_start_time_url_fragments(
+        ui_headless.VideoPlayer,
+        "video",
+        [(3, "#t=3"), (0, "#old"), (None, "#old"), (-0.0, "#old")],
+    )
+
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    with _rendered_media(
+        ui_headless.VideoPlayer,
+        {"src": b"v1", "start_time": 3},
+        blob_port,
+        download_port,
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        src_attr = _media_node(body, "video").getAttribute("src")
+        assert src_attr is not None
+        base_url = _base_blob_url(src_attr)
+        assert src_attr == f"{base_url}#t=3"
+        assert blob_port.blobs[base_url] == (b"v1", "video/mp4")
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_none_src_omitted_in_csr_and_ssr() -> None:
+    _assert_none_src_omitted(ui_headless.VideoPlayer, "video")
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_poster_validation_and_omission() -> None:
+    with TestRenderer.render(
+        _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "poster": "https://example.com/p.jpg"})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _media_node(body, "video").getAttribute("poster") == "https://example.com/p.jpg"
+
+    for poster in (None,):
+        with TestRenderer.render(
+            _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "poster": poster})
+        ) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, "video").getAttribute("poster") is None
+
+    with TestRenderer.render(_page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4"})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _media_node(body, "video").getAttribute("poster") is None
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_ordered_tracks_and_absent_optional_attrs() -> None:
+    tracks = [
+        {
+            "src": "https://example.com/en.vtt",
+            "kind": "subtitles",
+            "srclang": "en",
+            "label": "English",
+            "default": True,
+        },
+        {"src": "/fr.vtt", "kind": "captions"},
+        {"src": "https://example.com/de.vtt"},
+    ]
+    with TestRenderer.render(
+        _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "tracks": tracks})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        track_nodes = _by_tag(body, "track")
+        assert len(track_nodes) == 3
+        assert [node.getAttribute("src") for node in track_nodes] == [
+            "https://example.com/en.vtt",
+            "/fr.vtt",
+            "https://example.com/de.vtt",
+        ]
+        first, second, third = track_nodes
+        assert first.getAttribute("kind") == "subtitles"
+        assert first.getAttribute("srclang") == "en"
+        assert first.getAttribute("label") == "English"
+        assert _has_attr(first, "default")
+        assert second.getAttribute("kind") == "captions"
+        for node in (second, third):
+            assert node.getAttribute("srclang") is None
+            assert node.getAttribute("label") is None
+            assert not _has_attr(node, "default")
+        assert third.getAttribute("kind") is None
+        for node in track_nodes:
+            for attr_name in ("kind", "srclang", "label"):
+                assert node.getAttribute(attr_name) != "None"
+
+    with TestRenderer.render(_page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4"})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _by_tag(body, "track") == []
+
+    with TestRenderer.render(
+        _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "tracks": None})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _by_tag(body, "track") == []
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_download_button_mime_and_filename_matrix() -> None:
+    cases: list[tuple[dict[str, Any], str, str, str]] = [
+        ({}, "video.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/webm", "filename": "clip"}, "clip.webm", "video/webm", "video/webm"),
+        (
+            {"mime_type": "VIDEO/MP4; codecs=avc1"},
+            "video.mp4",
+            "video/mp4",
+            "VIDEO/MP4; codecs=avc1",
+        ),
+        ({"mime_type": "   "}, "video.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "; codecs=avc1"}, "video.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/x-custom", "filename": "clip."}, "clip", "video/x-custom", "video/x-custom"),
+        ({"mime_type": "video/x-custom"}, "video", "video/x-custom", "video/x-custom"),
+        ({"mime_type": "video/mp4", "filename": "clip."}, "clip.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/mp4", "filename": ".mp4"}, ".mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/mp4", "filename": "clip.mp4."}, "clip.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/mp4", "filename": "dir/.mp4"}, "dir/.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/mp4", "filename": "clip.mp4"}, "clip.mp4", "video/mp4", "video/mp4"),
+        ({"mime_type": "video/webm", "filename": None}, "video.webm", "video/webm", "video/webm"),
+    ]
+    _assert_download_matrix(ui_headless.VideoPlayer, "video", "Download video", cases)
+
+    for props in ({"src": b"payload"}, {"src": b"payload", "downloadable": False}):
+        with TestRenderer.render(_page_for(ui_headless.VideoPlayer, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _button_by_label(body, "Download video") is None
+
+    with TestRenderer.render(
+        _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "downloadable": True})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download video")
+        assert _has_attr(button, "disabled")
+
+    with TestRenderer.render(_page_for(ui_headless.VideoPlayer, {"src": None, "downloadable": True})) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download video")
+        assert _has_attr(button, "disabled")
+
+    blob_port = _CountingBlobUrlPort()
+    download_port = FakeDownloadPort()
+    holder: dict[str, Any] = {}
+    with _rendered_media(
+        ui_headless.VideoPlayer,
+        {"src": b"", "downloadable": True},
+        blob_port,
+        download_port,
+        holder=holder,
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        button = _download_button(body, "Download video")
+        assert not _has_attr(button, "disabled")
+        _click(button)
+        _flush(holder, result)
+        assert len(download_port.downloads) == 1
+        assert download_port.downloads[0].data == b""
+        assert download_port.downloads[0].filename == "video.mp4"
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_live_download_uses_latest_binary_and_disabled_state() -> None:
+    _assert_live_download_latest(ui_headless.VideoPlayer, "video", "Download video")
+
+
+@pytest.mark.spec("TEST-UICHART-005")
+def test_video_player_blob_url_macro_task_and_switch_unmount_revocation() -> None:
+    _assert_blob_lifecycle(ui_headless.VideoPlayer, "video", 3, "#t=3")
+
+
+@pytest.mark.spec("TEST-UICHART-006")
+def test_media_valid_urls_spaces_uppercase_scheme_start_time_and_preload() -> None:
+    players = [(ui_headless.AudioPlayer, "audio"), (ui_headless.VideoPlayer, "video")]
+    valid_urls = [
+        "/media/my song.mp3",
+        "https://example.com/my song.mp3",
+        "HTTPS://example.com/a.mp3",
+        "blob:https://example.com/uuid",
+    ]
+    for component, tag in players:
+        for url in valid_urls:
+            with TestRenderer.render(_page_for(component, {"src": url})) as result:
+                body = result.body_node
+                assert body is not None
+                assert _media_node(body, tag).getAttribute("src") == url
+
+        with TestRenderer.render(
+            _page_for(component, {"src": "https://example.com/clip", "start_time": 1e-7})
+        ) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("src") == "https://example.com/clip#t=0.0000001"
+
+        with TestRenderer.render(
+            _page_for(component, {"src": "https://example.com/clip#old", "start_time": -0.0})
+        ) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("src") == "https://example.com/clip#old"
+
+        with TestRenderer.render(_page_for(component, {"src": "https://example.com/clip", "preload": ""})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("preload") == ""
+
+        with TestRenderer.render(_page_for(component, {"src": "https://example.com/clip", "preload": None})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("preload") is None
+
+        with TestRenderer.render(
+            _page_for(component, {"src": "https://example.com/clip", "preload": "metadata"})
+        ) as result:
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("preload") == "metadata"
+
+    with TestRenderer.render(
+        _page_for(
+            ui_headless.VideoPlayer,
+            {"src": "https://example.com/v.mp4", "poster": "https://example.com/my poster.jpg"},
+        )
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _media_node(body, "video").getAttribute("poster") == "https://example.com/my poster.jpg"
+
+
+@pytest.mark.spec("TEST-UICHART-006")
+def test_media_invalid_urls_rejected_on_src_poster_and_track_src() -> None:
+    for component, _tag in ((ui_headless.AudioPlayer, "audio"), (ui_headless.VideoPlayer, "video")):
+        for bad_url in _INVALID_MEDIA_URLS:
+            with pytest.raises(ValueError), TestRenderer.render(_page_for(component, {"src": bad_url})):
+                pass
+
+    for bad_url in _INVALID_MEDIA_URLS:
+        with (
+            pytest.raises(ValueError),
+            TestRenderer.render(
+                _page_for(ui_headless.VideoPlayer, {"src": "https://example.com/v.mp4", "poster": bad_url})
+            ),
+        ):
+            pass
+
+    for bad_url in _INVALID_MEDIA_URLS:
+        with (
+            pytest.raises(ValueError),
+            TestRenderer.render(
+                _page_for(
+                    ui_headless.VideoPlayer,
+                    {"src": "https://example.com/v.mp4", "tracks": [{"src": bad_url}]},
+                )
+            ),
+        ):
+            pass
+
+
+@pytest.mark.spec("TEST-UICHART-006")
+def test_media_invalid_initial_src_types_raise_type_error() -> None:
+    bad_src_values: list[Any] = [Signal("https://example.com/clip"), 123]
+    for component in (ui_headless.AudioPlayer, ui_headless.VideoPlayer):
+        for bad_src in bad_src_values:
+            with pytest.raises(TypeError), TestRenderer.render(_page_for(component, {"src": bad_src})):
+                pass
+
+
+@pytest.mark.spec("TEST-UICHART-006")
+def test_media_live_invalid_src_mutation_clears_src_disables_and_skips_create() -> None:
+    players = [
+        (ui_headless.AudioPlayer, "audio", "Download audio"),
+        (ui_headless.VideoPlayer, "video", "Download video"),
+    ]
+    for component, tag, label in players:
+        src_signal: Signal[Any] = Signal(b"x")
+        blob_port = _CountingBlobUrlPort()
+        download_port = FakeDownloadPort()
+        holder: dict[str, Any] = {}
+        page = _page_for(component, {"src": src_signal, "downloadable": True}, holder=holder)
+        with _media_captured_render(page, blob_port, download_port) as (result, errors):
+            body = result.body_node
+            assert body is not None
+            assert _media_node(body, tag).getAttribute("src") is not None
+            assert blob_port.create_calls == 1
+            button = _download_button(body, label)
+            assert not _has_attr(button, "disabled")
+
+            errors.clear()
+            create_calls_before = blob_port.create_calls
+            src_signal.value = "bad"
+            _flush(holder, result)
+
+            type_errors = [error for error in errors if isinstance(error, TypeError)]
+            assert len(type_errors) == 1
+            assert _media_node(body, tag).getAttribute("src") is None
+            button = _download_button(body, label)
+            assert _has_attr(button, "disabled")
+            assert blob_port.create_calls == create_calls_before
+
+
+@pytest.mark.spec("TEST-UICHART-006")
+def test_media_invalid_start_time_preload_mime_type_and_filename_raise_value_error() -> None:
+    players = (ui_headless.AudioPlayer, ui_headless.VideoPlayer)
+
+    bad_start_times: list[Any] = [True, "5", -1, float("nan"), float("inf"), float("-inf"), 10**400]
+    for component in players:
+        for bad_start_time in bad_start_times:
+            with (
+                pytest.raises(ValueError),
+                TestRenderer.render(
+                    _page_for(component, {"src": "https://example.com/clip", "start_time": bad_start_time})
+                ),
+            ):
+                pass
+
+    for component in players:
+        with (
+            pytest.raises(ValueError),
+            TestRenderer.render(_page_for(component, {"src": "https://example.com/clip", "preload": "invalid"})),
+        ):
+            pass
+
+    for component in players:
+        with pytest.raises(ValueError), TestRenderer.render(_page_for(component, {"src": b"x", "mime_type": 123})):
+            pass
+
+    bad_filenames: list[Any] = ["  ", ".", "..", "...", " . . ", 123]
+    for component in players:
+        for bad_filename in bad_filenames:
+            with (
+                pytest.raises(ValueError),
+                TestRenderer.render(
+                    _page_for(component, {"src": b"x", "filename": bad_filename, "downloadable": False})
+                ),
+            ):
+                pass
+
+
+@pytest.mark.spec("TEST-UICHART-007")
+def test_all_chart_and_media_components_append_cls_after_defaults() -> None:
+    rows = [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+    for chart_name, kebab, _fallback in _CHARTS:
+        for namespace, prefix in ((ui_headless, "webcompy-headless-"), (ui_components, "webcompy-")):
+            component = getattr(namespace, chart_name)
+            props = {
+                "data": rows,
+                "legend": True,
+                "cls": "my-root",
+                "cls_svg": "my-svg",
+                "cls_legend": "my-legend",
+                "cls_tooltip": "my-tooltip",
+            }
+            with TestRenderer.render(_page_for(component, props)) as result:
+                body = result.body_node
+                assert body is not None
+                root_tokens = (_root(body).getAttribute("class") or "").split()
+                default_root = f"{prefix}{kebab}"
+                assert default_root in root_tokens
+                assert "my-root" in root_tokens
+                assert root_tokens.index(default_root) < root_tokens.index("my-root")
+
+                svg = _svg(body)
+                assert svg is not None
+                svg_tokens = (svg.getAttribute("class") or "").split()
+                assert "my-svg" in svg_tokens
+                svg_defaults = [token for token in svg_tokens if "svg" in token and token != "my-svg"]
+                assert svg_defaults
+                assert svg_tokens.index(svg_defaults[0]) < svg_tokens.index("my-svg")
+
+                legend = _legend_node(body)
+                assert legend is not None
+                legend_tokens = (legend.getAttribute("class") or "").split()
+                assert "my-legend" in legend_tokens
+                legend_defaults = [token for token in legend_tokens if "legend" in token and token != "my-legend"]
+                assert legend_defaults
+                assert legend_tokens.index(legend_defaults[0]) < legend_tokens.index("my-legend")
+
+                tooltip_nodes = [
+                    node
+                    for node in _find_all(body, lambda n: True)
+                    if "my-tooltip" in (node.getAttribute("class") or "").split()
+                ]
+                assert tooltip_nodes
+                tooltip_tokens = (tooltip_nodes[0].getAttribute("class") or "").split()
+                tooltip_defaults = [token for token in tooltip_tokens if "tooltip" in token and token != "my-tooltip"]
+                assert tooltip_defaults
+                assert tooltip_tokens.index(tooltip_defaults[0]) < tooltip_tokens.index("my-tooltip")
+
+    media_cases: list[tuple[Any, str]] = [
+        (ui_headless.AudioPlayer, "webcompy-headless-audio-player"),
+        (ui.AudioPlayer, "webcompy-audio-player"),
+        (ui_headless.VideoPlayer, "webcompy-headless-video-player"),
+        (ui.VideoPlayer, "webcompy-video-player"),
+    ]
+    for component, default_root in media_cases:
+        with TestRenderer.render(
+            _page_for(component, {"src": "https://example.com/clip", "cls": "my-media"})
+        ) as result:
+            body = result.body_node
+            assert body is not None
+            matched = False
+            for node in _find_all(body, lambda n: True):
+                tokens: list[str] = [str(token) for token in (node.getAttribute("class") or "").split()]
+                if "my-media" in tokens:
+                    assert default_root in tokens
+                    assert tokens.index(default_root) < tokens.index("my-media")
+                    matched = True
+            assert matched
+
+
+@pytest.mark.spec("TEST-UICHART-007")
+def test_all_chart_and_media_components_reject_legacy_class_props() -> None:
+    rows = [{"v": 1}, {"v": 2}]
+    for _label, component in _components():
+        for legacy_key in ("class_name", "class_custom"):
+            bad_props = {"data": rows, legacy_key: "legacy"}
+            with pytest.raises(TypeError, match=legacy_key), TestRenderer.render(_page_for(component, bad_props)):
+                pass
+
+    media_components = (ui_headless.AudioPlayer, ui_headless.VideoPlayer, ui.AudioPlayer, ui.VideoPlayer)
+    for component in media_components:
+        for legacy_key in ("class_name", "class_custom"):
+            bad_props = {"src": "https://example.com/clip", legacy_key: "legacy"}
+            with pytest.raises(TypeError, match=legacy_key), TestRenderer.render(_page_for(component, bad_props)):
+                pass
+
+
+@pytest.mark.spec("TEST-UICHART-007")
+def test_chart_and_media_three_namespace_parity_and_shared_media_track() -> None:
+    names = ["LineChart", "BarChart", "AreaChart", "ScatterChart", "AudioPlayer", "VideoPlayer"]
+    for name in names:
+        assert getattr(ui, name) is getattr(ui_components, name)
+        assert getattr(ui, name) is not getattr(ui_headless, name)
+        props_name = f"{name}Props"
+        assert getattr(ui, props_name) is getattr(ui_components, props_name)
+        assert getattr(ui, props_name) is not getattr(ui_headless, props_name)
+
+    assert ui.MediaTrack is ui_components.MediaTrack
+    assert ui.MediaTrack is ui_headless.MediaTrack
+
+    annotations = getattr(ui.MediaTrack, "__annotations__", {})
+    assert set(annotations) == {"src", "kind", "srclang", "label", "default"}
+    hints = get_type_hints(ui.MediaTrack, include_extras=True)
+    assert hints["src"] is str
+    for optional_key in ("kind", "srclang", "label", "default"):
+        assert str(hints[optional_key]).startswith("typing.NotRequired")
