@@ -289,12 +289,11 @@ def _prepare_media_src(
             f"bytes/bytearray/memoryview/None, or None, got {type(src_raw).__name__}"
         )
 
-    blob_url = use_blob_url(validated_buf, full_mime_type)
-
     if static_url is not None:
         resolved_src: Any = _apply_start_fragment(static_url, fragment)
         disabled_attr: Any = True
     else:
+        blob_url = use_blob_url(validated_buf, full_mime_type)
 
         def _resolve_blob_url() -> str | bool:
             """Resolve the current blob URL with any start fragment.

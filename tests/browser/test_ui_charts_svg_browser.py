@@ -149,30 +149,37 @@ async def test_charts_svg_namespace_geometry_tooltip_ids_and_hover_escape_isolat
                 assert float(rect.width) > 0, host_id
                 assert float(rect.height) > 0, host_id
 
-        for host_id in ("chart-line-a", "chart-line-b"):
-            _first_marker(_host(host_id)).focus()
+        marker_a = _first_marker(_host("chart-line-a"))
+        marker_a.focus()
         await _flush()
         await _wait_until(
-            lambda: len(_all_nodes(dom_root.querySelectorAll('[role="tooltip"]'))) == 2,
-            "two active tooltips across LineChart instances",
+            lambda: len(_tooltips_in(_host("chart-line-a"))) == 1,
+            "Chart A tooltip opens on focus",
         )
+        tooltip_a = _tooltips_in(_host("chart-line-a"))[0]
+        id_a = str(tooltip_a.getAttribute("id"))
+        assert id_a
+        assert str(marker_a.getAttribute("aria-describedby")) == id_a
+        assert str(marker_a.getAttribute("data-chart-id")) == id_a
 
-        tooltip_ids: list[str] = []
-        for host_id in ("chart-line-a", "chart-line-b"):
-            host = _host(host_id)
-            marker = _first_marker(host)
-            describedby = marker.getAttribute("aria-describedby")
-            assert describedby is not None
-            tooltips = _tooltips_in(host)
-            assert len(tooltips) == 1
-            tooltip_id = str(tooltips[0].getAttribute("id"))
-            assert tooltip_id
-            assert str(describedby) == tooltip_id
-            tooltip_ids.append(tooltip_id)
-        assert tooltip_ids[0] != tooltip_ids[1]
+        marker_b = _first_marker(_host("chart-line-b"))
+        assert str(marker_b.getAttribute("data-chart-id"))
+        assert str(marker_b.getAttribute("data-chart-id")) != id_a
+        marker_b.focus()
+        await _flush()
+        await _wait_until(
+            lambda: len(_tooltips_in(_host("chart-line-a"))) == 0 and len(_tooltips_in(_host("chart-line-b"))) == 1,
+            "focusing Chart B closes Chart A tooltip",
+        )
+        assert len(_all_nodes(dom_root.querySelectorAll('[role="tooltip"]'))) == 1
+        tooltip_b = _tooltips_in(_host("chart-line-b"))[0]
+        id_b = str(tooltip_b.getAttribute("id"))
+        assert id_b
+        assert id_a != id_b
+        assert str(marker_b.getAttribute("aria-describedby")) == id_b
+        assert str(marker_b.getAttribute("data-chart-id")) == id_b
 
-        for host_id in ("chart-line-a", "chart-line-b"):
-            _first_marker(_host(host_id)).blur()
+        marker_b.blur()
         await _flush()
         await _wait_until(
             lambda: len(_all_nodes(dom_root.querySelectorAll('[role="tooltip"]'))) == 0,
@@ -180,6 +187,7 @@ async def test_charts_svg_namespace_geometry_tooltip_ids_and_hover_escape_isolat
         )
 
         host_a = _host("chart-line-a")
+        host_b = _host("chart-line-b")
         hover_marker = _first_marker(host_a)
         hover_marker.dispatchEvent(
             js.MouseEvent.new(
@@ -193,6 +201,23 @@ async def test_charts_svg_namespace_geometry_tooltip_ids_and_hover_escape_isolat
             "hover-only tooltip opens",
         )
 
+        _first_marker(host_b).focus()
+        await _flush()
+        await _wait_until(
+            lambda: len(_tooltips_in(host_a)) == 1 and len(_tooltips_in(host_b)) == 1,
+            "hover and focus tooltips active simultaneously",
+        )
+        simultaneous_id_a = str(_tooltips_in(host_a)[0].getAttribute("id"))
+        simultaneous_id_b = str(_tooltips_in(host_b)[0].getAttribute("id"))
+        assert simultaneous_id_a
+        assert simultaneous_id_b
+        assert simultaneous_id_a != simultaneous_id_b
+        focus_marker_b = _first_marker(host_b)
+        assert str(hover_marker.getAttribute("aria-describedby")) == simultaneous_id_a
+        assert str(focus_marker_b.getAttribute("aria-describedby")) == simultaneous_id_b
+        assert str(hover_marker.getAttribute("data-chart-id")) == simultaneous_id_a
+        assert str(focus_marker_b.getAttribute("data-chart-id")) == simultaneous_id_b
+
         js.document.body.dispatchEvent(
             js.KeyboardEvent.new(
                 "keydown",
@@ -204,8 +229,8 @@ async def test_charts_svg_namespace_geometry_tooltip_ids_and_hover_escape_isolat
         )
         await _flush()
         await _wait_until(
-            lambda: len(_tooltips_in(host_a)) == 0,
-            "hover-only tooltip dismissed by Escape",
+            lambda: len(_tooltips_in(host_a)) == 0 and len(_tooltips_in(host_b)) == 0,
+            "Escape dismisses both tooltips",
         )
 
         assert overlay_escapes == []

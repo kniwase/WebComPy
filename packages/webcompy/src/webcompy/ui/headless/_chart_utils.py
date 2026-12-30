@@ -18,7 +18,7 @@ from webcompy.di import inject
 from webcompy.elements import repeat, switch
 from webcompy.elements.raw import create_element, event
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
-from webcompy.signal import Signal, use_computed, use_state
+from webcompy.signal import Computed, Signal, use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
@@ -901,13 +901,14 @@ def build_chart(
             _clear_tooltip()
 
     def _is_chart_marker_node(node: Any) -> bool:
-        """Return whether ``node`` is a focusable chart data marker.
+        """Return whether ``node`` is a focusable chart data marker of this chart.
 
         Args:
             node: Candidate DOM node.
 
         Returns:
-            ``True`` for circle and rect markers with a series index.
+            ``True`` for circle and rect markers of this chart with a
+            series index.
 
         """
         if node is None:
@@ -921,7 +922,8 @@ def build_chart(
         with contextlib.suppress(Exception):
             if str(get_attr("tabindex")) == "0":
                 series_index = get_attr("data-series-index")
-                return series_index is not None and str(series_index) not in ("jsnull", "None", "null")
+                if str(get_attr("data-chart-id")) == tooltip_id:
+                    return series_index is not None and str(series_index) not in ("jsnull", "None", "null")
         return False
 
     def _clear_tooltip_on_blur(ev: Any, point_info: dict[str, Any]) -> None:
@@ -962,8 +964,16 @@ def build_chart(
     unwrapped = data_raw.value if isinstance(data_raw, SignalBase) else data_raw
     query: Any = unwrapped if _is_query_result(unwrapped) else None
 
-    internal_rows: Any = use_state(f"chart-{kind}-rows", lambda: [])
+    internal_rows: Signal[list[dict[str, Any]]] = Signal([])
     consumers: list[Any] = []
+    marker_computeds: list[Any] = []
+
+    def _destroy_marker_computeds() -> None:
+        """Destroy the per-render marker computeds held by this chart."""
+        for computed in marker_computeds:
+            with contextlib.suppress(Exception):
+                consumer_destroy(computed)
+        marker_computeds.clear()
 
     def _destroy_consumers() -> None:
         """Destroy the signal subscriptions held by this chart."""
@@ -971,6 +981,7 @@ def build_chart(
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
         consumers.clear()
+        _destroy_marker_computeds()
 
     def _register_observer(signal_obj: Any, handler: Any) -> None:
         """Register a cleanup-tracked observer on ``signal_obj``.
@@ -1066,9 +1077,12 @@ def build_chart(
             try:
                 scheduler.schedule(coro, render=False)
                 return
-            except Exception:
+            except Exception as err:
                 with contextlib.suppress(Exception):
                     coro.close()
+                from webcompy.elements.types._error_boundary import report_unhandled_error
+
+                report_unhandled_error(err)
                 return
         try:
             asyncio.get_running_loop()
@@ -1122,6 +1136,14 @@ def build_chart(
     tooltip_open_case: Any = use_computed(lambda: active_tooltip.value is not None)
     tooltip_text_computed: Any = use_computed(_tooltip_text)
 
+    def _error_text() -> str:
+        """Compose the error message from the query error."""
+        error_value = query.error.value if query is not None else None
+        detail = str(error_value) if error_value is not None else "An error occurred"
+        return f"Error: {detail}"
+
+    error_text_computed: Any = use_computed(_error_text)
+
     def _descriptor_element(descriptor: dict[str, Any]) -> Any:
         """Build one SVG element from a model descriptor.
 
@@ -1164,13 +1186,16 @@ def build_chart(
                     "label": fallback_label_text,
                 }
             marker_key = str(point_info.get("key", ""))
-            attrs["aria-describedby"] = use_computed(
+            marker_computed = Computed(
                 lambda marker_key=marker_key: (
                     tooltip_id
                     if active_tooltip.value is not None and active_tooltip.value.get("key") == marker_key
                     else False
                 )
             )
+            marker_computeds.append(marker_computed)
+            attrs["aria-describedby"] = marker_computed
+            attrs["data-chart-id"] = tooltip_id
             attrs[event("mouseenter")] = lambda _ev, info=point_info: _open_tooltip(info)
             attrs[event("mouseleave")] = lambda _ev, info=point_info: _clear_tooltip_for(info)
             attrs[event("focus")] = lambda _ev, info=point_info: _open_tooltip(info, focus_pinned=True)
@@ -1191,6 +1216,7 @@ def build_chart(
             The ready-state content wrapper element.
 
         """
+        _destroy_marker_computeds()
         children: list[Any] = []
         if isinstance(title, str) and title.strip():
             children.append(create_element("div", {"class": f"{prefix}-title"}, title))
@@ -1257,15 +1283,8 @@ def build_chart(
 
     def _make_error() -> Any:
         """Build the error status region with its Retry action."""
-
-        def _error_text() -> str:
-            """Compose the error message from the query error."""
-            error_value = query.error.value if query is not None else None
-            detail = str(error_value) if error_value is not None else "An error occurred"
-            return f"Error: {detail}"
-
         status_children: list[Any] = [
-            create_element("span", {"class": f"{prefix}-status-text"}, use_computed(_error_text)),
+            create_element("span", {"class": f"{prefix}-status-text"}, error_text_computed),
         ]
         if query is not None:
             status_children.append(

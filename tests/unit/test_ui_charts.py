@@ -555,3 +555,106 @@ def test_same_component_multi_instance_active_tooltip_ids_are_unique() -> None:
             assert tooltip_ids[0] != tooltip_ids[1]
     finally:
         _active_app_context.reset(token)
+
+
+def test_repeated_live_updates_do_not_grow_active_tooltip_consumers_unboundedly() -> None:
+    import gc
+
+    from webcompy.signal import Computed
+
+    rows_signal: Signal[Any] = Signal([{"x": 1, "v": 10}, {"x": 2, "v": 20}, {"x": 3, "v": 15}])
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": rows_signal, "x": "x", "y": "v"})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root(body).getAttribute("data-state") == "ready"
+
+            def _consumer_count(signal_node: Any) -> int:
+                count = 0
+                edge = signal_node.consumers
+                while edge is not None:
+                    count += 1
+                    edge = edge.next_consumer
+                return count
+
+            def _computed_consumer_count(signal_node: Any) -> int:
+                count = 0
+                edge = signal_node.consumers
+                while edge is not None:
+                    if isinstance(edge.consumer, Computed):
+                        count += 1
+                    edge = edge.next_consumer
+                return count
+
+            def _find_active_tooltip() -> Any:
+                candidates: dict[int, Any] = {}
+                for obj in gc.get_objects():
+                    if not isinstance(obj, Computed):
+                        continue
+                    edge = obj.producers
+                    while edge is not None:
+                        producer = edge.producer
+                        if isinstance(producer, Signal) and not isinstance(producer, Computed):
+                            producer_value = producer.value
+                            if producer_value is None or (isinstance(producer_value, dict) and "key" in producer_value):
+                                candidates[id(producer)] = producer
+                        edge = edge.next_producer
+                assert candidates, "expected an active tooltip signal"
+                best = max(candidates.values(), key=_computed_consumer_count)
+                assert _computed_consumer_count(best) >= 3
+                return best
+
+            active_tooltip = _find_active_tooltip()
+            baseline_count = _consumer_count(active_tooltip)
+            baseline_computed_count = _computed_consumer_count(active_tooltip)
+            assert baseline_count > 0
+
+            for index in range(6):
+                rows_signal.value = [{"x": 1, "v": 10 + index}, {"x": 2, "v": 20}, {"x": 3, "v": 15}]
+                _flush(result)
+                assert _root(body).getAttribute("data-state") == "ready"
+
+            assert _consumer_count(active_tooltip) <= baseline_count
+            assert _computed_consumer_count(active_tooltip) <= baseline_computed_count
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_retry_sync_scheduler_failure_is_reported_via_app_ctx() -> None:
+    query_result, calls = _make_query_result(
+        data=None,
+        error=RuntimeError("initial boom"),
+        state=AsyncState.ERROR,
+    )
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": query_result})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root(body).getAttribute("data-state") == "error"
+
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            original_schedule = scheduler.schedule
+
+            def _failing_schedule(coro: Any, *, render: bool = False) -> Any:
+                code = getattr(coro, "cr_code", None)
+                if render or getattr(code, "co_name", None) != "_run_refetch":
+                    return original_schedule(coro, render=render)
+                raise RuntimeError("schedule boom")
+
+            scheduler.schedule = _failing_schedule
+            try:
+                _click(_retry_button(body))
+            finally:
+                scheduler.schedule = original_schedule
+            _flush(result)
+
+            assert calls == []
+            matching = [err for err in app_ctx.errors if isinstance(err, RuntimeError) and "schedule boom" in str(err)]
+            assert len(matching) == 1
+            assert _root(body).getAttribute("data-state") == "error"
+    finally:
+        _active_app_context.reset(token)
