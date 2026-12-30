@@ -30,14 +30,17 @@ if TYPE_CHECKING:
     from webcompy.ui.components._combobox import Combobox, ComboboxOption, ComboboxProps
     from webcompy.ui.components._container import Container
     from webcompy.ui.components._copy_button import CopyButton, CopyButtonProps
+    from webcompy.ui.components._data_editor import DataEditor, DataEditorProps, EditorColumnConfig
     from webcompy.ui.components._data_table import ColumnConfig, DataTable, DataTableProps
     from webcompy.ui.components._date_input import DateInput, DateInputProps
     from webcompy.ui.components._date_range_input import DateRangeInput, DateRangeInputProps
+    from webcompy.ui.components._date_time_input import DateTimeInput, DateTimeInputProps
     from webcompy.ui.components._divider import Divider
     from webcompy.ui.components._download_button import DownloadButton, DownloadButtonProps
     from webcompy.ui.components._drawer import Drawer
     from webcompy.ui.components._dropdown import Dropdown
     from webcompy.ui.components._empty_state import EmptyState, EmptyStateProps
+    from webcompy.ui.components._feedback import Feedback, FeedbackProps
     from webcompy.ui.components._figure import Figure, FigureProps
     from webcompy.ui.components._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.components._file_input import FileInput, FileInputProps
@@ -50,8 +53,10 @@ if TYPE_CHECKING:
     from webcompy.ui.components._kbd import Kbd
     from webcompy.ui.components._key_value import KeyValue, KeyValueProps
     from webcompy.ui.components._line_chart import LineChart, LineChartProps
+    from webcompy.ui.components._link_button import LinkButton, LinkButtonProps
     from webcompy.ui.components._markdown import Markdown, MarkdownProps
     from webcompy.ui.components._math import Math, MathProps
+    from webcompy.ui.components._menu_button import MenuButton, MenuButtonProps, MenuItem
     from webcompy.ui.components._modal import Modal
     from webcompy.ui.components._number_input import NumberInput, NumberInputProps
     from webcompy.ui.components._pagination import Pagination, PaginationProps
@@ -60,6 +65,7 @@ if TYPE_CHECKING:
         ParameterFormController,
         ParameterFormProps,
     )
+    from webcompy.ui.components._pills import PillOption, Pills, PillsProps
     from webcompy.ui.components._popover import Popover, PopoverProps
     from webcompy.ui.components._progress import Progress
     from webcompy.ui.components._radio import Radio, RadioGroup
@@ -82,6 +88,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._text import Text
     from webcompy.ui.components._textarea import Textarea
     from webcompy.ui.components._theme_switch import ThemeSwitch
+    from webcompy.ui.components._time_input import TimeInput, TimeInputProps
     from webcompy.ui.components._toast import ToastHost
     from webcompy.ui.components._tooltip import Tooltip, TooltipProps
     from webcompy.ui.components._tree_view import TreeNode, TreeView, TreeViewProps
@@ -128,19 +135,26 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Container": ("._container", "Container"),
     "CopyButton": ("._copy_button", "CopyButton"),
     "CopyButtonProps": ("._copy_button", "CopyButtonProps"),
+    "DataEditor": ("._data_editor", "DataEditor"),
+    "DataEditorProps": ("._data_editor", "DataEditorProps"),
     "DataTable": ("._data_table", "DataTable"),
     "DataTableProps": ("._data_table", "DataTableProps"),
     "DateInput": ("._date_input", "DateInput"),
     "DateInputProps": ("._date_input", "DateInputProps"),
     "DateRangeInput": ("._date_range_input", "DateRangeInput"),
     "DateRangeInputProps": ("._date_range_input", "DateRangeInputProps"),
+    "DateTimeInput": ("._date_time_input", "DateTimeInput"),
+    "DateTimeInputProps": ("._date_time_input", "DateTimeInputProps"),
     "Divider": ("._divider", "Divider"),
     "DownloadButton": ("._download_button", "DownloadButton"),
     "DownloadButtonProps": ("._download_button", "DownloadButtonProps"),
     "Drawer": ("._drawer", "Drawer"),
     "Dropdown": ("._dropdown", "Dropdown"),
+    "EditorColumnConfig": ("._data_editor", "EditorColumnConfig"),
     "EmptyState": ("._empty_state", "EmptyState"),
     "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
+    "Feedback": ("._feedback", "Feedback"),
+    "FeedbackProps": ("._feedback", "FeedbackProps"),
     "Figure": ("._figure", "Figure"),
     "FigureProps": ("._figure", "FigureProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
@@ -159,6 +173,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "KeyValueProps": ("._key_value", "KeyValueProps"),
     "LineChart": ("._line_chart", "LineChart"),
     "LineChartProps": ("._line_chart", "LineChartProps"),
+    "LinkButton": ("._link_button", "LinkButton"),
+    "LinkButtonProps": ("._link_button", "LinkButtonProps"),
     "Markdown": ("._markdown", "Markdown"),
     "MarkdownProps": ("._markdown", "MarkdownProps"),
     "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
@@ -166,6 +182,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "MathProps": ("._math", "MathProps"),
     "MathRenderer": ("..math", "MathRenderer"),
     "MediaTrack": ("._video_player", "MediaTrack"),
+    "MenuButton": ("._menu_button", "MenuButton"),
+    "MenuButtonProps": ("._menu_button", "MenuButtonProps"),
+    "MenuItem": ("._menu_button", "MenuItem"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -174,6 +193,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ParameterForm": ("._parameter_form", "ParameterForm"),
     "ParameterFormController": ("._parameter_form", "ParameterFormController"),
     "ParameterFormProps": ("._parameter_form", "ParameterFormProps"),
+    "PillOption": ("._pills", "PillOption"),
+    "Pills": ("._pills", "Pills"),
+    "PillsProps": ("._pills", "PillsProps"),
     "Popover": ("._popover", "Popover"),
     "PopoverProps": ("._popover", "PopoverProps"),
     "Progress": ("._progress", "Progress"),
@@ -208,6 +230,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Text": ("._text", "Text"),
     "Textarea": ("._textarea", "Textarea"),
     "ThemeSwitch": ("._theme_switch", "ThemeSwitch"),
+    "TimeInput": ("._time_input", "TimeInput"),
+    "TimeInputProps": ("._time_input", "TimeInputProps"),
     "ToastHost": ("._toast", "ToastHost"),
     "Tooltip": ("._tooltip", "Tooltip"),
     "TooltipProps": ("._tooltip", "TooltipProps"),
@@ -275,19 +299,26 @@ __all__ = [
     "Container",
     "CopyButton",
     "CopyButtonProps",
+    "DataEditor",
+    "DataEditorProps",
     "DataTable",
     "DataTableProps",
     "DateInput",
     "DateInputProps",
     "DateRangeInput",
     "DateRangeInputProps",
+    "DateTimeInput",
+    "DateTimeInputProps",
     "Divider",
     "DownloadButton",
     "DownloadButtonProps",
     "Drawer",
     "Dropdown",
+    "EditorColumnConfig",
     "EmptyState",
     "EmptyStateProps",
+    "Feedback",
+    "FeedbackProps",
     "Figure",
     "FigureProps",
     "FileDropzone",
@@ -306,12 +337,17 @@ __all__ = [
     "KeyValueProps",
     "LineChart",
     "LineChartProps",
+    "LinkButton",
+    "LinkButtonProps",
     "Markdown",
     "MarkdownProps",
     "Math",
     "MathProps",
     "MathRenderer",
     "MediaTrack",
+    "MenuButton",
+    "MenuButtonProps",
+    "MenuItem",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -320,6 +356,9 @@ __all__ = [
     "ParameterForm",
     "ParameterFormController",
     "ParameterFormProps",
+    "PillOption",
+    "Pills",
+    "PillsProps",
     "Popover",
     "PopoverProps",
     "Progress",
@@ -354,6 +393,8 @@ __all__ = [
     "Text",
     "Textarea",
     "ThemeSwitch",
+    "TimeInput",
+    "TimeInputProps",
     "ToastHost",
     "Tooltip",
     "TooltipProps",
