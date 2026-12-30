@@ -11,12 +11,14 @@ if TYPE_CHECKING:
     from webcompy.ui.components._app_shell import AppShell
     from webcompy.ui.components._avatar import Avatar
     from webcompy.ui.components._badge import Badge
+    from webcompy.ui.components._breadcrumb import Breadcrumb, BreadcrumbItem, BreadcrumbProps
     from webcompy.ui.components._button import Button
     from webcompy.ui.components._button_group import ButtonGroup
     from webcompy.ui.components._card import Card
     from webcompy.ui.components._checkbox import Checkbox
     from webcompy.ui.components._chip import Chip, ChipProps
     from webcompy.ui.components._code import Code
+    from webcompy.ui.components._code_input import CodeInput, CodeInputProps
     from webcompy.ui.components._collapse import Collapse
     from webcompy.ui.components._color_input import ColorInput, ColorInputProps
     from webcompy.ui.components._combobox import Combobox, ComboboxOption, ComboboxProps
@@ -66,6 +68,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._stack import Stack
     from webcompy.ui.components._stat import Stat, StatProps
     from webcompy.ui.components._status_box import StatusBox, StatusBoxProps
+    from webcompy.ui.components._stepper import Stepper, StepperProps, StepperStep
     from webcompy.ui.components._switch import Switch
     from webcompy.ui.components._tabs import Tabs
     from webcompy.ui.components._text import Text
@@ -73,6 +76,7 @@ if TYPE_CHECKING:
     from webcompy.ui.components._theme_switch import ThemeSwitch
     from webcompy.ui.components._toast import ToastHost
     from webcompy.ui.components._tooltip import Tooltip, TooltipProps
+    from webcompy.ui.components._tree_view import TreeNode, TreeView, TreeViewProps
     from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
@@ -81,6 +85,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "AppShell": ("._app_shell", "AppShell"),
     "Avatar": ("._avatar", "Avatar"),
     "Badge": ("._badge", "Badge"),
+    "Breadcrumb": ("._breadcrumb", "Breadcrumb"),
+    "BreadcrumbItem": ("._breadcrumb", "BreadcrumbItem"),
+    "BreadcrumbProps": ("._breadcrumb", "BreadcrumbProps"),
     "Button": ("._button", "Button"),
     "ButtonGroup": ("._button_group", "ButtonGroup"),
     "Card": ("._card", "Card"),
@@ -88,6 +95,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Chip": ("._chip", "Chip"),
     "ChipProps": ("._chip", "ChipProps"),
     "Code": ("._code", "Code"),
+    "CodeInput": ("._code_input", "CodeInput"),
+    "CodeInputProps": ("._code_input", "CodeInputProps"),
     "Collapse": ("._collapse", "Collapse"),
     "ColorInput": ("._color_input", "ColorInput"),
     "ColorInputProps": ("._color_input", "ColorInputProps"),
@@ -165,6 +174,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "StatProps": ("._stat", "StatProps"),
     "StatusBox": ("._status_box", "StatusBox"),
     "StatusBoxProps": ("._status_box", "StatusBoxProps"),
+    "Stepper": ("._stepper", "Stepper"),
+    "StepperProps": ("._stepper", "StepperProps"),
+    "StepperStep": ("._stepper", "StepperStep"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
     "Text": ("._text", "Text"),
@@ -173,6 +185,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ToastHost": ("._toast", "ToastHost"),
     "Tooltip": ("._tooltip", "Tooltip"),
     "TooltipProps": ("._tooltip", "TooltipProps"),
+    "TreeNode": ("._tree_view", "TreeNode"),
+    "TreeView": ("._tree_view", "TreeView"),
+    "TreeViewProps": ("._tree_view", "TreeViewProps"),
 }
 
 
@@ -198,6 +213,9 @@ __all__ = [
     "AppShell",
     "Avatar",
     "Badge",
+    "Breadcrumb",
+    "BreadcrumbItem",
+    "BreadcrumbProps",
     "Button",
     "ButtonGroup",
     "Card",
@@ -205,6 +223,8 @@ __all__ = [
     "Chip",
     "ChipProps",
     "Code",
+    "CodeInput",
+    "CodeInputProps",
     "Collapse",
     "ColorInput",
     "ColorInputProps",
@@ -281,6 +301,9 @@ __all__ = [
     "StatProps",
     "StatusBox",
     "StatusBoxProps",
+    "Stepper",
+    "StepperProps",
+    "StepperStep",
     "Switch",
     "Tabs",
     "Text",
@@ -289,4 +312,7 @@ __all__ = [
     "ToastHost",
     "Tooltip",
     "TooltipProps",
+    "TreeNode",
+    "TreeView",
+    "TreeViewProps",
 ]
