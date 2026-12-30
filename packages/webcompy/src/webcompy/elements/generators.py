@@ -76,15 +76,6 @@ def repeat(
 
 
 class SwitchCase(TypedDict):
-    """Condition and content generator pairing for one ``switch`` branch.
-
-    Attributes:
-        case: Reactive condition tested for truthiness.
-        generator: Generator producing the branch content when this
-            case is the first truthy one.
-
-    """
-
     case: SignalBase[Any]
     generator: NodeGenerator
 

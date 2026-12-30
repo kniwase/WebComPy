@@ -24,7 +24,7 @@ def define_flow_component(
 ) -> _FlowComponentDecorator
 ```
 
-Key: `webcompy.flow:define_flow_component` · Exports: `from webcompy.flow import define_flow_component`
+Key: `webcompy.flow._flow:define_flow_component` · Exports: `from webcompy.flow import define_flow_component`
 
 Compile an imperative builder function into a component generator.
 
@@ -49,7 +49,7 @@ class FlowUI:
     def __init__(self, _context: ComponentContext[Any] | None = None) -> None
 ```
 
-Key: `webcompy.flow:FlowUI` · Exports: `from webcompy.flow import FlowUI`
+Key: `webcompy.flow._flow:FlowUI` · Exports: `from webcompy.flow import FlowUI`
 
 Facade that collects builder calls into a component subtree.
 
