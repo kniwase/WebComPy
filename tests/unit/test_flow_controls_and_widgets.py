@@ -2109,3 +2109,70 @@ class TestFlowWriteStream:
             assert len(captured_coros) == 1
             assert inspect.getcoroutinestate(captured_coros[0]) == inspect.CORO_CLOSED
             assert len([e for e in errors if isinstance(e, RuntimeError) and "scheduler-boom" in str(e)]) == 1
+
+
+class TestRound2ReviewRegressions:
+    def test_user_on_after_rendering_hook_does_not_overwrite_form_mounted_marker(self) -> None:
+        hook_calls: list[str] = []
+        flag: Signal[bool] = Signal(False)
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-hook-chain-host")
+        def HookChainHost(ui: FlowUI, context: ComponentContext[None]) -> None:
+            context.on_after_rendering(lambda: hook_calls.append("user-after"))
+            with ui.parameter_form() as form:
+                captured["form"] = form
+                captured["committed"] = ui.number_input(name="qty", value=5)
+
+            def _failing_branch(_branch: FlowUI) -> None:
+                raise RuntimeError("branch-boom")
+
+            ui.when(flag, _failing_branch)
+
+        with _flow_captured_render(HookChainHost) as (_result, errors):
+            assert hook_calls == ["user-after"]
+            form = captured["form"]
+            orig_dispose = form.dispose
+            dispose_calls: list[str] = []
+
+            def _spy_dispose() -> None:
+                dispose_calls.append("disposed")
+                orig_dispose()
+
+            form.dispose = _spy_dispose
+            flag.value = True
+            assert len([e for e in errors if isinstance(e, RuntimeError) and "branch-boom" in str(e)]) == 1
+            assert dispose_calls == []
+            assert form.dirty.value is False
+            form.drafts["qty"].value = 9
+            assert form.dirty.value is True
+            form.apply()
+            assert captured["committed"].value == 9
+
+    def test_combobox_multiple_signal_true_defaults_to_empty_list(self) -> None:
+        multiple_sig: Signal[bool] = Signal(True)
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-combobox-multiple-sig-host")
+        def ComboMultipleSigHost(ui: FlowUI) -> None:
+            captured["val"] = ui.combobox(options=["a", "b"], multiple=multiple_sig)
+
+        with TestRenderer.render(ComboMultipleSigHost):
+            assert captured["val"].value == []
+
+    def test_parameter_form_shallow_copies_mutable_initial_values(self) -> None:
+        committed_list: Signal[list[str]] = Signal(["a"])
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-mutable-copy-host")
+        def MutableCopyHost(ui: FlowUI) -> None:
+            with ui.parameter_form() as form:
+                captured["form"] = form
+                captured["val"] = ui.combobox(name="tags", options=["a", "b"], multiple=True, value=committed_list)
+
+        with TestRenderer.render(MutableCopyHost):
+            draft = captured["form"].drafts["tags"]
+            assert draft.value == ["a"]
+            assert draft.value is not committed_list.value
+            draft.value.append("b")
+            assert committed_list.value == ["a"]

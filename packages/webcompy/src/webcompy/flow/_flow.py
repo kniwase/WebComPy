@@ -6584,6 +6584,31 @@ class FlowUI:
         return Grid(columns=cols, gap=gap, cls=cls, slots={"default": _default_content})
 
 
+def _chain_forms_mounted_hooks(context: ComponentContext[Any], ui: FlowUI) -> None:
+    get_hooks = getattr(context, "__get_lifecyclehooks__", None)
+    existing = get_hooks() if callable(get_hooks) else {}
+
+    def _wrap_hook(user_hook: Any) -> Any:
+        if user_hook is None:
+            return ui._mark_forms_mounted
+        if inspect.iscoroutinefunction(user_hook):
+
+            async def _async_chained() -> Any:
+                ui._mark_forms_mounted()
+                return await user_hook()
+
+            return _async_chained
+
+        def _sync_chained() -> Any:
+            ui._mark_forms_mounted()
+            return user_hook()
+
+        return _sync_chained
+
+    context.on_after_rendering(_wrap_hook(existing.get("on_after_rendering")))
+    context.on_mounted(_wrap_hook(existing.get("on_mounted")))
+
+
 def define_flow_component(
     custom_element_name: str | None = None,
     *,
@@ -6656,8 +6681,6 @@ def define_flow_component(
 
             async def _async_setup(context: ComponentContext[Any]) -> ElementAbstract:
                 ui = FlowUI(_context=context)
-                context.on_mounted(ui._mark_forms_mounted)
-                context.on_after_rendering(ui._mark_forms_mounted)
                 try:
                     if accepts_context:
                         await builder(ui, context)
@@ -6666,6 +6689,7 @@ def define_flow_component(
                 except BaseException:
                     ui._dispose_unmounted_forms()
                     raise
+                _chain_forms_mounted_hooks(context, ui)
                 return ui._finalize()
 
             _async_setup.__name__ = builder_name
@@ -6674,8 +6698,6 @@ def define_flow_component(
 
         def _sync_setup(context: ComponentContext[Any]) -> ElementAbstract:
             ui = FlowUI(_context=context)
-            context.on_mounted(ui._mark_forms_mounted)
-            context.on_after_rendering(ui._mark_forms_mounted)
             try:
                 if accepts_context:
                     builder(ui, context)
@@ -6684,6 +6706,7 @@ def define_flow_component(
             except BaseException:
                 ui._dispose_unmounted_forms()
                 raise
+            _chain_forms_mounted_hooks(context, ui)
             return ui._finalize()
 
         _sync_setup.__name__ = builder_name
