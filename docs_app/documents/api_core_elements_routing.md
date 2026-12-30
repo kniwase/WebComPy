@@ -131,7 +131,7 @@ Measure the live bounding rectangle of the referenced element asynchronously.
 class Element(ElementBase):
     def __init__(
         self,
-        tag_name: HtmlTags,
+        tag_name: HtmlTags | str,
         attrs: dict[str, AttrValue] | None = None,
         events: dict[str, EventHandler] | None = None,
         ref: DomNodeRef | None = None,
@@ -153,7 +153,7 @@ Attribute values may be reactive signals, events bind via `event()` keys, `:ref`
 
 **Args:**
 
-- `tag_name`: HTML tag name rendered by this element.
+- `tag_name`: HTML, SVG, or MathML tag name rendered by this element.
 - `attrs`: Attribute name-to-value mapping; values may be reactive.
 - `events`: Event name-to-handler mapping.
 - `ref`: Reference receiving the created DOM node.
@@ -1775,7 +1775,7 @@ Key for the flag set while a `Suspense` boundary is resolving its async children
 | `main` | `webcompy.elements._tags:main` | `main = ElementFactory('main')` | Lowercase HTML `<main>` element factory. |
 | `map_` | `webcompy.elements._tags:map_` | `map_ = ElementFactory('map')` | Lowercase HTML `<map>` element factory. |
 | `mark` | `webcompy.elements._tags:mark` | `mark = ElementFactory('mark')` | Lowercase HTML `<mark>` element factory. |
-| `math` | `webcompy.elements._tags:math` | `math = ElementFactory('math')` | Lowercase HTML `<math>` element factory. |
+| `math` | `webcompy.elements._tags:math` | `math = ElementFactory('math')` | MathML `<math>` element factory. |
 | `menu` | `webcompy.elements._tags:menu` | `menu = ElementFactory('menu')` | Lowercase HTML `<menu>` element factory. |
 | `meter` | `webcompy.elements._tags:meter` | `meter = ElementFactory('meter')` | Lowercase HTML `<meter>` element factory. |
 | `nav` | `webcompy.elements._tags:nav` | `nav = ElementFactory('nav')` | Lowercase HTML `<nav>` element factory. |
@@ -1805,7 +1805,7 @@ Key for the flag set while a `Suspense` boundary is resolving its async children
 | `sub` | `webcompy.elements._tags:sub` | `sub = ElementFactory('sub')` | Lowercase HTML `<sub>` element factory. |
 | `summary` | `webcompy.elements._tags:summary` | `summary = ElementFactory('summary')` | Lowercase HTML `<summary>` element factory. |
 | `sup` | `webcompy.elements._tags:sup` | `sup = ElementFactory('sup')` | Lowercase HTML `<sup>` element factory. |
-| `svg` | `webcompy.elements._tags:svg` | `svg = ElementFactory('svg')` | Lowercase HTML `<svg>` element factory. |
+| `svg` | `webcompy.elements._tags:svg` | `svg = ElementFactory('svg')` | SVG `<svg>` element factory. |
 | `table` | `webcompy.elements._tags:table` | `table = ElementFactory('table')` | Lowercase HTML `<table>` element factory. |
 | `tbody` | `webcompy.elements._tags:tbody` | `tbody = ElementFactory('tbody')` | Lowercase HTML `<tbody>` element factory. |
 | `td` | `webcompy.elements._tags:td` | `td = ElementFactory('td')` | Lowercase HTML `<td>` element factory. |
@@ -1840,7 +1840,7 @@ Create a line break element.
 
 ```python
 def create_element(
-    tag_name: HtmlTags,
+    tag_name: HtmlTags | str,
     /,
     attributes: Mapping[str | EventKey | DomNodeRefKey | PreserveChildrenKey, AttrValue | EventHandler | DomNodeRef | None],
     *children: ElementChildren,
@@ -1855,7 +1855,7 @@ Attribute values accept reactive signals that keep the DOM attribute in sync, ev
 
 **Args:**
 
-- `tag_name`: HTML tag name.
+- `tag_name`: HTML, SVG, or MathML tag name.
 - `attributes`: Mapping of attribute names (plus `event()`, `noderef`, and `preserve_children_key` keys) to static, reactive, or `None` values.
 - `*children`: Child elements, strings, or reactive values.
 
@@ -1989,7 +1989,7 @@ Attribute dictionary key type controlling child DOM preservation during hydratio
 | `MAIN` | `webcompy.elements.raw._tags:MAIN` | `MAIN = partial(create_element, 'main')` | HTML `<main>` element factory. |
 | `MAP` | `webcompy.elements.raw._tags:MAP` | `MAP = partial(create_element, 'map')` | HTML `<map>` element factory. |
 | `MARK` | `webcompy.elements.raw._tags:MARK` | `MARK = partial(create_element, 'mark')` | HTML `<mark>` element factory. |
-| `MATH` | `webcompy.elements.raw._tags:MATH` | `MATH = partial(create_element, 'math')` | HTML `<math>` element factory. |
+| `MATH` | `webcompy.elements.raw._tags:MATH` | `MATH = partial(create_element, 'math')` | MathML `<math>` element factory. |
 | `MENU` | `webcompy.elements.raw._tags:MENU` | `MENU = partial(create_element, 'menu')` | HTML `<menu>` element factory. |
 | `METER` | `webcompy.elements.raw._tags:METER` | `METER = partial(create_element, 'meter')` | HTML `<meter>` element factory. |
 | `NAV` | `webcompy.elements.raw._tags:NAV` | `NAV = partial(create_element, 'nav')` | HTML `<nav>` element factory. |
@@ -2019,7 +2019,7 @@ Attribute dictionary key type controlling child DOM preservation during hydratio
 | `SUB` | `webcompy.elements.raw._tags:SUB` | `SUB = partial(create_element, 'sub')` | HTML `<sub>` element factory. |
 | `SUMMARY` | `webcompy.elements.raw._tags:SUMMARY` | `SUMMARY = partial(create_element, 'summary')` | HTML `<summary>` element factory. |
 | `SUP` | `webcompy.elements.raw._tags:SUP` | `SUP = partial(create_element, 'sup')` | HTML `<sup>` element factory. |
-| `SVG` | `webcompy.elements.raw._tags:SVG` | `SVG = partial(create_element, 'svg')` | HTML `<svg>` element factory. |
+| `SVG` | `webcompy.elements.raw._tags:SVG` | `SVG = partial(create_element, 'svg')` | SVG `<svg>` element factory. |
 | `TABLE` | `webcompy.elements.raw._tags:TABLE` | `TABLE = partial(create_element, 'table')` | HTML `<table>` element factory. |
 | `TBODY` | `webcompy.elements.raw._tags:TBODY` | `TBODY = partial(create_element, 'tbody')` | HTML `<tbody>` element factory. |
 | `TD` | `webcompy.elements.raw._tags:TD` | `TD = partial(create_element, 'td')` | HTML `<td>` element factory. |

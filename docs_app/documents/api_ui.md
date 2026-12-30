@@ -67,6 +67,42 @@ Composes the headless `AppShell` with the default `webcompy-app-shell` class hoo
 
 **Returns:** The rendered themed app shell element.
 
+### components.AreaChart
+
+```python
+def AreaChart(context: ComponentContext[ThemedAreaChartProps]) -> Any
+```
+
+Key: `webcompy.ui.components._area_chart:AreaChart` · Exports: `from webcompy.ui import AreaChart`, `from webcompy.ui.components import AreaChart`
+
+Render a themed responsive SVG area chart.
+
+Composes the headless `AreaChart` with the default `webcompy-area-chart` classes whose token-based rules live in the shipped primitives stylesheet, mapping wrapped series indices to chart color tokens on fill and stroke paths; user classes are appended after the themed defaults. Row normalization, zero-anchored domains, and query state precedence follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered themed area chart element.
+
+### components.AudioPlayer
+
+```python
+def AudioPlayer(context: ComponentContext[ThemedAudioPlayerProps]) -> Any
+```
+
+Key: `webcompy.ui.components._audio_player:AudioPlayer` · Exports: `from webcompy.ui import AudioPlayer`, `from webcompy.ui.components import AudioPlayer`
+
+Render a styled native audio player.
+
+Composes the headless `AudioPlayer` with the `webcompy-audio-player` class placed before any user `cls` value. URL validation, blob URL lifecycle, playback attributes, and downloads follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the audio player props.
+
+**Returns:** The rendered themed audio player element.
+
 ### components.Avatar
 
 ```python
@@ -102,6 +138,24 @@ Composes the headless `Badge` with the default `webcompy-badge` class plus a `we
 - `context`: Component context carrying the `variant` and `cls` props, plus the label in the `default` slot.
 
 **Returns:** The rendered themed badge element.
+
+### components.BarChart
+
+```python
+def BarChart(context: ComponentContext[ThemedBarChartProps]) -> Any
+```
+
+Key: `webcompy.ui.components._bar_chart:BarChart` · Exports: `from webcompy.ui import BarChart`, `from webcompy.ui.components import BarChart`
+
+Render a themed responsive SVG bar chart.
+
+Composes the headless `BarChart` with the default `webcompy-bar-chart` classes whose token-based rules live in the shipped primitives stylesheet, mapping wrapped series indices to chart color tokens; user classes are appended after the themed defaults. Row normalization, categorical slots, zero-anchored domains, and query state precedence follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered themed bar chart element.
 
 ### components.Breadcrumb
 
@@ -799,6 +853,24 @@ Composes the headless `KeyValue` with the default `webcompy-key-value` classes w
 
 **Returns:** The rendered themed key-value element.
 
+### components.LineChart
+
+```python
+def LineChart(context: ComponentContext[ThemedLineChartProps]) -> Any
+```
+
+Key: `webcompy.ui.components._line_chart:LineChart` · Exports: `from webcompy.ui import LineChart`, `from webcompy.ui.components import LineChart`
+
+Render a themed responsive SVG line chart.
+
+Composes the headless `LineChart` with the default `webcompy-line-chart` classes whose token-based rules live in the shipped primitives stylesheet, mapping wrapped series indices to chart color tokens; user classes are appended after the themed defaults. Row normalization, query state precedence, and finite geometry follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered themed line chart element.
+
 ### components.Markdown
 
 ```python
@@ -1004,6 +1076,24 @@ Dual-thumb clamping, accessible bounds, overlap elevation, and readout formattin
 - `context`: Component context carrying the range slider props plus the `cls`, `cls_track`, `cls_range`, `cls_thumb`, `cls_thumb_low`, `cls_thumb_high`, and `cls_readout` props.
 
 **Returns:** The rendered themed range slider element.
+
+### components.ScatterChart
+
+```python
+def ScatterChart(context: ComponentContext[ThemedScatterChartProps]) -> Any
+```
+
+Key: `webcompy.ui.components._scatter_chart:ScatterChart` · Exports: `from webcompy.ui import ScatterChart`, `from webcompy.ui.components import ScatterChart`
+
+Render a themed responsive SVG scatter chart.
+
+Composes the headless `ScatterChart` with the default `webcompy-scatter-chart` classes whose token-based rules live in the shipped primitives stylesheet, mapping wrapped series indices to chart color tokens; user classes are appended after the themed defaults. Row normalization, numeric-only explicit `x` handling, column inference, and query state precedence follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered themed scatter chart element.
 
 ### components.SegmentedControl
 
@@ -1311,6 +1401,36 @@ Composes the headless `Textarea` and supplies token-based default classes; behav
 
 **Returns:** The themed textarea element.
 
+### ThemedAreaChartProps
+
+```python
+class ThemedAreaChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._area_chart:ThemedAreaChartProps` · Exports: `from webcompy.ui import AreaChartProps`, `from webcompy.ui.components import AreaChartProps`
+
+Props accepted by the themed `AreaChart` component.
+
+### ThemedAudioPlayerProps
+
+```python
+class ThemedAudioPlayerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._audio_player:ThemedAudioPlayerProps` · Exports: `from webcompy.ui import AudioPlayerProps`, `from webcompy.ui.components import AudioPlayerProps`
+
+Props accepted by the themed `AudioPlayer` component.
+
+### ThemedBarChartProps
+
+```python
+class ThemedBarChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._bar_chart:ThemedBarChartProps` · Exports: `from webcompy.ui import BarChartProps`, `from webcompy.ui.components import BarChartProps`
+
+Props accepted by the themed `BarChart` component.
+
 ### ThemedBreadcrumbProps
 
 ```python
@@ -1481,6 +1601,16 @@ Key: `webcompy.ui.components._key_value:ThemedKeyValueProps` · Exports: `from w
 
 Props accepted by the themed `KeyValue` component.
 
+### ThemedLineChartProps
+
+```python
+class ThemedLineChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._line_chart:ThemedLineChartProps` · Exports: `from webcompy.ui import LineChartProps`, `from webcompy.ui.components import LineChartProps`
+
+Props accepted by the themed `LineChart` component.
+
 ### ThemedMarkdownProps
 
 ```python
@@ -1540,6 +1670,16 @@ class ThemedRangeSliderProps(TypedDict, total=False)
 Key: `webcompy.ui.components._range_slider:ThemedRangeSliderProps` · Exports: `from webcompy.ui import RangeSliderProps`, `from webcompy.ui.components import RangeSliderProps`
 
 Props accepted by the themed `RangeSlider` component.
+
+### ThemedScatterChartProps
+
+```python
+class ThemedScatterChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._scatter_chart:ThemedScatterChartProps` · Exports: `from webcompy.ui import ScatterChartProps`, `from webcompy.ui.components import ScatterChartProps`
+
+Props accepted by the themed `ScatterChart` component.
 
 ### ThemedSegmentedControlProps
 
@@ -1620,6 +1760,16 @@ class ThemedTreeViewProps(TypedDict, total=False)
 Key: `webcompy.ui.components._tree_view:ThemedTreeViewProps` · Exports: `from webcompy.ui import TreeViewProps`, `from webcompy.ui.components import TreeViewProps`
 
 Props accepted by the themed `TreeView` component.
+
+### ThemedVideoPlayerProps
+
+```python
+class ThemedVideoPlayerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._video_player:ThemedVideoPlayerProps` · Exports: `from webcompy.ui import VideoPlayerProps`, `from webcompy.ui.components import VideoPlayerProps`
+
+Props accepted by the themed `VideoPlayer` component.
 
 ### components.ThemeSwitch
 
@@ -1715,6 +1865,24 @@ Expansion, selection, roving focus, and keyboard navigation follow the headless 
 
 **Returns:** The rendered themed tree view element.
 
+### components.VideoPlayer
+
+```python
+def VideoPlayer(context: ComponentContext[ThemedVideoPlayerProps]) -> Any
+```
+
+Key: `webcompy.ui.components._video_player:VideoPlayer` · Exports: `from webcompy.ui import VideoPlayer`, `from webcompy.ui.components import VideoPlayer`
+
+Render a styled native video player.
+
+Composes the headless `VideoPlayer` with the `webcompy-video-player` class placed before any user `cls` value. URL validation, blob URL lifecycle, playback attributes, poster, tracks, and downloads follow the headless component contract. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the video player props.
+
+**Returns:** The rendered themed video player element.
+
 ## Headless Primitives
 
 ### headless.Accordion
@@ -1771,6 +1939,62 @@ The root element carries a CSS Grid class hook plus `data-has-header`, `data-has
 
 **Returns:** The rendered headless app shell element.
 
+### headless.AreaChart
+
+```python
+def AreaChart(context: ComponentContext[AreaChartProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._area_chart:AreaChart` · Exports: `from webcompy.ui.headless import AreaChart`
+
+Render a responsive SVG area chart.
+
+`data` accepts row mappings, dataclass instances, `to_dict` objects, a signal holding rows, a reactive query result, or `None`; invalid shapes and invalid `x`/`y` prop types raise `TypeError`. The finite `y` domain anchors at zero and each contiguous finite run renders a filled path anchored at the zero baseline plus a matching stroke path and focusable circle markers. Query error and loading states take precedence over empty and ready rendering, serve only an HTML status region (with a scheduling Retry action in the error state), and defer data validation until both clear. Ready charts use wrapped `data-series-index` values with no color styling attributes. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered headless area chart element.
+
+### AreaChartProps
+
+```python
+class AreaChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._area_chart:AreaChartProps` · Exports: `from webcompy.ui.headless import AreaChartProps`
+
+Props accepted by the headless `AreaChart` component.
+
+### headless.AudioPlayer
+
+```python
+def AudioPlayer(context: ComponentContext[AudioPlayerProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._audio_player:AudioPlayer` · Exports: `from webcompy.ui.headless import AudioPlayer`
+
+Render a native audio player.
+
+Valid URL strings render directly, while binary payloads render through a reactive object URL minted with the MIME type fixed at setup time. An absent source omits `src` entirely in both client and server rendering. A positive `start_time` replaces any URL fragment with a decimal `#t=<seconds>` media fragment. The `downloadable` prop adds a download button for the current binary payload. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the audio player props.
+
+**Returns:** The rendered headless audio player element.
+
+### AudioPlayerProps
+
+```python
+class AudioPlayerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._audio_player:AudioPlayerProps` · Exports: `from webcompy.ui.headless import AudioPlayerProps`
+
+Props accepted by the headless `AudioPlayer` component.
+
 ### headless.Avatar
 
 ```python
@@ -1806,6 +2030,34 @@ The `data-variant` attribute carries the variant for styling hooks (unknown valu
 - `context`: Component context carrying the `variant` and `cls` props. The `default` slot supplies the label content.
 
 **Returns:** The rendered headless badge element.
+
+### headless.BarChart
+
+```python
+def BarChart(context: ComponentContext[BarChartProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._bar_chart:BarChart` · Exports: `from webcompy.ui.headless import BarChart`
+
+Render a responsive SVG bar chart.
+
+`data` accepts row mappings, dataclass instances, `to_dict` objects, a signal holding rows, a reactive query result, or `None`; invalid shapes and invalid `x`/`y` prop types raise `TypeError`. Explicit `x` values always occupy categorical row-order slots (duplicate labels included) and the finite `y` domain anchors at zero. Query error and loading states take precedence over empty and ready rendering, serve only an HTML status region (with a scheduling Retry action in the error state), and defer data validation until both clear. Ready charts render grouped focusable bars with wrapped `data-series-index` values and no color styling attributes. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered headless bar chart element.
+
+### BarChartProps
+
+```python
+class BarChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._bar_chart:BarChartProps` · Exports: `from webcompy.ui.headless import BarChartProps`
+
+Props accepted by the headless `BarChart` component.
 
 ### headless.Breadcrumb
 
@@ -2724,6 +2976,34 @@ Key: `webcompy.ui.headless._key_value:KeyValueProps` · Exports: `from webcompy.
 
 Props accepted by the headless `KeyValue` component.
 
+### headless.LineChart
+
+```python
+def LineChart(context: ComponentContext[LineChartProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._line_chart:LineChart` · Exports: `from webcompy.ui.headless import LineChart`
+
+Render a responsive SVG line chart.
+
+`data` accepts row mappings, dataclass instances, `to_dict` objects, a signal holding rows, a reactive query result, or `None`; invalid shapes and invalid `x`/`y` prop types raise `TypeError`. Query error and loading states take precedence over empty and ready rendering, serve only an HTML status region (with a scheduling Retry action in the error state), and defer data validation until both clear. Ready charts render finite split path segments and focusable circle markers with wrapped `data-series-index` values and no color styling attributes. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered headless line chart element.
+
+### LineChartProps
+
+```python
+class LineChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._line_chart:LineChartProps` · Exports: `from webcompy.ui.headless import LineChartProps`
+
+Props accepted by the headless `LineChart` component.
+
 ### headless.Markdown
 
 ```python
@@ -2779,6 +3059,16 @@ class MathProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._math:MathProps` · Exports: `from webcompy.ui.headless import MathProps`
 
 Props accepted by the headless `Math` component.
+
+### MediaTrack
+
+```python
+class MediaTrack(TypedDict)
+```
+
+Key: `webcompy.ui.headless._video_player:MediaTrack` · Exports: `from webcompy.ui import MediaTrack`, `from webcompy.ui.components import MediaTrack`, `from webcompy.ui.headless import MediaTrack`
+
+Metadata describing a single timed text track for a video player.
 
 ### headless.Modal
 
@@ -3073,6 +3363,34 @@ class RangeSliderProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._range_slider:RangeSliderProps` · Exports: `from webcompy.ui.headless import RangeSliderProps`
 
 Props accepted by the headless `RangeSlider` component.
+
+### headless.ScatterChart
+
+```python
+def ScatterChart(context: ComponentContext[ScatterChartProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._scatter_chart:ScatterChart` · Exports: `from webcompy.ui.headless import ScatterChart`
+
+Render a responsive SVG scatter chart.
+
+`data` accepts row mappings, dataclass instances, `to_dict` objects, a signal holding rows, a reactive query result, or `None`; invalid shapes and invalid `x`/`y` prop types raise `TypeError`. Explicit `x` values use a linear numeric scale only, omitting points with non-numeric or non-finite coordinates; with omitted `x` and `y`, two or more numeric columns infer the first as `x` and the rest as series. Query error and loading states take precedence over empty and ready rendering, serve only an HTML status region (with a scheduling Retry action in the error state), and defer data validation until both clear. Ready charts render focusable circles with wrapped `data-series-index` values and no color styling attributes. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the chart data props plus the `title`, `aria_label`, `legend`, `cls`, `cls_svg`, `cls_legend`, and `cls_tooltip` props.
+
+**Returns:** The rendered headless scatter chart element.
+
+### ScatterChartProps
+
+```python
+class ScatterChartProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._scatter_chart:ScatterChartProps` · Exports: `from webcompy.ui.headless import ScatterChartProps`
+
+Props accepted by the headless `ScatterChart` component.
 
 ### headless.SegmentedControl
 
@@ -3593,6 +3911,34 @@ class TreeViewProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._tree_view:TreeViewProps` · Exports: `from webcompy.ui.headless import TreeViewProps`
 
 Props accepted by the headless `TreeView` component.
+
+### headless.VideoPlayer
+
+```python
+def VideoPlayer(context: ComponentContext[VideoPlayerProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._video_player:VideoPlayer` · Exports: `from webcompy.ui.headless import VideoPlayer`
+
+Render a native video player.
+
+Valid URL strings render directly, while binary payloads render through a reactive object URL minted with the MIME type fixed at setup time. An absent source omits `src` entirely in both client and server rendering, and a validated `poster` plus ordered `tracks` render when supplied. A positive `start_time` replaces any URL fragment with a decimal `#t=<seconds>` media fragment. The `downloadable` prop adds a download button for the current binary payload. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the video player props.
+
+**Returns:** The rendered headless video player element.
+
+### VideoPlayerProps
+
+```python
+class VideoPlayerProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._video_player:VideoPlayerProps` · Exports: `from webcompy.ui.headless import VideoPlayerProps`
+
+Props accepted by the headless `VideoPlayer` component.
 
 ## Math Rendering
 

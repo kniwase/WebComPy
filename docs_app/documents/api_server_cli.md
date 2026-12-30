@@ -3360,6 +3360,7 @@ Node abstraction mirroring the DOM interfaces the framework consumes.
 
 - `__webcompy_node__`: Marker flag identifying nodes created by the virtual DOM layer.
 - `__webcompy_prerendered_node__`: Marker flag identifying nodes adopted from pre-rendered (SSG/SSR) markup.
+- `namespaceURI`: Namespace URI of this node, or `None` for text/comment nodes and nodes created with an empty namespace.
 
 #### Members
 
@@ -3467,6 +3468,15 @@ Insert `new_node` immediately before `ref_node`.
 
 - `new_node`: Node to insert.
 - `ref_node`: Reference node the new node is inserted before.
+
+**`namespaceURI`** (property)
+
+```python
+@property
+def namespaceURI(self) -> str | None
+```
+
+Namespace URI of this node, or `None`.
 
 **`nodeName`** (property)
 
@@ -3674,6 +3684,21 @@ Create an HTML element.
 - `tag`: HTML tag name (e.g. `"div"`, `"span"`, `"p"`).
 
 **Returns:** A new DOM element.
+
+**`create_element_ns`** (method)
+
+```python
+def create_element_ns(self, namespace: str, tag: str) -> DOMNode
+```
+
+Create an element in the given namespace.
+
+**Args:**
+
+- `namespace`: Namespace URI for the new element.
+- `tag`: Tag name for the new element.
+
+**Returns:** A new DOM element in the given namespace.
 
 **`create_event`** (method)
 
@@ -5358,6 +5383,21 @@ Create an element node for `tag`.
 
 **Returns:** New virtual element node.
 
+**`create_element_ns`** (method)
+
+```python
+def create_element_ns(self, namespace: str, tag: str) -> DOMNode
+```
+
+Create an element node in the given namespace.
+
+**Args:**
+
+- `namespace`: Namespace URI for the new element.
+- `tag`: Tag name for the new element.
+
+**Returns:** New virtual element node in the given namespace.
+
 **`create_event`** (method)
 
 ```python
@@ -6776,6 +6816,7 @@ class VirtualDOMNode:
         *,
         node_type: int = 1,
         text_content: str | None = None,
+        namespace_uri: str | None = _HTML_NAMESPACE,
     ) -> None
 ```
 
@@ -6788,12 +6829,14 @@ Virtual DOM node used for server-side rendering.
 - `tag_name`: Tag name or `#text`/`#comment` marker.
 - `node_type`: DOM node type.
 - `text_content`: Initial text content for text/comment nodes.
+- `namespace_uri`: Namespace URI for element nodes; defaults to the HTML namespace, empty values normalize to `None`, and text/comment nodes always use `None`.
 
 **Attributes:**
 
 - `__webcompy_node__`: Marker flag identifying framework-created nodes; always `True` on virtual nodes.
 - `__webcompy_prerendered_node__`: Marker flag for nodes adopted from pre-rendered markup; always `False` on virtual nodes.
-- `nodeName`: Uppercased tag name, or `#text`/`#comment` for text and comment nodes.
+- `nodeName`: Uppercased tag name for HTML-namespace elements, exact-case tag name for other namespaces, or `#text`/`#comment` for text and comment nodes.
+- `namespaceURI`: Namespace URI of this node, or `None` for text/comment nodes and empty-namespace elements.
 - `nodeType`: DOM node type number.
 - `textContent`: Concatenated descendant text content; assignment replaces all children of an element node.
 - `childNodes`: Child nodes of this node.
@@ -6926,6 +6969,15 @@ def isConnected(self) -> bool
 
 Return whether the node is connected to the document.
 
+**`namespaceURI`** (property)
+
+```python
+@property
+def namespaceURI(self) -> str | None
+```
+
+Return the namespace URI of this node.
+
 **`nodeName`** (property)
 
 ```python
@@ -6933,7 +6985,7 @@ Return whether the node is connected to the document.
 def nodeName(self) -> str
 ```
 
-Return the node name.
+Return the node name, preserving exact case outside the HTML namespace.
 
 **`nodeType`** (property)
 

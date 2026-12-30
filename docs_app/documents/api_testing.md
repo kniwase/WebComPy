@@ -248,6 +248,21 @@ Create an element node.
 
 **Returns:** A new `FakeDOMNode` with the given tag.
 
+**`create_element_ns`** (method)
+
+```python
+def create_element_ns(self, namespace: str, tag: str) -> FakeDOMNode
+```
+
+Create an element node in the given namespace.
+
+**Args:**
+
+- `namespace`: Namespace URI for the new element.
+- `tag`: Tag name for the new element.
+
+**Returns:** A new `FakeDOMNode` with the given tag and namespace.
+
 **`create_text_node`** (method)
 
 ```python
@@ -647,6 +662,7 @@ class FakeDOMNode(VirtualDOMNode):
         text_content: str | None = None,
         *,
         node_type: int | None = None,
+        namespace_uri: str | None = _HTML_NAMESPACE,
     ) -> None
 ```
 
@@ -659,6 +675,7 @@ Provide a test double for `VirtualDOMNode` with write tracking.
 - `tag`: Tag name for the node.
 - `text_content`: Initial text content for text/comment nodes.
 - `node_type`: Explicit DOM node type override.
+- `namespace_uri`: Namespace URI forwarded to `VirtualDOMNode`; defaults to the HTML namespace.
 
 **Attributes:**
 
