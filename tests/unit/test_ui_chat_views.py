@@ -915,6 +915,141 @@ class TestChatThreadAutoScroll:
                     assert callable(handler)
                     assert all(handler is not proxy for proxy in ffi.created_proxies)
 
+    def test_observers_retry_until_real_dom_node_mounts(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from webcompy.elements.types._abstract import ElementAbstract
+        from webcompy.ports._keys import DOM_PORT_KEY
+
+        _enable_live_client(monkeypatch)
+
+        class _QueuedChatHostPort(_FakeChatHostPort):
+            def __init__(self) -> None:
+                super().__init__()
+                self.queue: list[Any] = []
+
+            def schedule_macro_task(self, callback: Any) -> None:
+                self.queue.append(callback)
+
+            def flush_one(self) -> None:
+                cb = self.queue.pop(0)
+                cb()
+
+            def flush_all(self) -> None:
+                while self.queue:
+                    cb = self.queue.pop(0)
+                    cb()
+
+        for _name, component in _chat_components("ChatThread"):
+            host = _QueuedChatHostPort()
+            ffi = _RecordingFFIPort()
+            props: dict[str, Any] = {"bottom_threshold": 0, "jump_label": "Jump to bottom"}
+            orig_get_node = ElementAbstract._get_node
+            with _render(component, props, slots={"default": lambda: "hello"}, host=host, ffi=ffi) as result:
+                dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+                assert dom_port is not None
+                orig_get_element_by_id = dom_port.get_element_by_id
+                log_node = _log_element(result)
+                scroll_calls = _stub_scroll_metrics(log_node, scroll_height=1000, client_height=200, scroll_top=800)
+
+                assert len(host.queue) == 1
+                hide_node = [True]
+
+                def _hidden_get_node(self: Any, _orig: Any = orig_get_node, _hide: list[bool] = hide_node) -> Any:
+                    if _hide[0]:
+                        return None
+                    return _orig(self)
+
+                def _hidden_get_element(
+                    element_id: str,
+                    _orig: Any = orig_get_element_by_id,
+                    _hide: list[bool] = hide_node,
+                ) -> Any:
+                    if _hide[0]:
+                        return None
+                    return _orig(element_id)
+
+                monkeypatch.setattr(ElementAbstract, "_get_node", _hidden_get_node)
+                monkeypatch.setattr(dom_port, "get_element_by_id", _hidden_get_element)
+                try:
+                    host.flush_one()
+                    assert host.observers == []
+                    assert host.live_window_listener_count("resize") == 0
+                    assert ffi.created_proxies == []
+                    assert len(host.queue) == 1
+
+                    hide_node[0] = False
+                finally:
+                    monkeypatch.setattr(ElementAbstract, "_get_node", orig_get_node)
+                    monkeypatch.setattr(dom_port, "get_element_by_id", orig_get_element_by_id)
+
+                host.flush_one()
+                assert len(host.observers) == 2
+                assert all(
+                    observer.observed and observer.observed[0][0] is log_node for _kind, observer in host.observers
+                )
+                assert host.live_window_listener_count("resize") == 1
+
+                log_node.scrollHeight = 1250
+                _fire_observers(host)
+                _drain(result)
+                assert _scrolled_to_bottom(log_node, scroll_calls, 1250)
+
+                result._instance._remove_element()
+                _drain(result)
+                assert all(observer.disconnect_calls >= 1 for _kind, observer in host.observers)
+                assert host.live_window_listener_count("resize") == 0
+                assert set(ffi.created_proxies) <= set(ffi.destroyed_proxies)
+
+    def test_unmount_during_observer_retry_stops_and_registers_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from webcompy.elements.types._abstract import ElementAbstract
+        from webcompy.ports._keys import DOM_PORT_KEY
+
+        _enable_live_client(monkeypatch)
+
+        class _QueuedChatHostPort(_FakeChatHostPort):
+            def __init__(self) -> None:
+                super().__init__()
+                self.queue: list[Any] = []
+
+            def schedule_macro_task(self, callback: Any) -> None:
+                self.queue.append(callback)
+
+            def flush_one(self) -> None:
+                cb = self.queue.pop(0)
+                cb()
+
+            def flush_all(self) -> None:
+                while self.queue:
+                    cb = self.queue.pop(0)
+                    cb()
+
+        for _name, component in _chat_components("ChatThread"):
+            host = _QueuedChatHostPort()
+            ffi = _RecordingFFIPort()
+            props: dict[str, Any] = {"bottom_threshold": 0, "jump_label": "Jump to bottom"}
+            orig_get_node = ElementAbstract._get_node
+            with _render(component, props, slots={"default": lambda: "hello"}, host=host, ffi=ffi) as result:
+                dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+                assert dom_port is not None
+                orig_get_element_by_id = dom_port.get_element_by_id
+
+                assert len(host.queue) == 1
+                monkeypatch.setattr(ElementAbstract, "_get_node", lambda _self: None)
+                monkeypatch.setattr(dom_port, "get_element_by_id", lambda _element_id: None)
+                try:
+                    host.flush_one()
+                    assert len(host.queue) == 1
+                    assert host.observers == []
+                    result._instance._remove_element()
+                    _drain(result)
+                    host.flush_all()
+                finally:
+                    monkeypatch.setattr(ElementAbstract, "_get_node", orig_get_node)
+                    monkeypatch.setattr(dom_port, "get_element_by_id", orig_get_element_by_id)
+
+                assert host.observers == []
+                assert host.live_window_listener_count("resize") == 0
+                assert ffi.created_proxies == []
+
 
 @pytest.mark.spec("TEST-UICHAT-004")
 class TestChatNamespaceParity:

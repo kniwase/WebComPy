@@ -279,16 +279,13 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
 
     def _compute_filtered() -> list[tuple[int, dict[str, Any]]]:
         options = _all_options()
-        if _search_mode() == "external":
-            return list(enumerate(options))
-        query = _current_query().lower()
-        if not query:
-            return list(enumerate(options))
-        return [
-            (index, option)
-            for index, option in enumerate(options)
-            if query in option["label"].lower() or query in option["value"].lower()
-        ]
+        if _search_mode() != "external":
+            query = _current_query().lower()
+            if query:
+                options = [
+                    option for option in options if query in option["label"].lower() or query in option["value"].lower()
+                ]
+        return list(enumerate(options))
 
     filtered_computed = use_computed(_compute_filtered)
 
@@ -398,7 +395,8 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         if not enabled:
             active_index.value = -1
             return
-        current = int(active_index.value)
+        raw_current = int(active_index.value)
+        current = raw_current if 0 <= raw_current < len(options) else -1
         if direction > 0:
             following = [index for index in enabled if index > current]
             active_index.value = following[0] if following else enabled[0]

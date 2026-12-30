@@ -739,6 +739,184 @@ class TestCombobox:
             assert open_changes == [False, False]
             assert open_sig.value is True
 
+    def test_filtered_keyboard_navigation_and_enter_select_correct_option(self, live_client) -> None:
+        from webcompy.ui.headless import Combobox
+
+        open_sig: Signal[bool] = Signal(True)
+        value_sig: Signal[str] = Signal("")
+        changes: list[Any] = []
+        closes: list[str] = []
+        open_changes: list[bool] = []
+        on_close, on_open_change = _close_callbacks(open_sig, closes, open_changes)
+
+        def _on_change(value: Any) -> None:
+            changes.append(value)
+            value_sig.value = value
+
+        props: dict[str, Any] = {
+            "options": list(_OPTIONS),
+            "value": value_sig,
+            "on_change": _on_change,
+            "open": open_sig,
+            "on_close": on_close,
+            "on_open_change": on_open_change,
+        }
+        with _render(_element(Combobox, props)) as result:
+            _drain(result)
+            _type_query(result, "ap")
+            _drain(result)
+            assert _option_labels(result) == ["Apple", "Apricot"]
+            _press_key(result, "ArrowDown")
+            _drain(result)
+            apple = _option_by_label(result, "Apple")
+            apricot = _option_by_label(result, "Apricot")
+            assert _combobox(result).getAttribute("aria-activedescendant") == apple.getAttribute("id")
+            assert apple.getAttribute("data-active") == "true"
+            assert apricot.getAttribute("data-active") == "false"
+            _press_key(result, "ArrowDown")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == apricot.getAttribute("id")
+            assert apricot.getAttribute("data-active") == "true"
+            assert apple.getAttribute("data-active") == "false"
+            _press_key(result, "Enter")
+            _drain(result)
+            assert changes == ["apricot"]
+            assert value_sig.value == "apricot"
+            assert open_sig.value is False
+            assert _listbox(result) is None
+
+        rich_options: list[dict[str, Any]] = [
+            {"value": "banana", "label": "Banana"},
+            {"value": "alpha", "label": "Alpha"},
+            {"value": "cherry", "label": "Cherry"},
+            {"value": "alpaca", "label": "Alpaca", "disabled": True},
+            {"value": "alps", "label": "Alps"},
+            {"value": "almond", "label": "Almond"},
+        ]
+        open_sig2: Signal[bool] = Signal(True)
+        value_sig2: Signal[str] = Signal("")
+        changes2: list[Any] = []
+        closes2: list[str] = []
+        open_changes2: list[bool] = []
+        on_close2, on_open_change2 = _close_callbacks(open_sig2, closes2, open_changes2)
+
+        def _on_change2(value: Any) -> None:
+            changes2.append(value)
+            value_sig2.value = value
+
+        props2: dict[str, Any] = {
+            "options": rich_options,
+            "value": value_sig2,
+            "on_change": _on_change2,
+            "open": open_sig2,
+            "on_close": on_close2,
+            "on_open_change": on_open_change2,
+        }
+        with _render(_element(Combobox, props2)) as result:
+            _drain(result)
+            _type_query(result, "al")
+            _drain(result)
+            assert _option_labels(result) == ["Alpha", "Alpaca", "Alps", "Almond"]
+            alpha = _option_by_label(result, "Alpha")
+            alps = _option_by_label(result, "Alps")
+            almond = _option_by_label(result, "Almond")
+            _press_key(result, "ArrowDown")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == alpha.getAttribute("id")
+            assert alpha.getAttribute("data-active") == "true"
+            _press_key(result, "ArrowDown")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == alps.getAttribute("id")
+            assert alps.getAttribute("data-active") == "true"
+            assert almond.getAttribute("data-active") == "false"
+            _press_key(result, "End")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == almond.getAttribute("id")
+            assert almond.getAttribute("data-active") == "true"
+            _press_key(result, "Home")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == alpha.getAttribute("id")
+            assert alpha.getAttribute("data-active") == "true"
+            _press_key(result, "ArrowDown")
+            _drain(result)
+            assert _combobox(result).getAttribute("aria-activedescendant") == alps.getAttribute("id")
+            assert alps.getAttribute("data-active") == "true"
+            _press_key(result, "Enter")
+            _drain(result)
+            assert changes2 == ["alps"]
+            assert value_sig2.value == "alps"
+            assert open_sig2.value is False
+
+    def test_setup_overlay_anchor_stops_retrying_after_cleanup_even_when_reopened(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from webcompy.ui.headless import _overlay_utils
+
+        monkeypatch.setattr(_overlay_utils, "_overlay_live_client", lambda: True)
+        open_state: list[bool] = [True]
+        target_available: list[bool] = [False]
+        style_calls: list[tuple[str, str]] = []
+        queued: list[Any] = []
+
+        class _StubRect:
+            top = 10.0
+            bottom = 40.0
+            left = 20.0
+            right = 120.0
+            width = 100.0
+            height = 30.0
+
+        class _StubTrigger:
+            def getBoundingClientRect(self) -> Any:
+                return _StubRect()
+
+        class _StubTarget:
+            def setAttribute(self, name: str, value: str) -> None:
+                style_calls.append((name, value))
+
+        class _StubDom:
+            def get_element_by_id(self, element_id: str) -> Any:
+                if element_id == "combo-trigger":
+                    return _StubTrigger()
+                if element_id == "combo-target" and target_available[0]:
+                    return _StubTarget()
+                return None
+
+            def add_document_event_listener(self, event_type: str, handler: Any, *, capture: bool = False) -> Any:
+                del event_type, handler, capture
+                return lambda: None
+
+        class _StubHost:
+            def schedule_macro_task(self, callback: Any) -> None:
+                queued.append(callback)
+
+            def add_window_event_listener(self, event_type: str, handler: Any) -> Any:
+                del event_type, handler
+                return lambda: None
+
+        cleanup = _overlay_utils.setup_overlay_anchor(
+            trigger_id="combo-trigger",
+            target_id="combo-target",
+            placement="bottom",
+            align="start",
+            positioning="anchor",
+            is_open=lambda: open_state[0],
+            dom=_StubDom(),
+            host=_StubHost(),
+        )
+        assert len(queued) == 1
+        cleanup()
+        open_state[0] = True
+        target_available[0] = True
+        executed = 0
+        while queued:
+            cb = queued.pop(0)
+            cb()
+            executed += 1
+        assert executed == 1
+        assert style_calls == []
+        assert queued == []
+
 
 def _range_inputs(result: Any) -> list[Any]:
     return _find_all_result(

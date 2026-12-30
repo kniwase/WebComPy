@@ -7,7 +7,7 @@ from typing import Any, TypedDict
 
 import webcompy.utils._environment as _environment_module
 from webcompy.components import ComponentContext, define_component
-from webcompy.components._hooks import _register_before_destroy_chained
+from webcompy.components._hooks import _register_before_destroy_chained, on_after_rendering, on_mounted
 from webcompy.di import inject
 from webcompy.elements import ClassValue, switch
 from webcompy.elements.raw import create_element, event
@@ -104,6 +104,7 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
     is_pinned = use_state(lambda: True)
     destroyed: list[bool] = [False]
     setup_done: list[bool] = [False]
+    pending_retry: list[bool] = [False]
     observers: list[Any] = []
     proxies: list[Any] = []
     consumers: list[Any] = []
@@ -211,11 +212,11 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
         """
         return "true" if bool(is_pinned.value) else "false"
 
-    def _resolve_log() -> Any:
-        """Resolve the rendered log DOM node.
+    def _resolve_log_node() -> Any:
+        """Resolve the mounted log DOM node without virtual fallback.
 
         Returns:
-            The log node, the virtual log element, or ``None``.
+            The mounted DOM node, or ``None`` when not yet mounted.
 
         """
         dom = _get_dom()
@@ -235,7 +236,19 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
                 node = None
             if node is not None:
                 return node
-        return ref
+        return None
+
+    def _resolve_log() -> Any:
+        """Resolve the rendered log DOM node.
+
+        Returns:
+            The log node, the virtual log element, or ``None``.
+
+        """
+        node = _resolve_log_node()
+        if node is not None:
+            return node
+        return log_ref[0]
 
     def _read_metric(node: Any, name: str) -> float | None:
         """Read a numeric scroll metric from ``node``.
@@ -342,14 +355,30 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
                 return ctor(callback)
         return ctor(callback)
 
-    def _setup_observers() -> None:
-        """Register growth observers and the window resize listener."""
+    def _setup_observers(remaining: int = 5) -> None:
+        """Register growth observers and the window resize listener.
+
+        Args:
+            remaining: Remaining macrotask retry attempts when the log
+                DOM node has not yet mounted.
+
+        """
+        pending_retry[0] = False
         if destroyed[0] or setup_done[0] or not _environment_module.is_live_client():
             return
-        setup_done[0] = True
         host = _get_host()
         if host is None:
             return
+        target = _resolve_log_node()
+        if target is None:
+            if remaining > 0:
+                pending_retry[0] = True
+                try:
+                    host.schedule_macro_task(lambda: _setup_observers(remaining - 1))
+                except Exception:
+                    pending_retry[0] = False
+            return
+        setup_done[0] = True
         ffi = _get_ffi()
         growth_callback: Any = _on_growth
         if ffi is not None:
@@ -361,7 +390,6 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
                 proxies.append(proxy)
                 proxy_ffi[0] = ffi
                 growth_callback = proxy
-        target = _resolve_log()
         for kind, options in (
             ("MutationObserver", {"childList": True, "subtree": True, "characterData": True}),
             ("ResizeObserver", None),
@@ -412,19 +440,30 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
         with contextlib.suppress(Exception):
             consumers.append(scroll_trigger.on_after_updating(lambda _v=None: _on_growth()))
 
-    if live_at_setup:
+    def _schedule_observers() -> None:
+        """Schedule observer registration once the log element is rendered."""
+        if destroyed[0] or setup_done[0] or pending_retry[0] or not _environment_module.is_live_client():
+            return
         host_port = _get_host()
         scheduled = False
         if host_port is not None:
-            with contextlib.suppress(Exception):
+            pending_retry[0] = True
+            try:
                 host_port.schedule_macro_task(_setup_observers)
                 scheduled = True
+            except Exception:
+                pending_retry[0] = False
         if not scheduled:
-            _setup_observers()
+            _setup_observers(0)
+
+    if live_at_setup:
+        on_after_rendering(_schedule_observers)
+        on_mounted(_schedule_observers)
 
     def _on_destroy() -> None:
         """Tear down observers, listeners, proxies, and consumers."""
         destroyed[0] = True
+        pending_retry[0] = False
         for observer in observers:
             disconnect = getattr(observer, "disconnect", None)
             if callable(disconnect):

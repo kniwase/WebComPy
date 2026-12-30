@@ -572,7 +572,7 @@ def setup_overlay_anchor(
         return False
 
     def _schedule_retry(remaining: int) -> None:
-        if remaining <= 0 or _is_destroyed():
+        if remaining <= 0 or not active[0] or _is_destroyed():
             return
         host_port = _resolve_host()
         if host_port is not None:
@@ -580,7 +580,7 @@ def setup_overlay_anchor(
                 host_port.schedule_macro_task(lambda: _measure(remaining - 1))
 
     def _measure(remaining: int = 0) -> None:
-        if positioning != "anchor" or _is_destroyed():
+        if positioning != "anchor" or not active[0] or _is_destroyed():
             return
         try:
             if not is_open():
@@ -613,7 +613,7 @@ def setup_overlay_anchor(
             seq = measure_seq[0]
 
             def _on_rect(rect: Any) -> None:
-                if seq != measure_seq[0] or _is_destroyed() or rect is None:
+                if seq != measure_seq[0] or not active[0] or _is_destroyed() or rect is None:
                     return
                 try:
                     if not is_open():
