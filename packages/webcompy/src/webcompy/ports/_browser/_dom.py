@@ -145,6 +145,19 @@ class BrowserDOMPort(DOMPort):
             return self._browser.document.createElementNS(_MATHML_NAMESPACE, tag)
         return self._browser.document.createElement(tag)
 
+    def create_element_ns(self, namespace: str, tag: str) -> DOMNode:
+        """Create an element in the given namespace.
+
+        Args:
+            namespace: Namespace URI for the new element.
+            tag: Tag name for the new element.
+
+        Returns:
+            A new DOM element in the given namespace.
+
+        """
+        return self._browser.document.createElementNS(namespace, tag)
+
     def create_text_node(self, text: str) -> DOMNode:
         return self._browser.document.createTextNode(text)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from webcompy.elements.types._base import _utf16_length
 from webcompy_server.ports import VirtualDOMEvent, VirtualDOMNode
+from webcompy_server.ports._virtual_dom import _HTML_NAMESPACE
 
 
 class FakeDOMNode(VirtualDOMNode):
@@ -13,6 +14,8 @@ class FakeDOMNode(VirtualDOMNode):
         tag: Tag name for the node.
         text_content: Initial text content for text/comment nodes.
         node_type: Explicit DOM node type override.
+        namespace_uri: Namespace URI forwarded to ``VirtualDOMNode``;
+            defaults to the HTML namespace.
 
     Attributes:
         textContent_write_count: Number of times ``textContent`` was
@@ -23,10 +26,17 @@ class FakeDOMNode(VirtualDOMNode):
 
     """
 
-    def __init__(self, tag: str = "div", text_content: str | None = None, *, node_type: int | None = None) -> None:
+    def __init__(
+        self,
+        tag: str = "div",
+        text_content: str | None = None,
+        *,
+        node_type: int | None = None,
+        namespace_uri: str | None = _HTML_NAMESPACE,
+    ) -> None:
         if node_type is None:
             node_type = 8 if tag.startswith("#comment") else (3 if tag.startswith("#text") else 1)
-        super().__init__(tag, node_type=node_type, text_content=text_content)
+        super().__init__(tag, node_type=node_type, text_content=text_content, namespace_uri=namespace_uri)
         self.__webcompy_prerendered_node__: bool = False
         self.textContent_write_count: int = 0
         self.setAttribute_count: int = 0
@@ -99,6 +109,7 @@ class FakeDOMNode(VirtualDOMNode):
             in {
                 "nodeName",
                 "nodeType",
+                "namespaceURI",
                 "textContent",
                 "childNodes",
                 "firstChild",

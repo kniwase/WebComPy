@@ -95,6 +95,8 @@ class DOMNode(Protocol):
             virtual DOM layer.
         __webcompy_prerendered_node__: Marker flag identifying nodes
             adopted from pre-rendered (SSG/SSR) markup.
+        namespaceURI: Namespace URI of this node, or ``None`` for
+            text/comment nodes and nodes created with an empty namespace.
 
     """
 
@@ -267,6 +269,11 @@ class DOMNode(Protocol):
         """Numeric node type constant of this node."""
         ...
 
+    @property
+    def namespaceURI(self) -> str | None:
+        """Namespace URI of this node, or ``None``."""
+        ...
+
 
 class DOMNodeList:
     """Immutable sequence wrapper over child DOM nodes.
@@ -327,6 +334,23 @@ class DOMPort(ABC):
 
         """
         ...
+
+    def create_element_ns(self, namespace: str, tag: str) -> DOMNode:
+        """Create an element in the given namespace.
+
+        The default implementation falls back to :meth:`create_element`,
+        ignoring ``namespace``; subclasses should override it to honor
+        the namespace.
+
+        Args:
+            namespace: Namespace URI for the new element.
+            tag: Tag name for the new element.
+
+        Returns:
+            A new DOM element in the given namespace.
+
+        """
+        return self.create_element(tag)
 
     @abstractmethod
     def create_text_node(self, text: str) -> DOMNode:
