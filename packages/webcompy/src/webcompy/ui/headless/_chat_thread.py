@@ -284,7 +284,7 @@ def ChatThread(context: ComponentContext[ChatThreadProps]) -> Any:
         """Auto-scroll to the bottom when pinned and growth is seen.
 
         Args:
-            _args: Observer or event arguments, ignored.
+            *_args: Observer or event arguments, ignored.
 
         """
         del _args

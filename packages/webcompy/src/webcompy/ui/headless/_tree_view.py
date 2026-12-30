@@ -589,6 +589,9 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
         def _aria_selected(nid: str = node_id) -> str:
             """Return the selected state for the bound node.
 
+            Args:
+                nid: Identifier of the tree node being evaluated.
+
             Returns:
                 ``"true"`` when selected, otherwise ``"false"``.
 
@@ -597,6 +600,9 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
 
         def _tabindex_value(nid: str = node_id) -> str:
             """Return the roving tabindex for the bound node.
+
+            Args:
+                nid: Identifier of the tree node being evaluated.
 
             Returns:
                 ``"0"`` for the focused node, otherwise ``"-1"``.
@@ -607,6 +613,9 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
         def _aria_expanded_value(nid: str = node_id) -> str:
             """Return the expanded state for the bound branch.
 
+            Args:
+                nid: Identifier of the tree branch being evaluated.
+
             Returns:
                 ``"true"`` when expanded, otherwise ``"false"``.
 
@@ -615,6 +624,9 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
 
         def _toggle_text(nid: str = node_id) -> str:
             """Return the toggle glyph for the bound branch.
+
+            Args:
+                nid: Identifier of the tree branch being evaluated.
 
             Returns:
                 The expanded or collapsed toggle glyph.
@@ -673,6 +685,10 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
 
             def _make_group(kids: tuple[dict[str, Any], ...] = tuple(children), lvl: int = level) -> Any:
                 """Build the child group list for the bound branch.
+
+                Args:
+                    kids: Child node mappings rendered in this group.
+                    lvl: Nesting level of the parent branch node.
 
                 Returns:
                     The rendered group element.
