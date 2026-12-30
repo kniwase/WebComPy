@@ -699,6 +699,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     last_qr_state_box: list[Any] = [None]
     initial_rows: list[dict[str, Any]]
     initial_keys: list[Any]
+    initial_qr_deferred = False
+    initial_qr_raw_is_none = False
 
     if field_obj is not None:
         source_kind = "field"
@@ -710,6 +712,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         qr_obj = value_raw
         raw_data = qr_obj.data.value
         deferred = qr_obj.error.value is not None or bool(qr_obj.is_loading.value)
+        initial_qr_deferred = deferred
+        initial_qr_raw_is_none = raw_data is None
         last_qr_state_box[0] = (qr_obj.data.version, deferred)
         if deferred:
             initial_rows = []
@@ -736,6 +740,18 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         source_kind == "signal" and is_bind_target(source_signal)
     ):
         target_signal = source_signal
+
+    _on_rows_sync = props.get("_on_rows_sync")
+
+    def _emit_rows_sync(rows: Sequence[Mapping[str, Any]]) -> None:
+        """Emit a fresh copy of rows to the synchronization callback.
+
+        Args:
+            rows: Rows to emit as an independent copy.
+
+        """
+        if callable(_on_rows_sync):
+            _on_rows_sync(_copy_rows(rows))
 
     baseline_rows_box: list[list[dict[str, Any]]] = [_copy_rows(initial_rows)]
     baseline_keys_box: list[list[Any]] = [list(initial_keys)]
@@ -929,6 +945,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         effective_columns_box[0] = [] if columns_inferred else [dict(column) for column in (explicit_columns or [])]
         _sync_signals()
         _guarded_clear_parse_error()
+        _emit_rows_sync([])
         if was_nonempty and callable(on_diff):
             on_diff(_empty_payload())
 
@@ -961,6 +978,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         )
         _sync_signals()
         _guarded_clear_parse_error()
+        _emit_rows_sync(staged_rows_box[0])
         if was_nonempty and callable(on_diff):
             on_diff(_empty_payload())
 
@@ -1004,6 +1022,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
 
         """
         if deferred:
+            if _is_clean():
+                _emit_rows_sync([])
             return
         try:
             normalized = _normalize_rows(raw_data)
@@ -1204,9 +1224,21 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     root_state_c = use_computed(_root_state_str)
     rows_view_c = use_computed(_rows_view)
     error_case_c = use_computed(lambda: qr_obj is not None and qr_obj.error.value is not None)
-    loading_case_c = use_computed(
-        lambda: qr_obj is not None and qr_obj.error.value is None and bool(qr_obj.is_loading.value)
-    )
+
+    def _loading_case() -> bool:
+        """Return whether the loading case applies for the query result.
+
+        Returns:
+            ``True`` when there is no query error and loading is active.
+
+        """
+        if qr_obj is None:
+            return False
+        error_value = qr_obj.error.value
+        loading_value = bool(qr_obj.is_loading.value)
+        return error_value is None and loading_value
+
+    loading_case_c = use_computed(_loading_case)
     empty_case_c = use_computed(lambda: root_state_c.value == "empty")
 
     def _fetching_attr() -> Any:
@@ -1262,8 +1294,17 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 consumer_destroy(computed)
         destroyed_computeds.clear()
 
+    if qr_obj is not None and (initial_qr_deferred or initial_qr_raw_is_none):
+        _emit_rows_sync([])
+    else:
+        _emit_rows_sync(initial_rows)
+
     _register_before_destroy_chained(_destroy_consumers)
     consumers.append(rows_view_c.on_after_updating(_sync_editor_properties))
+    consumers.append(root_state_c.on_after_updating(_sync_editor_properties))
+    consumers.append(error_case_c.on_after_updating(_sync_editor_properties))
+    consumers.append(loading_case_c.on_after_updating(_sync_editor_properties))
+    consumers.append(empty_case_c.on_after_updating(_sync_editor_properties))
     on_mounted(_sync_editor_properties)
     on_after_rendering(_sync_editor_properties)
 
@@ -1292,6 +1333,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 last_emitted_box[0] = None
         if replace_epoch_box[0] != epoch_before:
             return
+        _emit_rows_sync(staged_rows_box[0])
         if callable(on_diff):
             on_diff(_diff_payload())
         if replace_epoch_box[0] != epoch_before:

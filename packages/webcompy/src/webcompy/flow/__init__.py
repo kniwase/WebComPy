@@ -8,13 +8,15 @@ routing, declarative elements, and reactive views like any other component.
 
 from __future__ import annotations
 
+import asyncio
+import dataclasses
 import inspect
 import math
 import sys
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections.abc import AsyncIterable, Callable, Coroutine, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, TypeVar, cast, overload
 
 from webcompy.components import (
     ComponentContext,
@@ -30,8 +32,9 @@ from webcompy.elements.typealias._element_property import ElementChildren
 from webcompy.elements.types import ElementAbstract, FragmentElement, TextElement
 from webcompy.exception import WebComPyException
 from webcompy.forms._field import Field
-from webcompy.signal import Signal, SignalBase, use_computed, use_state
+from webcompy.signal import ReadonlySignal, Signal, SignalBase, readonly, use_computed, use_state
 from webcompy.signal._graph import set_active_consumer
+from webcompy.utils import is_live_client
 
 if TYPE_CHECKING:
     from webcompy.forms import Validator
@@ -251,6 +254,94 @@ def _make_match_cond(value_signal: SignalBase[Any], key: Any) -> Callable[[], bo
     return _matches
 
 
+def _slot_value(value: Any) -> Any:
+    """Convert a slot value into renderable slot content.
+
+    Args:
+        value: Raw slot value supplied by a caller.
+
+    Returns:
+        Renderable slot content, or ``None`` for an absent value.
+
+    """
+    if value is None:
+        return None
+    if isinstance(value, ElementAbstract):
+        return value
+    if isinstance(value, (str, SignalBase)):
+        return TextElement(value)
+    if isinstance(value, bool):
+        return TextElement(str(value))
+    if isinstance(value, (int, float)):
+        return TextElement(str(value))
+    if isinstance(value, (list, tuple)):
+        converted = [_slot_value(item) for item in value]
+        return FragmentElement([item for item in converted if item is not None])
+    return value
+
+
+def _slot_generator(value: Any) -> Callable[[], Any]:
+    """Build a slot generator returning converted slot content.
+
+    Args:
+        value: Raw slot value supplied by a caller.
+
+    Returns:
+        A zero-argument generator producing the slot content.
+
+    """
+
+    def _generate() -> Any:
+        return _slot_value(value)
+
+    return _generate
+
+
+def _normalize_option_mappings(options: Any) -> Any:
+    """Normalize bare string options into value and label mappings.
+
+    Args:
+        options: Option sequence, signal holding options, or other value.
+
+    Returns:
+        Option mappings for sequence inputs, otherwise the value unchanged.
+
+    """
+    resolved = _peek_signal_value(options) if isinstance(options, SignalBase) else options
+    if isinstance(resolved, Sequence) and not isinstance(resolved, (str, bytes, bytearray, memoryview)):
+        return [{"value": option, "label": option} if isinstance(option, str) else option for option in resolved]
+    return resolved
+
+
+class _GenericContainerContext:
+    """Context manager collecting children into a delegated container node."""
+
+    def __init__(
+        self,
+        flow_ui: FlowUI,
+        builder: Callable[[list[ElementAbstract]], ElementAbstract],
+    ) -> None:
+        self._flow_ui = flow_ui
+        self._builder = builder
+        self._collector: list[ElementAbstract] = []
+
+    def __enter__(self) -> None:
+        self._flow_ui._stack.append(self._collector)
+        return None
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
+        self._flow_ui._pop_collector(self._collector)
+        if exc_type is not None:
+            return False
+        self._flow_ui._collect(self._builder(list(self._collector)))
+        return False
+
+
 class _ColumnsContext:
     def __init__(self, flow_ui: FlowUI, cols: int, gap: str | None, cls: ClassValue) -> None:
         self._flow_ui = flow_ui
@@ -383,6 +474,14 @@ class _ParameterFormContext:
 
         node = ParameterForm(cast("Any", props), slots={"default": _default_content})
         self._flow_ui._collect(cast("ElementAbstract", node))
+
+
+class _FlowWriteStreamProps(TypedDict, total=False):
+    """Props accepted by the internal flow write-stream component."""
+
+    stream: Iterable[Any] | AsyncIterable[Any]
+    buffer: Signal[str]
+    cls: ClassValue
 
 
 class _FlowComponentDecorator(Protocol):
@@ -1497,6 +1596,7 @@ class FlowUI:
         from webcompy.ui import DataEditor
 
         props: dict[str, Any] = {}
+        use_sync_creator = False
         if self._active_form_context is not None:
             returned = self._prepare_data_editor_inside_form(value=value, field=field, validators=validators, name=name)
             props["field"] = returned[1]
@@ -1504,7 +1604,7 @@ class FlowUI:
             if on_change is not None:
                 props["on_change"] = on_change
         else:
-            returned_signal = self._prepare_data_editor_outside_form(
+            returned_signal, use_sync_creator = self._prepare_data_editor_outside_form(
                 value=value, field=field, props=props, on_change=on_change
             )
         if columns is not None:
@@ -1519,8 +1619,3609 @@ class FlowUI:
             props["reset_token"] = reset_token
         if cls is not None:
             props["cls"] = cls
-        self._collect(cast("ElementAbstract", DataEditor(cast("Any", props))))
+        if self._active_form_context is None and use_sync_creator:
+            from webcompy.ui.components._data_editor import _create_data_editor_with_sync
+
+            mirrored_sig = cast("Signal[list[dict[str, Any]]]", returned_signal)
+
+            def _sync_mirrored(rows: list[dict[str, Any]]) -> None:
+                mirrored_sig.set_value([dict(r) for r in rows])
+
+            node = _create_data_editor_with_sync(
+                cast("Any", props),
+                on_rows_sync=_sync_mirrored,
+            )
+            self._collect(node)
+        else:
+            self._collect(cast("ElementAbstract", DataEditor(cast("Any", props))))
         return cast("Signal[Any]", returned_signal)
+
+    def heading(
+        self,
+        content: Any = None,
+        *,
+        level: int | SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a heading and mount it into the collector.
+
+        Args:
+            content: Heading text forwarded to the component ``default`` slot.
+            level: Optional level forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Heading
+
+        props: dict[str, Any] = {}
+        if level is not None:
+            props["level"] = level
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Heading, props, slots if slots else None)
+
+    def text(
+        self,
+        content: Any = None,
+        *,
+        variant: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render body text and mount it into the collector.
+
+        Args:
+            content: Text content forwarded to the component ``default`` slot.
+            variant: Optional variant forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Text
+
+        props: dict[str, Any] = {}
+        if variant is not None:
+            props["variant"] = variant
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Text, props, slots if slots else None)
+
+    def code(
+        self,
+        content: Any = None,
+        *,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render inline code and mount it into the collector.
+
+        Args:
+            content: Content forwarded to the component ``default`` slot.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Code
+
+        props: dict[str, Any] = {}
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Code, props, slots if slots else None)
+
+    def markdown(
+        self,
+        content: Any = None,
+        *,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render markdown content and mount it into the collector.
+
+        Args:
+            content: Markdown source forwarded to the markdown component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Markdown
+
+        props: dict[str, Any] = {}
+        if content is not None:
+            props["content"] = content
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Markdown, props)
+
+    def math(
+        self,
+        latex: Any = None,
+        *,
+        display: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render mathematical notation and mount it into the collector.
+
+        Args:
+            latex: LaTeX source forwarded to the math component.
+            display: Optional display forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Math
+
+        props: dict[str, Any] = {}
+        if latex is not None:
+            props["latex"] = latex
+        if display is not None:
+            props["display"] = display
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Math, props)
+
+    def figure(
+        self,
+        src: Any = None,
+        *,
+        alt: str | None = None,
+        mime_type: str | None = None,
+        caption: Any = None,
+        loading: str | None = None,
+        zoomable: bool | None = None,
+        downloadable: bool | None = None,
+        filename: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a figure and mount it into the collector.
+
+        Args:
+            src: Media source forwarded to the component.
+            alt: Optional alt forwarded to the component.
+            mime_type: Optional mime type forwarded to the component.
+            caption: Optional caption forwarded to the component.
+            loading: Optional loading forwarded to the component.
+            zoomable: Optional zoomable forwarded to the component.
+            downloadable: Optional downloadable forwarded to the component.
+            filename: Optional filename forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Figure
+
+        props: dict[str, Any] = {}
+        if src is not None:
+            props["src"] = src
+        if alt is not None:
+            props["alt"] = alt
+        if mime_type is not None:
+            props["mime_type"] = mime_type
+        if caption is not None:
+            props["caption"] = caption
+        if loading is not None:
+            props["loading"] = loading
+        if zoomable is not None:
+            props["zoomable"] = zoomable
+        if downloadable is not None:
+            props["downloadable"] = downloadable
+        if filename is not None:
+            props["filename"] = filename
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Figure, props)
+
+    def json_viewer(
+        self,
+        data: Any = None,
+        *,
+        expand_depth: int | None = None,
+        copyable: bool | None = None,
+        root_name: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render structured data as a tree and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            expand_depth: Optional expand depth forwarded to the component.
+            copyable: Optional copyable forwarded to the component.
+            root_name: Optional root name forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import JsonViewer
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if expand_depth is not None:
+            props["expand_depth"] = expand_depth
+        if copyable is not None:
+            props["copyable"] = copyable
+        if root_name is not None:
+            props["root_name"] = root_name
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(JsonViewer, props)
+
+    def status_box(
+        self,
+        label: Any = None,
+        *,
+        state: str | None = None,
+        expanded: bool | SignalBase[bool] | None = None,
+        steps: Any = None,
+        on_toggle: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a titled status region and mount it into the collector.
+
+        Args:
+            label: Label text forwarded to the component.
+            state: Optional state forwarded to the component.
+            expanded: Optional expanded forwarded to the component.
+            steps: Step entries forwarded to the component.
+            on_toggle: Optional on toggle forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import StatusBox
+
+        props: dict[str, Any] = {}
+        if label is not None:
+            props["label"] = label
+        if state is not None:
+            props["state"] = state
+        if expanded is not None:
+            props["expanded"] = expanded
+        if steps is not None:
+            props["steps"] = steps
+        if on_toggle is not None:
+            props["on_toggle"] = on_toggle
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(StatusBox, props)
+
+    def badge(
+        self,
+        content: Any = None,
+        *,
+        variant: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a badge and mount it into the collector.
+
+        Args:
+            content: Content forwarded to the component ``default`` slot.
+            variant: Optional variant forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Badge
+
+        props: dict[str, Any] = {}
+        if variant is not None:
+            props["variant"] = variant
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Badge, props, slots if slots else None)
+
+    def alert(
+        self,
+        content: Any = None,
+        *,
+        variant: str | None = None,
+        dismissable: bool | None = None,
+        on_dismiss: Callable[[], None] | None = None,
+        dismiss_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an alert and mount it into the collector.
+
+        Args:
+            content: Content forwarded to the component ``default`` slot.
+            variant: Optional variant forwarded to the component.
+            dismissable: Optional dismissable forwarded to the component.
+            on_dismiss: Optional on dismiss forwarded to the component.
+            dismiss_label: Optional dismiss label forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Alert
+
+        props: dict[str, Any] = {}
+        if variant is not None:
+            props["variant"] = variant
+        if dismissable is not None:
+            props["dismissable"] = dismissable
+        if on_dismiss is not None:
+            props["on_dismiss"] = on_dismiss
+        if dismiss_label is not None:
+            props["dismiss_label"] = dismiss_label
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Alert, props, slots if slots else None)
+
+    def progress(
+        self,
+        value: Any = None,
+        *,
+        min: Any = None,
+        max: Any = None,
+        indeterminate: bool | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a progress indicator and mount it into the collector.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            min: Optional min forwarded to the component.
+            max: Optional max forwarded to the component.
+            indeterminate: Optional indeterminate forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Progress
+
+        props: dict[str, Any] = {}
+        if value is not None:
+            props["value"] = value
+        if min is not None:
+            props["min"] = min
+        if max is not None:
+            props["max"] = max
+        if indeterminate is not None:
+            props["indeterminate"] = indeterminate
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Progress, props)
+
+    def spinner(
+        self,
+        label: Any = None,
+        *,
+        aria_label: str | None = None,
+        size: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a spinner and mount it into the collector.
+
+        Args:
+            label: Label text forwarded to the component.
+            aria_label: Optional accessible label.
+            size: Optional size forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Spinner
+
+        props: dict[str, Any] = {}
+        if label is not None:
+            props["label"] = label
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if size is not None:
+            props["size"] = size
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Spinner, props)
+
+    def skeleton(
+        self,
+        shape: Any = None,
+        *,
+        width: Any = None,
+        height: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a skeleton placeholder and mount it into the collector.
+
+        Args:
+            shape: Skeleton shape forwarded to the component.
+            width: Optional width forwarded to the component.
+            height: Optional height forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Skeleton
+
+        props: dict[str, Any] = {}
+        if shape is not None:
+            props["shape"] = shape
+        if width is not None:
+            props["width"] = width
+        if height is not None:
+            props["height"] = height
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Skeleton, props)
+
+    def divider(
+        self,
+        orientation: Any = None,
+        *,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a divider and mount it into the collector.
+
+        Args:
+            orientation: Orientation forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Divider
+
+        props: dict[str, Any] = {}
+        if orientation is not None:
+            props["orientation"] = orientation
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Divider, props)
+
+    def kbd(
+        self,
+        content: Any = None,
+        *,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a keyboard key hint and mount it into the collector.
+
+        Args:
+            content: Content forwarded to the component ``default`` slot.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Kbd
+
+        props: dict[str, Any] = {}
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Kbd, props, slots if slots else None)
+
+    def avatar(
+        self,
+        src: Any = None,
+        *,
+        name: str | None = None,
+        alt: str | None = None,
+        size: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an avatar and mount it into the collector.
+
+        Args:
+            src: Media source forwarded to the component.
+            name: Optional registration key and HTML ``name`` value.
+            alt: Optional alt forwarded to the component.
+            size: Optional size forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Avatar
+
+        props: dict[str, Any] = {}
+        if src is not None:
+            props["src"] = src
+        if name is not None:
+            props["name"] = name
+        if alt is not None:
+            props["alt"] = alt
+        if size is not None:
+            props["size"] = size
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Avatar, props)
+
+    def button(
+        self,
+        label: Any = None,
+        *,
+        variant: str | None = None,
+        size: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        loading: bool | None = None,
+        on_click: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a button whose label enters the default slot.
+
+        Args:
+            label: Button label forwarded to the component ``default`` slot.
+            variant: Optional variant forwarded to the component.
+            size: Optional size forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            loading: Optional loading forwarded to the component.
+            on_click: Optional callback invoked when the control is clicked.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Button
+
+        props: dict[str, Any] = {}
+        if variant is not None:
+            props["variant"] = variant
+        if size is not None:
+            props["size"] = size
+        if disabled is not None:
+            props["disabled"] = disabled
+        if loading is not None:
+            props["loading"] = loading
+        if on_click is not None:
+            props["on_click"] = on_click
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if label is not None:
+            slots["default"] = _slot_generator(label)
+        self._collect_component(Button, props, slots if slots else None)
+
+    def icon_button(
+        self,
+        content: Any = None,
+        *,
+        aria_label: str | None = None,
+        variant: str | None = None,
+        size: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        loading: bool | None = None,
+        on_click: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an icon button and mount it into the collector.
+
+        Args:
+            content: Icon content forwarded to the component ``default`` slot.
+            aria_label: Optional accessible label.
+            variant: Optional variant forwarded to the component.
+            size: Optional size forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            loading: Optional loading forwarded to the component.
+            on_click: Optional callback invoked when the control is clicked.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import IconButton
+
+        props: dict[str, Any] = {}
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if variant is not None:
+            props["variant"] = variant
+        if size is not None:
+            props["size"] = size
+        if disabled is not None:
+            props["disabled"] = disabled
+        if loading is not None:
+            props["loading"] = loading
+        if on_click is not None:
+            props["on_click"] = on_click
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(IconButton, props, slots if slots else None)
+
+    def stat(
+        self,
+        label: Any = None,
+        value: Any = None,
+        *,
+        delta: Any = None,
+        delta_label: str | None = None,
+        inverse: bool | None = None,
+        sparkline: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a statistic summary and mount it into the collector.
+
+        Args:
+            label: Label text forwarded to the component.
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            delta: Optional delta forwarded to the component.
+            delta_label: Optional delta label forwarded to the component.
+            inverse: Optional inverse forwarded to the component.
+            sparkline: Optional sparkline forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Stat
+
+        props: dict[str, Any] = {}
+        if label is not None:
+            props["label"] = label
+        if value is not None:
+            props["value"] = value
+        if delta is not None:
+            props["delta"] = delta
+        if delta_label is not None:
+            props["delta_label"] = delta_label
+        if inverse is not None:
+            props["inverse"] = inverse
+        if sparkline is not None:
+            props["sparkline"] = sparkline
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Stat, props)
+
+    def metric(
+        self,
+        label: Any = None,
+        value: Any = None,
+        *,
+        delta: Any = None,
+        delta_label: str | None = None,
+        inverse: bool | None = None,
+        sparkline: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a statistic summary as a Streamlit-style metric alias.
+
+        Args:
+            label: Label text forwarded to the component.
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            delta: Optional delta forwarded to the component.
+            delta_label: Optional delta label forwarded to the component.
+            inverse: Optional inverse forwarded to the component.
+            sparkline: Optional sparkline forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        self.stat(
+            label,
+            value,
+            delta=delta,
+            delta_label=delta_label,
+            inverse=inverse,
+            sparkline=sparkline,
+            cls=cls,
+        )
+
+    def key_value(
+        self,
+        items: Any = None,
+        *,
+        copyable: bool | None = None,
+        layout: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render key-value pairs and mount them into the collector.
+
+        Args:
+            items: Entries forwarded to the component.
+            copyable: Optional copyable forwarded to the component.
+            layout: Optional layout forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import KeyValue
+
+        props: dict[str, Any] = {}
+        if items is not None:
+            props["items"] = items
+        if copyable is not None:
+            props["copyable"] = copyable
+        if layout is not None:
+            props["layout"] = layout
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(KeyValue, props)
+
+    def empty_state(
+        self,
+        title: Any = None,
+        *,
+        description: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an empty-state message and mount it into the collector.
+
+        Args:
+            title: Title text forwarded to the component.
+            description: Optional description forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import EmptyState
+
+        props: dict[str, Any] = {}
+        if title is not None:
+            props["title"] = title
+        if description is not None:
+            props["description"] = description
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(EmptyState, props)
+
+    def chip(
+        self,
+        label: Any = None,
+        *,
+        removable: bool | None = None,
+        on_remove: Callable[[], None] | None = None,
+        variant: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        remove_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a chip and mount it into the collector.
+
+        Args:
+            label: Label text forwarded to the component.
+            removable: Optional removable forwarded to the component.
+            on_remove: Optional on remove forwarded to the component.
+            variant: Optional variant forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            remove_label: Optional remove label forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Chip
+
+        props: dict[str, Any] = {}
+        if label is not None:
+            props["label"] = label
+        if removable is not None:
+            props["removable"] = removable
+        if on_remove is not None:
+            props["on_remove"] = on_remove
+        if variant is not None:
+            props["variant"] = variant
+        if disabled is not None:
+            props["disabled"] = disabled
+        if remove_label is not None:
+            props["remove_label"] = remove_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Chip, props)
+
+    def pagination(
+        self,
+        page: Any = None,
+        *,
+        total_pages: int | SignalBase[Any] | None = None,
+        on_page_change: Callable[[Any], None] | None = None,
+        sibling_count: int | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render pagination controls and mount them into the collector.
+
+        Args:
+            page: Current page forwarded to the component.
+            total_pages: Optional total pages forwarded to the component.
+            on_page_change: Optional on page change forwarded to the component.
+            sibling_count: Optional sibling count forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Pagination
+
+        props: dict[str, Any] = {}
+        if page is not None:
+            props["page"] = page
+        if total_pages is not None:
+            props["total_pages"] = total_pages
+        if on_page_change is not None:
+            props["on_page_change"] = on_page_change
+        if sibling_count is not None:
+            props["sibling_count"] = sibling_count
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Pagination, props)
+
+    def link_button(
+        self,
+        label: Any = None,
+        href: Any = None,
+        *,
+        external: bool | None = None,
+        target: Any = None,
+        rel: Any = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a link button carrying the label in its default slot.
+
+        Args:
+            label: Link label forwarded to the component ``default`` slot.
+            href: Link target forwarded to the link button.
+            external: Optional external forwarded to the component.
+            target: Optional target forwarded to the component.
+            rel: Optional rel forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import LinkButton
+
+        props: dict[str, Any] = {}
+        if href is not None:
+            props["href"] = href
+        if external is not None:
+            props["external"] = external
+        if target is not None:
+            props["target"] = target
+        if rel is not None:
+            props["rel"] = rel
+        if disabled is not None:
+            props["disabled"] = disabled
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if label is not None:
+            slots["default"] = _slot_generator(label)
+        self._collect_component(LinkButton, props, slots if slots else None)
+
+    def theme_switch(
+        self,
+        mode: Any = None,
+        *,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a theme switch and mount it into the collector.
+
+        Args:
+            mode: Mode forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import ThemeSwitch
+
+        props: dict[str, Any] = {}
+        if mode is not None:
+            props["mode"] = mode
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(ThemeSwitch, props)
+
+    def card(
+        self,
+        *,
+        cls: ClassValue = None,
+        cls_header: ClassValue = None,
+        cls_body: ClassValue = None,
+        cls_footer: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a card container.
+
+        Args:
+            cls: Static classes forwarded to the component.
+            cls_header: Optional cls header forwarded to the component.
+            cls_body: Optional cls body forwarded to the component.
+            cls_footer: Optional cls footer forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Card
+
+        props: dict[str, Any] = {}
+        if cls is not None:
+            props["cls"] = cls
+        if cls_header is not None:
+            props["cls_header"] = cls_header
+        if cls_body is not None:
+            props["cls_body"] = cls_body
+        if cls_footer is not None:
+            props["cls_footer"] = cls_footer
+        return self._make_container_context(Card, props)
+
+    def stack(
+        self,
+        *,
+        direction: str | None = None,
+        gap: Any = None,
+        align: str | None = None,
+        justify: str | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a stack container.
+
+        Args:
+            direction: Optional direction forwarded to the component.
+            gap: Optional gap forwarded to the component.
+            align: Optional align forwarded to the component.
+            justify: Optional justify forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Stack
+
+        props: dict[str, Any] = {}
+        if direction is not None:
+            props["direction"] = direction
+        if gap is not None:
+            props["gap"] = gap
+        if align is not None:
+            props["align"] = align
+        if justify is not None:
+            props["justify"] = justify
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Stack, props)
+
+    def container(
+        self,
+        *,
+        size: str | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a container.
+
+        Args:
+            size: Optional size forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Container
+
+        props: dict[str, Any] = {}
+        if size is not None:
+            props["size"] = size
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Container, props)
+
+    def sidebar(
+        self,
+        *,
+        collapsed: bool | SignalBase[bool] | None = None,
+        on_toggle: Callable[[Any], None] | None = None,
+        drawer_mode: bool | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a sidebar container.
+
+        Args:
+            collapsed: Optional collapsed forwarded to the component.
+            on_toggle: Optional on toggle forwarded to the component.
+            drawer_mode: Optional drawer mode forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Sidebar
+
+        props: dict[str, Any] = {}
+        if collapsed is not None:
+            props["collapsed"] = collapsed
+        if on_toggle is not None:
+            props["on_toggle"] = on_toggle
+        if drawer_mode is not None:
+            props["drawer_mode"] = drawer_mode
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Sidebar, props)
+
+    def app_shell(
+        self,
+        *,
+        cls: ClassValue = None,
+        cls_header: ClassValue = None,
+        cls_sidebar: ClassValue = None,
+        cls_main: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into the main region of an application shell.
+
+        Args:
+            cls: Static classes forwarded to the component.
+            cls_header: Optional cls header forwarded to the component.
+            cls_sidebar: Optional cls sidebar forwarded to the component.
+            cls_main: Optional cls main forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import AppShell
+
+        props: dict[str, Any] = {}
+        if cls is not None:
+            props["cls"] = cls
+        if cls_header is not None:
+            props["cls_header"] = cls_header
+        if cls_sidebar is not None:
+            props["cls_sidebar"] = cls_sidebar
+        if cls_main is not None:
+            props["cls_main"] = cls_main
+        return self._make_container_context(AppShell, props, slot_name="main")
+
+    def expander(
+        self,
+        label: Any = None,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        on_toggle: Callable[[Any], None] | None = None,
+        animated: bool | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a collapsible expander region.
+
+        Args:
+            label: Expander trigger label forwarded to the collapse component.
+            open: Optional open forwarded to the component.
+            on_toggle: Optional on toggle forwarded to the component.
+            animated: Optional animated forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Collapse
+
+        props: dict[str, Any] = {}
+        props["open"] = True if open is None else open
+        if on_toggle is not None:
+            props["on_toggle"] = on_toggle
+        if animated is not None:
+            props["animated"] = animated
+        if cls is not None:
+            props["cls"] = cls
+        extra_slots: dict[str, Callable[[], Any]] = {}
+        if label is not None:
+            extra_slots["trigger"] = _slot_generator(label)
+        return self._make_container_context(Collapse, props, extra_slots=extra_slots if extra_slots else None)
+
+    def grid(
+        self,
+        columns: int = 2,
+        *,
+        gap: Any = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a grid container.
+
+        Args:
+            columns: Column count or configurations forwarded to the component.
+            gap: Optional gap forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Grid
+
+        props: dict[str, Any] = {}
+        if columns is not None:
+            props["columns"] = columns
+        if gap is not None:
+            props["gap"] = gap
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Grid, props)
+
+    def chat_thread(
+        self,
+        *,
+        bottom_threshold: Any = None,
+        aria_label: str | None = None,
+        jump_label: str | None = None,
+        auto_scroll: bool | None = None,
+        scroll_trigger: Any = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect chat messages into a thread container.
+
+        Args:
+            bottom_threshold: Optional bottom threshold forwarded to the component.
+            aria_label: Optional accessible label.
+            jump_label: Optional jump label forwarded to the component.
+            auto_scroll: Optional auto scroll forwarded to the component.
+            scroll_trigger: Optional scroll trigger forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import ChatThread
+
+        props: dict[str, Any] = {}
+        if bottom_threshold is not None:
+            props["bottom_threshold"] = bottom_threshold
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if jump_label is not None:
+            props["jump_label"] = jump_label
+        if auto_scroll is not None:
+            props["auto_scroll"] = auto_scroll
+        if scroll_trigger is not None:
+            props["scroll_trigger"] = scroll_trigger
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(ChatThread, props)
+
+    def modal(
+        self,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        aria_label: str | None = None,
+        aria_labelledby: str | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a modal overlay.
+
+        Args:
+            open: Optional open forwarded to the component.
+            aria_label: Optional accessible label.
+            aria_labelledby: Optional aria labelledby forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Modal
+
+        props: dict[str, Any] = {}
+        if open is not None:
+            props["open"] = open
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if aria_labelledby is not None:
+            props["aria_labelledby"] = aria_labelledby
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Modal, props)
+
+    def drawer(
+        self,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        aria_label: str | None = None,
+        aria_labelledby: str | None = None,
+        cls: ClassValue = None,
+    ) -> AbstractContextManager[None]:
+        """Collect children into a drawer overlay.
+
+        Args:
+            open: Optional open forwarded to the component.
+            aria_label: Optional accessible label.
+            aria_labelledby: Optional aria labelledby forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            A context manager collecting the enclosed children into the component.
+
+
+        """
+        from webcompy.ui import Drawer
+
+        props: dict[str, Any] = {}
+        if open is not None:
+            props["open"] = open
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if aria_labelledby is not None:
+            props["aria_labelledby"] = aria_labelledby
+        if cls is not None:
+            props["cls"] = cls
+        return self._make_container_context(Drawer, props)
+
+    def tabs(
+        self,
+        tabs: Any = None,
+        *,
+        active: Any = None,
+        on_select: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render tabbed panels and mount them into the collector.
+
+        Args:
+            tabs: Tab entries forwarded to the component.
+            active: Optional active forwarded to the component.
+            on_select: Optional on select forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Tabs
+
+        props: dict[str, Any] = {}
+        if tabs is not None:
+            props["tabs"] = tabs
+        if active is not None:
+            props["active"] = active
+        if on_select is not None:
+            props["on_select"] = on_select
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Tabs, props)
+
+    def accordion(
+        self,
+        items: Any = None,
+        *,
+        single_open: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an accordion and mount it into the collector.
+
+        Args:
+            items: Entries forwarded to the component.
+            single_open: Optional single open forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Accordion
+
+        props: dict[str, Any] = {}
+        if items is not None:
+            props["items"] = items
+        if single_open is not None:
+            props["single_open"] = single_open
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Accordion, props)
+
+    def split_pane(
+        self,
+        first: Any = None,
+        second: Any = None,
+        *,
+        orientation: str | None = None,
+        ratio: Any = None,
+        min_ratio: Any = None,
+        max_ratio: Any = None,
+        step: Any = None,
+        on_change: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a split pane and mount it into the collector.
+
+        Args:
+            first: First pane content forwarded to the component.
+            second: Second pane content forwarded to the component.
+            orientation: Orientation forwarded to the component.
+            ratio: Optional ratio forwarded to the component.
+            min_ratio: Optional min ratio forwarded to the component.
+            max_ratio: Optional max ratio forwarded to the component.
+            step: Optional step forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import SplitPane
+
+        props: dict[str, Any] = {}
+        if orientation is not None:
+            props["orientation"] = orientation
+        if ratio is not None:
+            props["ratio"] = ratio
+        if min_ratio is not None:
+            props["min_ratio"] = min_ratio
+        if max_ratio is not None:
+            props["max_ratio"] = max_ratio
+        if step is not None:
+            props["step"] = step
+        if on_change is not None:
+            props["on_change"] = on_change
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if first is not None:
+            slots["first"] = _slot_generator(first)
+        if second is not None:
+            slots["second"] = _slot_generator(second)
+        self._collect_component(SplitPane, props, slots if slots else None)
+
+    def select(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a select input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            options: Choice options forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.select accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.select accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.select 'validators' require a parameter_form block")
+        from webcompy.ui import Select
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if options is not None:
+            props["options"] = _normalize_option_mappings(options)
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", Select(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def radio_group(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        legend: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a radio group input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            options: Choice options forwarded to the component.
+            legend: Optional legend forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.radio_group accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.radio_group accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.radio_group 'validators' require a parameter_form block")
+        from webcompy.ui import RadioGroup
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if options is not None:
+            props["options"] = _normalize_option_mappings(options)
+        if legend is not None:
+            props["legend"] = legend
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", RadioGroup(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def select_slider(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a select slider input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            options: Choice options forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.select_slider accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.select_slider accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.select_slider 'validators' require a parameter_form block")
+        from webcompy.ui import SelectSlider
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if options is not None:
+            props["options"] = options
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", SelectSlider(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def segmented_control(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a segmented control input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            options: Choice options forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.segmented_control accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.segmented_control accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.segmented_control 'validators' require a parameter_form block")
+        from webcompy.ui import SegmentedControl
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if options is not None:
+            props["options"] = options
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", SegmentedControl(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def date_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: Any = None,
+        max: Any = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a date input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            min: Optional min forwarded to the component.
+            max: Optional max forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.date_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.date_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.date_input 'validators' require a parameter_form block")
+        from webcompy.ui import DateInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if min is not None:
+            props["min"] = min
+        if max is not None:
+            props["max"] = max
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", DateInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def date_range_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: Any = None,
+        max: Any = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a date range input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            min: Optional min forwarded to the component.
+            max: Optional max forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.date_range_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.date_range_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.date_range_input 'validators' require a parameter_form block")
+        from webcompy.ui import DateRangeInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=(None, None)
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if min is not None:
+            props["min"] = min
+        if max is not None:
+            props["max"] = max
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", DateRangeInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def time_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: Any = None,
+        max: Any = None,
+        step: Any = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a time input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            min: Optional min forwarded to the component.
+            max: Optional max forwarded to the component.
+            step: Optional step forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.time_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.time_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.time_input 'validators' require a parameter_form block")
+        from webcompy.ui import TimeInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if min is not None:
+            props["min"] = min
+        if max is not None:
+            props["max"] = max
+        if step is not None:
+            props["step"] = step
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", TimeInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def date_time_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: Any = None,
+        max: Any = None,
+        step: Any = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a date-time input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            min: Optional min forwarded to the component.
+            max: Optional max forwarded to the component.
+            step: Optional step forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.date_time_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.date_time_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.date_time_input 'validators' require a parameter_form block")
+        from webcompy.ui import DateTimeInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if min is not None:
+            props["min"] = min
+        if max is not None:
+            props["max"] = max
+        if step is not None:
+            props["step"] = step
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", DateTimeInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def color_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a color input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.color_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.color_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.color_input 'validators' require a parameter_form block")
+        from webcompy.ui import ColorInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value="#000000"
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", ColorInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def pills(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        selection_mode: str | None = None,
+        clearable: bool | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a pills selector and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            options: Choice options forwarded to the component.
+            selection_mode: Optional selection mode forwarded to the component.
+            clearable: Optional clearable forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.pills accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.pills accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.pills 'validators' require a parameter_form block")
+        from webcompy.ui import Pills
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value,
+            field=field,
+            validators=validators,
+            name=name,
+            default_value=[] if selection_mode == "multi" else None,
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if options is not None:
+            props["options"] = options
+        if selection_mode is not None:
+            props["selection_mode"] = selection_mode
+        if clearable is not None:
+            props["clearable"] = clearable
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", Pills(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def feedback(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        variant: str | None = None,
+        clearable: bool | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a feedback selector and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            variant: Optional variant forwarded to the component.
+            clearable: Optional clearable forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.feedback accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.feedback accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.feedback 'validators' require a parameter_form block")
+        from webcompy.ui import Feedback
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=None
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if variant is not None:
+            props["variant"] = variant
+        if clearable is not None:
+            props["clearable"] = clearable
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", Feedback(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def textarea(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        placeholder: str | None = None,
+        rows: int | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a textarea input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            placeholder: Optional placeholder text.
+            rows: Optional rows forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.textarea accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.textarea accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.textarea 'validators' require a parameter_form block")
+        from webcompy.ui import Textarea
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=""
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if placeholder is not None:
+            props["placeholder"] = placeholder
+        if rows is not None:
+            props["rows"] = rows
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", Textarea(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def file_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        accept: str | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_reject: Callable[[Any], None] | None = None,
+        clearable: bool | None = None,
+        placeholder: str | None = None,
+        button_label: str | None = None,
+        clear_label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a file input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            accept: Optional accept forwarded to the component.
+            multiple: Optional multiple forwarded to the component.
+            on_reject: Optional on reject forwarded to the component.
+            clearable: Optional clearable forwarded to the component.
+            placeholder: Optional placeholder text.
+            button_label: Optional button label forwarded to the component.
+            clear_label: Optional clear label forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.file_input accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.file_input accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.file_input 'validators' require a parameter_form block")
+        from webcompy.ui import FileInput
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=[]
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if accept is not None:
+            props["accept"] = accept
+        if multiple is not None:
+            props["multiple"] = multiple
+        if on_reject is not None:
+            props["on_reject"] = on_reject
+        if clearable is not None:
+            props["clearable"] = clearable
+        if placeholder is not None:
+            props["placeholder"] = placeholder
+        if button_label is not None:
+            props["button_label"] = button_label
+        if clear_label is not None:
+            props["clear_label"] = clear_label
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", FileInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def file_dropzone(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        accept: str | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_reject: Callable[[Any], None] | None = None,
+        clearable: bool | None = None,
+        placeholder: str | None = None,
+        hint: str | None = None,
+        clear_label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a file dropzone and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            accept: Optional accept forwarded to the component.
+            multiple: Optional multiple forwarded to the component.
+            on_reject: Optional on reject forwarded to the component.
+            clearable: Optional clearable forwarded to the component.
+            placeholder: Optional placeholder text.
+            hint: Optional hint forwarded to the component.
+            clear_label: Optional clear label forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.file_dropzone accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.file_dropzone accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.file_dropzone 'validators' require a parameter_form block")
+        from webcompy.ui import FileDropzone
+
+        draft, returned, html_name = self._prepare_standard(
+            value=value, field=field, validators=validators, name=name, default_value=[]
+        )
+        props: dict[str, Any] = {}
+        self._apply_standard_binding(props, field=field, draft=draft, returned=returned, html_name=html_name)
+        if accept is not None:
+            props["accept"] = accept
+        if multiple is not None:
+            props["multiple"] = multiple
+        if on_reject is not None:
+            props["on_reject"] = on_reject
+        if clearable is not None:
+            props["clearable"] = clearable
+        if placeholder is not None:
+            props["placeholder"] = placeholder
+        if hint is not None:
+            props["hint"] = hint
+        if clear_label is not None:
+            props["clear_label"] = clear_label
+        if on_change is not None:
+            props["on_change"] = on_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if required is not None:
+            props["required"] = required
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", FileDropzone(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def file_uploader(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        accept: str | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_reject: Callable[[Any], None] | None = None,
+        clearable: bool | None = None,
+        placeholder: str | None = None,
+        hint: str | None = None,
+        clear_label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a file uploader as a dropzone alias and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            field: Optional form field binding used instead of ``value``.
+            validators: Optional validators applied to the staged field inside a parameter form.
+            name: Optional registration key and HTML ``name`` value.
+            accept: Optional accept forwarded to the component.
+            multiple: Optional multiple forwarded to the component.
+            on_reject: Optional on reject forwarded to the component.
+            clearable: Optional clearable forwarded to the component.
+            placeholder: Optional placeholder text.
+            hint: Optional hint forwarded to the component.
+            clear_label: Optional clear label forwarded to the component.
+            on_change: Optional callback invoked with each new value.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            required: Optional required marker forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered input.
+
+        Raises:
+            WebComPyException: When ``field`` is combined with
+                ``value`` or ``validators``, when non-``None``
+                ``validators`` are passed outside a parameter form,
+                or when registration inside a parameter form fails.
+
+        """
+        if field is not None and validators is not None:
+            raise WebComPyException("FlowUI.file_uploader accepts either 'field' or 'validators', not both")
+        if field is not None and value is not _UNSET:
+            raise WebComPyException("FlowUI.file_uploader accepts either 'field' or 'value', not both")
+        if self._active_form_context is None and validators is not None:
+            raise WebComPyException("FlowUI.file_uploader 'validators' require a parameter_form block")
+        return self.file_dropzone(
+            value,
+            field=field,
+            validators=validators,
+            name=name,
+            accept=accept,
+            multiple=multiple,
+            on_reject=on_reject,
+            clearable=clearable,
+            placeholder=placeholder,
+            hint=hint,
+            clear_label=clear_label,
+            on_change=on_change,
+            aria_label=aria_label,
+            disabled=disabled,
+            required=required,
+            cls=cls,
+        )
+
+    def chat_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        on_change: Callable[[Any], None] | None = None,
+        on_submit: Callable[[Any], None] | None = None,
+        on_stop: Callable[[], None] | None = None,
+        streaming: bool | SignalBase[bool] | None = None,
+        placeholder: str | None = None,
+        rows: int | None = None,
+        max_rows: int | None = None,
+        submit_label: str | None = None,
+        stop_label: str | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]:
+        """Render a chat input and return its bound signal.
+
+        Args:
+            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            on_change: Optional callback invoked with each new value.
+            on_submit: Optional on submit forwarded to the component.
+            on_stop: Optional on stop forwarded to the component.
+            streaming: Optional streaming forwarded to the component.
+            placeholder: Optional placeholder text.
+            rows: Optional rows forwarded to the component.
+            max_rows: Optional max rows forwarded to the component.
+            submit_label: Optional submit label forwarded to the component.
+            stop_label: Optional stop label forwarded to the component.
+            aria_label: Optional accessible label.
+            disabled: Optional flag or signal disabling the component.
+            cls: Static classes forwarded to the component.
+
+        Returns:
+            The signal bound to the rendered chat input.
+
+        """
+        from webcompy.ui import ChatInput
+
+        render_signal, returned, _html_name = self._prepare_raw(
+            value=value, validators=None, name=None, default_value="", supports_name=False
+        )
+        props: dict[str, Any] = {"value": render_signal}
+        if on_change is not None:
+            props["on_change"] = on_change
+        if on_submit is not None:
+            props["on_submit"] = on_submit
+        if on_stop is not None:
+            props["on_stop"] = on_stop
+        if streaming is not None:
+            props["streaming"] = streaming
+        if placeholder is not None:
+            props["placeholder"] = placeholder
+        if rows is not None:
+            props["rows"] = rows
+        if max_rows is not None:
+            props["max_rows"] = max_rows
+        if submit_label is not None:
+            props["submit_label"] = submit_label
+        if stop_label is not None:
+            props["stop_label"] = stop_label
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if disabled is not None:
+            props["disabled"] = disabled
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", ChatInput(cast("Any", props))))
+        return cast("Signal[Any]", returned)
+
+    def tooltip(
+        self,
+        trigger: Any = None,
+        content: Any = None,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        on_open_change: Callable[[bool], None] | None = None,
+        placement: str | None = None,
+        align: str | None = None,
+        positioning: str | None = None,
+        transition_name: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a tooltip and mount it into the collector.
+
+        Args:
+            trigger: Trigger content forwarded to the component ``trigger`` slot.
+            content: Content forwarded to the component ``default`` slot.
+            open: Optional open forwarded to the component.
+            on_open_change: Optional on open change forwarded to the component.
+            placement: Optional placement forwarded to the component.
+            align: Optional align forwarded to the component.
+            positioning: Optional positioning forwarded to the component.
+            transition_name: Optional transition name forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Tooltip
+
+        props: dict[str, Any] = {}
+        if open is not None:
+            props["open"] = open
+        if on_open_change is not None:
+            props["on_open_change"] = on_open_change
+        if placement is not None:
+            props["placement"] = placement
+        if align is not None:
+            props["align"] = align
+        if positioning is not None:
+            props["positioning"] = positioning
+        if transition_name is not None:
+            props["transition_name"] = transition_name
+        if disabled is not None:
+            props["disabled"] = disabled
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if trigger is not None:
+            slots["trigger"] = _slot_generator(trigger)
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Tooltip, props, slots if slots else None)
+
+    def popover(
+        self,
+        trigger: Any = None,
+        content: Any = None,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        on_close: Callable[[], None] | None = None,
+        on_open_change: Callable[[bool], None] | None = None,
+        aria_label: str | None = None,
+        aria_labelledby: str | None = None,
+        placement: str | None = None,
+        align: str | None = None,
+        positioning: str | None = None,
+        transition_name: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a popover and mount it into the collector.
+
+        Args:
+            trigger: Trigger content forwarded to the component ``trigger`` slot.
+            content: Content forwarded to the component ``default`` slot.
+            open: Optional open forwarded to the component.
+            on_close: Optional on close forwarded to the component.
+            on_open_change: Optional on open change forwarded to the component.
+            aria_label: Optional accessible label.
+            aria_labelledby: Optional aria labelledby forwarded to the component.
+            placement: Optional placement forwarded to the component.
+            align: Optional align forwarded to the component.
+            positioning: Optional positioning forwarded to the component.
+            transition_name: Optional transition name forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Popover
+
+        props: dict[str, Any] = {}
+        if open is not None:
+            props["open"] = open
+        if on_close is not None:
+            props["on_close"] = on_close
+        if on_open_change is not None:
+            props["on_open_change"] = on_open_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if aria_labelledby is not None:
+            props["aria_labelledby"] = aria_labelledby
+        if placement is not None:
+            props["placement"] = placement
+        if align is not None:
+            props["align"] = align
+        if positioning is not None:
+            props["positioning"] = positioning
+        if transition_name is not None:
+            props["transition_name"] = transition_name
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if trigger is not None:
+            slots["trigger"] = _slot_generator(trigger)
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Popover, props, slots if slots else None)
+
+    def dropdown(
+        self,
+        trigger: Any = None,
+        content: Any = None,
+        *,
+        open: bool | SignalBase[bool] | None = None,
+        placement: str | None = None,
+        align: str | None = None,
+        positioning: str | None = None,
+        transition_name: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a dropdown and mount it into the collector.
+
+        Args:
+            trigger: Trigger content forwarded to the component ``trigger`` slot.
+            content: Content forwarded to the component ``default`` slot.
+            open: Optional open forwarded to the component.
+            placement: Optional placement forwarded to the component.
+            align: Optional align forwarded to the component.
+            positioning: Optional positioning forwarded to the component.
+            transition_name: Optional transition name forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Dropdown
+
+        props: dict[str, Any] = {}
+        if open is not None:
+            props["open"] = open
+        if placement is not None:
+            props["placement"] = placement
+        if align is not None:
+            props["align"] = align
+        if positioning is not None:
+            props["positioning"] = positioning
+        if transition_name is not None:
+            props["transition_name"] = transition_name
+        if cls is not None:
+            props["cls"] = cls
+        slots: dict[str, Callable[[], Any]] = {}
+        if trigger is not None:
+            slots["trigger"] = _slot_generator(trigger)
+        if content is not None:
+            slots["default"] = _slot_generator(content)
+        self._collect_component(Dropdown, props, slots if slots else None)
+
+    def menu_button(
+        self,
+        label: Any = None,
+        items: Any = None,
+        *,
+        placement: str | None = None,
+        align: str | None = None,
+        positioning: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a menu button and mount it into the collector.
+
+        Args:
+            label: Label text forwarded to the component.
+            items: Entries forwarded to the component.
+            placement: Optional placement forwarded to the component.
+            align: Optional align forwarded to the component.
+            positioning: Optional positioning forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import MenuButton
+
+        props: dict[str, Any] = {}
+        if label is not None:
+            props["label"] = label
+        if items is not None:
+            props["items"] = items
+        if placement is not None:
+            props["placement"] = placement
+        if align is not None:
+            props["align"] = align
+        if positioning is not None:
+            props["positioning"] = positioning
+        if disabled is not None:
+            props["disabled"] = disabled
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(MenuButton, props)
+
+    def copy_button(
+        self,
+        text: Any = None,
+        *,
+        disabled: bool | SignalBase[bool] | None = None,
+        reset_key: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a copy button and mount it into the collector.
+
+        Args:
+            text: Text forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            reset_key: Optional reset key forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import CopyButton
+
+        props: dict[str, Any] = {}
+        if text is not None:
+            props["text"] = text
+        if disabled is not None:
+            props["disabled"] = disabled
+        if reset_key is not None:
+            props["reset_key"] = reset_key
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(CopyButton, props)
+
+    def download_button(
+        self,
+        data: Any = None,
+        *,
+        filename: str | None = None,
+        mime_type: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a download button and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            filename: Optional filename forwarded to the component.
+            mime_type: Optional mime type forwarded to the component.
+            disabled: Optional flag or signal disabling the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import DownloadButton
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if filename is not None:
+            props["filename"] = filename
+        if mime_type is not None:
+            props["mime_type"] = mime_type
+        if disabled is not None:
+            props["disabled"] = disabled
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(DownloadButton, props)
+
+    def tree_view(
+        self,
+        items: Any = None,
+        *,
+        selected: Any = None,
+        expanded: Any = None,
+        default_expanded: Any = None,
+        on_select: Callable[[Any], None] | None = None,
+        on_expand_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a tree view and mount it into the collector.
+
+        Args:
+            items: Entries forwarded to the component.
+            selected: Optional selected forwarded to the component.
+            expanded: Optional expanded forwarded to the component.
+            default_expanded: Optional default expanded forwarded to the component.
+            on_select: Optional on select forwarded to the component.
+            on_expand_change: Optional on expand change forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import TreeView
+
+        props: dict[str, Any] = {}
+        if items is not None:
+            props["items"] = items
+        if selected is not None:
+            props["selected"] = selected
+        if expanded is not None:
+            props["expanded"] = expanded
+        if default_expanded is not None:
+            props["default_expanded"] = default_expanded
+        if on_select is not None:
+            props["on_select"] = on_select
+        if on_expand_change is not None:
+            props["on_expand_change"] = on_expand_change
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(TreeView, props)
+
+    def breadcrumb(
+        self,
+        items: Any = None,
+        *,
+        separator: str | None = None,
+        aria_label: str | None = None,
+        on_navigate: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a breadcrumb trail and mount it into the collector.
+
+        Args:
+            items: Entries forwarded to the component.
+            separator: Optional separator forwarded to the component.
+            aria_label: Optional accessible label.
+            on_navigate: Optional on navigate forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Breadcrumb
+
+        props: dict[str, Any] = {}
+        if items is not None:
+            props["items"] = items
+        if separator is not None:
+            props["separator"] = separator
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if on_navigate is not None:
+            props["on_navigate"] = on_navigate
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Breadcrumb, props)
+
+    def stepper(
+        self,
+        steps: Any = None,
+        *,
+        active: Any = None,
+        orientation: str | None = None,
+        on_step_click: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a stepper and mount it into the collector.
+
+        Args:
+            steps: Step entries forwarded to the component.
+            active: Optional active forwarded to the component.
+            orientation: Orientation forwarded to the component.
+            on_step_click: Optional on step click forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import Stepper
+
+        props: dict[str, Any] = {}
+        if steps is not None:
+            props["steps"] = steps
+        if active is not None:
+            props["active"] = active
+        if orientation is not None:
+            props["orientation"] = orientation
+        if on_step_click is not None:
+            props["on_step_click"] = on_step_click
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(Stepper, props)
+
+    def chat_message(
+        self,
+        content: Any = None,
+        *,
+        role: str | None = None,
+        markdown: bool | None = None,
+        avatar: Any = None,
+        avatar_alt: str | None = None,
+        name: str | None = None,
+        timestamp: str | None = None,
+        streaming: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a chat message and mount it into the collector.
+
+        Args:
+            content: Message content forwarded to the chat message component.
+            role: Message role forwarded to the chat message component.
+            markdown: Optional markdown forwarded to the component.
+            avatar: Optional avatar forwarded to the component.
+            avatar_alt: Optional avatar alt forwarded to the component.
+            name: Optional registration key and HTML ``name`` value.
+            timestamp: Optional timestamp forwarded to the component.
+            streaming: Optional streaming forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import ChatMessage
+
+        props: dict[str, Any] = {}
+        if content is not None:
+            props["content"] = content
+        if role is not None:
+            props["role"] = role
+        if markdown is not None:
+            props["markdown"] = markdown
+        if avatar is not None:
+            props["avatar"] = avatar
+        if avatar_alt is not None:
+            props["avatar_alt"] = avatar_alt
+        if name is not None:
+            props["name"] = name
+        if timestamp is not None:
+            props["timestamp"] = timestamp
+        if streaming is not None:
+            props["streaming"] = streaming
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(ChatMessage, props)
+
+    def line_chart(
+        self,
+        data: Any = None,
+        *,
+        x: Any = None,
+        y: Any = None,
+        title: str | None = None,
+        aria_label: str | None = None,
+        legend: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a line chart and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            x: Optional x forwarded to the component.
+            y: Optional y forwarded to the component.
+            title: Title text forwarded to the component.
+            aria_label: Optional accessible label.
+            legend: Optional legend forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import LineChart
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if x is not None:
+            props["x"] = x
+        if y is not None:
+            props["y"] = y
+        if title is not None:
+            props["title"] = title
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if legend is not None:
+            props["legend"] = legend
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(LineChart, props)
+
+    def bar_chart(
+        self,
+        data: Any = None,
+        *,
+        x: Any = None,
+        y: Any = None,
+        title: str | None = None,
+        aria_label: str | None = None,
+        legend: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a bar chart and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            x: Optional x forwarded to the component.
+            y: Optional y forwarded to the component.
+            title: Title text forwarded to the component.
+            aria_label: Optional accessible label.
+            legend: Optional legend forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import BarChart
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if x is not None:
+            props["x"] = x
+        if y is not None:
+            props["y"] = y
+        if title is not None:
+            props["title"] = title
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if legend is not None:
+            props["legend"] = legend
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(BarChart, props)
+
+    def area_chart(
+        self,
+        data: Any = None,
+        *,
+        x: Any = None,
+        y: Any = None,
+        title: str | None = None,
+        aria_label: str | None = None,
+        legend: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an area chart and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            x: Optional x forwarded to the component.
+            y: Optional y forwarded to the component.
+            title: Title text forwarded to the component.
+            aria_label: Optional accessible label.
+            legend: Optional legend forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import AreaChart
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if x is not None:
+            props["x"] = x
+        if y is not None:
+            props["y"] = y
+        if title is not None:
+            props["title"] = title
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if legend is not None:
+            props["legend"] = legend
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(AreaChart, props)
+
+    def scatter_chart(
+        self,
+        data: Any = None,
+        *,
+        x: Any = None,
+        y: Any = None,
+        title: str | None = None,
+        aria_label: str | None = None,
+        legend: bool | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a scatter chart and mount it into the collector.
+
+        Args:
+            data: Data forwarded to the component.
+            x: Optional x forwarded to the component.
+            y: Optional y forwarded to the component.
+            title: Title text forwarded to the component.
+            aria_label: Optional accessible label.
+            legend: Optional legend forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import ScatterChart
+
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if x is not None:
+            props["x"] = x
+        if y is not None:
+            props["y"] = y
+        if title is not None:
+            props["title"] = title
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if legend is not None:
+            props["legend"] = legend
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(ScatterChart, props)
+
+    def audio_player(
+        self,
+        src: Any = None,
+        *,
+        mime_type: str | None = None,
+        controls: bool | None = None,
+        autoplay: bool | None = None,
+        loop: bool | None = None,
+        muted: bool | None = None,
+        preload: str | None = None,
+        start_time: Any = None,
+        downloadable: bool | None = None,
+        filename: str | None = None,
+        aria_label: str | None = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render an audio player and mount it into the collector.
+
+        Args:
+            src: Media source forwarded to the component.
+            mime_type: Optional mime type forwarded to the component.
+            controls: Optional controls forwarded to the component.
+            autoplay: Optional autoplay forwarded to the component.
+            loop: Optional loop forwarded to the component.
+            muted: Optional muted forwarded to the component.
+            preload: Optional preload forwarded to the component.
+            start_time: Optional start time forwarded to the component.
+            downloadable: Optional downloadable forwarded to the component.
+            filename: Optional filename forwarded to the component.
+            aria_label: Optional accessible label.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import AudioPlayer
+
+        props: dict[str, Any] = {}
+        if src is not None:
+            props["src"] = src
+        if mime_type is not None:
+            props["mime_type"] = mime_type
+        if controls is not None:
+            props["controls"] = controls
+        if autoplay is not None:
+            props["autoplay"] = autoplay
+        if loop is not None:
+            props["loop"] = loop
+        if muted is not None:
+            props["muted"] = muted
+        if preload is not None:
+            props["preload"] = preload
+        if start_time is not None:
+            props["start_time"] = start_time
+        if downloadable is not None:
+            props["downloadable"] = downloadable
+        if filename is not None:
+            props["filename"] = filename
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(AudioPlayer, props)
+
+    def video_player(
+        self,
+        src: Any = None,
+        *,
+        mime_type: str | None = None,
+        controls: bool | None = None,
+        autoplay: bool | None = None,
+        loop: bool | None = None,
+        muted: bool | None = None,
+        preload: str | None = None,
+        start_time: Any = None,
+        downloadable: bool | None = None,
+        filename: str | None = None,
+        aria_label: str | None = None,
+        poster: Any = None,
+        tracks: Any = None,
+        cls: ClassValue = None,
+    ) -> None:
+        """Render a video player and mount it into the collector.
+
+        Args:
+            src: Media source forwarded to the component.
+            mime_type: Optional mime type forwarded to the component.
+            controls: Optional controls forwarded to the component.
+            autoplay: Optional autoplay forwarded to the component.
+            loop: Optional loop forwarded to the component.
+            muted: Optional muted forwarded to the component.
+            preload: Optional preload forwarded to the component.
+            start_time: Optional start time forwarded to the component.
+            downloadable: Optional downloadable forwarded to the component.
+            filename: Optional filename forwarded to the component.
+            aria_label: Optional accessible label.
+            poster: Optional poster forwarded to the component.
+            tracks: Optional tracks forwarded to the component.
+            cls: Static classes forwarded to the component.
+
+
+        """
+        from webcompy.ui import VideoPlayer
+
+        props: dict[str, Any] = {}
+        if src is not None:
+            props["src"] = src
+        if mime_type is not None:
+            props["mime_type"] = mime_type
+        if controls is not None:
+            props["controls"] = controls
+        if autoplay is not None:
+            props["autoplay"] = autoplay
+        if loop is not None:
+            props["loop"] = loop
+        if muted is not None:
+            props["muted"] = muted
+        if preload is not None:
+            props["preload"] = preload
+        if start_time is not None:
+            props["start_time"] = start_time
+        if downloadable is not None:
+            props["downloadable"] = downloadable
+        if filename is not None:
+            props["filename"] = filename
+        if aria_label is not None:
+            props["aria_label"] = aria_label
+        if poster is not None:
+            props["poster"] = poster
+        if tracks is not None:
+            props["tracks"] = tracks
+        if cls is not None:
+            props["cls"] = cls
+        self._collect_component(VideoPlayer, props)
+
+    @overload
+    def data_table(
+        self,
+        data: Any = None,
+        *,
+        selection: None = None,
+        columns: Sequence[Any] | None = None,
+        row_key: str | Callable[[Any], Any] | None = None,
+        filterable: bool | SignalBase[bool] | None = None,
+        sortable: bool | SignalBase[bool] | None = None,
+        page_size: int | SignalBase[Any] | None = None,
+        page: int | SignalBase[Any] | None = None,
+        exportable: bool | SignalBase[bool] | None = None,
+        export_filename: str | SignalBase[Any] | None = None,
+        empty_message: str | SignalBase[Any] | None = None,
+        loading_message: str | SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> None: ...
+
+    @overload
+    def data_table(
+        self,
+        data: Any = None,
+        *,
+        selection: Literal["single"] = "single",
+        columns: Sequence[Any] | None = None,
+        row_key: str | Callable[[Any], Any] | None = None,
+        filterable: bool | SignalBase[bool] | None = None,
+        sortable: bool | SignalBase[bool] | None = None,
+        page_size: int | SignalBase[Any] | None = None,
+        page: int | SignalBase[Any] | None = None,
+        exportable: bool | SignalBase[bool] | None = None,
+        export_filename: str | SignalBase[Any] | None = None,
+        empty_message: str | SignalBase[Any] | None = None,
+        loading_message: str | SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any | None]: ...
+
+    @overload
+    def data_table(
+        self,
+        data: Any = None,
+        *,
+        selection: Literal["multi"] = "multi",
+        columns: Sequence[Any] | None = None,
+        row_key: str | Callable[[Any], Any] | None = None,
+        filterable: bool | SignalBase[bool] | None = None,
+        sortable: bool | SignalBase[bool] | None = None,
+        page_size: int | SignalBase[Any] | None = None,
+        page: int | SignalBase[Any] | None = None,
+        exportable: bool | SignalBase[bool] | None = None,
+        export_filename: str | SignalBase[Any] | None = None,
+        empty_message: str | SignalBase[Any] | None = None,
+        loading_message: str | SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[list[Any]]: ...
+
+    def data_table(
+        self,
+        data: Any = None,
+        *,
+        selection: str | None = None,
+        columns: Sequence[Any] | None = None,
+        row_key: str | Callable[[Any], Any] | None = None,
+        filterable: bool | SignalBase[bool] | None = None,
+        sortable: bool | SignalBase[bool] | None = None,
+        page_size: int | SignalBase[Any] | None = None,
+        page: int | SignalBase[Any] | None = None,
+        exportable: bool | SignalBase[bool] | None = None,
+        export_filename: str | SignalBase[Any] | None = None,
+        empty_message: str | SignalBase[Any] | None = None,
+        loading_message: str | SignalBase[Any] | None = None,
+        on_selection_change: Callable[[Any], None] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any] | None:
+        """Render a data table and optionally return its selection signal.
+
+        Args:
+            data: Rows, signal, or query result forwarded to the data
+                table component.
+            selection: Selection mode: ``None`` returns ``None``, a
+                single-selection mode returns a signal holding the
+                selected key or ``None``, and a multi-selection mode
+                returns a signal holding the selected keys or rows.
+            columns: Optional column configurations for the table.
+            row_key: Optional stable row key or key extractor.
+            filterable: Optional flag or signal enabling filtering.
+            sortable: Optional flag or signal enabling sorting.
+            page_size: Optional rows per page.
+            page: Optional current page.
+            exportable: Optional flag or signal enabling export.
+            export_filename: Optional export filename.
+            empty_message: Optional empty-state message.
+            loading_message: Optional loading message.
+            on_selection_change: Optional callback invoked with the selected keys.
+            cls: Static classes forwarded to the data table.
+
+        Returns:
+            ``None`` without selection, a single-selection signal, or a
+            multi-selection signal according to ``selection``.
+
+        Raises:
+            ValueError: When ``selection`` is not ``None``, ``"single"``, or ``"multi"``.
+
+        """
+        if selection not in (None, "single", "multi"):
+            raise ValueError(f"unsupported selection {selection!r}")
+        from webcompy.ui import DataTable
+
+        def _current_rows() -> list[dict[str, Any]]:
+            from webcompy.ui.headless._data_table import _normalize_rows as _normalize_table_rows
+
+            resolved: Any = data
+            if _is_query_result(resolved):
+                resolved = _peek_signal_value(resolved.data)
+            elif isinstance(resolved, SignalBase):
+                resolved = _peek_signal_value(resolved)
+            try:
+                return _normalize_table_rows(resolved)
+            except Exception:
+                return []
+
+        def _resolve_keys(keys: Any) -> list[Any]:
+            if keys is None:
+                return []
+            if isinstance(keys, (list, tuple, set, frozenset)):
+                return list(keys)
+            return [keys]
+
+        selection_signal: Signal[Any] | None = None
+        caller_on_selection_change = on_selection_change
+        if selection == "single":
+            single_signal: Signal[Any] = Signal(None)
+            selection_signal = single_signal
+
+            def _handle_single(keys: Any) -> None:
+                key_list = _resolve_keys(keys)
+                if not key_list:
+                    single_signal.value = None
+                elif row_key is None:
+                    index = key_list[0]
+                    rows_now = _current_rows()
+                    if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(rows_now):
+                        single_signal.value = dict(rows_now[index])
+                    else:
+                        single_signal.value = index
+                else:
+                    single_signal.value = key_list[0]
+                if caller_on_selection_change is not None:
+                    caller_on_selection_change(keys)
+
+            handler = _handle_single
+        elif selection == "multi":
+            multi_signal: Signal[Any] = Signal([])
+            selection_signal = multi_signal
+
+            def _handle_multi(keys: Any) -> None:
+                key_list = _resolve_keys(keys)
+                if row_key is None:
+                    rows_now = _current_rows()
+                    resolved_rows: list[Any] = []
+                    for index in key_list:
+                        if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(rows_now):
+                            resolved_rows.append(dict(rows_now[index]))
+                        else:
+                            resolved_rows.append(index)
+                    multi_signal.value = resolved_rows
+                else:
+                    multi_signal.value = list(key_list)
+                if caller_on_selection_change is not None:
+                    caller_on_selection_change(keys)
+
+            handler = _handle_multi
+        else:
+            handler = caller_on_selection_change
+        props: dict[str, Any] = {}
+        if data is not None:
+            props["data"] = data
+        if selection == "single":
+            props["selectable"] = "single"
+        elif selection == "multi":
+            props["selectable"] = "multiple"
+        if handler is not None:
+            props["on_selection_change"] = handler
+        if columns is not None:
+            props["columns"] = columns
+        if row_key is not None:
+            props["row_key"] = row_key
+        if filterable is not None:
+            props["filterable"] = filterable
+        if sortable is not None:
+            props["sortable"] = sortable
+        if page_size is not None:
+            props["page_size"] = page_size
+        if page is not None:
+            props["page"] = page
+        if exportable is not None:
+            props["exportable"] = exportable
+        if export_filename is not None:
+            props["export_filename"] = export_filename
+        if empty_message is not None:
+            props["empty_message"] = empty_message
+        if loading_message is not None:
+            props["loading_message"] = loading_message
+        if cls is not None:
+            props["cls"] = cls
+        self._collect(cast("ElementAbstract", DataTable(cast("Any", props))))
+        return selection_signal
+
+    def write(self, *args: Any) -> None:
+        """Render each argument by dispatching on its runtime type.
+
+        Args:
+            *args: Values to render in order.
+
+
+        """
+        for arg in args:
+            if isinstance(arg, ElementAbstract):
+                self.mount(arg)
+            elif isinstance(arg, (bytes, bytearray, memoryview)):
+                self.figure(arg)
+            elif isinstance(arg, str):
+                self.markdown(arg)
+            elif _is_query_result(arg) or (
+                isinstance(arg, Sequence)
+                and not isinstance(arg, (str, bytes, bytearray, memoryview))
+                and len(arg) > 0
+                and all(
+                    isinstance(item, Mapping)
+                    or (dataclasses.is_dataclass(item) and not isinstance(item, type))
+                    or callable(getattr(item, "to_dict", None))
+                    for item in arg
+                )
+            ):
+                self.data_table(arg)
+            elif isinstance(arg, Mapping):
+                self.json_viewer(arg)
+            else:
+                self.text(str(arg))
+
+    def write_stream(
+        self,
+        stream: Iterable[Any] | AsyncIterable[Any],
+        *,
+        cls: ClassValue = None,
+    ) -> ReadonlySignal[str]:
+        """Stream chunks into a markdown component and return the text signal.
+
+        Args:
+            stream: Synchronous or asynchronous iterable of chunks.
+            cls: Static classes forwarded to the markdown component.
+
+        Returns:
+            A read-only signal holding the accumulated streamed text.
+
+
+        """
+        buffer: Signal[str] = Signal("")
+        result_signal = readonly(buffer)
+        stream_props: dict[str, Any] = {"stream": stream, "buffer": buffer}
+        if cls is not None:
+            stream_props["cls"] = cls
+        self._collect(cast("ElementAbstract", _FlowWriteStream(cast("Any", stream_props))))
+        return result_signal
+
+    def _collect_component(
+        self,
+        component: Any,
+        props: dict[str, Any],
+        slots: dict[str, Callable[[], Any]] | None = None,
+    ) -> None:
+        """Collect a delegated component node into the current collector.
+
+        Args:
+            component: Themed component generator to invoke.
+            props: Props mapping forwarded to the component.
+            slots: Optional slot generators forwarded to the component.
+
+        """
+        node = component(cast("Any", props), slots=slots) if slots else component(cast("Any", props))
+        self._collect(cast("ElementAbstract", node))
+
+    def _make_container_context(
+        self,
+        component: Any,
+        props: dict[str, Any],
+        *,
+        slot_name: str = "default",
+        extra_slots: dict[str, Callable[[], Any]] | None = None,
+    ) -> AbstractContextManager[None]:
+        """Build a context manager delegating collected children to a container.
+
+        Args:
+            component: Themed container component generator.
+            props: Props mapping forwarded to the container.
+            slot_name: Slot receiving the collected children.
+            extra_slots: Optional additional slot generators such as a trigger label.
+
+        Returns:
+            A context manager collecting children into the container.
+
+        """
+
+        def _build(children: list[ElementAbstract]) -> ElementAbstract:
+            snapshot = list(children)
+            slots: dict[str, Callable[[], Any]] = dict(extra_slots or {})
+
+            def _default_content() -> Any:
+                if not snapshot:
+                    return FragmentElement([])
+                return _collector_to_element(snapshot)
+
+            slots[slot_name] = _default_content
+            return cast("ElementAbstract", component(cast("Any", props), slots=slots))
+
+        return _GenericContainerContext(self, _build)
 
     def _collect(self, node: ElementAbstract) -> None:
         if not self._stack:
@@ -1906,11 +5607,14 @@ class FlowUI:
         field: Field[Any] | None,
         props: dict[str, Any],
         on_change: Callable[[list[dict[str, Any]]], None] | None,
-    ) -> Any:
+    ) -> tuple[Any, bool]:
         """Prepare data-editor binding props outside a parameter form.
 
         Non-signal values are normalized into rows; values that cannot
         be normalized raise ``TypeError`` from the normalization step.
+        Query results seed a mirrored signal synchronously when ready
+        without raising, leaving the editor as the sole error reporter
+        on materialization.
 
         Args:
             value: Static rows, caller signal or query result, or the
@@ -1920,7 +5624,8 @@ class FlowUI:
             on_change: Optional caller callback for edited rows.
 
         Returns:
-            The signal to return to the caller.
+            A pair of the signal to return to the caller and whether
+            the synchronized query-result creator must be used.
 
         """
         from webcompy.ui.headless._data_editor import _normalize_rows
@@ -1929,29 +5634,32 @@ class FlowUI:
             props["field"] = field
             if on_change is not None:
                 props["on_change"] = on_change
-            return field.value
+            return field.value, False
         if _is_query_result(value):
-            mirrored: Signal[list[dict[str, Any]]] = use_state(lambda: [])
+            initial_seed: list[dict[str, Any]] = []
+            try:
+                if value.error.value is None and not bool(value.is_loading.value):
+                    raw_seed = value.data.value
+                    if raw_seed is not None:
+                        initial_seed = _normalize_rows(raw_seed)
+            except TypeError:
+                initial_seed = []
+            mirrored_sig: Signal[list[dict[str, Any]]] = use_state(lambda: initial_seed)
             props["value"] = value
-
-            def _sync_rows(rows: list[dict[str, Any]]) -> None:
-                mirrored.value = [dict(row) for row in rows]
-                if on_change is not None:
-                    on_change(rows)
-
-            props["on_change"] = _sync_rows
-            return mirrored
+            if on_change is not None:
+                props["on_change"] = on_change
+            return mirrored_sig, True
         if isinstance(value, SignalBase):
             props["value"] = value
             if on_change is not None:
                 props["on_change"] = on_change
-            return value
+            return value, False
         normalized = _normalize_rows(None if value is _UNSET else value)
         created: Signal[list[dict[str, Any]]] = use_state(lambda: [dict(row) for row in normalized])
         props["value"] = created
         if on_change is not None:
             props["on_change"] = on_change
-        return created
+        return created, False
 
     def _build_columns_node(
         self,
@@ -2076,3 +5784,89 @@ def define_flow_component(
         return component_decorator(_sync_setup)
 
     return cast("_FlowComponentDecorator", _decorator)
+
+
+@define_flow_component("webcompy-flow-stream")
+def _FlowWriteStream(ui: FlowUI, context: ComponentContext[_FlowWriteStreamProps]) -> None:
+    """Render streamed chunks through markdown and own stream consumption.
+
+    Synchronous iterables are consumed eagerly into the buffer.
+    Asynchronous iterables are scheduled without rendering only in a
+    live client and cancelled when this component is destroyed;
+    otherwise the buffer stays empty. Mid-stream failures retain
+    previously emitted chunks and are reported as unhandled errors,
+    while cancellation exits cleanly.
+
+    Args:
+        ui: Flow facade collecting the markdown element.
+        context: Component context carrying the stream, buffer signal,
+            and optional markdown classes.
+
+    """
+    import contextlib
+
+    from webcompy.aio._aio import _aio_run_task
+    from webcompy.components._hooks import _register_before_destroy_chained
+    from webcompy.di import inject
+    from webcompy.elements.types._error_boundary import report_unhandled_error
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+    stream_props = context.props or {}
+    stream = stream_props.get("stream")
+    buffer_obj = stream_props.get("buffer")
+    buffer: Signal[str] = buffer_obj if isinstance(buffer_obj, SignalBase) else Signal("")
+    if stream is not None and hasattr(stream, "__aiter__"):
+        if is_live_client():
+            task_box: list[Any] = [None]
+
+            async def _consume() -> None:
+                accumulated = ""
+                try:
+                    async for chunk in cast("AsyncIterable[Any]", stream):
+                        accumulated += str(chunk)
+                        buffer.set_value(accumulated)
+                except asyncio.CancelledError:
+                    return
+                except Exception as err:
+                    report_unhandled_error(err)
+
+            coro = _consume()
+            try:
+                scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+            except Exception:
+                scheduler = None
+            scheduled_task: Any = None
+            if scheduler is not None:
+                try:
+                    scheduled_task = scheduler.schedule(coro, render=False)
+                except Exception:
+                    scheduled_task = None
+                    with contextlib.suppress(Exception):
+                        coro.close()
+            else:
+                try:
+                    asyncio.get_running_loop()
+                except RuntimeError:
+                    with contextlib.suppress(Exception):
+                        coro.close()
+                else:
+                    scheduled_task = _aio_run_task(coro)
+            task_box[0] = scheduled_task
+
+            def _cancel_on_unmount() -> None:
+                task_obj = task_box[0]
+                cancel = getattr(task_obj, "cancel", None)
+                if callable(cancel):
+                    cancel()
+
+            with contextlib.suppress(Exception):
+                _register_before_destroy_chained(_cancel_on_unmount)
+    elif stream is not None:
+        accumulated_sync = ""
+        try:
+            for chunk in cast("Iterable[Any]", stream):
+                accumulated_sync += str(chunk)
+                buffer.set_value(accumulated_sync)
+        except Exception as err:
+            report_unhandled_error(err)
+    ui.markdown(buffer, cls=stream_props.get("cls"))

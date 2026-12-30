@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import re
+from collections.abc import Coroutine
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, TypedDict
@@ -11,14 +14,24 @@ import pytest
 
 from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import ComponentContext, ComponentGenerator, WebComPyComponentException, define_component
+from webcompy.di import provide
 from webcompy.elements import div, slot, span
 from webcompy.exception import WebComPyException
 from webcompy.flow import FlowUI, define_flow_component
 from webcompy.forms import Field, use_field
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.reactive_view import reactive_view
 from webcompy.router import Router, RouterView, SubRouter
 from webcompy.signal import Computed, Signal
-from webcompy_testing import FakeHistoryPort, TestRenderer, VirtualDOMEvent, render_app_html
+from webcompy_testing import (
+    FakeAsyncSchedulerPort,
+    FakeHistoryPort,
+    TestRenderer,
+    VirtualDOMEvent,
+    create_test_app,
+    render_app_html,
+    run_sync,
+)
 
 
 class UserProps(TypedDict):
@@ -856,3 +869,454 @@ def test_flow_parameter_form_lifecycle_dispose_and_nesting(monkeypatch: pytest.M
     assert inside_count is not None
     assert inside_count >= 1
     assert branch_captured["form_id"] in dispose_calls
+
+
+def _acc_find_all(node: Any, predicate: Any) -> list[Any]:
+    found: list[Any] = []
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current is None:
+            continue
+        if predicate(current):
+            found.append(current)
+        children = getattr(current, "childNodes", None)
+        if children:
+            for index in range(children.length - 1, -1, -1):
+                stack.append(children[index])
+    return found
+
+
+def _acc_fake_query(data: Any = None, error: Any = None, loading: bool = False) -> Any:
+    async def refetch() -> Any:
+        return data
+
+    return SimpleNamespace(
+        data=Signal(data),
+        error=Signal(error),
+        state=Signal("success"),
+        is_loading=Signal(loading),
+        is_fetching=Signal(False),
+        is_stale=Signal(False),
+        refetch=refetch,
+    )
+
+
+class _AccSpyScheduler(FakeAsyncSchedulerPort):
+    def __init__(self) -> None:
+        super().__init__()
+        self.scheduled_render: list[bool] = []
+
+    def schedule(self, coro: Coroutine[Any, Any, Any], *, render: bool = False) -> asyncio.Task[Any]:
+        self.scheduled_render.append(render)
+        return super().schedule(coro, render=render)
+
+
+_acc_capture_counter = [0]
+
+
+@contextlib.contextmanager
+def _acc_captured_render(page: Any) -> Any:
+    errors: list[Exception] = []
+    _acc_capture_counter[0] += 1
+
+    @define_component(custom_element_name=f"flow-acc-capture-root-{_acc_capture_counter[0]}")
+    def EmptyRoot(context: ComponentContext[None]) -> Any:
+        return div()
+
+    app = create_test_app(root_component=EmptyRoot, on_error=errors.append)
+    ctx = app.create_render_context("/")
+    try:
+        with TestRenderer.render(page, parent_scope=ctx.di_scope) as result:
+            yield result, errors
+    finally:
+        ctx.dispose()
+
+
+def _acc_enable_live_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.utils.is_live_client", lambda: True)
+    monkeypatch.setattr("webcompy.flow.is_live_client", lambda: True, raising=False)
+
+
+def _acc_dispatch(node: Any, event_type: str) -> None:
+    node.dispatchEvent(VirtualDOMEvent(event_type, bubbles=True, cancelable=True))
+
+
+def _acc_edit_first_editor_cell(result: Any, text: str) -> None:
+    tbodies = result.query_selector_all("tbody")
+    controls = _acc_find_all(
+        tbodies[0], lambda n: getattr(n, "nodeName", "").upper() in {"INPUT", "SELECT", "TEXTAREA"}
+    )
+    control = controls[0]
+    control.value = text
+    with contextlib.suppress(Exception):
+        control.setAttribute("value", text)
+    _acc_dispatch(control, "input")
+    _acc_dispatch(control, "change")
+
+
+def _acc_table_checkboxes(result: Any) -> list[Any]:
+    boxes: list[Any] = []
+    for tbody in result.query_selector_all("tbody"):
+        for node in _acc_find_all(tbody, lambda n: getattr(n, "nodeName", "").upper() == "INPUT"):
+            if (node.getAttribute("type") or "").lower() == "checkbox":
+                boxes.append(node)
+    return boxes
+
+
+def _acc_select_table_row(result: Any, index: int) -> None:
+    checkbox = _acc_table_checkboxes(result)[index]
+    checkbox.checked = True
+    _acc_dispatch(checkbox, "click")
+    _acc_dispatch(checkbox, "change")
+
+
+@pytest.mark.spec("TEST-FLOW-005")
+def test_flow_inputs_return_live_signals_forward_cls_and_reject_legacy_kwargs() -> None:
+    caller_slider: Signal[int] = Signal(3)
+    caller_combo: Signal[str] = Signal("a")
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("flow005-inputs-host")
+    def InputsHost(ui: FlowUI) -> None:
+        captured["slider"] = ui.slider(value=caller_slider, min=0, max=10, cls="flow005-slider-cls")
+        captured["auto_text"] = ui.text_input(cls="flow005-text-cls")
+        captured["combo"] = ui.combobox(
+            value=caller_combo,
+            options=[{"value": "a", "label": "Alpha"}, {"value": "b", "label": "Beta"}],
+        )
+        with ui.columns(2, cls="flow005-columns-cls"):
+            ui.text("flow005-column-content")
+        ui.mount(div["flow005-mounted"], cls="flow005-mount-cls")
+
+    with TestRenderer.render(InputsHost) as result:
+        html_text = result.to_html()
+        assert captured["slider"] is caller_slider
+        assert captured["combo"] is caller_combo
+        assert isinstance(captured["auto_text"], Signal)
+        assert captured["auto_text"].value == ""
+        for token in ("flow005-slider-cls", "flow005-text-cls", "flow005-columns-cls", "flow005-mount-cls"):
+            assert token in html_text
+
+    @define_flow_component("flow005-form-cls-host")
+    def FormClsHost(ui: FlowUI) -> None:
+        with ui.parameter_form(cls="flow005-form-cls"):
+            ui.slider(value=Signal(1), min=0, max=10)
+
+    with TestRenderer.render(FormClsHost) as result:
+        assert "flow005-form-cls" in result.to_html()
+
+    @define_flow_component("flow005-validators-slider-host")
+    def ValidatorsSliderHost(ui: FlowUI) -> None:
+        ui.slider(value=Signal(1), validators=(), min=0, max=10)
+
+    with pytest.raises(WebComPyException), TestRenderer.render(ValidatorsSliderHost):
+        pass
+
+    @define_flow_component("flow005-validators-combo-host")
+    def ValidatorsComboHost(ui: FlowUI) -> None:
+        ui.combobox(value=Signal("a"), validators=(), options=["a"])
+
+    with pytest.raises(WebComPyException), TestRenderer.render(ValidatorsComboHost):
+        pass
+
+    @define_flow_component("flow005-validators-editor-host")
+    def ValidatorsEditorHost(ui: FlowUI) -> None:
+        ui.data_editor(value=[{"a": 1}], validators=())
+
+    with pytest.raises(WebComPyException), TestRenderer.render(ValidatorsEditorHost):
+        pass
+
+    @define_flow_component("flow005-legacy-text-host")
+    def LegacyTextHost(ui: FlowUI) -> None:
+        any_ui: Any = ui
+        any_ui.text("hi", class_name="legacy")
+
+    with pytest.raises(TypeError), TestRenderer.render(LegacyTextHost):
+        pass
+
+    @define_flow_component("flow005-legacy-slot-host")
+    def LegacySlotHost(ui: FlowUI) -> None:
+        any_ui: Any = ui
+        any_ui.slot(class_name="legacy")
+
+    with pytest.raises(TypeError), TestRenderer.render(LegacySlotHost):
+        pass
+
+
+@pytest.mark.spec("TEST-FLOW-007")
+def test_flow_toggle_link_aliases_and_data_table_selection() -> None:
+    toggle_sig: Signal[bool] = Signal(True)
+    cond: Signal[bool] = Signal(True)
+    captured: dict[str, Any] = {}
+
+    def on_branch(branch_ui: FlowUI) -> None:
+        branch_ui.mount(div["flow007-switch-branch"])
+
+    @define_flow_component("flow007-toggle-host")
+    def ToggleHost(ui: FlowUI) -> None:
+        captured["toggle"] = ui.toggle(value=toggle_sig)
+        ui.switch(cond, {True: on_branch})
+        ui.link_button("Docs", "https://example.com")
+        ui.metric("Revenue", "42", delta="+1")
+        with ui.columns(2):
+            ui.text("flow007-column-content")
+        with ui.expander("More details"):
+            ui.text("flow007-expander-content")
+        captured["files"] = ui.file_uploader()
+
+    rows = [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}, {"id": 3, "name": "Charlie"}]
+
+    @define_flow_component("flow007-table-host")
+    def TableHost(ui: FlowUI) -> None:
+        captured["none"] = ui.data_table(rows)
+        captured["single"] = ui.data_table(rows, selection="single", row_key="id")
+        captured["multi_rows"] = ui.data_table(rows, selection="multi")
+
+    @define_flow_component("flow007-table-bad-host")
+    def BadTableHost(ui: FlowUI) -> None:
+        any_ui: Any = ui
+        any_ui.data_table(rows, selection="bad")
+
+    with TestRenderer.render(ToggleHost) as result:
+        html_text = result.to_html()
+        assert captured["toggle"] is toggle_sig
+        assert result.query_selector("webcompy-switch") is not None
+        assert result.find_by_text("flow007-switch-branch") is not None
+        assert result.query_selector("webcompy-link-button") is not None
+        anchor = result.query_selector("a")
+        assert anchor is not None
+        assert anchor.getAttribute("href") == "https://example.com"
+        assert "Docs" in (anchor.textContent or "")
+        assert "webcompy-stat" in html_text
+        assert "Revenue" in html_text
+        assert "webcompy-grid" in html_text
+        assert "webcompy-collapse" in html_text
+        assert "More details" in html_text
+        assert "flow007-expander-content" in html_text
+        assert "webcompy-file-dropzone" in html_text
+        assert isinstance(captured["files"], Signal)
+        cond.value = False
+        assert result.find_by_text("flow007-switch-branch") is None
+
+    with TestRenderer.render(TableHost) as result:
+        assert captured["none"] is None
+        single = captured["single"]
+        assert isinstance(single, Signal)
+        assert single.value is None
+        _acc_select_table_row(result, 1)
+        assert single.value == 2
+        multi_rows = captured["multi_rows"]
+        assert isinstance(multi_rows, Signal)
+        _acc_select_table_row(result, 4)
+        assert multi_rows.value == [{"id": 2, "name": "Bob"}]
+        assert all(isinstance(row, dict) for row in multi_rows.value)
+
+    with pytest.raises(ValueError), TestRenderer.render(BadTableHost):
+        pass
+
+
+@pytest.mark.spec("TEST-FLOW-008")
+def test_flow_write_dispatch_and_write_stream_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
+    qr = _acc_fake_query(data=[{"a": 1}])
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("flow008-write-host")
+    def WriteHost(ui: FlowUI) -> None:
+        ui.write(div["flow008-element-content"])
+        ui.write(qr)
+        ui.write([{"a": 1}])
+        ui.write("# Flow008 Heading")
+        ui.write({"key": "value"})
+        ui.write(b"flow008-bytes")
+        ui.write([1, 2, 3])
+        ui.write([])
+        captured["sync"] = ui.write_stream(iter(["a", 1, "b"]))
+
+    with TestRenderer.render(WriteHost) as result:
+        html_text = result.to_html()
+        assert "flow008-element-content" in html_text
+        assert "webcompy-data-table" in html_text
+        assert "webcompy-markdown" in html_text
+        assert "Flow008 Heading" in html_text
+        assert "webcompy-json-viewer" in html_text
+        assert "webcompy-figure" in html_text
+        assert "webcompy-text" in html_text
+        assert "[1, 2, 3]" in html_text
+        assert captured["sync"].value == "a1b"
+
+    live_spy = _AccSpyScheduler()
+    live_cap: dict[str, Any] = {}
+    _acc_enable_live_client(monkeypatch)
+
+    async def live_stream() -> Any:
+        yield "x"
+        yield 2
+
+    @define_flow_component("flow008-stream-live-host")
+    def LiveStreamHost(ui: FlowUI) -> None:
+        provide(ASYNC_SCHEDULER_PORT_KEY, live_spy)
+        live_cap["ret"] = ui.write_stream(live_stream())
+
+    with TestRenderer.render(LiveStreamHost) as result:
+        assert live_spy.scheduled_render == [False]
+        assert live_cap["ret"].value == ""
+        run_sync(live_spy.drain())
+        assert live_cap["ret"].value == "x2"
+        assert "x2" in result.to_html()
+
+    monkeypatch.undo()
+    nonlive_spy = _AccSpyScheduler()
+    nonlive_cap: dict[str, Any] = {}
+
+    async def nonlive_stream() -> Any:
+        yield "never-rendered"
+
+    @define_flow_component("flow008-stream-nonlive-host")
+    def NonLiveStreamHost(ui: FlowUI) -> None:
+        provide(ASYNC_SCHEDULER_PORT_KEY, nonlive_spy)
+        nonlive_cap["ret"] = ui.write_stream(nonlive_stream())
+
+    with TestRenderer.render(NonLiveStreamHost) as result:
+        assert nonlive_spy.scheduled_render == []
+        assert nonlive_cap["ret"].value == ""
+        assert "never-rendered" not in result.to_html()
+
+    _acc_enable_live_client(monkeypatch)
+
+    def sync_error_stream() -> Any:
+        yield "a"
+        raise RuntimeError("flow008-sync-boom")
+
+    sync_cap: dict[str, Any] = {}
+
+    @define_flow_component("flow008-stream-sync-error-host")
+    def SyncErrorHost(ui: FlowUI) -> None:
+        sync_cap["ret"] = ui.write_stream(sync_error_stream())
+
+    with _acc_captured_render(SyncErrorHost) as (_result, errors):
+        assert sync_cap["ret"].value == "a"
+        assert len([e for e in errors if isinstance(e, RuntimeError)]) == 1
+
+    async def async_error_stream() -> Any:
+        yield "a"
+        raise RuntimeError("flow008-async-boom")
+
+    error_spy = _AccSpyScheduler()
+    async_cap: dict[str, Any] = {}
+
+    @define_flow_component("flow008-stream-async-error-host")
+    def AsyncErrorHost(ui: FlowUI) -> None:
+        provide(ASYNC_SCHEDULER_PORT_KEY, error_spy)
+        async_cap["ret"] = ui.write_stream(async_error_stream())
+
+    with _acc_captured_render(AsyncErrorHost) as (_result, errors):
+        run_sync(error_spy.drain())
+        assert async_cap["ret"].value == "a"
+        assert len([e for e in errors if isinstance(e, RuntimeError)]) == 1
+
+    async def cancelled_stream() -> Any:
+        yield "a"
+        raise asyncio.CancelledError()
+
+    cancel_spy = _AccSpyScheduler()
+    cancel_cap: dict[str, Any] = {}
+
+    @define_flow_component("flow008-stream-cancelled-host")
+    def CancelledHost(ui: FlowUI) -> None:
+        provide(ASYNC_SCHEDULER_PORT_KEY, cancel_spy)
+        cancel_cap["ret"] = ui.write_stream(cancelled_stream())
+
+    with _acc_captured_render(CancelledHost) as (_result, errors):
+        run_sync(cancel_spy.drain())
+        assert cancel_cap["ret"].value == "a"
+        assert errors == []
+
+
+@pytest.mark.spec("TEST-FLOW-010")
+def test_flow_data_editor_outside_form_returns_and_query_result_sync() -> None:
+    my_field = use_field(Signal([{"a": 1}]))
+    committed: Signal[list[dict[str, Any]]] = Signal([{"a": 2}])
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("flow010-returns-host")
+    def ReturnsHost(ui: FlowUI) -> None:
+        captured["field_ret"] = ui.data_editor(field=my_field)
+        captured["sig_ret"] = ui.data_editor(value=committed)
+        captured["none_ret"] = ui.data_editor(value=None)
+        captured["omitted_ret"] = ui.data_editor()
+        captured["rows_ret"] = ui.data_editor(value=[{"a": 3}])
+
+    with TestRenderer.render(ReturnsHost):
+        assert captured["field_ret"] is my_field.value
+        assert captured["sig_ret"] is committed
+        assert captured["none_ret"].value == []
+        assert captured["omitted_ret"].value == []
+        assert captured["rows_ret"].value == [{"a": 3}]
+
+    qr = _acc_fake_query(data=[{"name": "Alice"}])
+    reset: Signal[Any] = Signal(0)
+    changes: list[Any] = []
+    captured2: dict[str, Any] = {}
+
+    def on_change(rows: list[dict[str, Any]]) -> None:
+        changes.append([dict(row) for row in rows])
+        if rows:
+            rows[0]["name"] = "MUTATED"
+
+    @define_flow_component("flow010-qr-host")
+    def QrHost(ui: FlowUI) -> None:
+        captured2["ret"] = ui.data_editor(value=qr, reset_token=reset, on_change=on_change)
+
+    with TestRenderer.render(QrHost) as result:
+        ret = captured2["ret"]
+        assert ret.value == [{"name": "Alice"}]
+        _acc_edit_first_editor_cell(result, "Alicia")
+        assert changes == [[{"name": "Alicia"}]]
+        assert ret.value == [{"name": "Alicia"}]
+        assert qr.data.value == [{"name": "Alice"}]
+        qr.data.value = [{"name": "Bob"}]
+        assert ret.value == [{"name": "Alicia"}]
+        reset.value = 1
+        assert ret.value == [{"name": "Bob"}]
+        qr.is_loading.value = True
+        assert ret.value == []
+        qr.is_loading.value = False
+        assert ret.value == [{"name": "Bob"}]
+
+    cond: Signal[bool] = Signal(True)
+    unmount_qr = _acc_fake_query(data=[{"name": "Alice"}])
+    unmount_cap: dict[str, Any] = {}
+    unmount_changes: list[Any] = []
+
+    @define_flow_component("flow010-qr-unmount-host")
+    def UnmountHost(ui: FlowUI) -> None:
+        def branch(branch_ui: FlowUI) -> None:
+            unmount_cap["ret"] = branch_ui.data_editor(value=unmount_qr, on_change=unmount_changes.append)
+
+        ui.when(cond, branch)
+
+    with TestRenderer.render(UnmountHost):
+        ret = unmount_cap["ret"]
+        assert ret.value == [{"name": "Alice"}]
+        cond.value = False
+        change_count = len(unmount_changes)
+        unmount_qr.data.value = [{"name": "Carol"}]
+        unmount_qr.error.value = RuntimeError("after unmount")
+        assert ret.value == [{"name": "Alice"}]
+        assert len(unmount_changes) == change_count
+
+    invalid_qr = _acc_fake_query(data=[{"name": "Alice"}])
+    invalid_cap: dict[str, Any] = {}
+
+    @define_flow_component("flow010-qr-invalid-host")
+    def InvalidHost(ui: FlowUI) -> None:
+        invalid_cap["ret"] = ui.data_editor(value=invalid_qr)
+
+    with _acc_captured_render(InvalidHost) as (result, errors):
+        assert invalid_cap["ret"].value == [{"name": "Alice"}]
+        _acc_edit_first_editor_cell(result, "Alicia")
+        errors.clear()
+        invalid_qr.data.value = "bad"
+        assert invalid_cap["ret"].value == []
+        assert len([e for e in errors if isinstance(e, TypeError)]) == 1
