@@ -2679,6 +2679,35 @@
     opacity: 0.6;
   }
 
+  .webcompy-combobox-chip .webcompy-headless-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--space-5);
+    height: var(--space-5);
+    padding: 0;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg-muted);
+    background: none;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-combobox-chip .webcompy-headless-chip-remove:hover:not(:disabled) {
+    color: var(--color-fg);
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-combobox-chip .webcompy-headless-chip-remove:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
   .webcompy-combobox-empty {
     padding: var(--space-2) var(--space-3);
     font-size: var(--font-size-sm);
@@ -2805,6 +2834,10 @@
   .webcompy-tree-view-item[aria-selected="true"] > .webcompy-tree-view-row {
     color: var(--color-on-accent);
     background-color: var(--color-accent);
+  }
+
+  .webcompy-tree-view-item[aria-selected="true"] > .webcompy-tree-view-row .webcompy-tree-view-toggle {
+    color: inherit;
   }
 
   .webcompy-tree-view-item:focus-visible > .webcompy-tree-view-row {
@@ -2976,6 +3009,38 @@
     opacity: 0.6;
   }
 
+  .webcompy-stepper-step > button,
+  .webcompy-stepper-step > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-md);
+  }
+
+  .webcompy-stepper-step > button {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+
+  .webcompy-stepper-step > button:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-stepper-step > button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-stepper-step > button:disabled {
+    cursor: not-allowed;
+  }
+
   .webcompy-stepper-indicator {
     display: inline-flex;
     align-items: center;
@@ -3108,10 +3173,16 @@
     cursor: not-allowed;
   }
 
+  .webcompy-code-input[data-language] .webcompy-code-input-textarea {
+    padding-right: calc(var(--space-8) + 4ch);
+  }
+
   .webcompy-code-input-language {
-    align-self: flex-start;
-    flex-shrink: 0;
-    margin: var(--space-2);
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    z-index: 1;
+    margin: 0;
     padding: 0.0625rem var(--space-2);
     font-size: var(--font-size-sm);
     line-height: 1.4;
@@ -3119,6 +3190,7 @@
     background-color: var(--color-bg-elevated);
     border: 1px solid var(--color-border-muted);
     border-radius: 999px;
+    pointer-events: none;
   }
 
   .webcompy-chat-message {

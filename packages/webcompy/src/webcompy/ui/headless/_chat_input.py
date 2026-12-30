@@ -531,7 +531,6 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
         "id": textarea_id,
         "class": cls_attr(_TEXTAREA_CLASS, props.get("cls_textarea", None)),
         "rows": use_computed(_desired_rows) if live_at_setup else _base_rows(),
-        "value": use_computed(_current_value),
         "disabled": use_computed(_is_disabled),
         event("input"): _on_input,
         event("keydown"): _on_keydown,
@@ -542,7 +541,7 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
         textarea_attrs["placeholder"] = use_computed(lambda: str(_unwrap(props.get("placeholder"), "") or ""))
     if props.get("aria_label") is not None:
         textarea_attrs["aria-label"] = use_computed(lambda: str(_unwrap(props.get("aria_label"), "") or ""))
-    textarea_el = create_element("textarea", textarea_attrs)
+    textarea_el = create_element("textarea", textarea_attrs, use_computed(_current_value))
     textarea_ref[0] = textarea_el
 
     streaming_case = use_computed(_is_streaming)

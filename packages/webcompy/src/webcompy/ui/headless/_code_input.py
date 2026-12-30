@@ -389,7 +389,6 @@ def CodeInput(context: ComponentContext[CodeInputProps]) -> Any:
         "class": cls_attr(_TEXTAREA_CLASS, props.get("cls_textarea", None)),
         "style": "font-family: monospace;",
         "rows": use_computed(_rows_value),
-        "value": use_computed(_current_value),
         "disabled": use_computed(_is_disabled),
         "readonly": use_computed(_is_readonly),
         event("input"): _on_input,
@@ -408,7 +407,7 @@ def CodeInput(context: ComponentContext[CodeInputProps]) -> Any:
     if language_for_attr is not None:
         textarea_attrs["data-language"] = use_computed(lambda: _language_value() or False)
 
-    textarea_el = create_element("textarea", textarea_attrs)
+    textarea_el = create_element("textarea", textarea_attrs, use_computed(_current_value))
 
     root_attrs: dict[str, Any] = {
         "class": cls_attr(_ROOT_CLASS, props.get("cls", None)),
