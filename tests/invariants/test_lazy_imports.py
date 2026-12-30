@@ -46,6 +46,7 @@ def test_import_webcompy_does_not_eagerly_load_optional_subsystems() -> None:
     assert "webcompy.resources" not in loaded
     for optional in (
         "webcompy.data",
+        "webcompy.flow",
         "webcompy.ui",
         "webcompy.rpc",
         "webcompy.realtime",
@@ -83,7 +84,14 @@ def test_minimal_app_init_defers_rpc_and_optional_subsystems() -> None:
     data = json.loads(out)
     assert data["rpc_before"] is True
     assert data["rpc_type"] == "ProcedureRegistry"
-    for optional in ("webcompy.rpc", "webcompy.realtime", "webcompy.forms", "webcompy.ajax", "webcompy.storage"):
+    for optional in (
+        "webcompy.rpc",
+        "webcompy.realtime",
+        "webcompy.forms",
+        "webcompy.ajax",
+        "webcompy.storage",
+        "webcompy.flow",
+    ):
         assert not any(m == optional or m.startswith(f"{optional}.") for m in data["wc_before"]), (
             f"Optional subsystem {optional} loaded during minimal WebComPyApp.__init__"
         )
@@ -240,4 +248,31 @@ def test_data_and_ui_submodules_resolve_lazily_without_sqlite3() -> None:
         "data_cached": True,
         "ui_cached": True,
         "sqlite3_after_data": False,
+    }
+
+
+def test_webcompy_flow_submodule_resolves_lazily_and_is_listed_in_dir() -> None:
+    out = _run_python(
+        "\n".join(
+            [
+                "import json, sys, types, webcompy",
+                "in_all_before = 'flow' in webcompy.__all__",
+                "in_dir_before = 'flow' in dir(webcompy)",
+                "in_submodules = 'flow' in webcompy._SUBMODULES",
+                "loaded_before = 'webcompy.flow' in sys.modules",
+                "mod = webcompy.flow",
+                "is_module = isinstance(mod, types.ModuleType)",
+                "cached = webcompy.__dict__.get('flow') is mod",
+                "print(json.dumps({'in_all_before': in_all_before, 'in_dir_before': in_dir_before, 'in_submodules': in_submodules, 'loaded_before': loaded_before, 'is_module': is_module, 'cached': cached}))",
+            ]
+        )
+    )
+    data = json.loads(out)
+    assert data == {
+        "in_all_before": True,
+        "in_dir_before": True,
+        "in_submodules": True,
+        "loaded_before": False,
+        "is_module": True,
+        "cached": True,
     }
