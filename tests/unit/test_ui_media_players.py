@@ -204,3 +204,36 @@ def test_live_invalid_audio_src_in_ssr_noop_context_clears_src_and_reports_type_
             assert counting_port.create_calls == create_calls_before
     finally:
         ctx.dispose()
+
+
+def test_video_player_invalid_poster_or_track_validates_before_creating_blob_or_observer() -> None:
+    src_signal: Signal[bytes | None] = Signal(b"video-data")
+    counting_port = _CountingNoopBlobPort()
+    errors: list[Exception] = []
+
+    @define_component(custom_element_name=_next_name("unit-video-early-validate-root"))
+    def EmptyRoot(_context: ComponentContext[None]) -> Any:
+        return div()
+
+    app = create_test_app(root_component=EmptyRoot, on_error=errors.append)
+    ctx = app.create_render_context("/")
+    parent_scope = DIScope(parent=ctx.di_scope)
+    parent_scope.provide(BLOB_URL_PORT_KEY, counting_port)
+
+    @define_component(custom_element_name=_next_name("unit-video-bad-poster"))
+    def BadPosterPage(_context: ComponentContext[None]) -> Any:
+        return ui_headless.VideoPlayer({"src": src_signal, "poster": "javascript:alert(1)"})
+
+    @define_component(custom_element_name=_next_name("unit-video-bad-track"))
+    def BadTrackPage(_context: ComponentContext[None]) -> Any:
+        return ui_headless.VideoPlayer({"src": src_signal, "tracks": [{"src": "javascript:alert(1)"}]})
+
+    try:
+        assert src_signal.consumers is None
+        for page in (BadPosterPage, BadTrackPage):
+            with pytest.raises(ValueError), TestRenderer.render(page, parent_scope=parent_scope):
+                pass
+        assert counting_port.create_calls == 0
+        assert src_signal.consumers is None
+    finally:
+        ctx.dispose()

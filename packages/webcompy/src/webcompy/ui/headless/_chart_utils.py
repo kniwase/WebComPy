@@ -688,15 +688,19 @@ def _resolve_model(
             ]
     elif x_mode == "categorical":
         kept_rows = [row_index for row_index, position in enumerate(positions) if position is not None]
-        if len(kept_rows) <= 12:
+        plotted_slots = [
+            (slot, row_index) for slot, row_index in enumerate(kept_rows) if x_domain[0] <= float(slot) <= x_domain[1]
+        ]
+        if len(plotted_slots) <= 12:
             x_tick_points = [
-                (_scale_x(float(slot)), _fmt_number(rows[row_index].get(x_column)))
-                for slot, row_index in enumerate(kept_rows)
+                (_scale_x(float(slot)), _fmt_number(rows[row_index].get(x_column))) for slot, row_index in plotted_slots
             ]
-        else:
+        elif plotted_slots:
+            first_slot, first_row = plotted_slots[0]
+            last_slot, last_row = plotted_slots[-1]
             x_tick_points = [
-                (_scale_x(x_domain[0]), _fmt_number(rows[kept_rows[0]].get(x_column))),
-                (_scale_x(x_domain[1]), _fmt_number(rows[kept_rows[-1]].get(x_column))),
+                (_scale_x(float(first_slot)), _fmt_number(rows[first_row].get(x_column))),
+                (_scale_x(float(last_slot)), _fmt_number(rows[last_row].get(x_column))),
             ]
     else:
         for tick_value in dict.fromkeys([x_domain[0], (x_domain[0] + x_domain[1]) / 2, x_domain[1]]):

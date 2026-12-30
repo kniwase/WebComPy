@@ -658,3 +658,32 @@ def test_retry_sync_scheduler_failure_is_reported_via_app_ctx() -> None:
             assert _root(body).getAttribute("data-state") == "error"
     finally:
         _active_app_context.reset(token)
+
+
+def test_categorical_ticks_stay_within_viewbox_when_leading_or_trailing_y_non_finite() -> None:
+    short_rows = [
+        {"x": "A", "y": float("nan")},
+        {"x": "B", "y": 10},
+        {"x": "C", "y": 20},
+    ]
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": short_rows, "x": "x", "y": "y"})) as result:
+        body = result.body_node
+        assert body is not None
+        x_labels = [node for node in _by_tag(body, "text") if node.getAttribute("text-anchor") == "middle"]
+        texts = [node.textContent for node in x_labels]
+        assert "A" not in texts
+        assert "B" in texts and "C" in texts
+        assert all(0.0 <= float(node.getAttribute("x") or "-1") <= 640.0 for node in x_labels)
+
+    long_rows = (
+        [{"x": "A", "y": float("nan")}]
+        + [{"x": f"C{i}", "y": i} for i in range(1, 14)]
+        + [{"x": "Z", "y": float("nan")}]
+    )
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": long_rows, "x": "x", "y": "y"})) as result:
+        body = result.body_node
+        assert body is not None
+        x_labels = [node for node in _by_tag(body, "text") if node.getAttribute("text-anchor") == "middle"]
+        texts = [node.textContent for node in x_labels]
+        assert texts == ["C1", "C13"]
+        assert all(0.0 <= float(node.getAttribute("x") or "-1") <= 640.0 for node in x_labels)

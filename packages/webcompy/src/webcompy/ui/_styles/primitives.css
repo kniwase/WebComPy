@@ -3613,11 +3613,7 @@
   .webcompy-line-chart-status,
   .webcompy-bar-chart-status,
   .webcompy-area-chart-status,
-  .webcompy-scatter-chart-status,
-  .webcompy-line-chart-loading,
-  .webcompy-bar-chart-loading,
-  .webcompy-area-chart-loading,
-  .webcompy-scatter-chart-loading {
+  .webcompy-scatter-chart-status {
     font-size: var(--font-size-sm);
     color: var(--color-fg-muted);
   }
@@ -4125,6 +4121,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .webcompy-line-chart-retry,
+    .webcompy-bar-chart-retry,
+    .webcompy-area-chart-retry,
+    .webcompy-scatter-chart-retry,
     .webcompy-audio-player button,
     .webcompy-video-player button {
       transition: none;

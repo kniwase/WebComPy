@@ -88,6 +88,23 @@ def VideoPlayer(context: ComponentContext[VideoPlayerProps]) -> Any:
     preload_attr = _validate_preload(props.get("preload"))
     base_filename = _validate_filename(props.get("filename"), "video")
     resolved_filename = _download_filename(base_filename, base_mime_type)
+    poster_raw = props.get("poster")
+    poster_attr: Any = False if poster_raw is None else validate_url(poster_raw, allowed_schemes=_MEDIA_ALLOWED_SCHEMES)
+
+    track_elements: list[Any] = []
+    tracks_raw = props.get("tracks")
+    if tracks_raw is not None:
+        for track in tracks_raw:
+            track_src = validate_url(track["src"], allowed_schemes=_MEDIA_ALLOWED_SCHEMES)
+            track_attrs: dict[str, Any] = {
+                "src": track_src,
+                "kind": _optional_attr(track.get("kind")),
+                "srclang": _optional_attr(track.get("srclang")),
+                "label": _optional_attr(track.get("label")),
+                "default": bool(track.get("default", False)),
+            }
+            track_elements.append(create_element("track", track_attrs))
+
     validated_buf, resolved_src, disabled_attr = _prepare_media_src(
         props.get("src", None),
         full_mime_type,
@@ -106,23 +123,6 @@ def VideoPlayer(context: ComponentContext[VideoPlayerProps]) -> Any:
         if payload is None:
             return
         download_bytes(payload, resolved_filename, mime_type=base_mime_type)
-
-    poster_raw = props.get("poster")
-    poster_attr: Any = False if poster_raw is None else validate_url(poster_raw, allowed_schemes=_MEDIA_ALLOWED_SCHEMES)
-
-    track_elements: list[Any] = []
-    tracks_raw = props.get("tracks")
-    if tracks_raw is not None:
-        for track in tracks_raw:
-            track_src = validate_url(track["src"], allowed_schemes=_MEDIA_ALLOWED_SCHEMES)
-            track_attrs: dict[str, Any] = {
-                "src": track_src,
-                "kind": _optional_attr(track.get("kind")),
-                "srclang": _optional_attr(track.get("srclang")),
-                "label": _optional_attr(track.get("label")),
-                "default": bool(track.get("default", False)),
-            }
-            track_elements.append(create_element("track", track_attrs))
 
     video_attrs: dict[str, Any] = {
         "src": resolved_src,
