@@ -599,3 +599,439 @@ def test_live_invalid_external_value_clears_parse_error_and_reports_once() -> No
             assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
     finally:
         _active_app_context.reset(token)
+
+
+def _find_button(body: Any, label: str, row_index: int | None = None) -> Any:
+    scope = _body_rows(body)[row_index] if row_index is not None else body
+    for node in _by_tag(scope, "button"):
+        text = (node.textContent or "").strip().lower()
+        aria_label = (node.getAttribute("aria-label") or "").lower() if hasattr(node, "getAttribute") else ""
+        if label.lower() in text or label.lower() in aria_label:
+            return node
+    raise AssertionError(f"expected a {label!r} button")
+
+
+def test_direct_parse_error_invalid_edit_manual_revert_and_row_delete_clearing() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"score": 1}])
+    field = use_field(rows_sig)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": field,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "num_rows": "dynamic",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        assert field._parse_error.value is not None
+        assert field.invalid.value is True
+        assert changes == []
+        assert diffs == []
+
+        _edit_text_cell(body, 0, 0, "1")
+        assert field._parse_error.value is None
+        assert field.invalid.value is False
+        assert changes == []
+        assert diffs == []
+
+        _edit_text_cell(body, 0, 0, "xyz")
+        assert field._parse_error.value is not None
+        _click(_find_button(body, "delete", 0))
+        assert field._parse_error.value is None
+        assert field.invalid.value is False
+        assert rows_sig.value == []
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": [0]}
+
+
+def test_direct_parse_error_two_row_invalid_delete_keeps_error_until_zero_remain() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"score": 1}, {"score": 2}])
+    field = use_field(rows_sig)
+    props: dict[str, Any] = {
+        "field": field,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "num_rows": "dynamic",
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        _edit_text_cell(body, 1, 0, "xyz")
+        assert field._parse_error.value is not None
+        assert _cell(body, 0, 0).getAttribute("data-state") == "invalid"
+        assert _cell(body, 1, 0).getAttribute("data-state") == "invalid"
+
+        _click(_find_button(body, "delete", 0))
+        assert field._parse_error.value is not None
+        assert field.invalid.value is True
+        assert len(_body_rows(body)) == 1
+        assert _cell(body, 0, 0).getAttribute("data-state") == "invalid"
+
+        _click(_find_button(body, "delete", 0))
+        assert field._parse_error.value is None
+        assert field.invalid.value is False
+        assert rows_sig.value == []
+
+
+def test_initial_row_key_value_errors() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    def raising_key_error(row: dict[str, Any]) -> Any:
+        return row["missing"]
+
+    def raising_attribute_error(row: dict[str, Any]) -> Any:
+        raise AttributeError("missing attribute")
+
+    def raising_type_error(row: dict[str, Any]) -> Any:
+        return row["id"] + {}
+
+    cases: list[tuple[list[dict[str, Any]], Any]] = [
+        ([{"id": 1}, {"id": 1}], "id"),
+        ([{"id": 1}, {"name": "Alice"}], "id"),
+        ([{"id": None}], "id"),
+        ([{"id": [1]}], "id"),
+        ([{"id": {"a": 1}}], "id"),
+        ([{"name": "Alice"}], raising_key_error),
+        ([{"name": "Alice"}], raising_attribute_error),
+        ([{"id": 1}], raising_type_error),
+        ([{"id": 1}], lambda _row: None),
+        ([{"id": 1}], lambda _row: [1]),
+    ]
+    for rows, row_key in cases:
+        props: dict[str, Any] = {"value": rows, "row_key": row_key}
+        with pytest.raises(ValueError), _render(_element(DataEditor, props)):
+            pass
+
+
+def test_dynamic_row_key_validator_blocks_apply_on_duplicate_and_empty() -> None:
+    from webcompy.ui.headless import DataEditor, ParameterFormController
+
+    original_rows: list[dict[str, Any]] = [{"id": "a", "name": "Alice"}]
+    committed_sig: Signal[Any] = Signal(original_rows)
+
+    def validate_rows(rows: Any) -> str | None:
+        if not isinstance(rows, list):
+            return "rows must be a list"
+        seen: list[Any] = []
+        for row in rows:
+            row_id = row.get("id") if isinstance(row, dict) else None
+            if row_id is None or row_id == "":
+                return "duplicate or empty row_key"
+            try:
+                hash(row_id)
+            except TypeError:
+                return "duplicate or empty row_key"
+            if row_id in seen:
+                return "duplicate or empty row_key"
+            seen.append(row_id)
+        return None
+
+    committed_field = use_field(committed_sig, validators=[validate_rows])
+    applied: list[Any] = []
+    controller = ParameterFormController({"rows": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["rows"])
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "id"}, {"key": "name"}],
+        "row_key": "id",
+        "num_rows": "dynamic",
+        "on_diff": diffs.append,
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_find_button(body, "add"))
+        assert draft.value.value == [{"id": "a", "name": "Alice"}, {"id": "", "name": ""}]
+        assert draft.errors.value
+        controller.apply()
+        assert committed_sig.value == original_rows
+        assert committed_sig.value is original_rows
+        assert applied == []
+
+        _edit_text_cell(body, 1, 0, "a")
+        assert draft.errors.value
+        controller.apply()
+        assert committed_sig.value == original_rows
+        assert applied == []
+
+        _edit_text_cell(body, 1, 0, "b")
+        assert draft.errors.value == []
+        controller.apply()
+        assert committed_sig.value == [{"id": "a", "name": "Alice"}, {"id": "b", "name": ""}]
+        assert len(applied) == 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+
+def test_live_rebaseline_post_apply_duplicate_clears_parse_error_and_rows() -> None:
+    from webcompy.ui.headless import DataEditor, ParameterFormController
+
+    committed_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}, {"id": "b", "name": "Bob"}])
+    committed_field = use_field(committed_sig)
+    applied: list[Any] = []
+    controller = ParameterFormController({"rows": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["rows"])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            _edit_text_cell(body, 0, 0, "b")
+            assert draft._parse_error.value is None
+            assert diffs[-1] == {"added": [], "edited": {"a": {"id": "b"}}, "deleted": []}
+            change_count = len(changes)
+            diff_count = len(diffs)
+            app_ctx.errors.clear()
+
+            controller.apply()
+            _flush(result)
+
+            assert committed_sig.value == [{"id": "b", "name": "Alice"}, {"id": "b", "name": "Bob"}]
+            assert len(applied) == 1
+            value_errors = [e for e in app_ctx.errors if isinstance(e, ValueError)]
+            assert len(value_errors) == 1
+            assert draft._parse_error.value is None
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert len(changes) == change_count
+            assert len(diffs) == diff_count + 1
+            assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+            draft.value.value = [{"id": "x", "name": "Carol"}]
+            _flush(result)
+            assert _headers(body) == ["id", "name"]
+            assert "Carol" in (body.textContent or "")
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_rebaseline_ready_reset_token_qr_duplicate_clears_to_empty() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    reset_token: Signal[Any] = Signal(0)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "reset_token": reset_token,
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            _edit_text_cell(body, 0, 1, "Alicia")
+            app_ctx.errors.clear()
+            query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+            _flush(result)
+            assert [e for e in app_ctx.errors if isinstance(e, ValueError)] == []
+            assert "Alicia" in (body.textContent or "")
+
+            change_count = len(changes)
+            diff_count = len(diffs)
+            reset_token.value = 1
+            _flush(result)
+
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert len(changes) == change_count
+            assert len(diffs) == diff_count + 1
+            assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+            assert query_result.data.value == [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_rebaseline_clean_qr_duplicate_and_error_clearing_clears_to_empty() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert changes == []
+            assert diffs == []
+
+            query_result.data.value = [{"id": "z", "other": "Carol"}]
+            _flush(result)
+            assert _headers(body) == ["id", "other"]
+    finally:
+        _active_app_context.reset(token)
+
+    error_qr, _error_calls = _make_fake_query_result(
+        data=[{"id": "a", "name": "Alice"}],
+        error=RuntimeError("boom"),
+    )
+    error_changes: list[Any] = []
+    error_diffs: list[Any] = []
+    error_props: dict[str, Any] = {
+        "value": error_qr,
+        "row_key": "id",
+        "on_change": error_changes.append,
+        "on_diff": error_diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, error_props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root_state(body) == "error"
+            error_qr.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+            _flush(result)
+            assert [e for e in app_ctx.errors if isinstance(e, ValueError)] == []
+            error_qr.error.value = None
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert error_changes == []
+            assert error_diffs == []
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_rebaseline_external_signal_clean_and_dirty_duplicate_clears_to_empty() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            rows_sig.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert changes == []
+            assert diffs == []
+
+            app_ctx.errors.clear()
+            rows_sig.value = [{"id": "x", "name": "Carol"}]
+            _flush(result)
+            assert _headers(body) == ["id", "name"]
+            _edit_text_cell(body, 0, 1, "Carolina")
+            assert diffs[-1] == {"added": [], "edited": {"x": {"name": "Carolina"}}, "deleted": []}
+            change_count = len(changes)
+            diff_count = len(diffs)
+            rows_sig.value = [{"id": "x", "name": "X"}, {"id": "x", "name": "Y"}]
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert len(changes) == change_count
+            assert len(diffs) == diff_count + 1
+            assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_rebaseline_external_field_duplicate_clears_parse_error_clean_and_dirty() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"id": "a", "score": 1}, {"id": "b", "score": 2}])
+    field = use_field(rows_sig)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": field,
+        "columns": [{"key": "id"}, {"key": "score", "editor_type": "number"}],
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            _edit_text_cell(body, 0, 1, "10")
+            _edit_text_cell(body, 0, 1, "abc")
+            assert field._parse_error.value is not None
+            change_count = len(changes)
+            diff_count = len(diffs)
+            rows_sig.value = [{"id": "a", "score": 1}, {"id": "a", "score": 2}]
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert field._parse_error.value is None
+            assert field.invalid.value is False
+            assert field.errors.value == []
+            assert _root_state(body) == "empty"
+            assert len(changes) == change_count
+            assert len(diffs) == diff_count + 1
+            assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+            app_ctx.errors.clear()
+            rows_sig.value = [{"id": "z", "score": 9, "extra": "X"}]
+            _flush(result)
+            assert _headers(body) == ["id", "score"]
+
+            diff_count = len(diffs)
+            rows_sig.value = [{"id": "z", "score": 9}, {"id": "z", "score": 10}]
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert field._parse_error.value is None
+            assert _root_state(body) == "empty"
+            assert len(diffs) == diff_count
+
+            rows_sig.value = [{"id": "z", "score": 9, "extra": "X"}]
+            _flush(result)
+            assert _headers(body) == ["id", "score"]
+    finally:
+        _active_app_context.reset(token)

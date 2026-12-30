@@ -1168,3 +1168,1035 @@ def test_data_editor_readonly_signalbase_stages_without_mutating_source() -> Non
             _edit_text_cell(body, 0, 0, edited)
             assert changes[-1] == [{"name": edited}]
             assert source.value == original
+
+
+def _click_add_row(body: Any) -> None:
+    _click(_button_by_label(body, "add"))
+
+
+def _click_delete_row(body: Any, row_index: int) -> None:
+    row = _body_rows(body)[row_index]
+    for node in _by_tag(row, "button"):
+        text = (node.textContent or "").strip().lower()
+        aria_label = (_attr(node, "aria-label") or "").lower()
+        if "delete" in text or "delete" in aria_label:
+            _click(node)
+            return
+    raise AssertionError("expected a delete button in the row")
+
+
+def _has_button(body: Any, label: str) -> bool:
+    for node in _by_tag(body, "button"):
+        text = (node.textContent or "").strip().lower()
+        aria_label = (_attr(node, "aria-label") or "").lower()
+        if label.lower() in text or label.lower() in aria_label:
+            return True
+    return False
+
+
+def _empty_diff_count(diffs: list[Any]) -> int:
+    return sum(1 for diff in diffs if diff == {"added": [], "edited": {}, "deleted": []})
+
+
+def _make_draft_controller(rows: list[dict[str, Any]]) -> tuple[Any, Any, list[Any], Any, Any]:
+    committed_sig: Signal[Any] = Signal([dict(row) for row in rows])
+    committed_field = use_field(committed_sig)
+    applied: list[Any] = []
+    controller = ui_headless.ParameterFormController({"rows": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["rows"])
+    return committed_sig, committed_field, applied, controller, draft
+
+
+@pytest.mark.spec("TEST-UIEDIT-002")
+def test_data_editor_fixed_omits_controls_and_dynamic_add_visibility_and_defaults() -> None:
+    fixed_sig: Signal[Any] = Signal([{"name": "Alice"}])
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, {"value": fixed_sig})) as result:
+        body = result.body_node
+        assert body is not None
+        assert not _has_button(body, "add")
+        assert not _has_button(body, "delete")
+
+    for columns in (None, []):
+        empty_sig: Signal[Any] = Signal([])
+        empty_changes: list[Any] = []
+        empty_props: dict[str, Any] = {"value": empty_sig, "num_rows": "dynamic", "on_change": empty_changes.append}
+        if columns is not None:
+            empty_props["columns"] = columns
+        with TestRenderer.render(_page_for(ui_headless.DataEditor, empty_props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root_state(body) == "empty"
+            assert _has_button(body, "add")
+            _click_add_row(body)
+            assert empty_changes[-1] == [{}]
+            assert empty_sig.value == [{}]
+
+    configured_sig: Signal[Any] = Signal([])
+    configured_changes: list[Any] = []
+    configured_columns: list[dict[str, Any]] = [
+        {"key": "name", "editor_type": "text"},
+        {"key": "score", "editor_type": "number"},
+        {"key": "active", "editor_type": "bool"},
+        {
+            "key": "color",
+            "editor_type": "select",
+            "options": [{"value": "red", "label": "Red"}, {"value": "blue", "label": "Blue"}],
+        },
+        {"key": "note", "editor_type": "text", "default_value": None},
+        {"key": "custom", "editor_type": "text", "default_value": "hi"},
+        {"key": "maybe_score", "editor_type": "number", "default_value": None},
+    ]
+    configured_props: dict[str, Any] = {
+        "value": configured_sig,
+        "columns": configured_columns,
+        "num_rows": "dynamic",
+        "on_change": configured_changes.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, configured_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _has_button(body, "add")
+        _click_add_row(body)
+        expected_row = {
+            "name": "",
+            "score": 0,
+            "active": False,
+            "color": "red",
+            "note": None,
+            "custom": "hi",
+            "maybe_score": None,
+        }
+        assert configured_changes[-1] == [expected_row]
+        assert configured_sig.value == [expected_row]
+        assert configured_changes[-1] is not configured_sig.value
+
+    loading_qr, _loading_calls = _make_fake_query_result(data=[], loading=True)
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, {"value": loading_qr, "num_rows": "dynamic"})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "loading"
+        assert not _has_button(body, "add")
+
+    error_qr, _error_calls = _make_fake_query_result(data=[], error=RuntimeError("boom"))
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, {"value": error_qr, "num_rows": "dynamic"})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "error"
+        assert not _has_button(body, "add")
+
+
+@pytest.mark.spec("TEST-UIEDIT-002")
+def test_data_editor_two_row_invalid_delete_clears_row_state_then_form_error() -> None:
+    rows_sig: Signal[Any] = Signal([{"score": 1}, {"score": 2}])
+    field = use_field(rows_sig)
+    props: dict[str, Any] = {
+        "field": field,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "num_rows": "dynamic",
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        _edit_text_cell(body, 1, 0, "xyz")
+        assert field.invalid.value is True
+        assert field.errors.value
+        assert _cell(body, 0, 0).getAttribute("data-state") == "invalid"
+        assert _cell(body, 1, 0).getAttribute("data-state") == "invalid"
+
+        _click_delete_row(body, 0)
+        assert len(_body_rows(body)) == 1
+        assert _cell(body, 0, 0).getAttribute("data-state") == "invalid"
+        assert field.invalid.value is True
+        assert field.errors.value
+
+        _click_delete_row(body, 0)
+        assert field.invalid.value is False
+        assert field.errors.value == []
+        assert _root_state(body) == "empty"
+        assert _has_button(body, "add")
+
+
+@pytest.mark.spec("TEST-UIEDIT-016")
+def test_data_editor_fresh_on_change_and_on_diff_copies_leave_sources_unmutated() -> None:
+    rows_sig: Signal[Any] = Signal([{"name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {"value": rows_sig, "on_change": changes.append, "on_diff": diffs.append}
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        changes[-1][0]["name"] = "Hacked"
+        changes[-1].append({"name": "Injected"})
+        diffs[-1]["edited"][0]["name"] = "Hacked"
+        diffs[-1]["edited"][999] = {"name": "Injected"}
+        diffs[-1]["added"].append({"name": "Injected"})
+        diffs[-1]["deleted"].append(999)
+        assert rows_sig.value == [{"name": "Alicia"}]
+        assert _cell_text(body, 0, 0) == "Alicia"
+        _edit_text_cell(body, 0, 0, "Alicia2")
+        assert changes[-1] == [{"name": "Alicia2"}]
+        assert diffs[-1] == {"added": [], "edited": {0: {"name": "Alicia2"}}, "deleted": []}
+
+    field_sig: Signal[Any] = Signal([{"name": "Alice"}])
+    field = use_field(field_sig)
+    field_changes: list[Any] = []
+    field_diffs: list[Any] = []
+    field_props: dict[str, Any] = {"field": field, "on_change": field_changes.append, "on_diff": field_diffs.append}
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, field_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        field_changes[-1][0]["name"] = "Hacked"
+        field_changes[-1].append({"name": "Injected"})
+        field_diffs[-1]["edited"][0]["name"] = "Hacked"
+        field_diffs[-1]["added"].append({"name": "Injected"})
+        assert field.value.value == [{"name": "Alicia"}]
+        assert _cell_text(body, 0, 0) == "Alicia"
+        _edit_text_cell(body, 0, 0, "Alicia2")
+        assert field_changes[-1] == [{"name": "Alicia2"}]
+        assert field_diffs[-1] == {"added": [], "edited": {0: {"name": "Alicia2"}}, "deleted": []}
+
+    backing: Signal[Any] = Signal([{"name": "Alice"}])
+    computed = Computed(lambda: backing.value)
+    readonly_changes: list[Any] = []
+    readonly_diffs: list[Any] = []
+    readonly_props: dict[str, Any] = {
+        "value": computed,
+        "on_change": readonly_changes.append,
+        "on_diff": readonly_diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, readonly_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        readonly_changes[-1][0]["name"] = "Hacked"
+        readonly_diffs[-1]["edited"][0]["name"] = "Hacked"
+        readonly_diffs[-1]["deleted"].append(999)
+        assert computed.value == [{"name": "Alice"}]
+        assert backing.value == [{"name": "Alice"}]
+        assert _cell_text(body, 0, 0) == "Alicia"
+
+    original_rows: list[dict[str, Any]] = [{"name": "Alice"}]
+    query_result, _qr_calls = _make_fake_query_result(data=original_rows)
+    qr_changes: list[Any] = []
+    qr_diffs: list[Any] = []
+    qr_props: dict[str, Any] = {
+        "value": query_result,
+        "on_change": qr_changes.append,
+        "on_diff": qr_diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, qr_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        qr_changes[-1][0]["name"] = "Hacked"
+        qr_changes[-1].append({"name": "Injected"})
+        qr_diffs[-1]["edited"][0]["name"] = "Hacked"
+        qr_diffs[-1]["added"].append({"name": "Injected"})
+        assert query_result.data.value == [{"name": "Alice"}]
+        assert query_result.data.value is original_rows
+        assert _cell_text(body, 0, 0) == "Alicia"
+        _edit_text_cell(body, 0, 0, "Alicia2")
+        assert qr_changes[-1] == [{"name": "Alicia2"}]
+        assert query_result.data.value == [{"name": "Alice"}]
+
+    qr_original_rows: list[dict[str, Any]] = [{"name": "Alice"}]
+    qr_dynamic, _qr_dynamic_calls = _make_fake_query_result(data=qr_original_rows)
+    qr_dynamic_changes: list[Any] = []
+    qr_dynamic_diffs: list[Any] = []
+    qr_dynamic_props: dict[str, Any] = {
+        "value": qr_dynamic,
+        "columns": [{"key": "name"}],
+        "num_rows": "dynamic",
+        "on_change": qr_dynamic_changes.append,
+        "on_diff": qr_dynamic_diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, qr_dynamic_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click_add_row(body)
+        assert qr_dynamic_changes[-1] == [{"name": "Alice"}, {"name": ""}]
+        qr_dynamic_changes[-1][1]["name"] = "Hacked"
+        qr_dynamic_changes[-1].append({"name": "Injected"})
+        qr_dynamic_diffs[-1]["added"][0]["name"] = "Hacked"
+        assert qr_dynamic.data.value == [{"name": "Alice"}]
+        assert qr_dynamic.data.value is qr_original_rows
+        _click_delete_row(body, 1)
+        assert qr_dynamic_changes[-1] == [{"name": "Alice"}]
+        qr_dynamic_changes[-1][0]["name"] = "Hacked"
+        assert qr_dynamic_diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert qr_dynamic.data.value == [{"name": "Alice"}]
+        assert qr_dynamic.data.value is qr_original_rows
+
+
+@pytest.mark.spec("TEST-UIEDIT-016")
+def test_data_editor_on_diff_pinned_new_keys_added_edited_deleted_and_revert() -> None:
+    rows_sig: Signal[Any] = Signal([{"id": "new-0", "name": "Zero"}, {"id": "a", "name": "Alice"}])
+    pinned_reset_token: Signal[Any] = Signal(0)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "columns": [{"key": "id"}, {"key": "name"}],
+        "row_key": "id",
+        "num_rows": "dynamic",
+        "reset_token": pinned_reset_token,
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 1, 1, "Alicia")
+        assert diffs[-1] == {"added": [], "edited": {"a": {"name": "Alicia"}}, "deleted": []}
+
+        _edit_text_cell(body, 1, 0, "a-edited")
+        assert diffs[-1] == {"added": [], "edited": {"a": {"id": "a-edited", "name": "Alicia"}}, "deleted": []}
+
+        _edit_text_cell(body, 1, 0, "a")
+        assert diffs[-1] == {"added": [], "edited": {"a": {"name": "Alicia"}}, "deleted": []}
+
+        _edit_text_cell(body, 1, 1, "Alice")
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+        _click_add_row(body)
+        assert diffs[-1] == {"added": [{"id": "", "name": ""}], "edited": {}, "deleted": []}
+        _edit_text_cell(body, 2, 1, "NewName")
+        assert diffs[-1] == {"added": [{"id": "", "name": "NewName"}], "edited": {}, "deleted": []}
+        _edit_text_cell(body, 2, 0, "added-id")
+        assert diffs[-1] == {"added": [{"id": "added-id", "name": "NewName"}], "edited": {}, "deleted": []}
+        assert rows_sig.value[0] == {"id": "new-0", "name": "Zero"}
+        assert rows_sig.value[1] == {"id": "a", "name": "Alice"}
+
+        _click_delete_row(body, 2)
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert rows_sig.value == [{"id": "new-0", "name": "Zero"}, {"id": "a", "name": "Alice"}]
+
+        _click_add_row(body)
+        _edit_text_cell(body, 2, 1, "Second")
+        assert diffs[-1] == {"added": [{"id": "", "name": "Second"}], "edited": {}, "deleted": []}, (
+            "disjoint new-1/new-2 added keys skip existing new-0 and never reset"
+        )
+
+        _edit_text_cell(body, 1, 1, "Alicia")
+        assert diffs[-1] == {
+            "added": [{"id": "", "name": "Second"}],
+            "edited": {"a": {"name": "Alicia"}},
+            "deleted": [],
+        }
+        _click_delete_row(body, 1)
+        assert diffs[-1] == {"added": [{"id": "", "name": "Second"}], "edited": {}, "deleted": ["a"]}
+        assert rows_sig.value == [{"id": "new-0", "name": "Zero"}, {"id": "", "name": "Second"}]
+
+        change_count = len(changes)
+        rows_sig.value = [{"id": "new-0", "name": "Zero"}, {"id": "a", "name": "Alice"}]
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert len(changes) == change_count
+
+        diff_count = len(diffs)
+        pinned_reset_token.value = 1
+        assert len(diffs) == diff_count
+        assert len(changes) == change_count
+
+        _click_add_row(body)
+        _edit_text_cell(body, 2, 1, "Third")
+        assert diffs[-1] == {"added": [{"id": "", "name": "Third"}], "edited": {}, "deleted": []}
+
+
+@pytest.mark.spec("TEST-UIEDIT-014")
+def test_data_editor_initial_row_key_value_errors() -> None:
+    def raising_key_error(row: dict[str, Any]) -> Any:
+        return row["missing"]
+
+    def raising_attribute_error(row: dict[str, Any]) -> Any:
+        raise AttributeError("missing attribute")
+
+    def raising_type_error(row: dict[str, Any]) -> Any:
+        return row["id"] + {}
+
+    cases: list[tuple[list[dict[str, Any]], Any]] = [
+        ([{"id": "a"}, {"id": "a"}], "id"),
+        ([{"id": "a"}, {"name": "Alice"}], "id"),
+        ([{"id": None}], "id"),
+        ([{"id": [1]}], "id"),
+        ([{"id": {"a": 1}}], "id"),
+        ([{"name": "Alice"}], raising_key_error),
+        ([{"name": "Alice"}], raising_attribute_error),
+        ([{"id": "a"}], raising_type_error),
+        ([{"id": "a"}], lambda _row: None),
+        ([{"id": "a"}], lambda _row: [1]),
+    ]
+    for rows, row_key in cases:
+        _assert_render_raises(ui_headless.DataEditor, {"value": rows, "row_key": row_key}, ValueError)
+
+
+@pytest.mark.spec("TEST-UIEDIT-014")
+def test_data_editor_validator_blocks_apply_on_duplicate_and_empty_added_row_key() -> None:
+    original_rows: list[dict[str, Any]] = [{"id": "a", "name": "Alice"}]
+    committed_sig: Signal[Any] = Signal(original_rows)
+
+    def validate_rows(rows: Any) -> str | None:
+        if not isinstance(rows, list):
+            return "duplicate or empty row_key"
+        seen: list[Any] = []
+        for row in rows:
+            row_id = row.get("id") if isinstance(row, dict) else None
+            if row_id is None or row_id == "":
+                return "duplicate or empty row_key"
+            try:
+                hash(row_id)
+            except TypeError:
+                return "duplicate or empty row_key"
+            if row_id in seen:
+                return "duplicate or empty row_key"
+            seen.append(row_id)
+        return None
+
+    committed_field = use_field(committed_sig, validators=[validate_rows])
+    applied: list[Any] = []
+    controller = ui_headless.ParameterFormController({"rows": committed_field}, on_apply=applied.append)
+    draft = cast("Any", controller.drafts["rows"])
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "id"}, {"key": "name"}],
+        "row_key": "id",
+        "num_rows": "dynamic",
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click_add_row(body)
+        assert draft.invalid.value is True
+        assert draft.errors.value == ["duplicate or empty row_key"]
+        controller.apply()
+        assert committed_sig.value == original_rows
+        assert committed_sig.value is original_rows
+        assert applied == []
+
+        _edit_text_cell(body, 1, 0, "a")
+        assert draft.invalid.value is True
+        controller.apply()
+        assert committed_sig.value == original_rows
+        assert applied == []
+
+        _edit_text_cell(body, 1, 0, "b")
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        controller.apply()
+        assert committed_sig.value == [{"id": "a", "name": "Alice"}, {"id": "b", "name": ""}]
+        assert len(applied) == 1
+
+
+@pytest.mark.spec("TEST-UIEDIT-014")
+def test_data_editor_live_rebaseline_post_apply_and_reset_token_failures_clear_to_empty() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller(
+        [{"id": "a", "name": "Alice"}, {"id": "b", "name": "Bob"}]
+    )
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {"field": draft, "row_key": "id", "on_change": changes.append, "on_diff": diffs.append}
+    with _captured_render(_page_for(ui_headless.DataEditor, props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _headers(body) == ["id", "name"]
+        _edit_text_cell(body, 0, 0, "b")
+        assert diffs[-1] == {"added": [], "edited": {"a": {"id": "b"}}, "deleted": []}
+        change_count = len(changes)
+        diff_count = len(diffs)
+        errors.clear()
+        controller.apply()
+        assert committed_sig.value == [{"id": "b", "name": "Alice"}, {"id": "b", "name": "Bob"}]
+        assert len(applied) == 1
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert _body_rows(body) == []
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        draft.value.value = [{"id": "x", "name": "Carol"}]
+        _flush({}, result)
+        assert _headers(body) == ["id", "name"]
+        assert _cell_text(body, 0, 1) == "Carol"
+
+    query_result, _qr_calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    reset_token: Signal[Any] = Signal(0)
+    qr_changes: list[Any] = []
+    qr_diffs: list[Any] = []
+    qr_props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "reset_token": reset_token,
+        "on_change": qr_changes.append,
+        "on_diff": qr_diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, qr_props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 1, "Alicia")
+        errors.clear()
+        query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+        assert [e for e in errors if isinstance(e, ValueError)] == []
+        assert _cell_text(body, 0, 1) == "Alicia"
+        change_count = len(qr_changes)
+        diff_count = len(qr_diffs)
+        reset_token.value = 1
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert _body_rows(body) == []
+        assert len(qr_changes) == change_count
+        assert len(qr_diffs) == diff_count + 1
+        assert qr_diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert query_result.data.value == [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+
+
+@pytest.mark.spec("TEST-UIEDIT-014")
+def test_data_editor_live_rebaseline_clean_qr_error_clearing_and_external_failures_clear_to_empty() -> None:
+    query_result, _qr_calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _headers(body) == ["id", "name"]
+        query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert changes == []
+        assert diffs == []
+        query_result.data.value = [{"id": "z", "other": "Carol"}]
+        _flush({}, result)
+        assert _headers(body) == ["id", "other"]
+
+    error_qr, _error_calls = _make_fake_query_result(
+        data=[{"id": "a", "name": "Alice"}],
+        error=RuntimeError("boom"),
+    )
+    error_changes: list[Any] = []
+    error_diffs: list[Any] = []
+    error_props: dict[str, Any] = {
+        "value": error_qr,
+        "row_key": "id",
+        "on_change": error_changes.append,
+        "on_diff": error_diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, error_props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "error"
+        error_qr.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+        assert [e for e in errors if isinstance(e, ValueError)] == []
+        error_qr.error.value = None
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert error_changes == []
+        assert error_diffs == []
+
+    rows_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    signal_changes: list[Any] = []
+    signal_diffs: list[Any] = []
+    signal_props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "on_change": signal_changes.append,
+        "on_diff": signal_diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, signal_props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        rows_sig.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert signal_changes == []
+        assert signal_diffs == []
+
+        errors.clear()
+        rows_sig.value = [{"id": "x", "name": "Carol"}]
+        _flush({}, result)
+        assert _headers(body) == ["id", "name"]
+        _edit_text_cell(body, 0, 1, "Carolina")
+        change_count = len(signal_changes)
+        diff_count = len(signal_diffs)
+        rows_sig.value = [{"id": "x", "name": "X"}, {"id": "x", "name": "Y"}]
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert len(signal_changes) == change_count
+        assert len(signal_diffs) == diff_count + 1
+        assert signal_diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+    field_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    inferred_field = use_field(field_sig)
+    inferred_changes: list[Any] = []
+    inferred_diffs: list[Any] = []
+    inferred_props: dict[str, Any] = {
+        "field": inferred_field,
+        "row_key": "id",
+        "on_change": inferred_changes.append,
+        "on_diff": inferred_diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, inferred_props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 1, "Alicia")
+        change_count = len(inferred_changes)
+        diff_count = len(inferred_diffs)
+        errors.clear()
+        field_sig.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert inferred_field.invalid.value is False
+        assert inferred_field.errors.value == []
+        assert _root_state(body) == "empty"
+        assert _headers(body) == []
+        assert len(inferred_changes) == change_count
+        assert len(inferred_diffs) == diff_count + 1
+        assert inferred_diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+
+    explicit_sig: Signal[Any] = Signal([{"id": "a", "score": 1}, {"id": "b", "score": 2}])
+    explicit_field = use_field(explicit_sig)
+    explicit_changes: list[Any] = []
+    explicit_diffs: list[Any] = []
+    explicit_props: dict[str, Any] = {
+        "field": explicit_field,
+        "columns": [{"key": "id"}, {"key": "score", "editor_type": "number"}],
+        "row_key": "id",
+        "on_change": explicit_changes.append,
+        "on_diff": explicit_diffs.append,
+    }
+    with _captured_render(_page_for(ui_headless.DataEditor, explicit_props)) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 1, "abc")
+        assert explicit_field.invalid.value is True
+        assert explicit_field.errors.value
+        change_count = len(explicit_changes)
+        diff_count = len(explicit_diffs)
+        errors.clear()
+        explicit_sig.value = [{"id": "a", "score": 1}, {"id": "a", "score": 2}]
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert explicit_field.invalid.value is False
+        assert explicit_field.errors.value == []
+        assert _root_state(body) == "empty"
+        assert len(explicit_changes) == change_count
+        assert len(explicit_diffs) == diff_count + 1
+        assert explicit_diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        explicit_sig.value = [{"id": "z", "score": 9, "extra": "X"}]
+        _flush({}, result)
+        assert _headers(body) == ["id", "score"]
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_field_dirty_set_on_all_edits_and_row_add_delete() -> None:
+    _committed_sig, _committed_field, _applied, controller, draft = _make_draft_controller(
+        [{"id": "a", "name": "Alice", "score": 1, "active": True, "color": "red"}]
+    )
+    columns: list[dict[str, Any]] = [
+        {"key": "id"},
+        {"key": "name"},
+        {"key": "score", "editor_type": "number"},
+        {"key": "active", "editor_type": "bool"},
+        {
+            "key": "color",
+            "editor_type": "select",
+            "options": [{"value": "red", "label": "Red"}, {"value": "blue", "label": "Blue"}],
+        },
+    ]
+    props: dict[str, Any] = {"field": draft, "columns": columns, "row_key": "id", "num_rows": "dynamic"}
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert draft.dirty.value is False
+
+        _edit_text_cell(body, 0, 1, "Alicia")
+        assert draft.dirty.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+        _edit_text_cell(body, 0, 2, "abc")
+        assert draft.dirty.value is True
+        assert draft.invalid.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+        _set_bool_cell(body, 0, 3, False)
+        assert draft.dirty.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+        _set_select_cell(body, 0, 4, "blue")
+        assert draft.dirty.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+        _click_add_row(body)
+        assert draft.dirty.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+        _click_delete_row(body, 0)
+        assert draft.dirty.value is True
+        controller.reset()
+        assert draft.dirty.value is False
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_valid_only_edit_apply_rebaselines_and_emits_one_empty_diff() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller([{"name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {"field": draft, "on_change": changes.append, "on_diff": diffs.append}
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        assert draft.dirty.value is True
+        assert controller.dirty.value is True
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        controller.apply()
+
+        assert committed_sig.value == [{"name": "Alicia"}]
+        assert applied == [{"rows": [{"name": "Alicia"}]}]
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.dirty.value is False
+        assert controller.dirty.value is False
+        assert _cell_text(body, 0, 0) == "Alicia"
+
+        _edit_text_cell(body, 0, 0, "Alice")
+        assert diffs[-1] == {"added": [], "edited": {0: {"name": "Alice"}}, "deleted": []}
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_sibling_dirty_apply_rebaselines_and_emits_one_empty_diff() -> None:
+    committed_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    committed_field = use_field(committed_sig)
+    sibling_sig: Signal[Any] = Signal("initial")
+    sibling_field = use_field(sibling_sig)
+    applied: list[Any] = []
+    controller = ui_headless.ParameterFormController(
+        {"rows": committed_field, "label": sibling_field},
+        on_apply=applied.append,
+    )
+    draft = cast("Any", controller.drafts["rows"])
+    sibling_draft = cast("Any", controller.drafts["label"])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "id"}, {"key": "name"}],
+        "row_key": "id",
+        "num_rows": "dynamic",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click_delete_row(body, 0)
+        _click_add_row(body)
+        _edit_text_cell(body, 0, 0, "a")
+        _edit_text_cell(body, 0, 1, "Alice")
+        sibling_draft.value.value = "changed"
+
+        assert draft.value.value == committed_sig.value
+        assert draft.dirty.value is True
+        assert controller.dirty.value is True
+        assert diffs[-1] == {"added": [{"id": "a", "name": "Alice"}], "edited": {}, "deleted": ["a"]}
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        controller.apply()
+
+        assert committed_sig.value == [{"id": "a", "name": "Alice"}]
+        assert sibling_sig.value == "changed"
+        assert len(applied) == 1
+        assert applied[0]["label"] == "changed"
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.dirty.value is False
+        assert controller.dirty.value is False
+
+        _click_delete_row(body, 0)
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": ["a"]}
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_delete_and_readd_identical_reset_emits_one_empty_diff() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller([{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "id"}, {"key": "name"}],
+        "row_key": "id",
+        "num_rows": "dynamic",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click_delete_row(body, 0)
+        _click_add_row(body)
+        _edit_text_cell(body, 0, 0, "a")
+        _edit_text_cell(body, 0, 1, "Alice")
+        assert draft.value.value == committed_sig.value
+        assert diffs[-1] == {"added": [{"id": "a", "name": "Alice"}], "edited": {}, "deleted": ["a"]}
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        controller.reset()
+
+        assert applied == []
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.dirty.value is False
+        assert draft.value.value == committed_sig.value
+
+        _click_delete_row(body, 0)
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": ["a"]}
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_invalid_only_manual_revert_emits_zero_diffs_and_changes() -> None:
+    _committed_sig, _committed_field, _applied, controller, draft = _make_draft_controller([{"score": 1}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        assert draft.dirty.value is True
+        assert draft.invalid.value is True
+        assert changes == []
+        assert diffs == []
+
+        _edit_text_cell(body, 0, 0, "1")
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert changes == []
+        assert diffs == []
+
+        controller.reset()
+        assert changes == []
+        assert diffs == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_invalid_only_edit_then_reset_emits_one_empty_diff() -> None:
+    _committed_sig, _committed_field, applied, controller, draft = _make_draft_controller([{"score": 1}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        assert draft.invalid.value is True
+        assert changes == []
+        assert diffs == []
+
+        controller.reset()
+
+        assert applied == []
+        assert changes == []
+        assert _empty_diff_count(diffs) == 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert draft.dirty.value is False
+        assert _cell_text(body, 0, 0) == "1"
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_two_invalid_edits_block_apply_until_both_fixed_then_commit_once() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller([{"score": 1}, {"score": 2}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        _edit_text_cell(body, 1, 0, "xyz")
+        assert draft.invalid.value is True
+
+        _edit_text_cell(body, 0, 0, "10")
+        assert draft.invalid.value is True
+        assert diffs[-1] == {"added": [], "edited": {0: {"score": 10}}, "deleted": []}
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        controller.apply()
+        assert committed_sig.value == [{"score": 1}, {"score": 2}]
+        assert applied == []
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count
+        assert draft.invalid.value is True
+
+        _edit_text_cell(body, 1, 0, "2")
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count
+        assert draft.dirty.value is True
+        assert controller.dirty.value is True
+
+        controller.apply()
+        assert committed_sig.value == [{"score": 10}, {"score": 2}]
+        assert applied == [{"rows": [{"score": 10}, {"score": 2}]}]
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.dirty.value is False
+        assert controller.dirty.value is False
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_clean_reset_zero_and_dirty_edit_reset_one_empty_diff() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller(
+        [{"name": "Alice", "score": 1}]
+    )
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "name"}, {"key": "score", "editor_type": "number"}],
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        controller.reset()
+        assert changes == []
+        assert diffs == []
+        assert applied == []
+
+        _edit_text_cell(body, 0, 0, "Alicia")
+        _edit_text_cell(body, 0, 1, "abc")
+        assert draft.dirty.value is True
+        assert draft.invalid.value is True
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        controller.reset()
+
+        assert applied == []
+        assert committed_sig.value == [{"name": "Alice", "score": 1}]
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert draft.dirty.value is False
+        assert _cell_text(body, 0, 0) == "Alice"
+        assert _cell_text(body, 0, 1) == "1"
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_reset_token_field_mode_leaves_dirty_and_emits_one_empty_diff() -> None:
+    committed_sig, _committed_field, applied, controller, draft = _make_draft_controller([{"score": 1}])
+    reset_token: Signal[Any] = Signal(0)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": draft,
+        "columns": [{"key": "score", "editor_type": "number"}],
+        "reset_token": reset_token,
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "abc")
+        assert draft.dirty.value is True
+        assert draft.invalid.value is True
+        assert changes == []
+        assert diffs == []
+
+        reset_token.value = 1
+
+        assert changes == []
+        assert _empty_diff_count(diffs) == 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert draft.dirty.value is True
+        assert draft.invalid.value is False
+        assert draft.errors.value == []
+        assert _cell_text(body, 0, 0) == "1"
+        assert committed_sig.value == [{"score": 1}]
+        assert controller.dirty.value is False
+
+        controller.apply()
+        assert applied == []
+        assert draft.dirty.value is True
+
+        controller.reset()
+        assert draft.dirty.value is False
+
+
+@pytest.mark.spec("TEST-UIEDIT-012")
+def test_data_editor_external_replacement_emits_one_empty_diff_without_on_change() -> None:
+    rows_sig: Signal[Any] = Signal([{"name": "Alice", "score": 1}])
+    field = use_field(rows_sig)
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "field": field,
+        "columns": [{"key": "name"}, {"key": "score", "editor_type": "number"}],
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        change_count = len(changes)
+        diff_count = len(diffs)
+
+        rows_sig.value = [{"name": "Carol", "score": 99}]
+
+        assert len(changes) == change_count
+        assert len(diffs) == diff_count + 1
+        assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+        assert _cell_text(body, 0, 0) == "Carol"
+        assert _cell_text(body, 0, 1) == "99"
+
+        _edit_text_cell(body, 0, 0, "Alice")
+        assert diffs[-1] == {"added": [], "edited": {0: {"name": "Alice"}}, "deleted": []}

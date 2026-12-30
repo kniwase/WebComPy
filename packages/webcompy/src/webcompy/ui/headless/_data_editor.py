@@ -745,6 +745,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     deleted_keys_box: list[list[Any]] = [[]]
     invalid_box: list[dict[tuple[Any, str], str]] = [{}]
     new_counter_box: list[int] = [0]
+    add_event_box: list[Any] = [None]
+    delete_event_box: list[Any] = [None]
     failed_empty_box: list[bool] = [False]
     last_emitted_box: list[Any] = [None]
     replace_epoch_box: list[int] = [0]
@@ -761,6 +763,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         lambda: [dict(column) for column in effective_columns_box[0]],
     )
     invalid_sig = use_state("data-editor-invalid", lambda: dict(invalid_box[0]))
+    view_epoch_sig = use_state("data-editor-view-epoch", lambda: 0)
 
     def _edited_derived() -> dict[Any, dict[str, Any]]:
         """Compute changed columns per pinned baseline row key.
@@ -835,6 +838,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         invalid_sig.value = dict(invalid_box[0])
         columns_sig.value = [dict(column) for column in effective_columns_box[0]]
         rows_sig.value = _copy_rows(staged_rows_box[0])
+        view_epoch_sig.value = int(view_epoch_sig.value or 0) + 1
 
     def _guarded_clear_parse_error() -> None:
         """Clear the bound field parse error under the internal-write guard."""
@@ -1067,6 +1071,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
 
         """
         _ = rows_sig.value
+        _ = view_epoch_sig.value
         if qr_obj is not None:
             if qr_obj.error.value is not None:
                 return "error"
@@ -1088,6 +1093,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             columns, and per-row invalid draft texts.
 
         """
+        _ = view_epoch_sig.value
         rows = rows_sig.value or []
         columns = columns_sig.value or []
         invalid = invalid_sig.value or {}
@@ -1396,6 +1402,10 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             _ev: Ignored click event passed by the signal runtime.
 
         """
+        if _ev is not None:
+            if _ev is add_event_box[0]:
+                return
+            add_event_box[0] = _ev
         if _root_state_str() in ("loading", "error"):
             return
         new_row: dict[str, Any] = {}
@@ -1409,13 +1419,19 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         rows_sig.value = _copy_rows(staged_rows_box[0])
         _emit_valid_callbacks()
 
-    def _delete_row(key: Any) -> None:
+    def _delete_row(key: Any, _ev: Any = None) -> None:
         """Remove a staged row and clear its invalid cell entries.
 
         Args:
             key: Pinned key of the row to delete.
+            _ev: Ignored click event passed by the signal runtime.
 
         """
+        if _ev is not None:
+            last_delete = delete_event_box[0]
+            if isinstance(last_delete, tuple) and last_delete[0] is _ev and _keys_equal(last_delete[1], key):
+                return
+            delete_event_box[0] = (_ev, key)
         row_index = _key_index(staged_keys_box[0], key)
         if row_index < 0:
             return
@@ -1646,7 +1662,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                             "type": "button",
                             "class": cls_attr(_DELETE_CLASS, None),
                             "aria-label": "Delete row",
-                            event("click"): lambda _ev, k=key: _delete_row(k),
+                            event("click"): lambda _ev, k=key: _delete_row(k, _ev),
                         },
                         "Delete",
                     ),
