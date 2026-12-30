@@ -158,11 +158,13 @@ def Feedback(context: ComponentContext[FeedbackProps]) -> Any:
             return []
         return list(range(len(options)))
 
+    def _matches_rating(current: Any, option_value: int) -> bool:
+        return current is not None and not isinstance(current, bool) and current == option_value
+
     def _selected_index() -> int | None:
         current = effective_signal.value
         for i in range(len(options)):
-            option_value = _option_value(i)
-            if current is not None and option_value is not None and current == option_value:
+            if _matches_rating(current, _option_value(i)):
                 return i
         return None
 
@@ -303,8 +305,7 @@ def Feedback(context: ComponentContext[FeedbackProps]) -> Any:
         opt_value, opt_label, opt_aria_label = options[idx]
 
         def _checked(v: Any = opt_value) -> str:
-            current = effective_signal.value
-            return "true" if current is not None and current == v else "false"
+            return "true" if _matches_rating(effective_signal.value, v) else "false"
 
         def _tabindex(i: int = idx) -> str:
             return "0" if _tabbable_index() == i else "-1"

@@ -586,3 +586,36 @@ def test_menu_button_registers_capture_document_listeners(monkeypatch: pytest.Mo
             assert keydown_records
     finally:
         _active_app_context.reset(token)
+
+
+def test_feedback_does_not_conflate_bool_with_int_ratings() -> None:
+    from webcompy.ui.headless import Feedback
+
+    false_sig: Signal[Any] = Signal(False)
+    with _render(_element(Feedback, {"value": false_sig, "variant": "thumbs"})) as result:
+        body = result.body_node
+        assert body is not None
+        buttons = _by_tag(body, "button")
+        assert buttons[0].getAttribute("aria-checked") == "false"
+        assert buttons[1].getAttribute("aria-checked") == "false"
+        _click(buttons[1])
+        _flush(result)
+        assert false_sig.value == 1
+        assert type(false_sig.value) is int
+        assert buttons[1].getAttribute("aria-checked") == "true"
+        _click(buttons[0])
+        _flush(result)
+        assert false_sig.value == 0
+        assert type(false_sig.value) is int
+        assert buttons[0].getAttribute("aria-checked") == "true"
+        _click(buttons[0])
+        _flush(result)
+        assert false_sig.value is None
+
+    true_sig: Signal[Any] = Signal(True)
+    with _render(_element(Feedback, {"value": true_sig, "variant": "thumbs"})) as result:
+        body = result.body_node
+        assert body is not None
+        buttons = _by_tag(body, "button")
+        assert buttons[0].getAttribute("aria-checked") == "false"
+        assert buttons[1].getAttribute("aria-checked") == "false"
