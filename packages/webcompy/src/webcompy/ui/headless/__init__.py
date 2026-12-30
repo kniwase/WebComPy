@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
     from webcompy.ui.headless._empty_state import EmptyState, EmptyStateProps
+    from webcompy.ui.headless._feedback import Feedback, FeedbackProps
     from webcompy.ui.headless._figure import Figure, FigureProps
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.headless._file_input import FileInput, FileInputProps
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
     from webcompy.ui.headless._line_chart import LineChart, LineChartProps
+    from webcompy.ui.headless._link_button import LinkButton, LinkButtonProps
     from webcompy.ui.headless._markdown import Markdown, MarkdownProps
     from webcompy.ui.headless._math import Math, MathProps
     from webcompy.ui.headless._modal import Modal
@@ -146,6 +148,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "EditorColumnConfig": ("._data_editor", "EditorColumnConfig"),
     "EmptyState": ("._empty_state", "EmptyState"),
     "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
+    "Feedback": ("._feedback", "Feedback"),
+    "FeedbackProps": ("._feedback", "FeedbackProps"),
     "Figure": ("._figure", "Figure"),
     "FigureProps": ("._figure", "FigureProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
@@ -164,6 +168,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "KeyValueProps": ("._key_value", "KeyValueProps"),
     "LineChart": ("._line_chart", "LineChart"),
     "LineChartProps": ("._line_chart", "LineChartProps"),
+    "LinkButton": ("._link_button", "LinkButton"),
+    "LinkButtonProps": ("._link_button", "LinkButtonProps"),
     "Markdown": ("._markdown", "Markdown"),
     "MarkdownProps": ("._markdown", "MarkdownProps"),
     "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
@@ -303,6 +309,8 @@ __all__ = [
     "EditorColumnConfig",
     "EmptyState",
     "EmptyStateProps",
+    "Feedback",
+    "FeedbackProps",
     "Figure",
     "FigureProps",
     "FileDropzone",
@@ -321,6 +329,8 @@ __all__ = [
     "KeyValueProps",
     "LineChart",
     "LineChartProps",
+    "LinkButton",
+    "LinkButtonProps",
     "Markdown",
     "MarkdownProps",
     "Math",

@@ -3334,3 +3334,581 @@ def test_time_and_date_time_unmount_via_switch_detaches_observers() -> None:
         _flush(field_holder, result)
         assert [e for e in errors if isinstance(e, TypeError)] == []
         assert draft.invalid.value is False
+
+
+def _anchors(body: Any) -> list[Any]:
+    return _by_tag(body, "a")
+
+
+def _anchor(body: Any) -> Any:
+    anchors = _anchors(body)
+    assert len(anchors) == 1
+    return anchors[0]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_variants_falsy_zero_and_positive_selection() -> None:
+    thumbs: Signal[Any] = Signal(0)
+    with TestRenderer.render(_page_for(ui_headless.Feedback, {"value": thumbs})) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_by_role(body, "radiogroup")) == 1
+        assert len(_by_role(body, "radio")) == 2
+        assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[1])
+        assert thumbs.value == 1
+        assert _checked_indices(body) == [1]
+        _click(_by_role(body, "radio")[0])
+        assert thumbs.value == 0
+        assert _checked_indices(body) == [0]
+
+    faces: Signal[Any] = Signal(0)
+    faces_props: dict[str, Any] = {"value": faces, "variant": "faces"}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, faces_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_by_role(body, "radio")) == 5
+        assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[4])
+        assert faces.value == 4
+        assert _checked_indices(body) == [4]
+
+    stars: Signal[Any] = Signal(None)
+    stars_props: dict[str, Any] = {"value": stars, "variant": "stars"}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, stars_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_by_role(body, "radio")) == 5
+        assert _checked_indices(body) == []
+        _click(_by_role(body, "radio")[0])
+        assert stars.value == 1
+        assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[4])
+        assert stars.value == 5
+        assert _checked_indices(body) == [4]
+
+    themed: Signal[Any] = Signal(0)
+    with TestRenderer.render(_page_for(ui.Feedback, {"value": themed})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _checked_indices(body) == [0]
+        _click(_by_role(body, "radio")[1])
+        assert themed.value == 1
+        assert _checked_indices(body) == [1]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_keyboard_arrows_home_end_roving_tabindex_and_focus() -> None:
+    holder: dict[str, Any] = {}
+    signal: Signal[Any] = Signal(1)
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-feedback-keys"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["host"] = inject(HOST_PORT_KEY, default=None)
+        return ui_headless.Feedback({"value": signal})
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        radios = _by_role(body, "radio")
+        assert [_attr(radio, "type") for radio in radios] == ["button", "button"]
+        assert [_attr(radio, "tabindex") for radio in radios] == ["-1", "0"]
+        assert _checked_indices(body) == [1]
+
+        _press_key(radios[1], "ArrowRight")
+        assert signal.value == 0
+        assert _checked_indices(body) == [0]
+        assert _active_element(holder) is _by_role(body, "radio")[0]
+        assert [_attr(radio, "tabindex") for radio in _by_role(body, "radio")] == ["0", "-1"]
+
+        _press_key(_by_role(body, "radio")[0], "ArrowLeft")
+        assert signal.value == 1
+        assert _active_element(holder) is _by_role(body, "radio")[1]
+
+        _press_key(_by_role(body, "radio")[1], "Home")
+        assert signal.value == 0
+        assert _checked_indices(body) == [0]
+        assert _active_element(holder) is _by_role(body, "radio")[0]
+
+        _press_key(_by_role(body, "radio")[0], "End")
+        assert signal.value == 1
+        assert _checked_indices(body) == [1]
+        assert _active_element(holder) is _by_role(body, "radio")[1]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_native_button_space_enter_not_intercepted_and_click_activates() -> None:
+    signal: Signal[Any] = Signal(None)
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, props)) as result:
+        body = result.body_node
+        assert body is not None
+        radios = _by_role(body, "radio")
+        assert [_attr(radio, "type") for radio in radios] == ["button", "button"]
+
+        space_event = _press_key(radios[1], " ")
+        assert space_event.defaultPrevented is False
+        assert signal.value is None
+        assert changes == []
+
+        enter_event = _press_key(radios[1], "Enter")
+        assert enter_event.defaultPrevented is False
+        assert signal.value is None
+        assert changes == []
+
+        _click(_by_role(body, "radio")[1])
+        assert signal.value == 1
+        assert changes == [1]
+        assert _checked_indices(body) == [1]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_clearable_true_clears_and_false_retains() -> None:
+    stars: Signal[Any] = Signal(3)
+    clearable_props: dict[str, Any] = {"value": stars, "variant": "stars", "clearable": True}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, clearable_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _checked_indices(body) == [2]
+        _click(_by_role(body, "radio")[2])
+        assert stars.value is None
+        assert _checked_indices(body) == []
+
+    retained: Signal[Any] = Signal(3)
+    retained_props: dict[str, Any] = {"value": retained, "variant": "stars", "clearable": False}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, retained_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_by_role(body, "radio")[2])
+        assert retained.value == 3
+        assert _checked_indices(body) == [2]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_disabled_required_and_aria_attrs() -> None:
+    labelled: Signal[Any] = Signal(1)
+    labelled_props: dict[str, Any] = {"value": labelled, "aria_label": "Rate us", "required": True}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, labelled_props)) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("aria-label") == "Rate us"
+        assert root.getAttribute("aria-required") == "true"
+        assert root.getAttribute("name") is None
+        assert root.getAttribute("required") is None
+        for radio in _by_role(body, "radio"):
+            assert not _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") is None
+
+    plain: Signal[Any] = Signal(1)
+    plain_props: dict[str, Any] = {"value": plain, "required": False}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, plain_props)) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("aria-label") is None
+        assert root.getAttribute("aria-required") is None
+
+    disabled_signal: Signal[Any] = Signal(0)
+    disabled_props: dict[str, Any] = {"value": disabled_signal, "disabled": True}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, disabled_props)) as result:
+        body = result.body_node
+        assert body is not None
+        for radio in _by_role(body, "radio"):
+            assert _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") == "true"
+        _click(_by_role(body, "radio")[1])
+        assert disabled_signal.value == 0
+        _press_key(_by_role(body, "radio")[0], "ArrowRight")
+        assert disabled_signal.value == 0
+        _press_key(_by_role(body, "radio")[0], "End")
+        assert disabled_signal.value == 0
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_reactive_disabled_signal_click_and_keys() -> None:
+    disabled: Signal[Any] = Signal(False)
+    signal: Signal[Any] = Signal(0)
+    props: dict[str, Any] = {"value": signal, "disabled": disabled}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_by_role(body, "radio")[1])
+        assert signal.value == 1
+
+        disabled.value = True
+        for radio in _by_role(body, "radio"):
+            assert _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") == "true"
+        _click(_by_role(body, "radio")[0])
+        assert signal.value == 1
+        _press_key(_by_role(body, "radio")[1], "ArrowLeft")
+        assert signal.value == 1
+        _press_key(_by_role(body, "radio")[1], "Home")
+        assert signal.value == 1
+
+        disabled.value = False
+        for radio in _by_role(body, "radio"):
+            assert not _is_disabled_node(radio)
+            assert radio.getAttribute("aria-disabled") is None
+        _click(_by_role(body, "radio")[0])
+        assert signal.value == 0
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_dual_binding_bare_on_change_and_non_writable_raise() -> None:
+    field = use_field(cast("Any", Signal(0)))
+    for editor in (ui_headless.Feedback, ui.Feedback, ui_components.Feedback):
+        _assert_render_raises(editor, {"field": field, "value": None}, WebComPyException)
+        _assert_render_raises(editor, {"field": field, "value": 0}, WebComPyException)
+        _assert_render_raises(editor, {"on_change": lambda _v: None}, WebComPyException)
+
+    backing: Signal[Any] = Signal(0)
+    computed = Computed(lambda: backing.value)
+    readonly_sig = readonly(Signal(0))
+    reactive_list = ReactiveList([0])
+    for bad_value in (computed, readonly_sig, reactive_list):
+        _assert_render_raises(ui_headless.Feedback, {"value": bad_value}, WebComPyException)
+        _assert_render_raises(ui.Feedback, {"value": bad_value}, WebComPyException)
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_value_none_stays_bound_headless_and_themed() -> None:
+    for editor in (ui_headless.Feedback, ui.Feedback, ui_components.Feedback):
+        signal: Signal[Any] = Signal(None)
+        changes: list[Any] = []
+        props: dict[str, Any] = {"value": signal, "on_change": changes.append}
+        with TestRenderer.render(_page_for(editor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _checked_indices(body) == []
+            _click(_by_role(body, "radio")[1])
+            assert signal.value == 1
+            assert changes == [1]
+
+    static_changes: list[Any] = []
+    static_props: dict[str, Any] = {"value": None, "on_change": static_changes.append}
+    with TestRenderer.render(_page_for(ui_headless.Feedback, static_props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_by_role(body, "radio")[0])
+        assert static_changes == [0]
+
+
+@pytest.mark.spec("TEST-UIEDIT-005")
+def test_feedback_field_formfield_gating() -> None:
+    def require_value(value: Any) -> str | None:
+        return "required" if value is None else None
+
+    field = use_field(cast("Any", Signal(None)), validators=[require_value])
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-feedback-field"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        return ui.FormField(
+            {"field": field, "label": "Rating"},
+            slots={"default": lambda: ui.Feedback({"field": field})},
+        )
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        root = _by_role(body, "radiogroup")[0]
+        assert root.getAttribute("data-state") != "invalid"
+        _dispatch(_by_role(body, "radio")[0], "blur")
+        assert field.touched.value is True
+        assert root.getAttribute("data-state") == "invalid"
+        assert root.getAttribute("aria-invalid") == "true"
+        assert root.getAttribute("aria-describedby") == _error_region_id(body)
+        _click(_by_role(body, "radio")[0])
+        assert field.value.value == 0
+        assert field.dirty.value is True
+        assert field.invalid.value is False
+        assert root.getAttribute("data-state") != "invalid"
+        assert root.getAttribute("aria-invalid") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-006")
+def test_link_button_default_slot_external_override_and_rel_dedup() -> None:
+    slot = {"default": lambda: "Open docs"}
+    external_props: dict[str, Any] = {
+        "href": "https://example.com/docs",
+        "external": True,
+        "target": "_self",
+        "rel": "nofollow NOOPENER",
+    }
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, external_props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert (anchor.textContent or "").strip() == "Open docs"
+        assert _attr(anchor, "href") == "https://example.com/docs"
+        assert _attr(anchor, "target") == "_blank"
+        assert _attr(anchor, "rel") == "nofollow noopener noreferrer"
+        assert _attr(anchor, "role") is None
+        assert _attr(anchor, "aria-disabled") is None
+
+    blank_props: dict[str, Any] = {
+        "href": "https://example.com/docs",
+        "target": "_BLANK",
+        "rel": "nofollow NOOPENER",
+    }
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, blank_props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert (_attr(anchor, "target") or "").lower() == "_blank"
+        assert _attr(anchor, "rel") == "nofollow noopener noreferrer"
+
+    plain_props: dict[str, Any] = {"href": "/docs"}
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, plain_props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "href") == "/docs"
+        assert _attr(anchor, "target") is None
+        assert _attr(anchor, "rel") is None
+        assert _attr(anchor, "role") is None
+        assert _attr(anchor, "aria-disabled") is None
+
+    empty_target_props: dict[str, Any] = {"href": "/docs", "target": ""}
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, empty_target_props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "target") is None
+        assert _attr(anchor, "rel") is None
+
+    none_target_props: dict[str, Any] = {"href": "/docs", "target": None}
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, none_target_props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "target") is None
+        assert _attr(anchor, "rel") is None
+        assert _attr(anchor, "role") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-006")
+def test_link_button_reactive_href_and_disabled_lifecycle() -> None:
+    href: Signal[Any] = Signal("https://example.com/a")
+    disabled: Signal[Any] = Signal(False)
+    props: dict[str, Any] = {"href": href, "disabled": disabled, "external": True}
+    slot = {"default": lambda: "Docs"}
+    with TestRenderer.render(_page_for(ui_headless.LinkButton, props, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "href") == "https://example.com/a"
+        assert _attr(anchor, "target") == "_blank"
+        assert {"noopener", "noreferrer"} <= set((_attr(anchor, "rel") or "").split())
+        assert _attr(anchor, "role") is None
+        assert _attr(anchor, "aria-disabled") is None
+
+        href.value = "https://example.com/b"
+        assert _attr(anchor, "href") == "https://example.com/b"
+
+        disabled.value = True
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "target") is None
+        assert _attr(anchor, "rel") is None
+        assert _attr(anchor, "role") == "link"
+        assert _attr(anchor, "aria-disabled") == "true"
+
+        disabled.value = False
+        assert _attr(anchor, "href") == "https://example.com/b"
+        assert _attr(anchor, "target") == "_blank"
+        assert {"noopener", "noreferrer"} <= set((_attr(anchor, "rel") or "").split())
+        assert _attr(anchor, "role") is None
+        assert _attr(anchor, "aria-disabled") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-006")
+def test_link_button_unsafe_reactive_href_while_disabled_then_reenable() -> None:
+    href: Signal[Any] = Signal("https://example.com/a")
+    disabled: Signal[Any] = Signal(True)
+    props: dict[str, Any] = {"href": href, "disabled": disabled, "external": True}
+    slot = {"default": lambda: "Docs"}
+    page = _page_for(ui_headless.LinkButton, props, slots=slot)
+    with _captured_render(page) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "target") is None
+        assert _attr(anchor, "rel") is None
+        assert _attr(anchor, "role") == "link"
+        assert _attr(anchor, "aria-disabled") == "true"
+
+        errors.clear()
+        href.value = "javascript:1"
+        value_errors = [e for e in errors if isinstance(e, ValueError)]
+        assert len(value_errors) == 1
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        disabled.value = False
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+        assert _attr(anchor, "aria-disabled") is None
+        assert _attr(anchor, "target") == "_blank"
+        assert {"noopener", "noreferrer"} <= set((_attr(anchor, "rel") or "").split())
+
+        href.value = "https://example.com/ok"
+        assert _attr(anchor, "href") == "https://example.com/ok"
+        assert _attr(anchor, "role") is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-006")
+def test_link_button_unmount_via_switch_detaches_observer() -> None:
+    href: Signal[Any] = Signal("https://example.com/a")
+    show_signal: Signal[bool] = Signal(True)
+    holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-link-switch"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        return switch(
+            {
+                "case": show_signal,
+                "generator": lambda: ui_headless.LinkButton({"href": href}, slots={"default": lambda: "Docs"}),
+            },
+            default=lambda: div(),
+        )
+
+    with _captured_render(Page) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        assert _attr(_anchor(body), "href") == "https://example.com/a"
+        show_signal.value = False
+        _flush(holder, result)
+        assert _anchors(body) == []
+        errors.clear()
+        href.value = "javascript:1"
+        _flush(holder, result)
+        assert [e for e in errors if isinstance(e, ValueError)] == []
+        assert href.value == "javascript:1"
+
+
+@pytest.mark.spec("TEST-UIEDIT-010")
+def test_link_button_url_allowlist_valid_urls_render_intact() -> None:
+    valid_urls = [
+        "mailto:a@b.com?subject=hi there",
+        "https://example.com/my page",
+        "https://example.com",
+        "http://example.com/docs",
+        "mailto:a@b.com",
+        "/docs/guide",
+    ]
+    slot = {"default": lambda: "Docs"}
+    for url in valid_urls:
+        with TestRenderer.render(_page_for(ui_headless.LinkButton, {"href": url}, slots=slot)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _attr(_anchor(body), "href") == url
+
+
+@pytest.mark.spec("TEST-UIEDIT-010")
+def test_link_button_url_allowlist_initial_unsafe_raises_sync() -> None:
+    bad_props: list[dict[str, Any]] = [
+        {},
+        {"href": None},
+        {"href": ""},
+        {"href": " https://example.com"},
+        {"href": "//evil.example"},
+        {"href": r" /\evil.example/x"},
+        {"href": r"/ \evil.example/x"},
+        {"href": r" \evil.example/x"},
+        {"href": r"\evil.example"},
+        {"href": r"\\evil.example"},
+        {"href": r"/\evil.example"},
+        {"href": r"\/evil.example"},
+        {"href": "blob:x"},
+        {"href": "javascript:1"},
+        {"href": "ftp://example.com/x"},
+        {"href": "ht tp://example.com"},
+        {"href": "java script:1"},
+        {"href": "http:foo"},
+        {"href": "http://"},
+        {"href": "http: //evil.com"},
+        {"href": "https: //evil.com"},
+        {"href": "http:/ /evil.com"},
+        {"href": "https:/ /evil.com"},
+        {"href": "https: / /evil.com"},
+        {"href": "http://\u00a0evil.com"},
+        {"href": "http://evil .com"},
+        {"href": "java\tscript:1"},
+        {"href": "/a\x00b"},
+        {"href": "https://example.com/a\nb"},
+        {"href": "\x7fjavascript:1"},
+        {"href": 123},
+        {"href": Signal("javascript:1")},
+        {"href": "javascript:1", "disabled": True},
+        {"href": Signal("javascript:1"), "disabled": True},
+    ]
+    for props in bad_props:
+        _assert_render_raises(ui_headless.LinkButton, props, ValueError)
+
+    for editor in (ui.LinkButton, ui_components.LinkButton):
+        _assert_render_raises(editor, {"href": "javascript:1"}, ValueError)
+        _assert_render_raises(editor, {"href": ""}, ValueError)
+
+
+@pytest.mark.spec("TEST-UIEDIT-010")
+def test_link_button_url_allowlist_reactive_unsafe_omits_href_and_reports() -> None:
+    href: Signal[Any] = Signal("https://example.com/a")
+    slot = {"default": lambda: "Docs"}
+    page = _page_for(ui_headless.LinkButton, {"href": href}, slots=slot)
+    with _captured_render(page) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "href") == "https://example.com/a"
+        assert _attr(anchor, "role") is None
+
+        errors.clear()
+        href.value = "javascript:1"
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        href.value = cast("Any", None)
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 2
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        href.value = cast("Any", 123)
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 3
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        href.value = "https://example.com/b"
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 3
+        assert _attr(anchor, "href") == "https://example.com/b"
+        assert _attr(anchor, "role") is None
+
+    disabled_href: Signal[Any] = Signal("https://example.com/a")
+    disabled: Signal[Any] = Signal(True)
+    disabled_props: dict[str, Any] = {"href": disabled_href, "disabled": disabled}
+    disabled_page = _page_for(ui_headless.LinkButton, disabled_props, slots=slot)
+    with _captured_render(disabled_page) as (result, errors):
+        body = result.body_node
+        assert body is not None
+        anchor = _anchor(body)
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        errors.clear()
+        disabled_href.value = "javascript:1"
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _attr(anchor, "href") is None
+
+        disabled.value = False
+        assert len([e for e in errors if isinstance(e, ValueError)]) == 1
+        assert _attr(anchor, "href") is None
+        assert _attr(anchor, "role") == "link"
+
+        disabled_href.value = "https://example.com/b"
+        assert _attr(anchor, "href") == "https://example.com/b"
+        assert _attr(anchor, "role") is None
