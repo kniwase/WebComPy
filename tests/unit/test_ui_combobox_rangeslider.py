@@ -975,6 +975,28 @@ class TestRangeSlider:
             assert _is_disabled(_thumb_by_label(result, "Low"))
             assert _is_disabled(_thumb_by_label(result, "High"))
 
+    def test_signal_backed_bounds_shift_sequentially_without_raising(self) -> None:
+        from webcompy.ui.headless import RangeSlider
+
+        value_sig: Signal[Any] = Signal((20, 80))
+        min_sig: Signal[Any] = Signal(0)
+        max_sig: Signal[Any] = Signal(100)
+        props: dict[str, Any] = {
+            "value": value_sig,
+            "min": min_sig,
+            "max": max_sig,
+            "step": 1,
+            "aria_label_low": "Low",
+            "aria_label_high": "High",
+        }
+        with _render(_element(RangeSlider, props)) as result:
+            _drain(result)
+            min_sig.value = 200
+            max_sig.value = 300
+            _drain(result)
+            assert _thumb_by_label(result, "Low").getAttribute("aria-valuenow") == "200"
+            assert _thumb_by_label(result, "High").getAttribute("aria-valuenow") == "200"
+
     def test_signal_backed_bounds_update_clamping_after_mount(self) -> None:
         from webcompy.ui.headless import RangeSlider
 

@@ -28,7 +28,7 @@ class ChatInputProps(TypedDict, total=False):
     on_submit: Callable[[str], None]
     on_stop: Callable[[], None]
     streaming: bool | SignalBase[bool]
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     placeholder: str
     rows: int
     max_rows: int
@@ -90,7 +90,7 @@ def _to_int(raw: Any, default: int) -> int:
     """
     value = _unwrap(raw, None)
     if isinstance(value, bool):
-        return int(value)
+        return default
     try:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError, OverflowError):
@@ -324,10 +324,6 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
                 set_rows_attr("rows", str(desired))
         with contextlib.suppress(Exception):
             node.rows = desired
-        style_obj = getattr(node, "style", None)
-        if style_obj is not None and not isinstance(style_obj, str):
-            with contextlib.suppress(Exception):
-                style_obj.height = "auto"
         scroll_height: Any = None
         with contextlib.suppress(Exception):
             scroll_height = getattr(node, "scrollHeight", None)
@@ -335,6 +331,14 @@ def ChatInput(context: ComponentContext[ChatInputProps]) -> Any:
             return
         if scroll_height <= 0:
             return
+        style_obj = getattr(node, "style", None)
+        if style_obj is not None and not isinstance(style_obj, str):
+            with contextlib.suppress(Exception):
+                style_obj.height = "auto"
+            with contextlib.suppress(Exception):
+                measured = getattr(node, "scrollHeight", None)
+                if isinstance(measured, (int, float)) and not isinstance(measured, bool) and measured > 0:
+                    scroll_height = measured
         lines = _line_count(_current_value())
         per_line = float(scroll_height) / max(lines, 1)
         height = per_line * desired

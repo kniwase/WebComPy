@@ -23,7 +23,7 @@ class ThemedChatInputProps(TypedDict, total=False):
     on_submit: Callable[[str], None]
     on_stop: Callable[[], None]
     streaming: bool | SignalBase[bool]
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     placeholder: str
     rows: int
     max_rows: int

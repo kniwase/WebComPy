@@ -86,49 +86,64 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
     max_raw = props.get("max")
     step_raw = props.get("step")
 
-    min_value = _unwrap(min_raw, 0)
-    if min_value is None:
-        min_value = 0
-    max_value = _unwrap(max_raw, 100)
-    if max_value is None:
-        max_value = 100
-    step_value = _unwrap(step_raw, 1)
-    if step_value is None:
-        step_value = 1
-    min_dec = _to_decimal(min_value, "min")
-    max_dec = _to_decimal(max_value, "max")
-    step_dec = _to_decimal(step_value, "step")
-    if min_dec >= max_dec:
-        raise ValueError("min must be less than max")
-    if step_dec <= 0:
-        raise ValueError("step must be greater than zero")
-
-    integral_mode = (
-        min_dec == min_dec.to_integral_value()
-        and max_dec == max_dec.to_integral_value()
-        and step_dec == step_dec.to_integral_value()
-    )
-
-    def _bounds() -> tuple[Decimal, Decimal, Decimal]:
+    def _read_min_max() -> tuple[Decimal, Decimal] | None:
         current_min = _unwrap(min_raw, 0)
         if current_min is None:
             current_min = 0
         current_max = _unwrap(max_raw, 100)
         if current_max is None:
             current_max = 100
-        current_step = _unwrap(step_raw, 1)
-        if current_step is None:
-            current_step = 1
-        current_min_dec = _to_decimal(current_min, "min")
-        current_max_dec = _to_decimal(current_max, "max")
-        current_step_dec = _to_decimal(current_step, "step")
+        try:
+            current_min_dec = _to_decimal(current_min, "min")
+            current_max_dec = _to_decimal(current_max, "max")
+        except ValueError:
+            return None
         if current_min_dec >= current_max_dec:
-            raise ValueError("min must be less than max")
-        if current_step_dec <= 0:
-            raise ValueError("step must be greater than zero")
-        return (current_min_dec, current_max_dec, current_step_dec)
+            return None
+        return (current_min_dec, current_max_dec)
 
-    _bounds()
+    initial_min = _unwrap(min_raw, 0)
+    if initial_min is None:
+        initial_min = 0
+    initial_max = _unwrap(max_raw, 100)
+    if initial_max is None:
+        initial_max = 100
+    initial_step = _unwrap(step_raw, 1)
+    if initial_step is None:
+        initial_step = 1
+    min_dec = _to_decimal(initial_min, "min")
+    max_dec = _to_decimal(initial_max, "max")
+    step_dec = _to_decimal(initial_step, "step")
+    if min_dec >= max_dec:
+        raise ValueError("min must be less than max")
+    if step_dec <= 0:
+        raise ValueError("step must be greater than zero")
+
+    last_valid_bounds: list[tuple[Decimal, Decimal]] = [(min_dec, max_dec)]
+
+    def _bounds() -> tuple[Decimal, Decimal]:
+        parsed = _read_min_max()
+        if parsed is not None:
+            last_valid_bounds[0] = parsed
+            return parsed
+        return last_valid_bounds[0]
+
+    def _is_integral_mode() -> bool:
+        current_min_dec, current_max_dec = _bounds()
+        raw_step = _unwrap(step_raw, 1)
+        if raw_step is None:
+            raw_step = 1
+        try:
+            current_step_dec = _to_decimal(raw_step, "step")
+        except ValueError:
+            return False
+        if current_step_dec <= 0:
+            return False
+        return (
+            current_min_dec == current_min_dec.to_integral_value()
+            and current_max_dec == current_max_dec.to_integral_value()
+            and current_step_dec == current_step_dec.to_integral_value()
+        )
 
     value_raw = props.get("value")
     external_value: Any = value_raw if isinstance(value_raw, SignalBase) else None
@@ -148,7 +163,7 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
     def _raw_pair() -> tuple[Any, Any]:
         raw = _bound_raw()
         if raw is None:
-            current_min_dec, current_max_dec, _current_step_dec = _bounds()
+            current_min_dec, current_max_dec = _bounds()
             return (current_min_dec, current_max_dec)
         if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
             items = list(raw)
@@ -156,12 +171,12 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
                 return (items[0], items[1])
             if len(items) == 1:
                 return (items[0], items[0])
-            current_min_dec, current_max_dec, _current_step_dec = _bounds()
+            current_min_dec, current_max_dec = _bounds()
             return (current_min_dec, current_max_dec)
         return (raw, raw)
 
     def _pair_decimals() -> tuple[Decimal, Decimal]:
-        current_min_dec, current_max_dec, _current_step_dec = _bounds()
+        current_min_dec, current_max_dec = _bounds()
         low_raw, high_raw = _raw_pair()
         low = current_min_dec if low_raw is None else _to_decimal(low_raw, "value")
         high = current_max_dec if high_raw is None else _to_decimal(high_raw, "value")
@@ -172,7 +187,7 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         return (low, high)
 
     def _convert(value: Decimal) -> int | float:
-        if integral_mode and value == value.to_integral_value():
+        if _is_integral_mode() and value == value.to_integral_value():
             return int(value)
         return float(value)
 
@@ -188,7 +203,7 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         return str(default if value is None else value)
 
     def _is_elevated(which: str) -> bool:
-        current_min_dec, current_max_dec, _current_step_dec = _bounds()
+        current_min_dec, current_max_dec = _bounds()
         low, high = _pair_decimals()
         if low != high:
             return False
@@ -215,7 +230,7 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         except ValueError:
             return
         _set_active(which)
-        current_min_dec, current_max_dec, _current_step_dec = _bounds()
+        current_min_dec, current_max_dec = _bounds()
         low, high = _pair_decimals()
         if which == "low":
             new_low = min(max(parsed, current_min_dec), high)
@@ -298,7 +313,7 @@ def RangeSlider(context: ComponentContext[RangeSliderProps]) -> Any:
         return create_element("input", thumb_attrs)
 
     def _range_style() -> str:
-        current_min_dec, current_max_dec, _current_step_dec = _bounds()
+        current_min_dec, current_max_dec = _bounds()
         low, high = _pair_decimals()
         span = current_max_dec - current_min_dec
         left = float((low - current_min_dec) / span * 100)

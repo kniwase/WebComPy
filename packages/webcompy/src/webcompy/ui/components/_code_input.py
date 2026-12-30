@@ -23,10 +23,10 @@ class ThemedCodeInputProps(TypedDict, total=False):
     language: str
     indent: str
     line_numbers: bool
-    readonly: bool
+    readonly: bool | SignalBase[bool]
     rows: int
     placeholder: str
-    disabled: bool
+    disabled: bool | SignalBase[bool]
     id: str
     name: str
     aria_label: str

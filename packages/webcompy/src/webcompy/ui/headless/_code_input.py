@@ -26,8 +26,8 @@ class CodeInputProps(TypedDict, total=False):
     line_numbers: bool
     rows: int
     placeholder: str
-    readonly: bool
-    disabled: bool
+    readonly: bool | SignalBase[bool]
+    disabled: bool | SignalBase[bool]
     id: str
     name: str
     aria_label: str
