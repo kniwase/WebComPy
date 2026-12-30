@@ -14,66 +14,6 @@ from webcompy.utils._environment import IS_BROWSER_MAIN
 
 _STATIC_TEMPLATE_CACHE_MAX_SIZE = 2048
 _STATIC_TEMPLATE_MAX_HTML_CHARS = 65_536
-_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
-_SVG_TAGS: frozenset[str] = frozenset(
-    {
-        "svg",
-        "g",
-        "path",
-        "circle",
-        "ellipse",
-        "rect",
-        "line",
-        "polyline",
-        "polygon",
-        "defs",
-        "use",
-        "symbol",
-        "clipPath",
-        "linearGradient",
-        "radialGradient",
-        "stop",
-        "tspan",
-        "textPath",
-        "foreignObject",
-        "marker",
-        "mask",
-        "pattern",
-        "view",
-        "desc",
-    }
-)
-_MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML"
-_MATHML_TAGS: frozenset[str] = frozenset(
-    {
-        "math",
-        "mi",
-        "mn",
-        "mo",
-        "ms",
-        "mspace",
-        "mtext",
-        "mrow",
-        "mfrac",
-        "msqrt",
-        "mroot",
-        "mstyle",
-        "merror",
-        "mpadded",
-        "mphantom",
-        "msub",
-        "msup",
-        "msubsup",
-        "munder",
-        "mover",
-        "munderover",
-        "mtable",
-        "mtr",
-        "mtd",
-        "semantics",
-        "annotation",
-    }
-)
 
 
 def _apply_static_attrs(node: DOMNode, attrs: dict[str, str | None]) -> None:
@@ -105,33 +45,20 @@ class BrowserDOMPort(DOMPort):
             if single_text:
                 node.textContent = single_text
             return node
-        is_svg_subroot = tag in _SVG_TAGS and tag != "svg"
-        is_mathml_subroot = tag in _MATHML_TAGS and tag != "math"
-        is_namespaced_subroot = is_svg_subroot or is_mathml_subroot
-        cache_key = (
-            static_spec.spec_id,
-            "svg" if is_svg_subroot else "mathml" if is_mathml_subroot else "",
-        )
+        cache_key = (static_spec.spec_id, "")
         tpl = self._static_template_cache.get(cache_key)
         if tpl is not None:
             self._static_template_cache.move_to_end(cache_key)
         else:
             inner_html = static_spec.render_inner_html("")
-            full_html = f"<{tag}>{inner_html}</{tag}>"
-            tpl_html = (
-                f"<svg>{full_html}</svg>"
-                if is_svg_subroot
-                else f"<math>{full_html}</math>"
-                if is_mathml_subroot
-                else full_html
-            )
+            tpl_html = f"<{tag}>{inner_html}</{tag}>"
             tpl = self._browser.document.createElement("template")
             tpl.innerHTML = tpl_html
             if len(tpl_html) <= _STATIC_TEMPLATE_MAX_HTML_CHARS:
                 self._static_template_cache[cache_key] = tpl
                 if len(self._static_template_cache) > _STATIC_TEMPLATE_CACHE_MAX_SIZE:
                     self._static_template_cache.popitem(last=False)
-        parsed_root = tpl.content.firstChild.firstChild if is_namespaced_subroot else tpl.content.firstChild
+        parsed_root = tpl.content.firstChild
         node = parsed_root.cloneNode(True)
         for name, value in attrs.items():
             if value is not None:
@@ -139,10 +66,6 @@ class BrowserDOMPort(DOMPort):
         return node
 
     def create_element(self, tag: str) -> DOMNode:
-        if tag in _SVG_TAGS:
-            return self._browser.document.createElementNS(_SVG_NAMESPACE, tag)
-        if tag in _MATHML_TAGS:
-            return self._browser.document.createElementNS(_MATHML_NAMESPACE, tag)
         return self._browser.document.createElement(tag)
 
     def create_element_ns(self, namespace: str, tag: str) -> DOMNode:

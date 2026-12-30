@@ -45,7 +45,7 @@ def event(event_name: str) -> EventKey:
 
 
 def create_element(
-    tag_name: HtmlTags,
+    tag_name: HtmlTags | str,
     /,
     attributes: Mapping[
         str | EventKey | DomNodeRefKey | PreserveChildrenKey, AttrValue | EventHandler | DomNodeRef | None
@@ -60,7 +60,7 @@ def create_element(
     externally managed child DOM nodes during hydration.
 
     Args:
-        tag_name: HTML tag name.
+        tag_name: HTML, SVG, or MathML tag name.
         attributes: Mapping of attribute names (plus ``event()``, ``noderef``,
             and ``preserve_children_key`` keys) to static, reactive, or ``None`` values.
         *children: Child elements, strings, or reactive values.

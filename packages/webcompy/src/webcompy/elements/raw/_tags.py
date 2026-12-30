@@ -147,9 +147,9 @@ PORTAL = partial(create_element, "portal")
 SOURCE = partial(create_element, "source")
 """HTML ``<source>`` element factory."""
 SVG = partial(create_element, "svg")
-"""HTML ``<svg>`` element factory."""
+"""SVG ``<svg>`` element factory."""
 MATH = partial(create_element, "math")
-"""HTML ``<math>`` element factory."""
+"""MathML ``<math>`` element factory."""
 CANVAS = partial(create_element, "canvas")
 """HTML ``<canvas>`` element factory."""
 DEL = partial(create_element, "del")

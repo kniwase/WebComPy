@@ -70,8 +70,8 @@ def _find_all(node: Any, predicate: Any) -> list[Any]:
 
 
 def _by_tag(root: Any, tag: str) -> list[Any]:
-    upper = tag.upper()
-    return _find_all(root, lambda n: getattr(n, "nodeName", "") == upper)
+    lowered = tag.lower()
+    return _find_all(root, lambda n: getattr(n, "nodeName", "").lower() == lowered)
 
 
 def _by_role(root: Any, role: str) -> list[Any]:

@@ -115,7 +115,7 @@ map_ = ElementFactory("map")
 mark = ElementFactory("mark")
 """Lowercase HTML ``<mark>`` element factory."""
 math = ElementFactory("math")
-"""Lowercase HTML ``<math>`` element factory."""
+"""MathML ``<math>`` element factory."""
 menu = ElementFactory("menu")
 """Lowercase HTML ``<menu>`` element factory."""
 meter = ElementFactory("meter")
@@ -175,7 +175,7 @@ summary = ElementFactory("summary")
 sup = ElementFactory("sup")
 """Lowercase HTML ``<sup>`` element factory."""
 svg = ElementFactory("svg")
-"""Lowercase HTML ``<svg>`` element factory."""
+"""SVG ``<svg>`` element factory."""
 table = ElementFactory("table")
 """Lowercase HTML ``<table>`` element factory."""
 tbody = ElementFactory("tbody")

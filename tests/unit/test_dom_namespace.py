@@ -2,13 +2,19 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import MagicMock
 
+from webcompy.components import ComponentContext, define_component
+from webcompy.di import inject
+from webcompy.elements.types._dynamic import _is_patchable
+from webcompy.elements.types._element import Element
+from webcompy.elements.types._static import _StaticChildrenSpec, next_static_spec_id
 from webcompy.ports._dom import DOMEvent, DOMNode, DOMPort
+from webcompy.ports._keys import DOM_PORT_KEY
 from webcompy_server.ports._dom import ServerDOMPort
 from webcompy_server.ports._virtual_dom import VirtualDOMNode
-from webcompy_testing import FakeBrowserDOMPort
+from webcompy_testing import FakeBrowserDOMPort, TestRenderer
 
 if TYPE_CHECKING:
     import pytest
@@ -148,3 +154,125 @@ def test_html_gated_void_and_raw_content_serialization() -> None:
         empty_style = port.create_element_ns("", "style")
         empty_style.appendChild(port.create_text_node("a < b & c"))
         assert port.render_html(empty_style) == "<style>a &lt; b &amp; c</style>"
+
+
+def test_magicmock_parent_terminates_namespace_resolution(fake_browser_full) -> None:
+    svg = Element("svg", {"id": "magic-svg"})
+    svg._parent = cast("Any", MagicMock())
+    node = svg._create_node()
+    assert node.namespaceURI == SVG_NS
+    assert node.nodeName == "svg"
+    assert svg._get_node_identity() == "svg"
+    assert _is_patchable(svg, Element("svg", {"id": "magic-svg-2"})) is True
+
+
+def test_static_children_bypass_bulk_hook_inside_svg_and_math_materialize_descendants() -> None:
+    calls: list[str] = []
+    circle_spec = _StaticChildrenSpec(
+        spec_id=next_static_spec_id(),
+        html_unscoped='<path id="static-path"></path>',
+        html_scoped_factory=None,
+        single_text=None,
+        plain_text="",
+        subtree_tags=frozenset({"path"}),
+        materialize_children=lambda: [Element("path", {"id": "static-path"})],
+    )
+    mrow_spec = _StaticChildrenSpec(
+        spec_id=next_static_spec_id(),
+        html_unscoped='<mi id="static-mi"></mi>',
+        html_scoped_factory=None,
+        single_text=None,
+        plain_text="",
+        subtree_tags=frozenset({"mi"}),
+        materialize_children=lambda: [Element("mi", {"id": "static-mi"})],
+    )
+
+    @define_component()
+    def StaticNsRoot(context: ComponentContext[None]):
+        port = inject(DOM_PORT_KEY)
+        original = port._create_static_element
+
+        def recording(
+            tag: str,
+            attrs: dict[str, str | None],
+            *,
+            static_spec: Any,
+            belonging_component: str = "",
+        ) -> Any:
+            calls.append(tag)
+            return original(tag, attrs, static_spec=static_spec, belonging_component=belonging_component)
+
+        port._create_static_element = recording
+        return Element(
+            "div",
+            {"id": "root"},
+            children=[
+                Element(
+                    "svg",
+                    {"id": "chart"},
+                    children=[Element._with_static_children("circle", {"id": "static-circle"}, {}, None, circle_spec)],
+                ),
+                Element(
+                    "math",
+                    {"id": "formula"},
+                    children=[Element._with_static_children("mrow", {"id": "static-mrow"}, {}, None, mrow_spec)],
+                ),
+            ],
+        )
+
+    with TestRenderer.render(StaticNsRoot) as result:
+        assert "circle" not in calls
+        assert "mrow" not in calls
+        circle = result.find_by_attribute("id", "static-circle")
+        assert circle is not None
+        assert circle.namespaceURI == SVG_NS
+        assert circle.nodeName == "circle"
+        path = result.find_by_attribute("id", "static-path")
+        assert path is not None
+        assert path.namespaceURI == SVG_NS
+        assert path.nodeName == "path"
+        mrow = result.find_by_attribute("id", "static-mrow")
+        assert mrow is not None
+        assert mrow.namespaceURI == MATHML_NS
+        assert mrow.nodeName == "mrow"
+        mi = result.find_by_attribute("id", "static-mi")
+        assert mi is not None
+        assert mi.namespaceURI == MATHML_NS
+        assert mi.nodeName == "mi"
+
+
+def test_hydration_canonical_node_identity() -> None:
+    svg = Element("svg")
+    foreign = Element("FOREIGNOBJECT")
+    foreign._parent = svg
+    gradient = Element("linearGradient")
+    gradient._parent = svg
+    assert Element("SVG")._get_node_identity() == "svg"
+    assert foreign._get_node_identity() == "foreignObject"
+    assert Element("MATH")._get_node_identity() == "math"
+    assert gradient._get_node_identity() == "linearGradient"
+    assert Element("FOREIGNOBJECT")._get_node_identity() == "foreignobject"
+    assert Element("linearGradient")._get_node_identity() == "lineargradient"
+    assert Element("DIV")._get_node_identity() == "div"
+
+
+def test_is_patchable_unparented_mixed_case_html_is_patchable() -> None:
+    assert _is_patchable(Element("DIV"), Element("div")) is True
+
+
+def test_is_patchable_exact_case_inside_svg_rejects_cross_case_and_cross_namespace() -> None:
+    svg = Element("svg")
+    div = Element("div")
+    old_gradient = Element("linearGradient", {"id": "grad"})
+    old_gradient._parent = svg
+    new_gradient = Element("lineargradient", {"id": "grad"})
+    new_gradient._parent = svg
+    assert _is_patchable(old_gradient, new_gradient) is False
+    exact_gradient = Element("linearGradient", {"id": "grad"})
+    exact_gradient._parent = svg
+    assert _is_patchable(old_gradient, exact_gradient) is True
+    old_a = Element("a", {"id": "shared"})
+    old_a._parent = svg
+    new_a = Element("a", {"id": "shared"})
+    new_a._parent = div
+    assert _is_patchable(old_a, new_a) is False

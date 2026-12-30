@@ -174,7 +174,7 @@ def _bind_adopted_dom_children(children: list[ElementAbstract], dom_parent: DOMN
 
 
 class ElementWithChildren(ElementAbstract):
-    _tag_name: HtmlTags
+    _tag_name: HtmlTags | str
     _attrs: dict[str, AttrValue] = {}  # noqa: RUF012
     _event_handlers: dict[str, EventHandler] = {}  # noqa: RUF012
     _preserve_children: bool = False
