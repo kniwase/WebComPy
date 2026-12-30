@@ -107,12 +107,15 @@ def test_flowui_control_flow_and_input_typing() -> None:
         )
         captured["each_result"] = each_result
 
-        unselected: None = ui.data_table(rows)
+        def _on_select(keys: Any) -> None:
+            captured.setdefault("events", []).append(keys)
+
+        unselected: None = ui.data_table(rows, on_selection_change=_on_select)
         captured["unselected"] = unselected
-        single_selection = ui.data_table(rows, selection="single", row_key="id")
+        single_selection = ui.data_table(rows, selection="single", row_key="id", on_selection_change=_on_select)
         assert_type(single_selection, Signal[Any | None])
         captured["single"] = single_selection
-        multi_selection = ui.data_table(rows, selection="multi")
+        multi_selection = ui.data_table(rows, selection="multi", on_selection_change=_on_select)
         assert_type(multi_selection, Signal[list[Any]])
         captured["multi"] = multi_selection
 

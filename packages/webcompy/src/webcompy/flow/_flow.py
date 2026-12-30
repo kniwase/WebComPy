@@ -2450,7 +2450,7 @@ class FlowUI:
             mirrored_sig = cast("Signal[list[dict[str, Any]]]", returned_signal)
 
             def _sync_mirrored(rows: list[dict[str, Any]]) -> None:
-                mirrored_sig.set_value([dict(r) for r in rows])
+                mirrored_sig.set_value(rows)
 
             node = _create_data_editor_with_sync(
                 cast("Any", props),
@@ -5747,6 +5747,7 @@ class FlowUI:
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
         loading_message: str | SignalBase[Any] | None = None,
+        on_selection_change: Callable[[Any], None] | None = None,
         cls: ClassValue = None,
     ) -> None: ...
 
@@ -5755,7 +5756,7 @@ class FlowUI:
         self,
         data: Any = None,
         *,
-        selection: Literal["single"] = "single",
+        selection: Literal["single"],
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
@@ -5766,6 +5767,7 @@ class FlowUI:
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
         loading_message: str | SignalBase[Any] | None = None,
+        on_selection_change: Callable[[Any], None] | None = None,
         cls: ClassValue = None,
     ) -> Signal[Any | None]: ...
 
@@ -5774,7 +5776,7 @@ class FlowUI:
         self,
         data: Any = None,
         *,
-        selection: Literal["multi"] = "multi",
+        selection: Literal["multi"],
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
@@ -5785,6 +5787,7 @@ class FlowUI:
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
         loading_message: str | SignalBase[Any] | None = None,
+        on_selection_change: Callable[[Any], None] | None = None,
         cls: ClassValue = None,
     ) -> Signal[list[Any]]: ...
 
