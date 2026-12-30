@@ -473,6 +473,28 @@ Composes the headless `CopyButton` with the default `webcompy-copy-button` class
 
 **Returns:** The rendered themed copy button element.
 
+### components.DataEditor
+
+```python
+def DataEditor(context: ComponentContext[ThemedDataEditorProps]) -> Any
+```
+
+Key: `webcompy.ui.components._data_editor:DataEditor` · Exports: `from webcompy.ui import DataEditor`, `from webcompy.ui.components import DataEditor`
+
+Render a themed editable data grid composing the headless editor.
+
+Composes the headless `DataEditor` with the default `webcompy-data-editor` classes. Inline editing, query states, column inference, dynamic rows, and diff reporting follow the headless component contract; user classes are appended after the themed defaults. Legacy `class_name`/`class_*` props raise `TypeError`.
+
+**Args:**
+
+- `context`: Component context carrying the data editor props plus the `cls`, `cls_table`, `cls_row`, `cls_cell`, and `cls_actions` props.
+
+**Returns:** The rendered themed data editor element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+
 ### components.DataTable
 
 ```python
@@ -526,6 +548,28 @@ Composes the headless `DateRangeInput` with the default `webcompy-date-range-inp
 - `context`: Component context carrying the date-range props plus the `cls`, `cls_start`, and `cls_end` props.
 
 **Returns:** The rendered themed date-range-input element.
+
+### components.DateTimeInput
+
+```python
+def DateTimeInput(context: ComponentContext[ThemedDateTimeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._date_time_input:DateTimeInput` · Exports: `from webcompy.ui import DateTimeInput`, `from webcompy.ui.components import DateTimeInput`
+
+Render a themed datetime input composing the headless `DateTimeInput`.
+
+Composes the headless `DateTimeInput` with the default `webcompy-date-time-input` classes. User classes are appended after the themed defaults. Naive local ISO validation, bounds, precision preservation, and the canonical touched-and-invalid state follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the datetime-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered themed datetime-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### components.Divider
 
@@ -622,6 +666,28 @@ Composes the headless `EmptyState` with the default `webcompy-empty-state` class
 - `context`: Component context carrying the empty-state props plus the `cls`, `cls_icon`, `cls_title`, `cls_description`, and `cls_action` props and the `icon`, `title`, `description`, and `action` slots.
 
 **Returns:** The rendered themed empty-state element.
+
+### components.Feedback
+
+```python
+def Feedback(context: ComponentContext[ThemedFeedbackProps]) -> Any
+```
+
+Key: `webcompy.ui.components._feedback:Feedback` · Exports: `from webcompy.ui import Feedback`, `from webcompy.ui.components import Feedback`
+
+Render a themed feedback rating control composing the headless `Feedback`.
+
+Composes the headless `Feedback` with the default `webcompy-feedback` classes. Rating variants, keyboard navigation, and validation follow the headless component contract; user classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the feedback props plus the `cls` and `cls_option` props.
+
+**Returns:** The rendered themed feedback element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### components.Figure
 
@@ -871,6 +937,24 @@ Composes the headless `LineChart` with the default `webcompy-line-chart` classes
 
 **Returns:** The rendered themed line chart element.
 
+### components.LinkButton
+
+```python
+def LinkButton(context: ComponentContext[ThemedLinkButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._link_button:LinkButton` · Exports: `from webcompy.ui import LinkButton`, `from webcompy.ui.components import LinkButton`
+
+Render a themed link button anchor composing the headless `LinkButton`.
+
+Composes the headless `LinkButton` with the default `webcompy-link-button` class. URL allowlist validation, external-link `rel` merging, and disabled handling follow the headless component contract; user classes are appended after the themed defaults. The `default` slot supplies the anchor content.
+
+**Args:**
+
+- `context`: Component context carrying the link props plus the `cls` prop and the `default` slot.
+
+**Returns:** The rendered themed link button element.
+
 ### components.Markdown
 
 ```python
@@ -908,6 +992,24 @@ Composes the headless `Math` component with the `webcompy-math` and `webcompy-ma
 - `context`: Component context carrying the `latex`, `display`, `cls`, and `cls_fallback` props.
 
 **Returns:** The rendered themed math element.
+
+### components.MenuButton
+
+```python
+def MenuButton(context: ComponentContext[ThemedMenuButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.components._menu_button:MenuButton` · Exports: `from webcompy.ui import MenuButton`, `from webcompy.ui.components import MenuButton`
+
+Render a themed menu button composing the headless `MenuButton`.
+
+Composes the headless `MenuButton` with the default `webcompy-menu-button` classes. Menu anchoring, keyboard handling, outside-click closing, and item validation follow the headless component contract; user classes are appended after the themed defaults. The `trigger` slot overrides the `label` prop as the trigger content.
+
+**Args:**
+
+- `context`: Component context carrying the menu button props plus the `trigger` slot.
+
+**Returns:** The rendered themed menu button element.
 
 ### components.Modal
 
@@ -978,6 +1080,28 @@ Composes the headless `ParameterForm` with the default `webcompy-parameter-form`
 - `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered themed parameter-form element.
+
+### components.Pills
+
+```python
+def Pills(context: ComponentContext[ThemedPillsProps]) -> Any
+```
+
+Key: `webcompy.ui.components._pills:Pills` · Exports: `from webcompy.ui import Pills`, `from webcompy.ui.components import Pills`
+
+Render a themed pill group composing the headless `Pills`.
+
+Composes the headless `Pills` with the default `webcompy-pills` classes. Single- and multi-selection semantics, keyboard navigation, and validation follow the headless component contract; user classes are appended after the themed defaults.
+
+**Args:**
+
+- `context`: Component context carrying the pills props plus the `cls` and `cls_pill` props.
+
+**Returns:** The rendered themed pills element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### components.Popover
 
@@ -1521,6 +1645,16 @@ Key: `webcompy.ui.components._copy_button:ThemedCopyButtonProps` · Exports: `fr
 
 Props accepted by the themed `CopyButton` component.
 
+### ThemedDataEditorProps
+
+```python
+class ThemedDataEditorProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._data_editor:ThemedDataEditorProps` · Exports: `from webcompy.ui import DataEditorProps`, `from webcompy.ui.components import DataEditorProps`
+
+Props accepted by the themed `DataEditor` component.
+
 ### ThemedDataTableProps
 
 ```python
@@ -1551,6 +1685,16 @@ Key: `webcompy.ui.components._date_range_input:ThemedDateRangeInputProps` · Exp
 
 Props accepted by the themed `DateRangeInput` component.
 
+### ThemedDateTimeInputProps
+
+```python
+class ThemedDateTimeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._date_time_input:ThemedDateTimeInputProps` · Exports: `from webcompy.ui import DateTimeInputProps`, `from webcompy.ui.components import DateTimeInputProps`
+
+Props accepted by the themed `DateTimeInput` component.
+
 ### ThemedDownloadButtonProps
 
 ```python
@@ -1570,6 +1714,16 @@ class ThemedEmptyStateProps(TypedDict, total=False)
 Key: `webcompy.ui.components._empty_state:ThemedEmptyStateProps` · Exports: `from webcompy.ui import EmptyStateProps`, `from webcompy.ui.components import EmptyStateProps`
 
 Props accepted by the themed `EmptyState` component.
+
+### ThemedFeedbackProps
+
+```python
+class ThemedFeedbackProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._feedback:ThemedFeedbackProps` · Exports: `from webcompy.ui import FeedbackProps`, `from webcompy.ui.components import FeedbackProps`
+
+Props accepted by the themed `Feedback` component.
 
 ### ThemedFigureProps
 
@@ -1611,6 +1765,16 @@ Key: `webcompy.ui.components._line_chart:ThemedLineChartProps` · Exports: `from
 
 Props accepted by the themed `LineChart` component.
 
+### ThemedLinkButtonProps
+
+```python
+class ThemedLinkButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._link_button:ThemedLinkButtonProps` · Exports: `from webcompy.ui import LinkButtonProps`, `from webcompy.ui.components import LinkButtonProps`
+
+Props accepted by the themed `LinkButton` component.
+
 ### ThemedMarkdownProps
 
 ```python
@@ -1630,6 +1794,16 @@ class ThemedMathProps(TypedDict, total=False)
 Key: `webcompy.ui.components._math:ThemedMathProps` · Exports: `from webcompy.ui import MathProps`, `from webcompy.ui.components import MathProps`
 
 Props accepted by the themed `Math` component.
+
+### ThemedMenuButtonProps
+
+```python
+class ThemedMenuButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._menu_button:ThemedMenuButtonProps` · Exports: `from webcompy.ui import MenuButtonProps`, `from webcompy.ui.components import MenuButtonProps`
+
+Props accepted by the themed `MenuButton` component.
 
 ### ThemedNumberInputProps
 
@@ -1660,6 +1834,16 @@ class ThemedParameterFormProps(TypedDict, total=False)
 Key: `webcompy.ui.components._parameter_form:ThemedParameterFormProps` · Exports: `from webcompy.ui import ParameterFormProps`, `from webcompy.ui.components import ParameterFormProps`
 
 Props accepted by the themed `ParameterForm` component.
+
+### ThemedPillsProps
+
+```python
+class ThemedPillsProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._pills:ThemedPillsProps` · Exports: `from webcompy.ui import PillsProps`, `from webcompy.ui.components import PillsProps`
+
+Props accepted by the themed `Pills` component.
 
 ### ThemedRangeSliderProps
 
@@ -1751,6 +1935,16 @@ Key: `webcompy.ui.components._stepper:ThemedStepperProps` · Exports: `from webc
 
 Props accepted by the themed `Stepper` component.
 
+### ThemedTimeInputProps
+
+```python
+class ThemedTimeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.components._time_input:ThemedTimeInputProps` · Exports: `from webcompy.ui import TimeInputProps`, `from webcompy.ui.components import TimeInputProps`
+
+Props accepted by the themed `TimeInput` component.
+
 ### ThemedTreeViewProps
 
 ```python
@@ -1792,6 +1986,28 @@ Composes the headless `ThemeSwitch` with the default `webcompy-theme-switch` cla
 **Raises:**
 
 - `ValueError`: If `mode` is not a supported value.
+
+### components.TimeInput
+
+```python
+def TimeInput(context: ComponentContext[ThemedTimeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.components._time_input:TimeInput` · Exports: `from webcompy.ui import TimeInput`, `from webcompy.ui.components import TimeInput`
+
+Render a themed time input composing the headless `TimeInput`.
+
+Composes the headless `TimeInput` with the default `webcompy-time-input` classes. User classes are appended after the themed defaults. Naive local ISO validation, bounds, precision preservation, and the canonical touched-and-invalid state follow the headless component contract.
+
+**Args:**
+
+- `context`: Component context carrying the time-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered themed time-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
 
 ### components.ToastHost
 
@@ -2498,6 +2714,40 @@ Key: `webcompy.ui.headless._copy_button:CopyButtonProps` · Exports: `from webco
 
 Props accepted by the headless `CopyButton` component.
 
+### headless.DataEditor
+
+```python
+def DataEditor(context: ComponentContext[DataEditorProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._data_editor:DataEditor` · Exports: `from webcompy.ui.headless import DataEditor`
+
+Render an editable data grid with inline cell editors.
+
+The grid binds to either a forms-module `Field` (`field` prop) or a `value` (plain sequence, reactive signal, reactive query result, or `None`, plus optional `on_change`); supplying both is an error. Valid cell edits and dynamic row additions and deletions stage locally, write a fresh snapshot back to writable signals only, and report fresh copies through `on_change` and `on_diff`. Reactive query results stay read-only, defer data validation while loading or errored, and preserve local drafts across upstream refetches until `reset_token` resyncs.
+
+**Args:**
+
+- `context`: Component context carrying the data editor props plus the `cls`, `cls_table`, `cls_row`, `cls_cell`, and `cls_actions` props.
+
+**Returns:** The rendered headless data editor element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied or `on_change` is given without a bound value.
+- `TypeError`: When data, columns, row_key, or select options have an unsupported shape.
+- `ValueError`: When `num_rows`, an editor type, select options, or row keys are invalid.
+
+### DataEditorProps
+
+```python
+class DataEditorProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._data_editor:DataEditorProps` · Exports: `from webcompy.ui.headless import DataEditorProps`
+
+Props accepted by the headless `DataEditor` component.
+
 ### headless.DataTable
 
 ```python
@@ -2592,6 +2842,38 @@ Key: `webcompy.ui.headless._date_range_input:DateRangeInputProps` · Exports: `f
 
 Props accepted by the headless `DateRangeInput` component.
 
+### headless.DateTimeInput
+
+```python
+def DateTimeInput(context: ComponentContext[DateTimeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._date_time_input:DateTimeInput` · Exports: `from webcompy.ui.headless import DateTimeInput`
+
+Render a native datetime-local input bound to a naive local ISO datetime string.
+
+The input binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error. Only strict ASCII naive local ISO datetimes within the optional `min`/`max` bounds are committed, preserving the supplied seconds precision. Unparseable or out-of-bounds text leaves the bound value unchanged and is retained in the input. Clearing the input commits `None`. In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating until the input is blurred.
+
+**Args:**
+
+- `context`: Component context carrying the datetime-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered headless datetime-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied, `on_change` is given without a bound value, or the bound value signal is not writable.
+
+### DateTimeInputProps
+
+```python
+class DateTimeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._date_time_input:DateTimeInputProps` · Exports: `from webcompy.ui.headless import DateTimeInputProps`
+
+Props accepted by the headless `DateTimeInput` component.
+
 ### headless.Divider
 
 ```python
@@ -2680,6 +2962,29 @@ The trigger is a button and the menu is a `role="menu"` list whose items carry `
 
 **Returns:** The rendered dropdown element.
 
+### EditorColumnConfig
+
+```python
+class EditorColumnConfig(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._data_editor:EditorColumnConfig` · Exports: `from webcompy.ui import EditorColumnConfig`, `from webcompy.ui.components import EditorColumnConfig`, `from webcompy.ui.headless import EditorColumnConfig`
+
+Column configuration for one editable `DataEditor` column.
+
+**Attributes:**
+
+- `key`: Row mapping key identifying the column values.
+- `label`: Header label shown for the column, or `None` to fall back to `key`.
+- `sortable`: Whether the column values participate in sorting.
+- `filterable`: Whether the column values participate in filtering.
+- `formatter`: Optional callable formatting a cell value for display.
+- `align`: Horizontal alignment of the column cells.
+- `editable`: Whether cells in the column may be edited. Omitted values default to `True` at runtime.
+- `editor_type`: Inline editor kind for the column: `"text"`, `"number"`, `"bool"`, or `"select"`. Omitted values default to `"text"` at runtime.
+- `options`: Choices for a `"select"` column, as option mappings or bare label strings.
+- `default_value`: Initial value used for cells in newly added rows. The presence of this key distinguishes an explicit `None` default from an omitted default.
+
 ### headless.EmptyState
 
 ```python
@@ -2707,6 +3012,39 @@ class EmptyStateProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._empty_state:EmptyStateProps` · Exports: `from webcompy.ui.headless import EmptyStateProps`
 
 Props accepted by the headless `EmptyState` component.
+
+### headless.Feedback
+
+```python
+def Feedback(context: ComponentContext[FeedbackProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._feedback:Feedback` · Exports: `from webcompy.ui.headless import Feedback`
+
+Render a headless feedback rating control.
+
+The control renders a `radiogroup` of `radio` options for the selected `variant`: `"thumbs"` (the default; `0` for down and `1` for up), `"faces"` (`0..4`), or `"stars"` (`1..5`). The rating binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error, and an explicit `value=None` stays bound. Re-activating the selected option clears to `None` when `clearable` is true (the default) and retains the value when it is false. `ArrowRight` and `ArrowLeft` wrap the selection and focus, and `Home` and `End` jump to the first and last options; `Space` and `Enter` activation is left to the native button click synthesis. When `disabled` is true, every option button is disabled and ignores clicks and keys. `required` maps to `aria-required` on the group container.
+
+**Args:**
+
+- `context`: Component context carrying the feedback props plus the `cls` and `cls_option` props.
+
+**Returns:** The rendered headless feedback element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied, `on_change` is given without a bound value, or the bound value signal is not writable.
+- `ValueError`: When `variant` is not a supported value.
+
+### FeedbackProps
+
+```python
+class FeedbackProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._feedback:FeedbackProps` · Exports: `from webcompy.ui.headless import FeedbackProps`
+
+Props accepted by the headless `Feedback` component.
 
 ### headless.Figure
 
@@ -3004,6 +3342,34 @@ Key: `webcompy.ui.headless._line_chart:LineChartProps` · Exports: `from webcomp
 
 Props accepted by the headless `LineChart` component.
 
+### headless.LinkButton
+
+```python
+def LinkButton(context: ComponentContext[LinkButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._link_button:LinkButton` · Exports: `from webcompy.ui.headless import LinkButton`
+
+Render a headless link button anchor.
+
+The anchor displays its `default` slot. The `href` URL must pass the shared allowlist validation with the `http`, `https`, and `mailto` schemes; an omitted, `None`, non-string, or unsafe initial `href` raises synchronously, including while `disabled` is true. A later unsafe reactive `href` update omits the `href` attribute before the error is reported. When `external` is true, `target` becomes `"_blank"` and the `noopener` and `noreferrer` tokens are merged into `rel`; the same merge applies when the effective target is `"_blank"`. While `disabled` is true, `href`, `target`, and `rel` are omitted and the anchor carries `role="link"` with `aria-disabled="true"`.
+
+**Args:**
+
+- `context`: Component context carrying the link props plus the `cls` prop and the `default` slot.
+
+**Returns:** The rendered headless link button element.
+
+### LinkButtonProps
+
+```python
+class LinkButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._link_button:LinkButtonProps` · Exports: `from webcompy.ui.headless import LinkButtonProps`
+
+Props accepted by the headless `LinkButton` component.
+
 ### headless.Markdown
 
 ```python
@@ -3069,6 +3435,55 @@ class MediaTrack(TypedDict)
 Key: `webcompy.ui.headless._video_player:MediaTrack` · Exports: `from webcompy.ui import MediaTrack`, `from webcompy.ui.components import MediaTrack`, `from webcompy.ui.headless import MediaTrack`
 
 Metadata describing a single timed text track for a video player.
+
+### headless.MenuButton
+
+```python
+def MenuButton(context: ComponentContext[MenuButtonProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._menu_button:MenuButton` · Exports: `from webcompy.ui.headless import MenuButton`
+
+Render a headless menu button with an anchored menu.
+
+The trigger is a `button` with `aria-haspopup="menu"`; the `trigger` slot overrides the `label` prop as its content, and omitting both renders an empty trigger button. While open, the `role="menu"` listing renders instantly through `Teleport` to `body`, anchored to the trigger unless `positioning` is `"none"`. Activating an enabled item refocuses the trigger, closes the menu, and then invokes the item callback once. Escape closes and refocuses only while open, a capture-phase outside click closes, and a reactive `disabled` transition to true closes without moving focus.
+
+**Args:**
+
+- `context`: Component context carrying the menu button props plus the `trigger` slot.
+
+**Returns:** The rendered headless menu button element.
+
+**Raises:**
+
+- `TypeError`: When `items` is not a sequence of mappings (or is a bare string or binary value), or when an entry is not a mapping.
+- `ValueError`: When an entry is missing a string `label` or a callable `on_select`, or when `placement`, `align`, or `positioning` is not a supported value.
+
+### MenuButtonProps
+
+```python
+class MenuButtonProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._menu_button:MenuButtonProps` · Exports: `from webcompy.ui.headless import MenuButtonProps`
+
+Props accepted by the headless `MenuButton` component.
+
+### MenuItem
+
+```python
+class MenuItem(TypedDict, total=True)
+```
+
+Key: `webcompy.ui.headless._menu_button:MenuItem` · Exports: `from webcompy.ui import MenuItem`, `from webcompy.ui.components import MenuItem`, `from webcompy.ui.headless import MenuItem`
+
+One selectable entry in a `MenuButton` menu.
+
+**Attributes:**
+
+- `label`: Visible menu item label.
+- `on_select`: Callback invoked once when the item is activated.
+- `disabled`: Whether this item is disabled.
 
 ### headless.Modal
 
@@ -3241,6 +3656,55 @@ class ParameterFormProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._parameter_form:ParameterFormProps` · Exports: `from webcompy.ui.headless import ParameterFormProps`
 
 Props accepted by the headless `ParameterForm` component.
+
+### PillOption
+
+```python
+class PillOption(TypedDict, total=True)
+```
+
+Key: `webcompy.ui.headless._pills:PillOption` · Exports: `from webcompy.ui import PillOption`, `from webcompy.ui.components import PillOption`, `from webcompy.ui.headless import PillOption`
+
+One option entry for the headless `Pills` component.
+
+**Attributes:**
+
+- `value`: Option value selected into the bound value.
+- `label`: Visible pill label.
+- `disabled`: Whether this option is disabled.
+
+### headless.Pills
+
+```python
+def Pills(context: ComponentContext[PillsProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._pills:Pills` · Exports: `from webcompy.ui.headless import Pills`
+
+Render a pill group with single- or multi-selection semantics.
+
+In `"single"` mode (the default) the group renders as a `radiogroup` of `radio` options with roving tabindex; re-activating the selected option clears to `None` when `clearable` is true. In `"multi"` mode the group renders as a `group` of toggle buttons where `None` is treated as an empty selection and arrow keys only move focus. The selection binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error.
+
+**Args:**
+
+- `context`: Component context carrying the pills props plus the `cls` and `cls_pill` props.
+
+**Returns:** The rendered headless pills element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied, `on_change` is given without a bound value, or the bound value signal is not writable.
+- `ValueError`: When the selection mode is invalid.
+
+### PillsProps
+
+```python
+class PillsProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._pills:PillsProps` · Exports: `from webcompy.ui.headless import PillsProps`
+
+Props accepted by the headless `Pills` component.
 
 ### headless.Popover
 
@@ -3827,6 +4291,38 @@ The `mode` prop (`toggle` or `cycle`; default `toggle`) selects how activation a
 
 - `ValueError`: If `mode` is not a supported value.
 - `LookupError`: If no `ThemeManager` is provided in the active DI scope.
+
+### headless.TimeInput
+
+```python
+def TimeInput(context: ComponentContext[TimeInputProps]) -> Any
+```
+
+Key: `webcompy.ui.headless._time_input:TimeInput` · Exports: `from webcompy.ui.headless import TimeInput`
+
+Render a native time input bound to a naive local ISO time string.
+
+The input binds to either a forms-module `Field` (`field` prop) or a raw value (`value` plus optional `on_change`); supplying both is an error. Only strict ASCII naive local ISO times within the optional `min`/`max` bounds are committed, preserving the supplied seconds precision. Unparseable or out-of-bounds text leaves the bound value unchanged and is retained in the input. Clearing the input commits `None`. In raw mode the invalid state is exposed directly via `data-state="invalid"`; inside a `FormField` the field-mode invalid state follows the canonical touched-and-invalid gating until the input is blurred.
+
+**Args:**
+
+- `context`: Component context carrying the time-input props plus the `cls` and `cls_input` props.
+
+**Returns:** The rendered headless time-input element.
+
+**Raises:**
+
+- `WebComPyException`: When both binding modes are supplied, `on_change` is given without a bound value, or the bound value signal is not writable.
+
+### TimeInputProps
+
+```python
+class TimeInputProps(TypedDict, total=False)
+```
+
+Key: `webcompy.ui.headless._time_input:TimeInputProps` · Exports: `from webcompy.ui.headless import TimeInputProps`
+
+Props accepted by the headless `TimeInput` component.
 
 ### headless.ToastHost
 
