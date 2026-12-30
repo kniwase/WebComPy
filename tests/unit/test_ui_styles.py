@@ -426,3 +426,10 @@ def test_ui_sources_contain_no_data_theme_attribute_literal() -> None:
         if needle in path.read_text(encoding="utf-8", errors="ignore"):
             offenders.append(str(path.relative_to(ui_dir)))
     assert offenders == [], f"ui sources must not contain the theme attribute literal: {offenders}"
+
+
+def test_primitives_math_rule_preserves_native_mathml_display() -> None:
+    css = _css_text("primitives.css")
+    assert ".webcompy-math:not(math)" in css
+    assert not re.search(r"(?<!:not\(math\))\.webcompy-math\s*\{[^}]*display\s*:", css)
+    assert not re.search(r'(?<!:not\(math\))\.webcompy-math\[data-display="block"\]\s*\{[^}]*display\s*:', css)

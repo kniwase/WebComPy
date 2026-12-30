@@ -2195,4 +2195,387 @@
       transition: none;
     }
   }
+
+  .webcompy-figure {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-fg);
+  }
+
+  .webcompy-figure-img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-elevated);
+    box-shadow: var(--shadow-sm);
+    transition: opacity 150ms ease;
+  }
+
+  .webcompy-figure-caption {
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-fg-muted);
+    text-align: center;
+  }
+
+  .webcompy-figure-overlay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border-radius: var(--radius-md);
+    opacity: 0.95;
+    transition: opacity 150ms ease;
+  }
+
+  .webcompy-figure-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .webcompy-figure-actions > * {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-md);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-figure-actions > *:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-figure-actions > *:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-figure-modal {
+    max-width: 48rem;
+    padding: var(--space-4);
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .webcompy-math:not(math) {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    color: var(--color-fg);
+    transition: opacity 120ms ease;
+  }
+
+  .webcompy-math:not(math)[data-display="block"] {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    text-align: center;
+    overflow-x: auto;
+  }
+
+  .webcompy-math-fallback {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    color: var(--color-fg);
+    overflow-wrap: anywhere;
+  }
+
+  .webcompy-markdown {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    color: var(--color-fg);
+    overflow-x: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .webcompy-json-viewer {
+    padding: var(--space-4);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-fg);
+    background-color: var(--color-bg-code);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow-x: auto;
+  }
+
+  .webcompy-json-viewer-node {
+    padding-top: var(--space-1);
+    padding-right: 0;
+    padding-bottom: var(--space-1);
+    padding-left: var(--space-2);
+    color: var(--color-fg);
+  }
+
+  .webcompy-json-viewer-node .webcompy-json-viewer-node {
+    margin-left: var(--space-4);
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--color-border-muted);
+  }
+
+  .webcompy-json-viewer-key {
+    font-weight: 600;
+    color: var(--color-fg);
+  }
+
+  .webcompy-json-viewer-value {
+    color: var(--color-fg-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .webcompy-json-viewer-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--space-5);
+    height: var(--space-5);
+    margin-right: var(--space-1);
+    padding: 0 var(--space-1);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-json-viewer-toggle:hover {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-json-viewer-toggle:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-json-viewer-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-md);
+    margin-top: var(--space-3);
+    padding: 0 var(--space-3);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-json-viewer-copy:hover:not(:disabled) {
+    background-color: var(--color-bg-hover);
+    border-color: var(--color-accent);
+  }
+
+  .webcompy-json-viewer-copy:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .webcompy-json-viewer-copy[data-copy-state="copied"] {
+    color: var(--color-success-fg);
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-json-viewer[data-copy-state="copied"] .webcompy-json-viewer-copy {
+    color: var(--color-success-fg);
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-json-viewer-copy[data-copy-state="error"] {
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-json-viewer[data-copy-state="error"] .webcompy-json-viewer-copy {
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-status-box {
+    color: var(--color-fg);
+    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+
+  .webcompy-status-box[data-state="running"] {
+    border-left: 4px solid var(--color-accent);
+  }
+
+  .webcompy-status-box[data-state="complete"] {
+    border-left: 4px solid var(--color-success);
+  }
+
+  .webcompy-status-box[data-state="error"] {
+    border-left: 4px solid var(--color-danger);
+  }
+
+  .webcompy-status-box-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+    color: var(--color-fg);
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-status-box-header:hover {
+    background-color: var(--color-bg-hover);
+  }
+
+  .webcompy-status-box-header:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .webcompy-status-box-indicator {
+    flex: 0 0 auto;
+    width: var(--space-3);
+    height: var(--space-3);
+    background-color: var(--color-accent);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .webcompy-status-box-indicator[data-state="running"] {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    animation: webcompy-status-box-pulse 1.2s ease-in-out infinite;
+  }
+
+  .webcompy-status-box[data-state="running"] .webcompy-status-box-indicator {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    animation: webcompy-status-box-pulse 1.2s ease-in-out infinite;
+  }
+
+  .webcompy-status-box-indicator[data-state="complete"] {
+    background-color: var(--color-success);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-status-box[data-state="complete"] .webcompy-status-box-indicator {
+    background-color: var(--color-success);
+    border-color: var(--color-success-border);
+  }
+
+  .webcompy-status-box-indicator[data-state="error"] {
+    background-color: var(--color-danger);
+    border-color: var(--color-danger-border);
+  }
+
+  .webcompy-status-box[data-state="error"] .webcompy-status-box-indicator {
+    background-color: var(--color-danger);
+    border-color: var(--color-danger-border);
+  }
+
+  @keyframes webcompy-status-box-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  .webcompy-status-box-label {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-fg);
+  }
+
+  .webcompy-status-box-content {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    color: var(--color-fg);
+    background-color: var(--color-bg);
+    border-top: 1px solid var(--color-border-muted);
+    transition: opacity 150ms ease;
+  }
+
+  .webcompy-status-box-content ul {
+    margin: 0;
+    padding-left: var(--space-5);
+  }
+
+  .webcompy-status-box-step {
+    padding: var(--space-1) 0;
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-fg-muted);
+  }
+
+  .webcompy-status-box[data-state="error"] .webcompy-status-box-step {
+    color: var(--color-fg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .webcompy-figure-img,
+    .webcompy-figure-overlay,
+    .webcompy-figure-actions > *,
+    .webcompy-math:not(math),
+    .webcompy-json-viewer-toggle,
+    .webcompy-json-viewer-copy,
+    .webcompy-status-box-header,
+    .webcompy-status-box-indicator,
+    .webcompy-status-box-indicator[data-state="running"],
+    .webcompy-status-box[data-state="running"] .webcompy-status-box-indicator,
+    .webcompy-status-box-content {
+      transition: none;
+      animation: none;
+    }
+  }
 }

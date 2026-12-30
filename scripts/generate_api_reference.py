@@ -168,6 +168,7 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         clusters=(
             ApiClusterRule("Themed Components", ("webcompy.ui.components",)),
             ApiClusterRule("Headless Primitives", ("webcompy.ui.headless",)),
+            ApiClusterRule("Math Rendering", ("webcompy.ui.math",)),
             ApiClusterRule(
                 "Theme, Tokens, Composables & Styles",
                 ("webcompy.ui.theme", "webcompy.ui.tokens", "webcompy.ui.composables", "webcompy.ui._styles"),

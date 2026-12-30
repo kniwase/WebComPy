@@ -11,7 +11,7 @@ import importlib as _importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from webcompy.ui import code_block, components, headless, theme, tokens
+    from webcompy.ui import code_block, components, headless, math, theme, tokens
     from webcompy.ui.components import (
         Accordion,
         Alert,
@@ -45,6 +45,8 @@ if TYPE_CHECKING:
         Dropdown,
         EmptyState,
         EmptyStateProps,
+        Figure,
+        FigureProps,
         FileDropzone,
         FileDropzoneProps,
         FileInput,
@@ -54,9 +56,15 @@ if TYPE_CHECKING:
         Heading,
         IconButton,
         Input,
+        JsonViewer,
+        JsonViewerProps,
         Kbd,
         KeyValue,
         KeyValueProps,
+        Markdown,
+        MarkdownProps,
+        Math,
+        MathProps,
         Modal,
         NumberInput,
         NumberInputProps,
@@ -85,6 +93,8 @@ if TYPE_CHECKING:
         Stack,
         Stat,
         StatProps,
+        StatusBox,
+        StatusBoxProps,
         Switch,
         Tabs,
         Text,
@@ -94,8 +104,9 @@ if TYPE_CHECKING:
         Tooltip,
         TooltipProps,
     )
+    from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
-_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "theme", "tokens"})
+_SUBMODULES: frozenset[str] = frozenset({"code_block", "components", "headless", "math", "theme", "tokens"})
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": (".components", "Accordion"),
@@ -130,6 +141,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Dropdown": (".components", "Dropdown"),
     "EmptyState": (".components", "EmptyState"),
     "EmptyStateProps": (".components", "EmptyStateProps"),
+    "Figure": (".components", "Figure"),
+    "FigureProps": (".components", "FigureProps"),
     "FileDropzone": (".components", "FileDropzone"),
     "FileDropzoneProps": (".components", "FileDropzoneProps"),
     "FileInput": (".components", "FileInput"),
@@ -139,9 +152,17 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Heading": (".components", "Heading"),
     "IconButton": (".components", "IconButton"),
     "Input": (".components", "Input"),
+    "JsonViewer": (".components", "JsonViewer"),
+    "JsonViewerProps": (".components", "JsonViewerProps"),
     "Kbd": (".components", "Kbd"),
     "KeyValue": (".components", "KeyValue"),
     "KeyValueProps": (".components", "KeyValueProps"),
+    "Markdown": (".components", "Markdown"),
+    "MarkdownProps": (".components", "MarkdownProps"),
+    "MATH_RENDERER_KEY": (".math", "MATH_RENDERER_KEY"),
+    "Math": (".components", "Math"),
+    "MathProps": (".components", "MathProps"),
+    "MathRenderer": (".math", "MathRenderer"),
     "Modal": (".components", "Modal"),
     "NumberInput": (".components", "NumberInput"),
     "NumberInputProps": (".components", "NumberInputProps"),
@@ -170,6 +191,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Stack": (".components", "Stack"),
     "Stat": (".components", "Stat"),
     "StatProps": (".components", "StatProps"),
+    "StatusBox": (".components", "StatusBox"),
+    "StatusBoxProps": (".components", "StatusBoxProps"),
     "Switch": (".components", "Switch"),
     "Tabs": (".components", "Tabs"),
     "Text": (".components", "Text"),
@@ -201,6 +224,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "MATH_RENDERER_KEY",
     "Accordion",
     "Alert",
     "AppShell",
@@ -233,6 +257,8 @@ __all__ = [
     "Dropdown",
     "EmptyState",
     "EmptyStateProps",
+    "Figure",
+    "FigureProps",
     "FileDropzone",
     "FileDropzoneProps",
     "FileInput",
@@ -242,9 +268,16 @@ __all__ = [
     "Heading",
     "IconButton",
     "Input",
+    "JsonViewer",
+    "JsonViewerProps",
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "Markdown",
+    "MarkdownProps",
+    "Math",
+    "MathProps",
+    "MathRenderer",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -273,6 +306,8 @@ __all__ = [
     "Stack",
     "Stat",
     "StatProps",
+    "StatusBox",
+    "StatusBoxProps",
     "Switch",
     "Tabs",
     "Text",
@@ -284,6 +319,7 @@ __all__ = [
     "code_block",
     "components",
     "headless",
+    "math",
     "theme",
     "tokens",
 ]

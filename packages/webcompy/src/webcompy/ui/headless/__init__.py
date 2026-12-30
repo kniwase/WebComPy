@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._drawer import Drawer
     from webcompy.ui.headless._dropdown import Dropdown
     from webcompy.ui.headless._empty_state import EmptyState, EmptyStateProps
+    from webcompy.ui.headless._figure import Figure, FigureProps
     from webcompy.ui.headless._file_dropzone import FileDropzone, FileDropzoneProps
     from webcompy.ui.headless._file_input import FileInput, FileInputProps
     from webcompy.ui.headless._form_field import FormField
@@ -36,8 +37,11 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._heading import Heading
     from webcompy.ui.headless._icon_button import IconButton
     from webcompy.ui.headless._input import Input
+    from webcompy.ui.headless._json_viewer import JsonViewer, JsonViewerProps
     from webcompy.ui.headless._kbd import Kbd
     from webcompy.ui.headless._key_value import KeyValue, KeyValueProps
+    from webcompy.ui.headless._markdown import Markdown, MarkdownProps
+    from webcompy.ui.headless._math import Math, MathProps
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
     from webcompy.ui.headless._pagination import Pagination, PaginationProps
@@ -55,6 +59,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._split_pane import SplitPane, SplitPaneProps
     from webcompy.ui.headless._stack import Stack
     from webcompy.ui.headless._stat import Stat, StatProps
+    from webcompy.ui.headless._status_box import StatusBox, StatusBoxProps
     from webcompy.ui.headless._switch import Switch
     from webcompy.ui.headless._tabs import Tabs
     from webcompy.ui.headless._text import Text
@@ -62,6 +67,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._theme_switch import ThemeSwitch
     from webcompy.ui.headless._toast import ToastHost
     from webcompy.ui.headless._tooltip import Tooltip, TooltipProps
+    from webcompy.ui.math import MATH_RENDERER_KEY, MathRenderer
 
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Accordion": ("._accordion", "Accordion"),
@@ -96,6 +102,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Dropdown": ("._dropdown", "Dropdown"),
     "EmptyState": ("._empty_state", "EmptyState"),
     "EmptyStateProps": ("._empty_state", "EmptyStateProps"),
+    "Figure": ("._figure", "Figure"),
+    "FigureProps": ("._figure", "FigureProps"),
     "FileDropzone": ("._file_dropzone", "FileDropzone"),
     "FileDropzoneProps": ("._file_dropzone", "FileDropzoneProps"),
     "FileInput": ("._file_input", "FileInput"),
@@ -105,9 +113,17 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Heading": ("._heading", "Heading"),
     "IconButton": ("._icon_button", "IconButton"),
     "Input": ("._input", "Input"),
+    "JsonViewer": ("._json_viewer", "JsonViewer"),
+    "JsonViewerProps": ("._json_viewer", "JsonViewerProps"),
     "Kbd": ("._kbd", "Kbd"),
     "KeyValue": ("._key_value", "KeyValue"),
     "KeyValueProps": ("._key_value", "KeyValueProps"),
+    "Markdown": ("._markdown", "Markdown"),
+    "MarkdownProps": ("._markdown", "MarkdownProps"),
+    "MATH_RENDERER_KEY": ("..math", "MATH_RENDERER_KEY"),
+    "Math": ("._math", "Math"),
+    "MathProps": ("._math", "MathProps"),
+    "MathRenderer": ("..math", "MathRenderer"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -136,6 +152,8 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "Stack": ("._stack", "Stack"),
     "Stat": ("._stat", "Stat"),
     "StatProps": ("._stat", "StatProps"),
+    "StatusBox": ("._status_box", "StatusBox"),
+    "StatusBoxProps": ("._status_box", "StatusBoxProps"),
     "Switch": ("._switch", "Switch"),
     "Tabs": ("._tabs", "Tabs"),
     "Text": ("._text", "Text"),
@@ -163,6 +181,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "MATH_RENDERER_KEY",
     "Accordion",
     "Alert",
     "AppShell",
@@ -195,6 +214,8 @@ __all__ = [
     "Dropdown",
     "EmptyState",
     "EmptyStateProps",
+    "Figure",
+    "FigureProps",
     "FileDropzone",
     "FileDropzoneProps",
     "FileInput",
@@ -204,9 +225,16 @@ __all__ = [
     "Heading",
     "IconButton",
     "Input",
+    "JsonViewer",
+    "JsonViewerProps",
     "Kbd",
     "KeyValue",
     "KeyValueProps",
+    "Markdown",
+    "MarkdownProps",
+    "Math",
+    "MathProps",
+    "MathRenderer",
     "Modal",
     "NumberInput",
     "NumberInputProps",
@@ -235,6 +263,8 @@ __all__ = [
     "Stack",
     "Stat",
     "StatProps",
+    "StatusBox",
+    "StatusBoxProps",
     "Switch",
     "Tabs",
     "Text",
