@@ -7,8 +7,9 @@ import contextlib
 import re
 from collections.abc import Coroutine
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, TypedDict
+from typing import Any, TypedDict, assert_type, cast
 
 import pytest
 
@@ -22,7 +23,7 @@ from webcompy.forms import Field, use_field
 from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.reactive_view import reactive_view
 from webcompy.router import Router, RouterView, SubRouter
-from webcompy.signal import Computed, Signal
+from webcompy.signal import Computed, ReadonlySignal, Signal
 from webcompy_testing import (
     FakeAsyncSchedulerPort,
     FakeHistoryPort,
@@ -547,10 +548,18 @@ def test_flow_each_keyed_unkeyed_zero_child_and_duplicate_key() -> None:
     def EachDupHost(ui: FlowUI) -> None:
         ui.each(dup_items, render_item, key=lambda item: item)
 
-    with TestRenderer.render(EachDupHost) as result:
+    with _acc_captured_render(EachDupHost) as (result, errors):
         assert result.find_by_text("flow004-item-a") is not None
-        with pytest.raises(WebComPyException):
+        errors.clear()
+        try:
             dup_items.value = ["a", "a"]
+        finally:
+            dup_errors = [err for err in errors if isinstance(err, WebComPyException)]
+        assert len(dup_errors) == 1
+        assert "Duplicate key" in str(dup_errors[0])
+        assert "'a'" in str(dup_errors[0])
+        assert result.find_by_text("flow004-item-a") is not None
+        assert result.find_by_text("flow004-item-b") is not None
 
 
 @pytest.mark.spec("TEST-FLOW-006")
@@ -906,10 +915,32 @@ class _AccSpyScheduler(FakeAsyncSchedulerPort):
     def __init__(self) -> None:
         super().__init__()
         self.scheduled_render: list[bool] = []
+        self._captured_coroutines: list[Coroutine[Any, Any, Any]] = []
 
     def schedule(self, coro: Coroutine[Any, Any, Any], *, render: bool = False) -> asyncio.Task[Any]:
         self.scheduled_render.append(render)
-        return super().schedule(coro, render=render)
+        self._captured_coroutines.append(coro)
+        task = super().schedule(coro, render=render)
+        original_cancel = task.cancel
+
+        def _cancel_and_close(*_args: Any, **_kwargs: Any) -> Any:
+            result = original_cancel()
+            with contextlib.suppress(Exception):
+                coro.close()
+            return result
+
+        cast("Any", task).cancel = _cancel_and_close
+        return task
+
+    def close_unawaited(self) -> None:
+        for coro in list(self._captured_coroutines):
+            with contextlib.suppress(Exception):
+                coro.close()
+        for pending in list(self._coroutines):
+            with contextlib.suppress(Exception):
+                pending.close()
+        self._coroutines.clear()
+        self._render_coroutines.clear()
 
 
 _acc_capture_counter = [0]
@@ -1164,6 +1195,7 @@ def test_flow_write_dispatch_and_write_stream_lifecycle(monkeypatch: pytest.Monk
         run_sync(live_spy.drain())
         assert live_cap["ret"].value == "x2"
         assert "x2" in result.to_html()
+    live_spy.close_unawaited()
 
     monkeypatch.undo()
     nonlive_spy = _AccSpyScheduler()
@@ -1181,6 +1213,7 @@ def test_flow_write_dispatch_and_write_stream_lifecycle(monkeypatch: pytest.Monk
         assert nonlive_spy.scheduled_render == []
         assert nonlive_cap["ret"].value == ""
         assert "never-rendered" not in result.to_html()
+    nonlive_spy.close_unawaited()
 
     _acc_enable_live_client(monkeypatch)
 
@@ -1214,6 +1247,7 @@ def test_flow_write_dispatch_and_write_stream_lifecycle(monkeypatch: pytest.Monk
         run_sync(error_spy.drain())
         assert async_cap["ret"].value == "a"
         assert len([e for e in errors if isinstance(e, RuntimeError)]) == 1
+    error_spy.close_unawaited()
 
     async def cancelled_stream() -> Any:
         yield "a"
@@ -1228,9 +1262,12 @@ def test_flow_write_dispatch_and_write_stream_lifecycle(monkeypatch: pytest.Monk
         cancel_cap["ret"] = ui.write_stream(cancelled_stream())
 
     with _acc_captured_render(CancelledHost) as (_result, errors):
-        run_sync(cancel_spy.drain())
-        assert cancel_cap["ret"].value == "a"
-        assert errors == []
+        try:
+            run_sync(cancel_spy.drain())
+            assert cancel_cap["ret"].value == "a"
+            assert errors == []
+        finally:
+            cancel_spy.close_unawaited()
 
 
 @pytest.mark.spec("TEST-FLOW-010")
@@ -1320,3 +1357,56 @@ def test_flow_data_editor_outside_form_returns_and_query_result_sync() -> None:
         invalid_qr.data.value = "bad"
         assert invalid_cap["ret"].value == []
         assert len([e for e in errors if isinstance(e, TypeError)]) == 1
+
+
+@pytest.mark.spec("TEST-FLOW-009")
+def test_flow_public_api_strict_typing_contract_and_zero_ignores() -> None:
+    router = _make_router()
+    captured: dict[str, Any] = {}
+    rows: list[dict[str, Any]] = [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Grace"}]
+    float_sig: Signal[float] = Signal(0.5)
+    int_sig: Signal[int] = Signal(2)
+
+    @router.page("/typed009")
+    @define_flow_component("flow009-typed-host")
+    def TypedPage009(ui: FlowUI) -> None:
+        float_slider = ui.slider(value=float_sig, min=0, max=10)
+        assert_type(float_slider, Signal[float])
+        captured["float_slider"] = float_slider
+        int_slider = ui.slider(value=int_sig, min=0, max=10)
+        assert_type(int_slider, Signal[int])
+        captured["int_slider"] = int_slider
+        captured["unselected"] = ui.data_table(rows)
+        single_selection = ui.data_table(rows, selection="single", row_key="id")
+        assert_type(single_selection, Signal[Any | None])
+        captured["single"] = single_selection
+        multi_selection = ui.data_table(rows, selection="multi")
+        assert_type(multi_selection, Signal[list[Any]])
+        captured["multi"] = multi_selection
+        stream_signal = ui.write_stream(iter(["flow", "009"]))
+        assert_type(stream_signal, ReadonlySignal[str])
+        captured["stream"] = stream_signal
+
+    assert_type(TypedPage009, ComponentGenerator[Any])
+    assert isinstance(TypedPage009, ComponentGenerator)
+
+    with TestRenderer.render(TypedPage009):
+        assert captured["float_slider"] is float_sig
+        assert captured["int_slider"] is int_sig
+        assert captured["unselected"] is None
+        assert captured["single"].value is None
+        assert captured["multi"].value == []
+        assert captured["stream"].value == "flow009"
+
+    repo_root = Path(__file__).resolve().parents[3]
+    ignore_pattern = re.compile(r"#\s*(?:type|ty|pyright):\s*ignore\b")
+    flow_dir = repo_root / "packages" / "webcompy" / "src" / "webcompy" / "flow"
+    flow_sources = sorted(flow_dir.rglob("*.py"))
+    assert flow_sources
+    for source_path in flow_sources:
+        assert ignore_pattern.search(source_path.read_text(encoding="utf-8")) is None
+    for source_path in (
+        repo_root / "tests" / "unit" / "test_flow_typing.py",
+        repo_root / "tests" / "acceptance" / "flow" / "test_flow_ui.py",
+    ):
+        assert ignore_pattern.search(source_path.read_text(encoding="utf-8")) is None

@@ -360,10 +360,18 @@ class TestFlowEach:
         def EachDupHost(ui: FlowUI) -> None:
             ui.each(items, render_item, key=lambda item: item)
 
-        with TestRenderer.render(EachDupHost) as result:
+        with _flow_captured_render(EachDupHost) as (result, errors):
             assert result.find_by_text("dup-a") is not None
-            with pytest.raises(WebComPyException):
+            errors.clear()
+            try:
                 items.value = ["a", "a"]
+            finally:
+                dup_errors = [err for err in errors if isinstance(err, WebComPyException)]
+            assert len(dup_errors) == 1
+            assert "Duplicate key" in str(dup_errors[0])
+            assert "'a'" in str(dup_errors[0])
+            assert result.find_by_text("dup-a") is not None
+            assert result.find_by_text("dup-b") is not None
 
     def test_each_static_sequence_and_tuple_signal(self) -> None:
         def render_item(branch_ui: FlowUI, item: str) -> None:
@@ -1033,7 +1041,29 @@ class _SpyScheduler(FakeAsyncSchedulerPort):
 
     def schedule(self, coro: Coroutine[Any, Any, Any], *, render: bool = False) -> asyncio.Task[Any]:
         self.scheduled_render.append(render)
-        return super().schedule(coro, render=render)
+        task = super().schedule(coro, render=render)
+        original_cancel = task.cancel
+
+        def _cancel_and_close(*_args: Any, **_kwargs: Any) -> Any:
+            result = original_cancel()
+            with contextlib.suppress(Exception):
+                coro.close()
+            return result
+
+        cast("Any", task).cancel = _cancel_and_close
+        return task
+
+    def close_unawaited(self) -> None:
+        for task in list(self._tasks):
+            coro = getattr(task, "_coro", None)
+            if coro is not None:
+                with contextlib.suppress(Exception):
+                    coro.close()
+        for pending in list(self._coroutines):
+            with contextlib.suppress(Exception):
+                pending.close()
+        self._coroutines.clear()
+        self._render_coroutines.clear()
 
 
 def _enable_flow_live_client(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1880,6 +1910,7 @@ class TestFlowWriteStream:
                 assert "1x2.5" in result.to_html()
                 assert "webcompy-markdown" in result.to_html()
                 assert spy.scheduled_render == []
+            spy.close_unawaited()
 
     def test_async_live_scheduled_render_false_and_nonlive_empty_unscheduled(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1908,6 +1939,7 @@ class TestFlowWriteStream:
             assert started == [1]
             assert live_cap["ret"].value == "a1b"
             assert "a1b" in result.to_html()
+        live_spy.close_unawaited()
 
         monkeypatch.undo()
         nonlive_started: list[int] = []
@@ -1929,6 +1961,7 @@ class TestFlowWriteStream:
             assert nonlive_cap["ret"].value == ""
             assert nonlive_started == []
             assert "never" not in result.to_html()
+        nonlive_spy.close_unawaited()
 
     def test_sync_and_async_midstream_errors_retain_chunks_and_report(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def sync_stream() -> Any:
@@ -1963,6 +1996,7 @@ class TestFlowWriteStream:
             run_sync(spy.drain())
             assert async_cap["ret"].value == "a"
             assert len([e for e in errors if isinstance(e, RuntimeError)]) == 1
+        spy.close_unawaited()
 
     def test_async_cancelled_error_exits_cleanly_and_unmount_cancels(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def cancelled_stream() -> Any:
@@ -1982,6 +2016,7 @@ class TestFlowWriteStream:
             run_sync(spy.drain())
             assert cap["ret"].value == "a"
             assert errors == []
+        spy.close_unawaited()
 
         cond: Signal[bool] = Signal(True)
         unmount_spy = _SpyScheduler()
@@ -1999,8 +2034,11 @@ class TestFlowWriteStream:
             ui.when(cond, branch)
 
         with _flow_captured_render(UnmountHost) as (_result, errors):
-            assert unmount_spy.scheduled_render == [False]
-            cond.value = False
-            run_sync(unmount_spy.drain())
-            assert unmount_cap["ret"].value == ""
-            assert errors == []
+            try:
+                assert unmount_spy.scheduled_render == [False]
+                cond.value = False
+                run_sync(unmount_spy.drain())
+                assert unmount_cap["ret"].value == ""
+                assert errors == []
+            finally:
+                unmount_spy.close_unawaited()

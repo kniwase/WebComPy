@@ -704,15 +704,19 @@ def make_worker_webcompy_zip(
 ) -> pathlib.Path:
     """Build a deterministic content-hashed ``webcompy`` ``.zip`` archive for workers.
 
-    When ``include_ui`` is ``False``, excludes ``webcompy/ui/`` and emits
-    ``webcompy_worker-0+sha.<hash8>.zip`` so non-UI workers avoid downloading
-    unused UI modules while retaining ``webcompy/data/`` and core runtime code.
+    When ``include_ui`` is ``False``, excludes ``webcompy/ui/`` and
+    ``webcompy/flow/`` and emits ``webcompy_worker-0+sha.<hash8>.zip`` so
+    non-UI and non-flow workers avoid downloading unused UI and flow modules
+    while retaining ``webcompy/data/`` and core runtime code. When
+    ``include_ui`` is ``True``, delegates to ``make_browser_webcompy_zip()``
+    retaining both ``webcompy/ui/`` and ``webcompy/flow/``.
 
     Args:
         webcompy_package_dir: Root directory of the ``webcompy`` package.
         dest: Output directory where the zip archive will be written.
         include_ui: When ``True``, delegates to ``make_browser_webcompy_zip()``
-            to keep ``webcompy/ui/`` entries. Defaults to ``False``.
+            to keep ``webcompy/ui/`` and ``webcompy/flow/`` entries. Defaults
+            to ``False``.
         version: Optional caller version parameter kept for compatibility.
 
     Returns:
@@ -723,7 +727,7 @@ def make_worker_webcompy_zip(
     _ = version
     if include_ui:
         return make_browser_webcompy_zip(webcompy_package_dir, dest, version)
-    exclude_rel_prefixes = ("ui",)
+    exclude_rel_prefixes = ("ui", "flow")
     packages = _discover_packages(webcompy_package_dir, exclude_rel_prefixes=exclude_rel_prefixes)
     files = _collect_package_files(
         webcompy_package_dir,
@@ -812,8 +816,8 @@ def make_worker_deps_zip(
         allow_secret_like_files: Optional pinpoint opt-out patterns permitting
             non-secret files matching default secret patterns.
         exclude_webcompy_ui: When ``True`` and ``"webcompy"`` is present in
-            ``bundled_deps``, exclude ``webcompy/ui/`` entries from the
-            collected ``webcompy`` package.
+            ``bundled_deps``, exclude ``webcompy/ui/`` and ``webcompy/flow/``
+            entries from the collected ``webcompy`` package.
 
     Returns:
         Path to the created ``worker_{slug}_deps-0+sha.<hash8>.zip`` file, or
@@ -826,7 +830,7 @@ def make_worker_deps_zip(
     payload_entries, _ = _collect_multi_package_payload(
         bundled_deps,
         exclude_target_name="webcompy" if (exclude_webcompy_ui and has_webcompy) else None,
-        exclude_rel_prefixes=("ui",) if (exclude_webcompy_ui and has_webcompy) else None,
+        exclude_rel_prefixes=("ui", "flow") if (exclude_webcompy_ui and has_webcompy) else None,
         allow_secret_like_files=allow_secret_like_files,
     )
     if not payload_entries:

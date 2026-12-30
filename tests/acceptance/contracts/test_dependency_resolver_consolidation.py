@@ -158,3 +158,49 @@ def test_worker_archives_prune_ui_only_when_unreferenced(tmp_path: Path) -> None
     assert data_files[f"/_webcompy-app-package/{full_name}"] is None
     assert data_files[f"/_webcompy-app-package/{pruned_name}"] == "./_wc_fw"
     assert "config" not in wc_manifest["workers"]["entries"]["ui_worker"]
+
+
+@pytest.mark.spec("TEST-DEPRES-013")
+def test_worker_archives_prune_ui_and_flow_only_when_unreferenced(tmp_path: Path) -> None:
+    _pkg_dir, app, cfg = _create_app_project(
+        tmp_path,
+        pkg_name="prune_flow_app",
+        workers=[
+            WebWorker("data_worker", entrypoint="prune_flow_app.data_worker:worker"),
+            WebWorker("direct_flow_worker", entrypoint="prune_flow_app.direct_flow_worker:worker"),
+            WebWorker("transitive_flow_worker", entrypoint="prune_flow_app.transitive_flow_worker:worker"),
+        ],
+        sources={
+            "data_helper.py": "import webcompy\nfrom webcompy.data import QueryContract\n",
+            "data_worker.py": "from .data_helper import QueryContract\nworker = object()\n",
+            "flow_helper.py": "from webcompy.flow import define_flow_component\n",
+            "direct_flow_worker.py": "import webcompy.flow\nworker = object()\n",
+            "transitive_flow_worker.py": "from .flow_helper import define_flow_component\nworker = object()\n",
+        },
+    )
+
+    prebuilt_dir = tmp_path / "prebuilt"
+    prebuild_app(app, cfg, output_dir=prebuilt_dir, embed_resources=False)
+
+    manifest = load_prebuild_manifest(prebuilt_dir)
+    assert "data_worker" in manifest.worker_fw_archives
+    assert "direct_flow_worker" not in manifest.worker_fw_archives
+    assert "transitive_flow_worker" not in manifest.worker_fw_archives
+
+    pruned_name = manifest.worker_fw_archives["data_worker"]
+    assert pruned_name.startswith("webcompy_worker-")
+    full_name = manifest.fw_wheel_filename
+    assert full_name.startswith("webcompy-")
+
+    pruned_path = prebuilt_dir / "public" / "_webcompy-app-package" / pruned_name
+    full_path = prebuilt_dir / "public" / "_webcompy-app-package" / full_name
+    with zipfile.ZipFile(pruned_path) as zf:
+        pruned_names = set(zf.namelist())
+        assert any(n.startswith("webcompy/data/") for n in pruned_names)
+        assert not any(n.startswith("webcompy/ui/") for n in pruned_names)
+        assert not any(n.startswith("webcompy/flow/") for n in pruned_names)
+    with zipfile.ZipFile(full_path) as zf:
+        full_names = set(zf.namelist())
+        assert any(n.startswith("webcompy/data/") for n in full_names)
+        assert any(n.startswith("webcompy/ui/") for n in full_names)
+        assert any(n.startswith("webcompy/flow/") for n in full_names)

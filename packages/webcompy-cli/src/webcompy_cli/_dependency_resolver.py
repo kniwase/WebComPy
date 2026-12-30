@@ -215,16 +215,16 @@ def _resolve_module_candidates(
     return found
 
 
-def worker_imports_webcompy_ui(
+def worker_imports_webcompy_ui_or_flow(
     entry_source: pathlib.Path,
     search_roots: tuple[pathlib.Path, ...] | list[pathlib.Path] = (),
 ) -> bool:
-    """Return whether a worker script or its reachable local modules import ``webcompy.ui``.
+    """Return whether a worker script or its reachable local modules import ``webcompy.ui`` or ``webcompy.flow``.
 
     Performs static AST analysis ignoring ``if TYPE_CHECKING:`` and
     ``if False:`` guarded branches (while still inspecting ``else`` branches).
     If ``entry_source`` is missing, unreadable, or has a syntax error, returns
-    ``True`` conservatively so UI modules are preserved.
+    ``True`` conservatively so UI and flow modules are preserved.
 
     Args:
         entry_source: Path to the worker entrypoint Python source file.
@@ -232,8 +232,9 @@ def worker_imports_webcompy_ui(
             module imports.
 
     Returns:
-        ``True`` if ``webcompy.ui`` is imported directly or transitively (or
-        cannot be statically ruled out), otherwise ``False``.
+        ``True`` if ``webcompy.ui`` or ``webcompy.flow`` is imported directly
+        or transitively (or cannot be statically ruled out), otherwise
+        ``False``.
 
     """
     try:
@@ -269,7 +270,12 @@ def worker_imports_webcompy_ui(
                 continue
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name == "webcompy.ui" or alias.name.startswith("webcompy.ui."):
+                    if (
+                        alias.name == "webcompy.ui"
+                        or alias.name.startswith("webcompy.ui.")
+                        or alias.name == "webcompy.flow"
+                        or alias.name.startswith("webcompy.flow.")
+                    ):
                         return True
                     if roots:
                         parts = alias.name.split(".")
@@ -279,9 +285,14 @@ def worker_imports_webcompy_ui(
             if isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
                 if node.level == 0:
-                    if mod == "webcompy.ui" or mod.startswith("webcompy.ui."):
+                    if (
+                        mod == "webcompy.ui"
+                        or mod.startswith("webcompy.ui.")
+                        or mod == "webcompy.flow"
+                        or mod.startswith("webcompy.flow.")
+                    ):
                         return True
-                    if mod == "webcompy" and any(alias.name in {"ui", "*"} for alias in node.names):
+                    if mod == "webcompy" and any(alias.name in {"ui", "flow", "*"} for alias in node.names):
                         return True
                     if roots and mod:
                         parts = mod.split(".")
@@ -304,6 +315,30 @@ def worker_imports_webcompy_ui(
             pending_nodes.extend(ast.iter_child_nodes(node))
 
     return False
+
+
+def worker_imports_webcompy_ui(
+    entry_source: pathlib.Path,
+    search_roots: tuple[pathlib.Path, ...] | list[pathlib.Path] = (),
+) -> bool:
+    """Return whether a worker script or its reachable local modules import ``webcompy.ui``.
+
+    This is a backward-compatible alias that delegates to
+    ``worker_imports_webcompy_ui_or_flow`` and therefore also returns
+    ``True`` for ``webcompy.flow``-only workers.
+
+    Args:
+        entry_source: Path to the worker entrypoint Python source file.
+        search_roots: Root directories searched when resolving reachable local
+            module imports.
+
+    Returns:
+        ``True`` if ``webcompy.ui`` or ``webcompy.flow`` is imported directly
+        or transitively (or cannot be statically ruled out), otherwise
+        ``False``.
+
+    """
+    return worker_imports_webcompy_ui_or_flow(entry_source, search_roots=search_roots)
 
 
 def classify_dependencies(

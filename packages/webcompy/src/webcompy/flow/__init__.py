@@ -14,9 +14,9 @@ import inspect
 import math
 import sys
 from collections.abc import AsyncIterable, Callable, Coroutine, Iterable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar, cast, overload
 
 from webcompy.components import (
     ComponentContext,
@@ -179,61 +179,6 @@ def _raise_on_duplicate_keys(sequence: Any, key_fn: Callable[[Any], str | int]) 
         if derived in seen:
             raise WebComPyException(f"Duplicate key: {derived!r}")
         seen.add(derived)
-
-
-def _incoming_candidate() -> tuple[bool, Any]:
-    """Read the incoming value from the setter frame invoking a callback.
-
-    ``on_before_updating`` callbacks receive the previous value and run
-    before the new value is stored, so the incoming sequence is read
-    from the ``set_value`` or reactive-list mutation frame currently
-    on the call stack.
-
-    Returns:
-        A pair of whether a candidate was found and the candidate
-        sequence to validate.
-
-    """
-    current_frame = inspect.currentframe()
-    current = current_frame.f_back if current_frame is not None else None
-    try:
-        while current is not None:
-            frame_name = current.f_code.co_name
-            frame_locals = current.f_locals
-            if frame_name == "set_value" and "new_value" in frame_locals:
-                return True, frame_locals["new_value"]
-            if frame_name == "method" and "args" in frame_locals and "instance" in frame_locals:
-                args = frame_locals["args"]
-                instance = frame_locals["instance"]
-                method_name = getattr(frame_locals.get("reactive_obj_method"), "__name__", "")
-                if not isinstance(instance, SignalBase):
-                    return False, None
-                try:
-                    base = list(_peek_signal_value(instance))
-                except Exception:
-                    return False, None
-                if method_name == "append" and len(args) >= 2:
-                    base.append(args[1])
-                    return True, base
-                if method_name == "extend" and len(args) >= 2:
-                    base.extend(list(args[1]))
-                    return True, base
-                if method_name == "insert" and len(args) >= 3:
-                    base.insert(args[1], args[2])
-                    return True, base
-                if method_name == "__setitem__" and len(args) >= 3:
-                    try:
-                        base[args[1]] = args[2]
-                    except Exception:
-                        return False, None
-                    return True, base
-                return False, None
-            current = current.f_back
-        return False, None
-    finally:
-        current = None
-        if current_frame is not None:
-            del current_frame
 
 
 def _make_match_cond(value_signal: SignalBase[Any], key: Any) -> Callable[[], bool]:
@@ -474,14 +419,6 @@ class _ParameterFormContext:
 
         node = ParameterForm(cast("Any", props), slots={"default": _default_content})
         self._flow_ui._collect(cast("ElementAbstract", node))
-
-
-class _FlowWriteStreamProps(TypedDict, total=False):
-    """Props accepted by the internal flow write-stream component."""
-
-    stream: Iterable[Any] | AsyncIterable[Any]
-    buffer: Signal[str]
-    cls: ClassValue
 
 
 class _FlowComponentDecorator(Protocol):
@@ -818,15 +755,6 @@ class FlowUI:
         if key is not None:
             _raise_on_duplicate_keys(_peek_signal_value(sequence), key)
             node = repeat(cast("Any", sequence), cast("Any", _template), key=cast("Any", key))
-            if isinstance(items, SignalBase):
-
-                def _validate_before(_old_value: Any) -> None:
-                    found, candidate = _incoming_candidate()
-                    if found:
-                        _raise_on_duplicate_keys(candidate, key)
-
-                validator_node = items.on_before_updating(_validate_before)
-                cast("Any", node)._add_callback_node(validator_node)
         else:
             node = repeat(cast("Any", sequence), cast("Any", _template))
         self._collect(cast("ElementAbstract", node))
@@ -870,6 +798,106 @@ class FlowUI:
             disabled=disabled,
             cls=cls,
         )
+
+    @overload
+    def slider(
+        self,
+        value: Signal[float],
+        *,
+        field: Field[float] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        marks: Mapping[int | float, str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[float]: ...
+
+    @overload
+    def slider(
+        self,
+        value: Signal[int],
+        *,
+        field: Field[int] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        marks: Mapping[int | float, str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[int]: ...
+
+    @overload
+    def slider(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        marks: Mapping[int | float, str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def slider(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        marks: Mapping[int | float, str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def slider(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        marks: Mapping[int | float, str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
 
     def slider(
         self,
@@ -956,6 +984,108 @@ class FlowUI:
         self._collect(cast("ElementAbstract", Slider(cast("Any", props))))
         return cast("Signal[Any]", returned)
 
+    @overload
+    def text_input(
+        self,
+        value: Signal[str],
+        *,
+        field: Field[str] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def text_input(
+        self,
+        value: SignalBase[str],
+        *,
+        field: Field[str] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def text_input(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def text_input(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def text_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def text_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
+
     def text_input(
         self,
         value: Any = _UNSET,
@@ -1029,6 +1159,108 @@ class FlowUI:
         self._collect(cast("ElementAbstract", Input(cast("Any", props))))
         return cast("Signal[Any]", returned)
 
+    @overload
+    def input(
+        self,
+        value: Signal[str],
+        *,
+        field: Field[str] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def input(
+        self,
+        value: SignalBase[str],
+        *,
+        field: Field[str] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def input(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def input(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        input_type: str | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
+
     def input(
         self,
         value: Any = _UNSET,
@@ -1091,6 +1323,120 @@ class FlowUI:
             required=required,
             cls=cls,
         )
+
+    @overload
+    def number_input(
+        self,
+        value: Signal[float],
+        *,
+        field: Field[float] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[float]: ...
+
+    @overload
+    def number_input(
+        self,
+        value: Signal[int],
+        *,
+        field: Field[int] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[int]: ...
+
+    @overload
+    def number_input(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def number_input(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def number_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def number_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        placeholder: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
 
     def number_input(
         self,
@@ -1173,6 +1519,102 @@ class FlowUI:
         self._collect(cast("ElementAbstract", NumberInput(cast("Any", props))))
         return cast("Signal[Any]", returned)
 
+    @overload
+    def toggle(
+        self,
+        value: Signal[bool],
+        *,
+        field: Field[bool] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[bool]: ...
+
+    @overload
+    def toggle(
+        self,
+        value: SignalBase[bool],
+        *,
+        field: Field[bool] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[bool]: ...
+
+    @overload
+    def toggle(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def toggle(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def toggle(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def toggle(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
+
     def toggle(
         self,
         value: Any = _UNSET,
@@ -1241,6 +1683,102 @@ class FlowUI:
             props["cls"] = cls
         self._collect(cast("ElementAbstract", Switch(cast("Any", props))))
         return cast("Signal[Any]", returned)
+
+    @overload
+    def checkbox(
+        self,
+        value: Signal[bool],
+        *,
+        field: Field[bool] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[bool]: ...
+
+    @overload
+    def checkbox(
+        self,
+        value: SignalBase[bool],
+        *,
+        field: Field[bool] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[bool]: ...
+
+    @overload
+    def checkbox(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def checkbox(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def checkbox(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def checkbox(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        required: bool | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
 
     def checkbox(
         self,
@@ -1311,6 +1849,54 @@ class FlowUI:
         self._collect(cast("ElementAbstract", Checkbox(cast("Any", props))))
         return cast("Signal[Any]", returned)
 
+    @overload
+    def combobox(
+        self,
+        value: Signal[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        placeholder: str | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def combobox(
+        self,
+        value: SignalBase[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        placeholder: str | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def combobox(
+        self,
+        value: Any = _UNSET,
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        options: Sequence[Any] | SignalBase[Any] | None = None,
+        multiple: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        placeholder: str | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
+
     def combobox(
         self,
         value: Any = _UNSET,
@@ -1377,6 +1963,63 @@ class FlowUI:
             props["cls"] = cls
         self._collect(cast("ElementAbstract", Combobox(cast("Any", props))))
         return cast("Signal[Any]", returned)
+
+    @overload
+    def range_slider(
+        self,
+        value: Signal[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        aria_label_low: str | None = None,
+        aria_label_high: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def range_slider(
+        self,
+        value: SignalBase[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        aria_label_low: str | None = None,
+        aria_label_high: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def range_slider(
+        self,
+        value: Any = _UNSET,
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        min: int | float | str | SignalBase[Any] | None = None,
+        max: int | float | str | SignalBase[Any] | None = None,
+        step: int | float | str | SignalBase[Any] | None = None,
+        format_value: Callable[[Any], str] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        aria_label_low: str | None = None,
+        aria_label_high: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
 
     def range_slider(
         self,
@@ -1456,6 +2099,101 @@ class FlowUI:
         self._collect(cast("ElementAbstract", RangeSlider(cast("Any", props))))
         return cast("Signal[Any]", returned)
 
+    @overload
+    def code_input(
+        self,
+        value: Signal[str],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        language: str | None = None,
+        indent: str | None = None,
+        line_numbers: bool | None = None,
+        rows: int | None = None,
+        placeholder: str | None = None,
+        readonly: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def code_input(
+        self,
+        value: SignalBase[str],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        language: str | None = None,
+        indent: str | None = None,
+        line_numbers: bool | None = None,
+        rows: int | None = None,
+        placeholder: str | None = None,
+        readonly: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[str]: ...
+
+    @overload
+    def code_input(
+        self,
+        value: Signal[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        language: str | None = None,
+        indent: str | None = None,
+        line_numbers: bool | None = None,
+        rows: int | None = None,
+        placeholder: str | None = None,
+        readonly: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def code_input(
+        self,
+        value: SignalBase[T],
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        language: str | None = None,
+        indent: str | None = None,
+        line_numbers: bool | None = None,
+        rows: int | None = None,
+        placeholder: str | None = None,
+        readonly: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def code_input(
+        self,
+        value: Any = _UNSET,
+        *,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        language: str | None = None,
+        indent: str | None = None,
+        line_numbers: bool | None = None,
+        rows: int | None = None,
+        placeholder: str | None = None,
+        readonly: bool | SignalBase[bool] | None = None,
+        on_change: Callable[[Any], None] | None = None,
+        aria_label: str | None = None,
+        disabled: bool | SignalBase[bool] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
+
     def code_input(
         self,
         value: Any = _UNSET,
@@ -1533,6 +2271,91 @@ class FlowUI:
             props["cls"] = cls
         self._collect(cast("ElementAbstract", CodeInput(cast("Any", props))))
         return cast("Signal[Any]", returned)
+
+    @overload
+    def data_editor(
+        self,
+        value: Signal[list[dict[str, Any]]],
+        *,
+        field: Field[list[dict[str, Any]]] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        columns: Sequence[Any] | None = None,
+        on_change: Callable[[list[dict[str, Any]]], None] | None = None,
+        on_diff: Callable[[dict[str, Any]], None] | None = None,
+        row_key: str | Callable[[dict[str, Any]], Any] | None = None,
+        num_rows: str | None = None,
+        reset_token: SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[list[dict[str, Any]]]: ...
+
+    @overload
+    def data_editor(
+        self,
+        value: Signal[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        columns: Sequence[Any] | None = None,
+        on_change: Callable[[list[dict[str, Any]]], None] | None = None,
+        on_diff: Callable[[dict[str, Any]], None] | None = None,
+        row_key: str | Callable[[dict[str, Any]], Any] | None = None,
+        num_rows: str | None = None,
+        reset_token: SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def data_editor(
+        self,
+        value: SignalBase[T],
+        *,
+        field: Field[T] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        columns: Sequence[Any] | None = None,
+        on_change: Callable[[list[dict[str, Any]]], None] | None = None,
+        on_diff: Callable[[dict[str, Any]], None] | None = None,
+        row_key: str | Callable[[dict[str, Any]], Any] | None = None,
+        num_rows: str | None = None,
+        reset_token: SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def data_editor(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[T],
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        columns: Sequence[Any] | None = None,
+        on_change: Callable[[list[dict[str, Any]]], None] | None = None,
+        on_diff: Callable[[dict[str, Any]], None] | None = None,
+        row_key: str | Callable[[dict[str, Any]], Any] | None = None,
+        num_rows: str | None = None,
+        reset_token: SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[T]: ...
+
+    @overload
+    def data_editor(
+        self,
+        value: Any = _UNSET,
+        *,
+        field: Field[Any] | None = None,
+        validators: Sequence[Validator[Any]] | None = None,
+        name: str | None = None,
+        columns: Sequence[Any] | None = None,
+        on_change: Callable[[list[dict[str, Any]]], None] | None = None,
+        on_diff: Callable[[dict[str, Any]], None] | None = None,
+        row_key: str | Callable[[dict[str, Any]], Any] | None = None,
+        num_rows: str | None = None,
+        reset_token: SignalBase[Any] | None = None,
+        cls: ClassValue = None,
+    ) -> Signal[Any]: ...
 
     def data_editor(
         self,
@@ -5163,12 +5986,76 @@ class FlowUI:
 
 
         """
+        from webcompy.ui import Markdown
+
         buffer: Signal[str] = Signal("")
         result_signal = readonly(buffer)
-        stream_props: dict[str, Any] = {"stream": stream, "buffer": buffer}
-        if cls is not None:
-            stream_props["cls"] = cls
-        self._collect(cast("ElementAbstract", _FlowWriteStream(cast("Any", stream_props))))
+        md_el = Markdown(content=result_signal, cls=cls)
+        self._collect(cast("ElementAbstract", md_el))
+        if hasattr(stream, "__aiter__"):
+            if is_live_client():
+                from webcompy.elements.types._error_boundary import report_unhandled_error
+
+                async def _consume() -> None:
+                    accumulated = ""
+                    try:
+                        async for chunk in cast("AsyncIterable[Any]", stream):
+                            accumulated += str(chunk)
+                            buffer.set_value(accumulated)
+                    except asyncio.CancelledError:
+                        return
+                    except Exception as err:
+                        report_unhandled_error(err)
+
+                coro = _consume()
+                try:
+                    from webcompy.di import inject
+                    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+                    scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
+                except Exception:
+                    scheduler = None
+                task_box: list[Any] = [None]
+                if scheduler is not None:
+                    try:
+                        task_box[0] = scheduler.schedule(coro, render=False)
+                    except Exception:
+                        task_box[0] = None
+                        with suppress(Exception):
+                            coro.close()
+                else:
+                    try:
+                        asyncio.get_running_loop()
+                    except RuntimeError:
+                        with suppress(Exception):
+                            coro.close()
+                    else:
+                        from webcompy.aio._aio import _aio_run_task
+
+                        task_box[0] = _aio_run_task(coro)
+                orig_remove = md_el._remove_element
+                cancelled: list[bool] = [False]
+
+                def _cancel_on_remove(*args: Any, **kwargs: Any) -> None:
+                    if not cancelled[0]:
+                        cancelled[0] = True
+                        task_obj = task_box[0]
+                        cancel = getattr(task_obj, "cancel", None)
+                        if callable(cancel):
+                            cancel()
+                    orig_remove(*args, **kwargs)
+
+                cast("Any", md_el)._remove_element = _cancel_on_remove
+            return result_signal
+        accumulated_sync = ""
+        try:
+            for chunk in cast("Iterable[Any]", stream):
+                accumulated_sync += str(chunk)
+                buffer.set_value(accumulated_sync)
+        except Exception as err:
+            from webcompy.elements.types._error_boundary import report_unhandled_error
+
+            report_unhandled_error(err)
         return result_signal
 
     def _collect_component(
@@ -5784,89 +6671,3 @@ def define_flow_component(
         return component_decorator(_sync_setup)
 
     return cast("_FlowComponentDecorator", _decorator)
-
-
-@define_flow_component("webcompy-flow-stream")
-def _FlowWriteStream(ui: FlowUI, context: ComponentContext[_FlowWriteStreamProps]) -> None:
-    """Render streamed chunks through markdown and own stream consumption.
-
-    Synchronous iterables are consumed eagerly into the buffer.
-    Asynchronous iterables are scheduled without rendering only in a
-    live client and cancelled when this component is destroyed;
-    otherwise the buffer stays empty. Mid-stream failures retain
-    previously emitted chunks and are reported as unhandled errors,
-    while cancellation exits cleanly.
-
-    Args:
-        ui: Flow facade collecting the markdown element.
-        context: Component context carrying the stream, buffer signal,
-            and optional markdown classes.
-
-    """
-    import contextlib
-
-    from webcompy.aio._aio import _aio_run_task
-    from webcompy.components._hooks import _register_before_destroy_chained
-    from webcompy.di import inject
-    from webcompy.elements.types._error_boundary import report_unhandled_error
-    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
-
-    stream_props = context.props or {}
-    stream = stream_props.get("stream")
-    buffer_obj = stream_props.get("buffer")
-    buffer: Signal[str] = buffer_obj if isinstance(buffer_obj, SignalBase) else Signal("")
-    if stream is not None and hasattr(stream, "__aiter__"):
-        if is_live_client():
-            task_box: list[Any] = [None]
-
-            async def _consume() -> None:
-                accumulated = ""
-                try:
-                    async for chunk in cast("AsyncIterable[Any]", stream):
-                        accumulated += str(chunk)
-                        buffer.set_value(accumulated)
-                except asyncio.CancelledError:
-                    return
-                except Exception as err:
-                    report_unhandled_error(err)
-
-            coro = _consume()
-            try:
-                scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
-            except Exception:
-                scheduler = None
-            scheduled_task: Any = None
-            if scheduler is not None:
-                try:
-                    scheduled_task = scheduler.schedule(coro, render=False)
-                except Exception:
-                    scheduled_task = None
-                    with contextlib.suppress(Exception):
-                        coro.close()
-            else:
-                try:
-                    asyncio.get_running_loop()
-                except RuntimeError:
-                    with contextlib.suppress(Exception):
-                        coro.close()
-                else:
-                    scheduled_task = _aio_run_task(coro)
-            task_box[0] = scheduled_task
-
-            def _cancel_on_unmount() -> None:
-                task_obj = task_box[0]
-                cancel = getattr(task_obj, "cancel", None)
-                if callable(cancel):
-                    cancel()
-
-            with contextlib.suppress(Exception):
-                _register_before_destroy_chained(_cancel_on_unmount)
-    elif stream is not None:
-        accumulated_sync = ""
-        try:
-            for chunk in cast("Iterable[Any]", stream):
-                accumulated_sync += str(chunk)
-                buffer.set_value(accumulated_sync)
-        except Exception as err:
-            report_unhandled_error(err)
-    ui.markdown(buffer, cls=stream_props.get("cls"))

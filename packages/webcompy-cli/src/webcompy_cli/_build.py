@@ -642,7 +642,7 @@ def resolve_build_artifacts(
                 and worker_registry_fw is not None
                 and len(worker_registry_fw) > 0
             ):
-                from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui
+                from webcompy_cli._dependency_resolver import worker_imports_webcompy_ui_or_flow
                 from webcompy_cli._workers import _parse_entrypoint
 
                 app_parent_root = build_config.app_package_path.parent.resolve()
@@ -701,7 +701,9 @@ def resolve_build_artifacts(
                                     source_path = rel_base / "__init__.py"
                                 search_roots = (build_config.app_package_path.parent,)
 
-                    if source_path is None or worker_imports_webcompy_ui(source_path, search_roots=search_roots):
+                    if source_path is None or worker_imports_webcompy_ui_or_flow(
+                        source_path, search_roots=search_roots
+                    ):
                         continue
 
                     if pruned_fw_name is None:
