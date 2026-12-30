@@ -459,6 +459,7 @@ class FlowUI:
         self._context = _context
         self._stack: list[list[ElementAbstract]] = [[]]
         self._unmounted_form_controllers: list[Any] = []
+        self._forms_mounted_state: dict[str, bool] = {"mounted": False}
         self._active_form_context: _ParameterFormContext | None = None
 
     def mount(
@@ -1940,13 +1941,14 @@ class FlowUI:
             raise WebComPyException("FlowUI.combobox 'validators' require a parameter_form block")
         from webcompy.ui import Combobox
 
-        default_value: Any = [] if multiple is True else ""
-        render_signal, returned, html_name = self._prepare_raw(
+        if isinstance(multiple, SignalBase):
+            default_value: Any = [] if bool(_peek_signal_value(multiple)) else ""
+        else:
+            default_value = [] if multiple else ""
+        render_signal, returned, _html_name = self._prepare_raw(
             value=value, validators=validators, name=name, default_value=default_value, supports_name=False
         )
         props: dict[str, Any] = {"value": render_signal}
-        if html_name is not None:
-            props["name"] = html_name
         if options is not None:
             props["options"] = options
         if multiple is not None:
@@ -2795,7 +2797,7 @@ class FlowUI:
         """Render a progress indicator and mount it into the collector.
 
         Args:
-            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            value: Static value or signal forwarded to the component.
             min: Optional min forwarded to the component.
             max: Optional max forwarded to the component.
             indeterminate: Optional indeterminate forwarded to the component.
@@ -3072,7 +3074,7 @@ class FlowUI:
 
         Args:
             label: Label text forwarded to the component.
-            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            value: Static value or signal forwarded to the component.
             delta: Optional delta forwarded to the component.
             delta_label: Optional delta label forwarded to the component.
             inverse: Optional inverse forwarded to the component.
@@ -3115,7 +3117,7 @@ class FlowUI:
 
         Args:
             label: Label text forwarded to the component.
-            value: Static value, caller signal, or omitted sentinel selecting auto-created state.
+            value: Static value or signal forwarded to the component.
             delta: Optional delta forwarded to the component.
             delta_label: Optional delta label forwarded to the component.
             inverse: Optional inverse forwarded to the component.
@@ -3541,7 +3543,8 @@ class FlowUI:
         from webcompy.ui import Collapse
 
         props: dict[str, Any] = {}
-        props["open"] = True if open is None else open
+        if open is not None:
+            props["open"] = open
         if on_toggle is not None:
             props["on_toggle"] = on_toggle
         if animated is not None:
@@ -6019,10 +6022,11 @@ class FlowUI:
                 if scheduler is not None:
                     try:
                         task_box[0] = scheduler.schedule(coro, render=False)
-                    except Exception:
+                    except Exception as err:
                         task_box[0] = None
                         with suppress(Exception):
                             coro.close()
+                        report_unhandled_error(err)
                 else:
                     try:
                         asyncio.get_running_loop()
@@ -6129,6 +6133,10 @@ class FlowUI:
     def _finalize(self) -> ElementAbstract:
         return self._build_root()
 
+    def _mark_forms_mounted(self) -> None:
+        self._forms_mounted_state["mounted"] = True
+        self._unmounted_form_controllers.clear()
+
     def _dispose_unmounted_forms(self) -> None:
         controllers = list(self._unmounted_form_controllers)
         self._unmounted_form_controllers.clear()
@@ -6148,7 +6156,11 @@ class FlowUI:
     def _create_child(self, collector: list[ElementAbstract]) -> FlowUI:
         child = FlowUI(_context=self._context)
         child._stack = [collector]
-        child._unmounted_form_controllers = self._unmounted_form_controllers
+        child._forms_mounted_state = self._forms_mounted_state
+        if self._forms_mounted_state["mounted"]:
+            child._unmounted_form_controllers = []
+        else:
+            child._unmounted_form_controllers = self._unmounted_form_controllers
         child._active_form_context = self._active_form_context
         return child
 
@@ -6295,7 +6307,7 @@ class FlowUI:
             if not in_form:
                 return None, field.value, name
             draft_field: Field[Any] = Field(
-                Signal(_peek_signal_value(field.value)),
+                Signal(_copy_initial(_peek_signal_value(field.value))),
                 validators=list(getattr(field, "_validators", ())),
                 name=field.name,
             )
@@ -6309,10 +6321,12 @@ class FlowUI:
                     committed_field: Field[Any] = Field(
                         cast("Signal[Any]", value), validators=list(validators), name=name
                     )
-                    draft_field = Field(Signal(_peek_signal_value(value)), validators=list(validators), name=name)
+                    draft_field = Field(
+                        Signal(_copy_initial(_peek_signal_value(value))), validators=list(validators), name=name
+                    )
                     _key, explicit = self._register_form_input(name, committed_field, draft_field)
                     return draft_field, value, name if explicit else None
-                draft_signal: Signal[Any] = Signal(_peek_signal_value(value))
+                draft_signal: Signal[Any] = Signal(_copy_initial(_peek_signal_value(value)))
                 _key, explicit = self._register_form_input(name, value, draft_signal)
                 return draft_signal, value, name if explicit else None
             initial = _copy_initial(default_value if value is _UNSET else value)
@@ -6374,11 +6388,13 @@ class FlowUI:
                 if not is_bind_target(value):
                     raise WebComPyException("FlowUI input signal with 'validators' must be writable")
                 committed_field = Field(cast("Signal[Any]", value), validators=list(validators), name=name)
-                draft_field = Field(Signal(_peek_signal_value(value)), validators=list(validators), name=name)
+                draft_field = Field(
+                    Signal(_copy_initial(_peek_signal_value(value))), validators=list(validators), name=name
+                )
                 _key, explicit = self._register_form_input(name, committed_field, draft_field)
                 html_name = name if explicit and supports_name else None
                 return draft_field.value, value, html_name
-            draft_signal = Signal(_peek_signal_value(value))
+            draft_signal = Signal(_copy_initial(_peek_signal_value(value)))
             _key, explicit = self._register_form_input(name, value, draft_signal)
             html_name = name if explicit and supports_name else None
             return draft_signal, value, html_name
@@ -6525,8 +6541,8 @@ class FlowUI:
         if _is_query_result(value):
             initial_seed: list[dict[str, Any]] = []
             try:
-                if value.error.value is None and not bool(value.is_loading.value):
-                    raw_seed = value.data.value
+                if _peek_signal_value(value.error) is None and not bool(_peek_signal_value(value.is_loading)):
+                    raw_seed = _peek_signal_value(value.data)
                     if raw_seed is not None:
                         initial_seed = _normalize_rows(raw_seed)
             except TypeError:
@@ -6640,6 +6656,8 @@ def define_flow_component(
 
             async def _async_setup(context: ComponentContext[Any]) -> ElementAbstract:
                 ui = FlowUI(_context=context)
+                context.on_mounted(ui._mark_forms_mounted)
+                context.on_after_rendering(ui._mark_forms_mounted)
                 try:
                     if accepts_context:
                         await builder(ui, context)
@@ -6656,6 +6674,8 @@ def define_flow_component(
 
         def _sync_setup(context: ComponentContext[Any]) -> ElementAbstract:
             ui = FlowUI(_context=context)
+            context.on_mounted(ui._mark_forms_mounted)
+            context.on_after_rendering(ui._mark_forms_mounted)
             try:
                 if accepts_context:
                     builder(ui, context)

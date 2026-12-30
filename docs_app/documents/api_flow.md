@@ -1635,7 +1635,7 @@ Render a statistic summary as a Streamlit-style metric alias.
 **Args:**
 
 - `label`: Label text forwarded to the component.
-- `value`: Static value, caller signal, or omitted sentinel selecting auto-created state.
+- `value`: Static value or signal forwarded to the component.
 - `delta`: Optional delta forwarded to the component.
 - `delta_label`: Optional delta label forwarded to the component.
 - `inverse`: Optional inverse forwarded to the component.
@@ -1902,7 +1902,7 @@ Render a progress indicator and mount it into the collector.
 
 **Args:**
 
-- `value`: Static value, caller signal, or omitted sentinel selecting auto-created state.
+- `value`: Static value or signal forwarded to the component.
 - `min`: Optional min forwarded to the component.
 - `max`: Optional max forwarded to the component.
 - `indeterminate`: Optional indeterminate forwarded to the component.
@@ -2368,7 +2368,7 @@ Render a statistic summary and mount it into the collector.
 **Args:**
 
 - `label`: Label text forwarded to the component.
-- `value`: Static value, caller signal, or omitted sentinel selecting auto-created state.
+- `value`: Static value or signal forwarded to the component.
 - `delta`: Optional delta forwarded to the component.
 - `delta_label`: Optional delta label forwarded to the component.
 - `inverse`: Optional inverse forwarded to the component.

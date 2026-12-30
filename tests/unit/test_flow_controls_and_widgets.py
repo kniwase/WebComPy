@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import subprocess
 import sys
 from collections.abc import Coroutine
@@ -938,6 +939,42 @@ class TestFlowParameterFormLifecycle:
         assert inside_count >= 1
         assert captured["form_id"] in dispose_calls
 
+    def test_mounted_form_not_disposed_by_later_reactive_branch_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        dispose_calls = _spy_on_dispose(monkeypatch)
+        committed: Signal[int] = Signal(5)
+        flag: Signal[bool] = Signal(False)
+        calls: list[dict[str, Any]] = []
+        captured: dict[str, Any] = {}
+
+        def branch(branch_ui: FlowUI) -> None:
+            if flag.value:
+                raise RuntimeError("after-mount-branch-boom")
+            branch_ui.text("after-mount-branch-ok")
+
+        @define_flow_component("unit-flow-form-after-mount-branch-host")
+        def AfterMountBranchHost(ui: FlowUI) -> None:
+            with ui.parameter_form(on_apply=lambda values: calls.append(dict(values))) as form:
+                captured["form"] = form
+                captured["form_id"] = id(form)
+                ui.slider(name="rate", value=committed, min=0, max=10)
+            ui.when(flag, branch)
+
+        with _flow_captured_render(AfterMountBranchHost) as (result, errors):
+            form = captured["form"]
+            assert form.dirty.value is False
+            dispose_calls.clear()
+            flag.value = True
+            assert any(isinstance(err, RuntimeError) and "after-mount-branch-boom" in str(err) for err in errors)
+            assert captured["form_id"] not in dispose_calls
+            draft: Any = form.drafts["rate"]
+            draft.value = 9
+            assert committed.value == 5
+            assert form.dirty.value is True
+            _click_button(result.body_node, "Apply")
+            assert committed.value == 9
+            assert calls == [{"rate": 9}]
+            assert form.dirty.value is False
+
     def test_nested_parameter_form_raises(self) -> None:
         @define_flow_component("unit-flow-form-nested-host")
         def FormNestedHost(ui: FlowUI) -> None:
@@ -1762,9 +1799,11 @@ class TestFlowWrappersAndAliases:
             assert "alias-column-content" in html_text
             assert "webcompy-collapse" in html_text
             assert "More details" in html_text
-            assert "alias-expander-content" in html_text
+            assert "alias-expander-content" not in html_text
             assert "webcompy-file-dropzone" in html_text
             assert isinstance(captured["files"], Signal)
+            _click_button(result.body_node, "More details")
+            assert "alias-expander-content" in result.to_html()
 
 
 class TestFlowDataTableSelection:
@@ -2042,3 +2081,31 @@ class TestFlowWriteStream:
                 assert errors == []
             finally:
                 unmount_spy.close_unawaited()
+
+    def test_async_scheduler_failure_reports_error_and_closes_coroutine(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        captured_coros: list[Coroutine[Any, Any, Any]] = []
+        scheduled_render: list[bool] = []
+
+        class FailingScheduler(FakeAsyncSchedulerPort):
+            def schedule(self, coro: Coroutine[Any, Any, Any], *, render: bool = False) -> asyncio.Task[Any]:
+                scheduled_render.append(render)
+                captured_coros.append(coro)
+                raise RuntimeError("scheduler-boom")
+
+        _enable_flow_live_client(monkeypatch)
+        cap: dict[str, Any] = {}
+
+        async def stream() -> Any:
+            yield "never"
+
+        @define_flow_component("unit-flow-stream-scheduler-failure-host")
+        def SchedulerFailureHost(ui: FlowUI) -> None:
+            provide(ASYNC_SCHEDULER_PORT_KEY, FailingScheduler())
+            cap["ret"] = ui.write_stream(stream())
+
+        with _flow_captured_render(SchedulerFailureHost) as (_result, errors):
+            assert cap["ret"].value == ""
+            assert scheduled_render == [False]
+            assert len(captured_coros) == 1
+            assert inspect.getcoroutinestate(captured_coros[0]) == inspect.CORO_CLOSED
+            assert len([e for e in errors if isinstance(e, RuntimeError) and "scheduler-boom" in str(e)]) == 1

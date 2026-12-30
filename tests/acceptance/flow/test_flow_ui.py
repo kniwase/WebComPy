@@ -1124,9 +1124,11 @@ def test_flow_toggle_link_aliases_and_data_table_selection() -> None:
         assert "webcompy-grid" in html_text
         assert "webcompy-collapse" in html_text
         assert "More details" in html_text
-        assert "flow007-expander-content" in html_text
+        assert "flow007-expander-content" not in html_text
         assert "webcompy-file-dropzone" in html_text
         assert isinstance(captured["files"], Signal)
+        _acc_click_button(result, "More details")
+        assert "flow007-expander-content" in result.to_html()
         cond.value = False
         assert result.find_by_text("flow007-switch-branch") is None
 

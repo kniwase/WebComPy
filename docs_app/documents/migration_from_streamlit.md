@@ -24,7 +24,7 @@ if st.toggle("Show details"):
 ```python
 # WebComPy Flow
 from webcompy.flow import FlowUI, define_flow_component
-from webcompy.signal import use_state
+from webcompy.signal import use_computed, use_state
 
 
 @define_flow_component()
@@ -38,7 +38,7 @@ def Dashboard(ui: FlowUI) -> None:
     ui.toggle(value=show_details, label="Show details")
     ui.when(
         show_details,
-        lambda branch: branch.text(f"Hello, {name.value}! Budget: {budget.value}%"),
+        lambda branch: branch.text(use_computed(lambda: f"Hello, {name.value}! Budget: {budget.value}%")),
         lambda branch: branch.text("Details are hidden."),
     )
 ```
@@ -113,7 +113,7 @@ Streamlit's execution model is "run the whole script again after every interacti
 >     def _details(branch: FlowUI) -> None:
 >         # Explicit Signal passed in — safe inside the branch.
 >         branch.slider(value=budget, min=0, max=100, aria_label="Budget")
->         branch.text(f"Budget: {budget.value}%")
+>         branch.text(use_computed(lambda: f"Budget: {budget.value}%"))
 >
 >     ui.when(show, _details)
 > ```
