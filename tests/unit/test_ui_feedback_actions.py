@@ -398,3 +398,191 @@ def test_link_button_unmount_via_remove_element_detaches_observers() -> None:
             assert href.value == "javascript:1"
     finally:
         _active_app_context.reset(token)
+
+
+class _MenuRecordingDOMPort:
+    """DOM port wrapper recording document listener registrations."""
+
+    def __init__(self, delegate: Any) -> None:
+        self.delegate = delegate
+        self.document_listeners: list[dict[str, Any]] = []
+
+    def add_document_event_listener(self, event_type: str, handler: Any, *, capture: bool = False) -> Any:
+        record: dict[str, Any] = {
+            "event_type": event_type,
+            "handler": handler,
+            "capture": capture,
+            "active": True,
+        }
+        self.document_listeners.append(record)
+        remove = self.delegate.add_document_event_listener(event_type, handler, capture=capture)
+
+        def _remove() -> None:
+            if record["active"]:
+                record["active"] = False
+                remove()
+
+        return _remove
+
+    def __getattr__(self, name: str) -> Any:
+        delegate = object.__getattribute__(self, "delegate")
+        return getattr(delegate, name)
+
+
+def _menu_triggers(body: Any) -> list[Any]:
+    return [node for node in _by_tag(body, "button") if node.getAttribute("aria-haspopup") == "menu"]
+
+
+def _open_menus(body: Any) -> list[Any]:
+    return [
+        node
+        for node in _find_all(body, lambda n: getattr(n, "getAttribute", lambda _name: None)("role") == "menu")
+        if node.getAttribute("data-state") == "open"
+    ]
+
+
+def test_menu_button_namespace_tags_items_and_props_shape() -> None:
+    import webcompy.ui as ui_ns
+    import webcompy.ui.components as components_ns
+    import webcompy.ui.headless as headless_ns
+
+    for namespace in (ui_ns, components_ns, headless_ns):
+        for name in ("MenuButton", "MenuButtonProps", "MenuItem"):
+            assert name in namespace.__all__
+
+    assert ui_ns.MenuButton is components_ns.MenuButton
+    assert ui_ns.MenuButton is not headless_ns.MenuButton
+    assert ui_ns.MenuButtonProps is components_ns.MenuButtonProps
+    assert ui_ns.MenuItem is components_ns.MenuItem is headless_ns.MenuItem
+
+    assert headless_ns.MenuButton.custom_element_name == "headless-menu-button"
+    assert components_ns.MenuButton.custom_element_name == "webcompy-menu-button"
+    assert ui_ns.MenuButton.custom_element_name == "webcompy-menu-button"
+
+    assert headless_ns.MenuItem.__total__ is True
+    assert set(getattr(headless_ns.MenuItem, "__annotations__", {})) == {"label", "on_select", "disabled"}
+    assert set(getattr(headless_ns.MenuButtonProps, "__annotations__", {})) == {
+        "label",
+        "items",
+        "placement",
+        "align",
+        "positioning",
+        "id",
+        "aria_label",
+        "disabled",
+        "cls",
+        "cls_trigger",
+        "cls_menu",
+        "cls_item",
+    }
+
+
+def test_menu_button_same_class_multi_instance_auto_ids_are_unique(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+
+    from webcompy.elements import raw as html
+    from webcompy.ui.headless import MenuButton
+
+    selected: list[str] = []
+
+    def _factory() -> Any:
+        return html.DIV(
+            {},
+            MenuButton(
+                {
+                    "label": "Alpha",
+                    "items": [{"label": "Alpha edit", "on_select": lambda: selected.append("alpha")}],
+                }
+            ),
+            MenuButton(
+                {
+                    "label": "Beta",
+                    "items": [{"label": "Beta edit", "on_select": lambda: selected.append("beta")}],
+                }
+            ),
+        )
+
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_factory) as result:
+            body = result.body_node
+            assert body is not None
+            triggers = _menu_triggers(body)
+            assert len(triggers) == 2
+            trigger_ids = [trigger.getAttribute("id") for trigger in triggers]
+            assert all(trigger_ids)
+            assert trigger_ids[0] != trigger_ids[1]
+
+            _click(triggers[0])
+            _flush(result)
+            triggers = _menu_triggers(body)
+            first_controls = triggers[0].getAttribute("aria-controls")
+            assert first_controls
+            first_menus = _open_menus(body)
+            assert [menu.getAttribute("id") for menu in first_menus] == [first_controls]
+
+            _click(triggers[1])
+            _flush(result)
+            triggers = _menu_triggers(body)
+            controls = [trigger.getAttribute("aria-controls") for trigger in triggers]
+            assert all(controls)
+            assert controls[0] != controls[1]
+            menus = _open_menus(body)
+            assert {menu.getAttribute("id") for menu in menus} == set(controls)
+            assert selected == []
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_menu_button_registers_capture_document_listeners(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+
+    from webcompy.di import provide
+    from webcompy.ports._keys import DOM_PORT_KEY
+    from webcompy.ui.headless import MenuButton
+
+    holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("test-menu-button-capture"))
+    def Page(_context: ComponentContext[Any]) -> Any:
+        from webcompy.di import inject
+
+        root_dom_port = inject(DOM_PORT_KEY)
+        recording = _MenuRecordingDOMPort(root_dom_port)
+        holder["recording"] = recording
+        provide(DOM_PORT_KEY, recording)
+        return MenuButton(
+            {
+                "label": "Actions",
+                "items": [{"label": "Edit", "on_select": lambda: None}],
+            }
+        )
+
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with TestRenderer.render(Page) as result:
+            body = result.body_node
+            assert body is not None
+            triggers = _menu_triggers(body)
+            assert len(triggers) == 1
+            _click(triggers[0])
+            _flush(result)
+            assert len(_open_menus(body)) == 1
+
+            recording = holder["recording"]
+            click_records = [
+                record
+                for record in recording.document_listeners
+                if record["event_type"] == "click" and record["capture"] is True and record["active"]
+            ]
+            keydown_records = [
+                record
+                for record in recording.document_listeners
+                if record["event_type"] == "keydown" and record["capture"] is True and record["active"]
+            ]
+            assert click_records
+            assert keydown_records
+    finally:
+        _active_app_context.reset(token)

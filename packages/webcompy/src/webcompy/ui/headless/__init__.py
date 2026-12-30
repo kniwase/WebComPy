@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from webcompy.ui.headless._link_button import LinkButton, LinkButtonProps
     from webcompy.ui.headless._markdown import Markdown, MarkdownProps
     from webcompy.ui.headless._math import Math, MathProps
+    from webcompy.ui.headless._menu_button import MenuButton, MenuButtonProps, MenuItem
     from webcompy.ui.headless._modal import Modal
     from webcompy.ui.headless._number_input import NumberInput, NumberInputProps
     from webcompy.ui.headless._pagination import Pagination, PaginationProps
@@ -177,6 +178,9 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "MathProps": ("._math", "MathProps"),
     "MathRenderer": ("..math", "MathRenderer"),
     "MediaTrack": ("._video_player", "MediaTrack"),
+    "MenuButton": ("._menu_button", "MenuButton"),
+    "MenuButtonProps": ("._menu_button", "MenuButtonProps"),
+    "MenuItem": ("._menu_button", "MenuItem"),
     "Modal": ("._modal", "Modal"),
     "NumberInput": ("._number_input", "NumberInput"),
     "NumberInputProps": ("._number_input", "NumberInputProps"),
@@ -337,6 +341,9 @@ __all__ = [
     "MathProps",
     "MathRenderer",
     "MediaTrack",
+    "MenuButton",
+    "MenuButtonProps",
+    "MenuItem",
     "Modal",
     "NumberInput",
     "NumberInputProps",

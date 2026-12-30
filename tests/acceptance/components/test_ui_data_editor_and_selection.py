@@ -19,16 +19,18 @@ from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
 from webcompy.di import inject, provide
-from webcompy.elements import div, switch
+from webcompy.elements import div, span, switch
 from webcompy.exception import WebComPyException
 from webcompy.forms import use_field
-from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, HOST_PORT_KEY
+from webcompy.ports import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY, HOST_PORT_KEY
 from webcompy.signal import Computed, ReactiveList, Signal, readonly
 from webcompy_testing import (
     FakeAsyncSchedulerPort,
+    FakeBrowserHostPort,
     TestRenderer,
     VirtualDOMEvent,
     create_test_app,
+    render_app_html,
     run_sync,
 )
 
@@ -3912,3 +3914,1267 @@ def test_link_button_url_allowlist_reactive_unsafe_omits_href_and_reports() -> N
         disabled_href.value = "https://example.com/b"
         assert _attr(anchor, "href") == "https://example.com/b"
         assert _attr(anchor, "role") is None
+
+
+class _QueuingHostPort(FakeBrowserHostPort):
+    """Fake host port queuing macro tasks until flushed."""
+
+    def __init__(self, dom_port: Any = None) -> None:
+        super().__init__(dom_port)
+        self.tasks: list[Any] = []
+
+    def schedule_macro_task(self, callback: Any) -> None:
+        self.tasks.append(callback)
+
+    def flush(self) -> None:
+        while self.tasks:
+            callback = self.tasks.pop(0)
+            callback()
+
+
+class _MenuRecordingDOMPort:
+    """DOM port wrapper recording document listener registrations."""
+
+    def __init__(self, delegate: Any) -> None:
+        self.delegate = delegate
+        self.document_listeners: list[dict[str, Any]] = []
+
+    def add_document_event_listener(self, event_type: str, handler: Any, *, capture: bool = False) -> Any:
+        record: dict[str, Any] = {
+            "event_type": event_type,
+            "handler": handler,
+            "capture": capture,
+            "active": True,
+        }
+        self.document_listeners.append(record)
+        remove = self.delegate.add_document_event_listener(event_type, handler, capture=capture)
+
+        def remove_record() -> None:
+            if record["active"]:
+                record["active"] = False
+                remove()
+
+        return remove_record
+
+    def __getattr__(self, name: str) -> Any:
+        delegate = object.__getattribute__(self, "delegate")
+        return getattr(delegate, name)
+
+
+class _MenuSpyEvent(VirtualDOMEvent):
+    """Virtual event recording whether propagation was stopped."""
+
+    def __init__(self, key: str | None = None, event_type: str = "keydown") -> None:
+        super().__init__(event_type, bubbles=True, cancelable=True)
+        self.key = key
+        self.propagation_stopped = False
+
+    def stopPropagation(self) -> None:
+        self.propagation_stopped = True
+        super().stopPropagation()
+
+
+class _MenuTargetEvent:
+    """Document event carrying an explicit target node."""
+
+    def __init__(self, target: Any, event_type: str = "click", key: str | None = None) -> None:
+        self.target = target
+        self.type = event_type
+        self.key = key
+        self.bubbles = True
+        self.cancelable = True
+        self.defaultPrevented = False
+        self.propagation_stopped = False
+
+    def stopPropagation(self) -> None:
+        self.propagation_stopped = True
+
+    def preventDefault(self) -> None:
+        self.defaultPrevented = True
+
+    def __getattr__(self, name: str) -> Any:
+        return None
+
+
+def _menu_items(selected: list[str], entries: list[tuple[str, bool]]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for label, disabled in entries:
+        item: dict[str, Any] = {
+            "label": label,
+            "on_select": lambda label=label: selected.append(label),
+        }
+        if disabled:
+            item["disabled"] = True
+        items.append(item)
+    return items
+
+
+def _menu_page(
+    props: dict[str, Any],
+    holder: dict[str, Any],
+    slots: dict[str, Any] | None = None,
+    component: Any = None,
+    use_recording: bool = False,
+) -> Any:
+    @define_component(custom_element_name=_next_name("acc-uiedit-menu"))
+    def Page(
+        _context: ComponentContext[None],
+        _props: Any = props,
+        _slots: Any = slots,
+        _holder: Any = holder,
+        _component: Any = component,
+        _use_recording: bool = use_recording,
+    ) -> Any:
+        _holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom = inject(DOM_PORT_KEY, default=None)
+        _holder["dom"] = root_dom
+        queuing_host = _QueuingHostPort(root_dom)
+        _holder["host"] = queuing_host
+        provide(HOST_PORT_KEY, queuing_host)
+        if _use_recording:
+            recording = _MenuRecordingDOMPort(root_dom)
+            _holder["recording"] = recording
+            provide(DOM_PORT_KEY, recording)
+        editor = _component if _component is not None else ui_headless.MenuButton
+        if _slots is not None:
+            return editor(_props, slots=_slots)
+        return editor(_props)
+
+    return Page
+
+
+def _flush_menu(holder: dict[str, Any], result: Any) -> None:
+    host = holder.get("host")
+    for _round in range(2):
+        _flush(holder, result)
+        if host is not None:
+            host.flush()
+
+
+def _menu_active_element(holder: dict[str, Any]) -> Any:
+    host = holder.get("host")
+    if host is None:
+        return None
+    getter = host.create_js_global_getter(
+        "document",
+        wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+    )
+    return getter()
+
+
+def _menu_triggers(body: Any) -> list[Any]:
+    return [node for node in _by_tag(body, "button") if _attr(node, "aria-haspopup") == "menu"]
+
+
+def _menu_trigger_by_id(body: Any, trigger_id: str) -> Any:
+    for node in _menu_triggers(body):
+        if _attr(node, "id") == trigger_id:
+            return node
+    raise AssertionError(f"expected a menu trigger with id {trigger_id!r}")
+
+
+def _menu_trigger_by_label(body: Any, label: str) -> Any:
+    for node in _menu_triggers(body):
+        if (node.textContent or "").strip() == label:
+            return node
+    raise AssertionError(f"expected a menu trigger labelled {label!r}")
+
+
+def _menu_root(trigger: Any) -> Any:
+    node = getattr(trigger, "parentNode", None)
+    while node is not None:
+        if _attr(node, "data-state") in {"open", "closed"}:
+            return node
+        node = getattr(node, "parentNode", None)
+    raise AssertionError("expected a MenuButton root element")
+
+
+def _open_menu_nodes(body: Any) -> list[Any]:
+    return [node for node in _by_role(body, "menu") if _attr(node, "data-state") == "open"]
+
+
+def _menu_item_nodes(body: Any) -> list[Any]:
+    return _by_role(body, "menuitem")
+
+
+def _assert_menu_open(body: Any, trigger: Any) -> Any:
+    assert _attr(trigger, "aria-expanded") == "true"
+    assert _attr(trigger, "data-state") == "open"
+    assert _attr(_menu_root(trigger), "data-state") == "open"
+    controls = _attr(trigger, "aria-controls")
+    assert controls
+    menus = _open_menu_nodes(body)
+    assert len(menus) == 1
+    assert _attr(menus[0], "id") == controls
+    return menus[0]
+
+
+def _assert_menu_closed(trigger: Any) -> None:
+    assert _attr(trigger, "aria-expanded") == "false"
+    assert _attr(trigger, "aria-controls") is None
+    assert _attr(trigger, "data-state") == "closed"
+    assert _attr(_menu_root(trigger), "data-state") == "closed"
+
+
+def _dispatch_keydown_spy(node: Any, key: str) -> Any:
+    event = _MenuSpyEvent(key=key)
+    node.dispatchEvent(event)
+    return event
+
+
+def _nodes_with_class_token(body: Any, token: str) -> list[Any]:
+    return [node for node in _find_all(body, lambda n: True) if token in (_attr(node, "class") or "").split()]
+
+
+@pytest.mark.spec("TEST-UIEDIT-007")
+def test_menu_button_closed_defaults_aria_and_trigger_variants(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    props: dict[str, Any] = {
+        "id": "actions",
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False), ("Remove", True)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_trigger_by_id(body, "actions")
+        assert _attr(trigger, "type") == "button"
+        assert (trigger.textContent or "").strip() == "Actions"
+        assert _attr(trigger, "aria-haspopup") == "menu"
+        assert _attr(trigger, "aria-disabled") is None
+        assert not _is_disabled_node(trigger)
+        _assert_menu_closed(trigger)
+        assert _open_menu_nodes(body) == []
+
+    slot_holder: dict[str, Any] = {}
+    slot_props: dict[str, Any] = {"items": _menu_items(selected, [("Edit", False)])}
+    slot = {"trigger": lambda: span(id="menu-trigger-label")["Slot actions"]}
+    with TestRenderer.render(_menu_page(slot_props, slot_holder, slots=slot)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_triggers(body)[0]
+        assert (trigger.textContent or "").strip() == "Slot actions"
+        _assert_menu_closed(trigger)
+
+    empty_holder: dict[str, Any] = {}
+    empty_props: dict[str, Any] = {"aria_label": "Open actions", "items": _menu_items(selected, [("Edit", False)])}
+    with TestRenderer.render(_menu_page(empty_props, empty_holder)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_triggers(body)[0]
+        assert (trigger.textContent or "").strip() == ""
+        assert _attr(trigger, "aria-label") == "Open actions"
+        _assert_menu_closed(trigger)
+
+    themed_holder: dict[str, Any] = {}
+    themed_props: dict[str, Any] = {"label": "Themed", "items": _menu_items(selected, [("Edit", False)])}
+    with TestRenderer.render(_menu_page(themed_props, themed_holder, component=ui.MenuButton)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_trigger_by_label(body, "Themed")
+        assert _attr(trigger, "type") == "button"
+        _assert_menu_closed(trigger)
+
+
+@pytest.mark.spec("TEST-UIEDIT-007")
+def test_menu_button_open_mounts_menu_and_activation_refocuses_closes_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    props: dict[str, Any] = {
+        "id": "actions",
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False), ("Remove", True), ("Share", False)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        trigger = _menu_trigger_by_id(body, "actions")
+        menu = _assert_menu_open(body, trigger)
+        assert _attr(menu, "role") == "menu"
+        assert _attr(trigger, "aria-controls") == "actions-menu"
+
+        items = _menu_item_nodes(body)
+        assert [(item.textContent or "").strip() for item in items] == ["Edit", "Remove", "Share"]
+        assert [_attr(item, "type") for item in items] == ["button", "button", "button"]
+        assert [_attr(item, "tabindex") for item in items] == ["-1", "-1", "-1"]
+        assert _attr(items[0], "aria-disabled") is None
+        assert _attr(items[0], "disabled") is None
+        assert _attr(items[1], "aria-disabled") == "true"
+        assert _attr(items[1], "disabled") is None
+        assert not _is_disabled_node(items[1])
+        assert _menu_active_element(holder) is items[0]
+
+        _click(_menu_item_nodes(body)[1])
+        _flush_menu(holder, result)
+        assert selected == []
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        _click(_open_menu_nodes(body)[0])
+        _flush_menu(holder, result)
+        assert selected == []
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        _click(_menu_item_nodes(body)[2])
+        _flush_menu(holder, result)
+        assert selected == ["Share"]
+        trigger = _menu_trigger_by_id(body, "actions")
+        _assert_menu_closed(trigger)
+        assert _open_menu_nodes(body) == []
+        assert _menu_active_element(holder) is trigger
+
+
+@pytest.mark.spec("TEST-UIEDIT-007")
+def test_menu_button_empty_and_all_disabled_open_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+
+    for empty_props in (
+        {"label": "Empty omitted"},
+        {"label": "Empty none", "items": None},
+        {"label": "Empty list", "items": []},
+    ):
+        holder: dict[str, Any] = {}
+        with TestRenderer.render(_menu_page(cast("dict[str, Any]", empty_props), holder)) as result:
+            body = result.body_node
+            assert body is not None
+            label = str(empty_props["label"])
+            _click(_menu_trigger_by_label(body, label))
+            _flush_menu(holder, result)
+            trigger = _menu_trigger_by_label(body, label)
+            _assert_menu_closed(trigger)
+            assert _open_menu_nodes(body) == []
+
+    disabled_holder: dict[str, Any] = {}
+    disabled_props: dict[str, Any] = {
+        "label": "Locked",
+        "items": _menu_items(selected, [("Locked A", True), ("Locked B", True)]),
+    }
+    with TestRenderer.render(_menu_page(disabled_props, disabled_holder)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_label(body, "Locked"))
+        _flush_menu(disabled_holder, result)
+        trigger = _menu_trigger_by_label(body, "Locked")
+        _assert_menu_open(body, trigger)
+        items = _menu_item_nodes(body)
+        assert [_attr(item, "aria-disabled") for item in items] == ["true", "true"]
+        active = _menu_active_element(disabled_holder)
+        assert not any(active is item for item in items)
+
+    none_holder: dict[str, Any] = {}
+    none_props: dict[str, Any] = {
+        "label": "None positioned",
+        "placement": "top",
+        "align": "end",
+        "positioning": "none",
+        "items": _menu_items(selected, [("Edit", False)]),
+    }
+    with TestRenderer.render(_menu_page(none_props, none_holder)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_label(body, "None positioned"))
+        _flush_menu(none_holder, result)
+        menu = _assert_menu_open(body, _menu_trigger_by_label(body, "None positioned"))
+        style = _attr(menu, "style") or ""
+        assert "top:" not in style
+        assert "left:" not in style
+        assert "right:" not in style
+        assert "bottom:" not in style
+
+
+@pytest.mark.spec("TEST-UIEDIT-007")
+def test_menu_button_disabled_trigger_and_closed_ssr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    holder: dict[str, Any] = {}
+    disabled_props: dict[str, Any] = {
+        "label": "Disabled",
+        "disabled": True,
+        "items": _menu_items(selected, [("Edit", False)]),
+    }
+    with TestRenderer.render(_menu_page(disabled_props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_trigger_by_label(body, "Disabled")
+        assert _is_disabled_node(trigger)
+        assert _attr(trigger, "aria-disabled") is None
+        _click(trigger)
+        _flush_menu(holder, result)
+        _assert_menu_closed(_menu_trigger_by_label(body, "Disabled"))
+        assert _open_menu_nodes(body) == []
+
+    import re
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-menu-ssr"))
+    def SsrPage(_context: ComponentContext[None]) -> Any:
+        return ui_headless.MenuButton(
+            cast("Any", {"label": "SSR actions", "items": _menu_items(selected, [("Edit", False)])})
+        )
+
+    app = create_test_app(root_component=SsrPage, base_url="/")
+    html_text = render_app_html(
+        app,
+        "/",
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+    )
+    assert 'aria-haspopup="menu"' in html_text
+    assert 'aria-expanded="false"' in html_text
+    assert 'data-state="closed"' in html_text
+    assert "aria-controls" not in html_text
+    assert re.search(r'style="[^"]*(?:top|left|right|bottom)\s*:', html_text) is None
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_escape_open_stops_propagation_trigger_item_and_document_capture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    ancestor_keys: list[Any] = []
+    props: dict[str, Any] = {
+        "id": "actions",
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False), ("Share", False)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder, use_recording=True)) as result:
+        body = result.body_node
+        assert body is not None
+        body.addEventListener("keydown", lambda event: ancestor_keys.append(getattr(event, "key", None)))
+
+        closed_event = _dispatch_keydown_spy(_menu_trigger_by_id(body, "actions"), "Escape")
+        assert closed_event.propagation_stopped is False
+        assert ancestor_keys == ["Escape"]
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+        ancestor_keys.clear()
+
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+        recording = holder["recording"]
+        assert [
+            record
+            for record in recording.document_listeners
+            if record["event_type"] == "keydown" and record["capture"] is True and record["active"]
+        ]
+        assert [
+            record
+            for record in recording.document_listeners
+            if record["event_type"] == "click" and record["capture"] is True and record["active"]
+        ]
+
+        trigger_event = _dispatch_keydown_spy(_menu_trigger_by_id(body, "actions"), "Escape")
+        _flush_menu(holder, result)
+        assert trigger_event.propagation_stopped is True
+        assert ancestor_keys == []
+        trigger = _menu_trigger_by_id(body, "actions")
+        _assert_menu_closed(trigger)
+        assert _menu_active_element(holder) is trigger
+
+        _click(trigger)
+        _flush_menu(holder, result)
+        focused_item = _menu_item_nodes(body)[0]
+        item_event = _dispatch_keydown_spy(focused_item, "Escape")
+        _flush_menu(holder, result)
+        assert item_event.propagation_stopped is True
+        assert ancestor_keys == []
+        trigger = _menu_trigger_by_id(body, "actions")
+        _assert_menu_closed(trigger)
+        assert _menu_active_element(holder) is trigger
+
+        _click(trigger)
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+        document_event = _MenuSpyEvent(key="Escape")
+        holder["dom"].dispatch_document_event("keydown", document_event)
+        _flush_menu(holder, result)
+        assert document_event.propagation_stopped is True
+        assert ancestor_keys == []
+        trigger = _menu_trigger_by_id(body, "actions")
+        _assert_menu_closed(trigger)
+        assert _menu_active_element(holder) is trigger
+        assert selected == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_escape_all_disabled_unfocused_open_stops_propagation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    ancestor_keys: list[Any] = []
+    props: dict[str, Any] = {
+        "id": "locked",
+        "label": "Locked",
+        "items": _menu_items(selected, [("Locked A", True), ("Locked B", True)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        body.addEventListener("keydown", lambda event: ancestor_keys.append(getattr(event, "key", None)))
+
+        _click(_menu_trigger_by_id(body, "locked"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "locked"))
+        active = _menu_active_element(holder)
+        assert not any(active is item for item in _menu_item_nodes(body))
+
+        menu_event = _dispatch_keydown_spy(_open_menu_nodes(body)[0], "Escape")
+        _flush_menu(holder, result)
+        assert menu_event.propagation_stopped is True
+        assert ancestor_keys == []
+        trigger = _menu_trigger_by_id(body, "locked")
+        _assert_menu_closed(trigger)
+        assert _menu_active_element(holder) is trigger
+
+        _click(trigger)
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "locked"))
+        document_event = _MenuSpyEvent(key="Escape")
+        holder["dom"].dispatch_document_event("keydown", document_event)
+        _flush_menu(holder, result)
+        assert document_event.propagation_stopped is True
+        assert ancestor_keys == []
+        _assert_menu_closed(_menu_trigger_by_id(body, "locked"))
+        assert selected == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_enter_space_prevent_default_single_toggle_and_activation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    props: dict[str, Any] = {
+        "id": "actions",
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False), ("Share", False)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+
+        enter_event = _dispatch_keydown_spy(_menu_trigger_by_id(body, "actions"), "Enter")
+        _flush_menu(holder, result)
+        assert enter_event.defaultPrevented is True
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        space_event = _dispatch_keydown_spy(_menu_trigger_by_id(body, "actions"), " ")
+        _flush_menu(holder, result)
+        assert space_event.defaultPrevented is True
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+        assert _open_menu_nodes(body) == []
+
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        item_enter = _dispatch_keydown_spy(_menu_item_nodes(body)[0], "Enter")
+        _flush_menu(holder, result)
+        assert item_enter.defaultPrevented is True
+        assert selected == ["Edit"]
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        share_item = _menu_item_nodes(body)[1]
+        share_item.focus()
+        item_space = _dispatch_keydown_spy(share_item, " ")
+        _flush_menu(holder, result)
+        assert item_space.defaultPrevented is True
+        assert selected == ["Edit", "Share"]
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+
+    disabled_selected: list[str] = []
+    disabled_holder: dict[str, Any] = {}
+    disabled_props: dict[str, Any] = {
+        "label": "Disabled",
+        "disabled": True,
+        "items": _menu_items(disabled_selected, [("Edit", False)]),
+    }
+    with TestRenderer.render(_menu_page(disabled_props, disabled_holder)) as result:
+        body = result.body_node
+        assert body is not None
+        disabled_enter = _dispatch_keydown_spy(_menu_trigger_by_label(body, "Disabled"), "Enter")
+        _flush_menu(disabled_holder, result)
+        assert disabled_enter.defaultPrevented is False
+        _assert_menu_closed(_menu_trigger_by_label(body, "Disabled"))
+
+        disabled_space = _dispatch_keydown_spy(_menu_trigger_by_label(body, "Disabled"), " ")
+        _flush_menu(disabled_holder, result)
+        assert disabled_space.defaultPrevented is False
+        _assert_menu_closed(_menu_trigger_by_label(body, "Disabled"))
+        assert disabled_selected == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_arrows_home_end_wrap_enabled_items_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    props: dict[str, Any] = {
+        "label": "Actions",
+        "items": _menu_items(selected, [("Alpha", False), ("Beta", True), ("Gamma", False), ("Delta", False)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_label(body, "Actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_label(body, "Actions"))
+        assert (_menu_active_element(holder).textContent or "").strip() == "Alpha"
+
+        for key, expected in (
+            ("ArrowDown", "Gamma"),
+            ("ArrowDown", "Delta"),
+            ("ArrowDown", "Alpha"),
+            ("ArrowUp", "Delta"),
+            ("Home", "Alpha"),
+            ("End", "Delta"),
+        ):
+            active = _menu_active_element(holder)
+            assert active is not None
+            _dispatch_keydown_spy(active, key)
+            _flush_menu(holder, result)
+            active = _menu_active_element(holder)
+            assert active is not None
+            assert (active.textContent or "").strip() == expected
+            assert selected == []
+            _assert_menu_open(body, _menu_trigger_by_label(body, "Actions"))
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_nested_trigger_span_containment_padding_and_outside_click(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    holder: dict[str, Any] = {}
+    props: dict[str, Any] = {
+        "id": "actions",
+        "items": _menu_items(selected, [("Edit", False), ("Remove", True), ("Share", False)]),
+    }
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-menu-nested"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom = inject(DOM_PORT_KEY, default=None)
+        holder["dom"] = root_dom
+        queuing_host = _QueuingHostPort(root_dom)
+        holder["host"] = queuing_host
+        provide(HOST_PORT_KEY, queuing_host)
+        return div(id="menu-outside-wrap")[
+            [
+                ui_headless.MenuButton(
+                    cast("Any", props),
+                    slots={"trigger": lambda: span(id="menubutton-nested-label")["Actions"]},
+                ),
+                div(id="menu-outside")["Outside"],
+            ]
+        ]
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        nested_span = next(
+            node for node in _find_all(body, lambda n: True) if _attr(node, "id") == "menubutton-nested-label"
+        )
+        holder["dom"].dispatch_document_event("click", _MenuTargetEvent(nested_span))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        _click(nested_span)
+        _flush_menu(holder, result)
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+        assert _open_menu_nodes(body) == []
+        assert selected == []
+
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        disabled_item = _menu_item_nodes(body)[1]
+        holder["dom"].dispatch_document_event("click", _MenuTargetEvent(disabled_item))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        menu_node = _open_menu_nodes(body)[0]
+        holder["dom"].dispatch_document_event("click", _MenuTargetEvent(menu_node))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        _click(_menu_item_nodes(body)[1])
+        _flush_menu(holder, result)
+        assert selected == []
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        _click(_open_menu_nodes(body)[0])
+        _flush_menu(holder, result)
+        assert selected == []
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        outside = next(node for node in _find_all(body, lambda n: True) if _attr(node, "id") == "menu-outside")
+        holder["dom"].dispatch_document_event("click", _MenuTargetEvent(outside))
+        _flush_menu(holder, result)
+        _assert_menu_closed(_menu_trigger_by_id(body, "actions"))
+        assert _open_menu_nodes(body) == []
+        assert selected == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_sibling_handoff_with_explicit_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected_a: list[str] = []
+    selected_b: list[str] = []
+    holder: dict[str, Any] = {}
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-menu-siblings"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom = inject(DOM_PORT_KEY, default=None)
+        holder["dom"] = root_dom
+        queuing_host = _QueuingHostPort(root_dom)
+        holder["host"] = queuing_host
+        provide(HOST_PORT_KEY, queuing_host)
+        return div(id="menu-siblings")[
+            [
+                ui_headless.MenuButton(
+                    cast(
+                        "Any",
+                        {"id": "menu-a", "label": "Alpha", "items": _menu_items(selected_a, [("Alpha edit", False)])},
+                    )
+                ),
+                ui_headless.MenuButton(
+                    cast(
+                        "Any",
+                        {"id": "menu-b", "label": "Beta", "items": _menu_items(selected_b, [("Beta edit", False)])},
+                    )
+                ),
+            ]
+        ]
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_id(body, "menu-a"))
+        _flush_menu(holder, result)
+        menu_a = _assert_menu_open(body, _menu_trigger_by_id(body, "menu-a"))
+        assert _attr(menu_a, "id") == "menu-a-menu"
+        _assert_menu_closed(_menu_trigger_by_id(body, "menu-b"))
+
+        holder["dom"].dispatch_document_event(
+            "click",
+            _MenuTargetEvent(_menu_trigger_by_id(body, "menu-b")),
+        )
+        _flush_menu(holder, result)
+        _assert_menu_closed(_menu_trigger_by_id(body, "menu-a"))
+        assert _open_menu_nodes(body) == []
+
+        _click(_menu_trigger_by_id(body, "menu-b"))
+        _flush_menu(holder, result)
+        menu_b = _assert_menu_open(body, _menu_trigger_by_id(body, "menu-b"))
+        assert _attr(menu_b, "id") == "menu-b-menu"
+        assert _attr(menu_b, "id") != _attr(menu_a, "id")
+        _assert_menu_closed(_menu_trigger_by_id(body, "menu-a"))
+        assert selected_a == []
+        assert selected_b == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_reactive_disabled_auto_closes_without_stealing_focus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    disabled: Signal[Any] = Signal(False)
+    props: dict[str, Any] = {
+        "label": "Actions",
+        "disabled": disabled,
+        "items": _menu_items(selected, [("Edit", False), ("Share", False)]),
+    }
+    holder: dict[str, Any] = {}
+    with TestRenderer.render(_menu_page(props, holder)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_label(body, "Actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_label(body, "Actions"))
+        focused_item = _menu_active_element(holder)
+        assert focused_item is _menu_item_nodes(body)[0]
+
+        disabled.value = True
+        _flush_menu(holder, result)
+        trigger = _menu_trigger_by_label(body, "Actions")
+        _assert_menu_closed(trigger)
+        assert _open_menu_nodes(body) == []
+        assert _menu_active_element(holder) is not trigger
+        assert _is_disabled_node(trigger)
+        assert selected == []
+
+        disabled.value = False
+        _flush_menu(holder, result)
+        _click(_menu_trigger_by_label(body, "Actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_label(body, "Actions"))
+
+
+@pytest.mark.spec("TEST-UIEDIT-013")
+def test_menu_button_unmount_via_switch_cleans_document_listeners(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+    selected: list[str] = []
+    show_signal: Signal[bool] = Signal(True)
+    holder: dict[str, Any] = {}
+    props: dict[str, Any] = {
+        "id": "actions",
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False)]),
+    }
+
+    @define_component(custom_element_name=_next_name("acc-uiedit-menu-switch"))
+    def Page(_context: ComponentContext[None]) -> Any:
+        holder["scheduler"] = inject(ASYNC_SCHEDULER_PORT_KEY)
+        root_dom = inject(DOM_PORT_KEY, default=None)
+        holder["dom"] = root_dom
+        queuing_host = _QueuingHostPort(root_dom)
+        holder["host"] = queuing_host
+        recording = _MenuRecordingDOMPort(root_dom)
+        holder["recording"] = recording
+
+        def branch() -> Any:
+            @define_component(custom_element_name=_next_name("acc-uiedit-menu-switch-branch"))
+            def Branch(_branch_ctx: ComponentContext[None]) -> Any:
+                provide(HOST_PORT_KEY, queuing_host)
+                provide(DOM_PORT_KEY, recording)
+                return ui_headless.MenuButton(cast("Any", props))
+
+            return Branch()
+
+        return switch(
+            {"case": show_signal, "generator": branch},
+            default=lambda: div(id="menu-switched-off")["Off"],
+        )
+
+    with TestRenderer.render(Page) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_menu_trigger_by_id(body, "actions"))
+        _flush_menu(holder, result)
+        _assert_menu_open(body, _menu_trigger_by_id(body, "actions"))
+
+        recording = holder["recording"]
+        assert [
+            record
+            for record in recording.document_listeners
+            if record["event_type"] == "click" and record["capture"] is True and record["active"]
+        ]
+        assert [
+            record
+            for record in recording.document_listeners
+            if record["event_type"] == "keydown" and record["capture"] is True and record["active"]
+        ]
+
+        show_signal.value = False
+        _flush_menu(holder, result)
+        assert _menu_triggers(body) == []
+        assert _open_menu_nodes(body) == []
+        assert [
+            record
+            for record in recording.document_listeners
+            if record["event_type"] in {"click", "keydown"} and record["capture"] is True and record["active"]
+        ] == []
+
+        document_event = _MenuSpyEvent(key="Escape")
+        holder["dom"].dispatch_document_event("keydown", document_event)
+        holder["dom"].dispatch_document_event("click", _MenuTargetEvent(body))
+        _flush_menu(holder, result)
+        assert document_event.propagation_stopped is False
+        assert selected == []
+
+
+@pytest.mark.spec("TEST-UIEDIT-008")
+def test_uiedit_008_three_namespace_parity_tags_and_typed_dict_shapes() -> None:
+    from collections.abc import Callable
+    from typing import get_origin, get_type_hints
+
+    expected_tags = {
+        "DataEditor": ("headless-data-editor", "webcompy-data-editor"),
+        "Pills": ("headless-pills", "webcompy-pills"),
+        "TimeInput": ("headless-time-input", "webcompy-time-input"),
+        "DateTimeInput": ("headless-date-time-input", "webcompy-date-time-input"),
+        "Feedback": ("headless-feedback", "webcompy-feedback"),
+        "LinkButton": ("headless-link-button", "webcompy-link-button"),
+        "MenuButton": ("headless-menu-button", "webcompy-menu-button"),
+    }
+    for name, (headless_tag, themed_tag) in expected_tags.items():
+        props_name = f"{name}Props"
+        for namespace in (ui, ui_components, ui_headless):
+            assert name in namespace.__all__
+            assert props_name in namespace.__all__
+        assert getattr(ui, name) is getattr(ui_components, name)
+        assert getattr(ui, name) is not getattr(ui_headless, name)
+        assert getattr(ui, props_name) is getattr(ui_components, props_name)
+        assert getattr(ui_headless, name).custom_element_name == headless_tag
+        assert getattr(ui_components, name).custom_element_name == themed_tag
+        assert getattr(ui, name).custom_element_name == themed_tag
+
+    for namespace in (ui, ui_components, ui_headless):
+        for name in ("EditorColumnConfig", "PillOption", "MenuItem"):
+            assert name in namespace.__all__
+    assert ui.EditorColumnConfig is ui_components.EditorColumnConfig is ui_headless.EditorColumnConfig
+    assert ui.PillOption is ui_components.PillOption is ui_headless.PillOption
+    assert ui.MenuItem is ui_components.MenuItem is ui_headless.MenuItem
+
+    assert ui_headless.EditorColumnConfig.__total__ is False
+    assert set(getattr(ui_headless.EditorColumnConfig, "__required_keys__", frozenset())) == set()
+
+    assert ui_headless.PillOption.__total__ is True
+    assert {"value", "label"} <= set(getattr(ui_headless.PillOption, "__required_keys__", frozenset()))
+    pill_hints = get_type_hints(ui_headless.PillOption, include_extras=True)
+    assert set(pill_hints) == {"value", "label", "disabled"}
+    assert "NotRequired" in str(pill_hints["disabled"])
+
+    assert ui_headless.MenuItem.__total__ is True
+    assert {"label", "on_select"} <= set(getattr(ui_headless.MenuItem, "__required_keys__", frozenset()))
+    menu_item_hints = get_type_hints(ui_headless.MenuItem, include_extras=True)
+    assert set(menu_item_hints) == {"label", "on_select", "disabled"}
+    assert menu_item_hints["label"] is str
+    assert get_origin(menu_item_hints["on_select"]) is Callable
+    assert "NotRequired" in str(menu_item_hints["disabled"])
+
+    expected_cls_hooks = {
+        "DataEditorProps": {"cls", "cls_table", "cls_row", "cls_cell", "cls_actions"},
+        "PillsProps": {"cls", "cls_pill"},
+        "TimeInputProps": {"cls", "cls_input"},
+        "DateTimeInputProps": {"cls", "cls_input"},
+        "FeedbackProps": {"cls", "cls_option"},
+        "LinkButtonProps": {"cls"},
+        "MenuButtonProps": {"cls", "cls_trigger", "cls_menu", "cls_item"},
+    }
+    for props_name, hooks in expected_cls_hooks.items():
+        headless_props = getattr(ui_headless, props_name)
+        assert headless_props.__total__ is False
+        assert hooks <= set(getattr(headless_props, "__annotations__", {}))
+
+    assert set(getattr(ui_headless.MenuButtonProps, "__annotations__", {})) == {
+        "label",
+        "items",
+        "placement",
+        "align",
+        "positioning",
+        "id",
+        "aria_label",
+        "disabled",
+        "cls",
+        "cls_trigger",
+        "cls_menu",
+        "cls_item",
+    }
+
+
+@pytest.mark.spec("TEST-UIEDIT-008")
+def test_uiedit_008_cls_hooks_render_for_all_seven_components(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("webcompy.elements.types._teleport.is_live_client", lambda: True)
+
+    def assert_appended(body: Any, token: str) -> None:
+        nodes = _nodes_with_class_token(body, token)
+        assert nodes, token
+        assert any(token in (_attr(node, "class") or "").split()[1:] for node in nodes), token
+
+    data_rows: Signal[Any] = Signal([{"name": "Alice"}])
+    data_props: dict[str, Any] = {
+        "value": data_rows,
+        "num_rows": "dynamic",
+        "cls": "x-dataeditor-root",
+        "cls_table": "x-dataeditor-table",
+        "cls_row": "x-dataeditor-row",
+        "cls_cell": "x-dataeditor-cell",
+        "cls_actions": "x-dataeditor-actions",
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, data_props)) as result:
+        body = result.body_node
+        assert body is not None
+        for token in (
+            "x-dataeditor-root",
+            "x-dataeditor-table",
+            "x-dataeditor-row",
+            "x-dataeditor-cell",
+            "x-dataeditor-actions",
+        ):
+            assert_appended(body, token)
+
+    pill_value: Signal[Any] = Signal("a")
+    pill_props: dict[str, Any] = {
+        "value": pill_value,
+        "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}],
+        "cls": "x-pills-root",
+        "cls_pill": "x-pills-pill",
+    }
+    with TestRenderer.render(_page_for(ui_headless.Pills, pill_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert_appended(body, "x-pills-root")
+        assert_appended(body, "x-pills-pill")
+
+    time_props: dict[str, Any] = {"value": "09:30", "cls": "x-time-root", "cls_input": "x-time-input"}
+    with TestRenderer.render(_page_for(ui_headless.TimeInput, time_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert_appended(body, "x-time-root")
+        assert_appended(body, "x-time-input")
+
+    datetime_props: dict[str, Any] = {
+        "value": "2026-01-01T09:30",
+        "cls": "x-datetime-root",
+        "cls_input": "x-datetime-input",
+    }
+    with TestRenderer.render(_page_for(ui_headless.DateTimeInput, datetime_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert_appended(body, "x-datetime-root")
+        assert_appended(body, "x-datetime-input")
+
+    feedback_value: Signal[Any] = Signal(1)
+    feedback_props: dict[str, Any] = {
+        "value": feedback_value,
+        "cls": "x-feedback-root",
+        "cls_option": "x-feedback-option",
+    }
+    with TestRenderer.render(_page_for(ui_headless.Feedback, feedback_props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert_appended(body, "x-feedback-root")
+        assert_appended(body, "x-feedback-option")
+
+    link_props: dict[str, Any] = {"href": "https://example.com", "cls": "x-link-root"}
+    with TestRenderer.render(
+        _page_for(ui_headless.LinkButton, link_props, slots={"default": lambda: "Docs"})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert_appended(body, "x-link-root")
+        assert "x-link-root" in (_attr(_anchor(body), "class") or "").split()
+
+    selected: list[str] = []
+    menu_holder: dict[str, Any] = {}
+    menu_props: dict[str, Any] = {
+        "label": "Actions",
+        "items": _menu_items(selected, [("Edit", False)]),
+        "cls": "x-menu-root",
+        "cls_trigger": "x-menu-trigger",
+        "cls_menu": "x-menu-menu",
+        "cls_item": "x-menu-item",
+    }
+    with TestRenderer.render(_menu_page(menu_props, menu_holder)) as result:
+        body = result.body_node
+        assert body is not None
+        trigger = _menu_trigger_by_label(body, "Actions")
+        assert_appended(body, "x-menu-root")
+        assert "x-menu-root" in (_attr(_menu_root(trigger), "class") or "").split()
+        assert_appended(body, "x-menu-trigger")
+        assert "x-menu-trigger" in (_attr(trigger, "class") or "").split()
+        _click(trigger)
+        _flush_menu(menu_holder, result)
+        menu = _open_menu_nodes(body)[0]
+        assert_appended(body, "x-menu-menu")
+        assert "x-menu-menu" in (_attr(menu, "class") or "").split()
+        assert_appended(body, "x-menu-item")
+        assert "x-menu-item" in (_attr(_menu_item_nodes(body)[0], "class") or "").split()
+
+
+@pytest.mark.spec("TEST-UIEDIT-008")
+def test_uiedit_008_legacy_class_props_raise_type_error_for_all_seven() -> None:
+    selected: list[str] = []
+    cases: list[tuple[Any, dict[str, Any]]] = [
+        (ui_headless.DataEditor, {"value": [{"name": "Alice"}]}),
+        (ui_headless.Pills, {"value": "a", "options": [{"value": "a", "label": "A"}]}),
+        (ui_headless.TimeInput, {"value": "09:30"}),
+        (ui_headless.DateTimeInput, {"value": "2026-01-01T09:30"}),
+        (ui_headless.Feedback, {"value": 1}),
+        (ui_headless.LinkButton, {"href": "https://example.com"}),
+        (ui_headless.MenuButton, {"label": "Actions", "items": _menu_items(selected, [("Edit", False)])}),
+    ]
+    for component, props in cases:
+        for legacy_key in ("class_name", "class_legacy"):
+            _assert_render_raises(component, {**props, legacy_key: "legacy-token"}, TypeError)
+
+    _assert_render_raises(ui.MenuButton, {"label": "Actions", "class_name": "legacy-token"}, TypeError)
+    _assert_render_raises(ui.DataEditor, {"value": [], "class_name": "legacy-token"}, TypeError)
+
+
+@pytest.mark.spec("TEST-UIEDIT-009")
+def test_uiedit_009_menu_button_malformed_items_and_enums_raise() -> None:
+    def noop() -> None:
+        return None
+
+    valid_items: list[dict[str, Any]] = [{"label": "Edit", "on_select": noop}]
+    for bad_items in ("abc", 123, b"abc", bytearray(b"abc"), memoryview(b"abc"), [123]):
+        _assert_render_raises(ui_headless.MenuButton, {"label": "Actions", "items": bad_items}, TypeError)
+
+    bad_entries: list[Any] = [
+        [{"on_select": noop}],
+        [{"label": 1, "on_select": noop}],
+        [{"label": "Edit"}],
+        [{"label": "Edit", "on_select": "no"}],
+    ]
+    for bad_entry_items in bad_entries:
+        _assert_render_raises(ui_headless.MenuButton, {"label": "Actions", "items": bad_entry_items}, ValueError)
+
+    for enum_props in ({"placement": "x"}, {"align": "x"}, {"positioning": "x"}):
+        enum_bad_props: dict[str, Any] = {"label": "Actions", "items": valid_items, **enum_props}
+        _assert_render_raises(ui_headless.MenuButton, enum_bad_props, ValueError)
+        _assert_render_raises(ui.MenuButton, enum_bad_props, ValueError)
+
+
+@pytest.mark.spec("TEST-UIEDIT-009")
+def test_uiedit_009_feedback_variant_pills_and_temporal_invalid_inputs() -> None:
+    _assert_render_raises(ui_headless.Feedback, {"value": 1, "variant": "x"}, ValueError)
+    _assert_render_raises(ui.Feedback, {"value": 1, "variant": "x"}, ValueError)
+
+    pill_options: list[dict[str, Any]] = [{"value": "a", "label": "A"}]
+    for bad_options in ([], 123, "abc", b"abc", bytearray(b"abc"), memoryview(b"abc")):
+        _assert_render_raises(ui_headless.Pills, {"value": "a", "options": bad_options}, ValueError)
+    _assert_render_raises(ui_headless.Pills, {"value": "a", "options": [123]}, TypeError)
+    _assert_render_raises(ui_headless.Pills, {"value": 1, "options": [{"value": 1}]}, ValueError)
+    _assert_render_raises(ui_headless.Pills, {"value": "a", "options": [{"label": "A"}]}, ValueError)
+    _assert_render_raises(ui_headless.Pills, {"value": 1, "options": [{"value": 1, "label": 2}]}, ValueError)
+    _assert_render_raises(
+        ui_headless.Pills,
+        {"value": "a", "options": pill_options, "selection_mode": "x"},
+        ValueError,
+    )
+    for bad_multi_value in ("abc", 123, Signal("abc")):
+        _assert_render_raises(
+            ui_headless.Pills,
+            {"value": bad_multi_value, "options": pill_options, "selection_mode": "multi"},
+            TypeError,
+        )
+
+    _assert_render_raises(ui_headless.TimeInput, {"value": datetime.time(9, 30)}, TypeError)
+    _assert_render_raises(ui_headless.TimeInput, {"value": Signal(datetime.time(9, 30))}, TypeError)
+    for bad_time in ("", "25:00", "12:30Z"):
+        _assert_render_raises(ui_headless.TimeInput, {"value": bad_time}, ValueError)
+    _assert_render_raises(ui_headless.DateTimeInput, {"value": datetime.datetime(2026, 1, 1)}, TypeError)
+    _assert_render_raises(ui_headless.DateTimeInput, {"value": Signal(datetime.datetime(2026, 1, 1))}, TypeError)
+    for bad_datetime in ("", "2026-02-30T10:00", "12:30Z"):
+        _assert_render_raises(ui_headless.DateTimeInput, {"value": bad_datetime}, ValueError)
+
+    with TestRenderer.render(
+        _page_for(ui_headless.TimeInput, {"value": "09:30", "min": "10:00", "max": "11:00"})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        assert _dom_value(_input_by_type(body, "time")) == "09:30"
+
+
+@pytest.mark.spec("TEST-UIEDIT-009")
+def test_uiedit_009_dual_binding_bare_on_change_and_readonly_signalbase() -> None:
+    dual_cases: list[tuple[Any, Any, Any, dict[str, Any], Any]] = [
+        (
+            ui_headless.DataEditor,
+            ui.DataEditor,
+            use_field(cast("Any", Signal([{"name": "Alice"}]))),
+            {},
+            [{"name": "Alice"}],
+        ),
+        (
+            ui_headless.Pills,
+            ui.Pills,
+            use_field(cast("Any", Signal("a"))),
+            {"options": [{"value": "a", "label": "A"}]},
+            "a",
+        ),
+        (
+            ui_headless.TimeInput,
+            ui.TimeInput,
+            use_field(cast("Any", Signal("09:30"))),
+            {},
+            "09:30",
+        ),
+        (
+            ui_headless.DateTimeInput,
+            ui.DateTimeInput,
+            use_field(cast("Any", Signal("2026-01-01T09:30"))),
+            {},
+            "2026-01-01T09:30",
+        ),
+        (
+            ui_headless.Feedback,
+            ui.Feedback,
+            use_field(cast("Any", Signal(0))),
+            {},
+            0,
+        ),
+    ]
+    for headless_editor, themed_editor, field, minimal_props, dual_value in dual_cases:
+        for editor in (headless_editor, themed_editor):
+            _assert_render_raises(editor, {"field": field, "value": None, **minimal_props}, WebComPyException)
+            _assert_render_raises(editor, {"field": field, "value": dual_value, **minimal_props}, WebComPyException)
+            _assert_render_raises(editor, {"on_change": lambda *_args: None, **minimal_props}, WebComPyException)
+
+    backing_rows: Signal[Any] = Signal([{"name": "Alice"}])
+    computed_rows = Computed(lambda: backing_rows.value)
+    readonly_changes: list[Any] = []
+    with TestRenderer.render(
+        _page_for(ui_headless.DataEditor, {"value": computed_rows, "on_change": readonly_changes.append})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        assert readonly_changes[-1] == [{"name": "Alicia"}]
+        assert backing_rows.value == [{"name": "Alice"}]
+
+    reactive_rows = ReactiveList([{"name": "Carol"}])
+    reactive_changes: list[Any] = []
+    with TestRenderer.render(
+        _page_for(ui_headless.DataEditor, {"value": reactive_rows, "on_change": reactive_changes.append})
+    ) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Carolina")
+        assert reactive_changes[-1] == [{"name": "Carolina"}]
+        assert reactive_rows.value == [{"name": "Carol"}]
+
+    pill_backing: Signal[Any] = Signal("a")
+    _assert_render_raises(
+        ui_headless.Pills,
+        {"value": Computed(lambda: pill_backing.value), "options": [{"value": "a", "label": "A"}]},
+        WebComPyException,
+    )
+    _assert_render_raises(
+        ui_headless.Pills,
+        {
+            "value": ReactiveList(["a"]),
+            "options": [{"value": "a", "label": "A"}],
+            "selection_mode": "multi",
+        },
+        WebComPyException,
+    )
+
+    time_backing: Signal[Any] = Signal("09:30")
+    _assert_render_raises(ui_headless.TimeInput, {"value": Computed(lambda: time_backing.value)}, WebComPyException)
+    datetime_backing: Signal[Any] = Signal("2026-01-01T09:30")
+    _assert_render_raises(
+        ui_headless.DateTimeInput,
+        {"value": Computed(lambda: datetime_backing.value)},
+        WebComPyException,
+    )
+
+    feedback_backing: Signal[Any] = Signal(0)
+    _assert_render_raises(
+        ui_headless.Feedback,
+        {"value": Computed(lambda: feedback_backing.value)},
+        WebComPyException,
+    )
+    _assert_render_raises(ui_headless.Feedback, {"value": ReactiveList([0])}, WebComPyException)
