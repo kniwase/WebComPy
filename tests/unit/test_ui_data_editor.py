@@ -848,7 +848,10 @@ def test_live_rebaseline_ready_reset_token_qr_duplicate_clears_to_empty() -> Non
             query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
             _flush(result)
             assert [e for e in app_ctx.errors if isinstance(e, ValueError)] == []
-            assert [node.getAttribute("value") for node in _by_tag(body, "input")] == ["a", "Alicia"]
+            assert [
+                node.value if getattr(node, "value", None) is not None else node.getAttribute("value")
+                for node in _by_tag(body, "input")
+            ] == ["a", "Alicia"]
 
             change_count = len(changes)
             diff_count = len(diffs)
@@ -1159,3 +1162,153 @@ def test_data_editor_fail_closed_queryresult_add_row_transitions_to_ready() -> N
             assert _root_state(body) == "empty"
     finally:
         _active_app_context.reset(token)
+
+
+def _count_consumers(signal_node: Any) -> int:
+    count = 0
+    edge = signal_node.consumers
+    while edge is not None:
+        count += 1
+        edge = edge.next_consumer
+    return count
+
+
+def test_data_editor_keyed_repeat_preserves_dom_nodes_across_inline_edits() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal(
+        [
+            {"id": "a", "name": "Alice", "score": 10},
+            {"id": "b", "name": "Bob", "score": 20},
+        ]
+    )
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "columns": [
+            {"key": "name", "editor_type": "text"},
+            {"key": "score", "editor_type": "number"},
+        ],
+        "num_rows": "dynamic",
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        tr0 = _body_rows(body)[0]
+        tr1 = _body_rows(body)[1]
+        td0_name = _cell(body, 0, 0)
+        td0_score = _cell(body, 0, 1)
+        input0_name = _cell_control(td0_name)
+        input0_score = _cell_control(td0_score)
+        input1_name = _cell_control(_cell(body, 1, 0))
+
+        _edit_text_cell(body, 0, 0, "Alicia")
+        _flush(result)
+        _edit_text_cell(body, 0, 0, "Alice!")
+        _flush(result)
+        assert _body_rows(body)[0] is tr0
+        assert _body_rows(body)[1] is tr1
+        assert _cell(body, 0, 0) is td0_name
+        assert _cell_control(_cell(body, 0, 0)) is input0_name
+        assert _cell_control(_cell(body, 1, 0)) is input1_name
+        assert input0_name.value == "Alice!"
+
+        _edit_text_cell(body, 0, 1, "-")
+        _flush(result)
+        assert _body_rows(body)[0] is tr0
+        assert _cell(body, 0, 1) is td0_score
+        assert _cell_control(_cell(body, 0, 1)) is input0_score
+        assert td0_score.getAttribute("data-state") == "invalid"
+        assert input0_score.value == "-"
+
+        _edit_text_cell(body, 0, 1, "-5")
+        _flush(result)
+        assert _body_rows(body)[0] is tr0
+        assert _cell(body, 0, 1) is td0_score
+        assert _cell_control(_cell(body, 0, 1)) is input0_score
+        assert td0_score.getAttribute("data-state") is None
+        assert input0_score.value == "-5"
+
+        _click(_find_button(body, "add"))
+        _flush(result)
+        assert len(_body_rows(body)) == 3
+        assert _body_rows(body)[0] is tr0
+        assert _body_rows(body)[1] is tr1
+        assert _cell_control(_cell(body, 0, 0)) is input0_name
+        assert _cell_control(_cell(body, 1, 0)) is input1_name
+
+        _click(_find_button(body, "delete", 1))
+        _flush(result)
+        assert len(_body_rows(body)) == 2
+        assert _body_rows(body)[0] is tr0
+        assert _cell_control(_cell(body, 0, 0)) is input0_name
+
+    inferred_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    with _render(_element(DataEditor, {"value": inferred_sig, "row_key": "id"})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _headers(body) == ["id", "name"]
+        old_tr0 = _body_rows(body)[0]
+        inferred_sig.value = [{"id": "a", "label": "Alpha", "extra": "x"}]
+        _flush(result)
+        assert _headers(body) == ["id", "label", "extra"]
+        new_tr0 = _body_rows(body)[0]
+        assert new_tr0 is not old_tr0
+        assert [
+            node.value if getattr(node, "value", None) is not None else node.getAttribute("value")
+            for node in _by_tag(new_tr0, "input")
+        ] == ["a", "Alpha", "x"]
+
+
+def test_data_editor_keyed_repeat_cleans_up_cell_computeds_on_delete_and_rebaseline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from webcompy.ui.headless import DataEditor, _data_editor
+
+    captured: dict[str, Any] = {}
+    real_use_state = _data_editor.use_state
+
+    def _spy_use_state(name: str, factory: Any) -> Any:
+        sig = real_use_state(name, factory)
+        if name == "data-editor-invalid":
+            captured["invalid"] = sig
+        return sig
+
+    monkeypatch.setattr(_data_editor, "use_state", _spy_use_state)
+    rows_sig: Signal[Any] = Signal(
+        [
+            {"id": "a", "name": "Alice", "score": 10},
+            {"id": "b", "name": "Bob", "score": 20},
+        ]
+    )
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "columns": [
+            {"key": "name", "editor_type": "text"},
+            {"key": "score", "editor_type": "number"},
+        ],
+        "num_rows": "dynamic",
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        invalid_sig = captured["invalid"]
+        assert _count_consumers(invalid_sig) == 4
+
+        for _ in range(5):
+            _click(_find_button(body, "add"))
+            _flush(result)
+            assert _count_consumers(invalid_sig) == 6
+            _click(_find_button(body, "delete", 2))
+            _flush(result)
+            assert _count_consumers(invalid_sig) == 4
+
+        for count in (3, 1, 2, 4, 2):
+            rows_sig.value = [{"id": f"r{i}", "name": f"N{i}", "score": i} for i in range(count)]
+            _flush(result)
+            assert _count_consumers(invalid_sig) == count * 2
+
+        result._instance._remove_element()
+
+    assert _count_consumers(captured["invalid"]) == 0

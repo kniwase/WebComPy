@@ -757,6 +757,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         _infer_columns(initial_rows) if columns_inferred else [dict(column) for column in (explicit_columns or [])]
     ]
     editor_refs_box: list[dict[tuple[Any, str], DomNodeRef]] = [{}]
+    baseline_epoch_box: list[int] = [0]
+    cell_computeds_box: list[dict[str, list[Any]]] = [{}]
 
     rows_sig = use_state("data-editor-rows", lambda: _copy_rows(initial_rows))
     columns_sig = use_state(
@@ -875,6 +877,39 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         with contextlib.suppress(Exception):
             field_obj.dirty.value = True
 
+    def _row_repeat_key(key: Any) -> str:
+        """Build an epoch-scoped string key for keyed ``repeat`` reconciliation.
+
+        Args:
+            key: Pinned row key value.
+
+        Returns:
+            A unique string key scoped to the current baseline epoch and type.
+
+        """
+        return f"{baseline_epoch_box[0]}:{type(key).__qualname__}:{key!r}"
+
+    def _destroy_cell_computeds(repeat_key: str | None = None) -> None:
+        """Destroy tracked per-cell ``invalid`` computeds.
+
+        Args:
+            repeat_key: Row repeat key to clean up, or ``None`` to clean up all rows.
+
+        """
+        if repeat_key is None:
+            entries = list(cell_computeds_box[0].values())
+            cell_computeds_box[0].clear()
+            for computeds in entries:
+                for computed in computeds:
+                    with contextlib.suppress(Exception):
+                        consumer_destroy(computed)
+            return
+        computeds = cell_computeds_box[0].pop(repeat_key, None)
+        if computeds:
+            for computed in computeds:
+                with contextlib.suppress(Exception):
+                    consumer_destroy(computed)
+
     def _clear_to_empty() -> None:
         """Clear staged diffs, invalid cells, and rows to the empty state."""
         was_nonempty = _staged_nonempty()
@@ -889,6 +924,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         editor_refs_box[0].clear()
         failed_empty_box[0] = True
         replace_epoch_box[0] += 1
+        baseline_epoch_box[0] += 1
+        _destroy_cell_computeds()
         effective_columns_box[0] = [] if columns_inferred else [dict(column) for column in (explicit_columns or [])]
         _sync_signals()
         _guarded_clear_parse_error()
@@ -915,6 +952,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         editor_refs_box[0].clear()
         failed_empty_box[0] = False
         replace_epoch_box[0] += 1
+        baseline_epoch_box[0] += 1
+        _destroy_cell_computeds()
         effective_columns_box[0] = (
             _infer_columns(normalized_rows)
             if columns_inferred
@@ -1096,25 +1135,23 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         """Build reactive row view items from staged rows and columns.
 
         Returns:
-            Row items carrying pinned keys, row copies, effective
-            columns, and per-row invalid draft texts.
+            Row items carrying pinned keys, epoch-scoped repeat keys,
+            row copies, and effective columns.
 
         """
         _ = view_epoch_sig.value
         rows = rows_sig.value or []
         columns = columns_sig.value or []
-        invalid = invalid_sig.value or {}
         items: list[dict[str, Any]] = []
         for index, row in enumerate(rows):
             key = staged_keys_box[0][index] if index < len(staged_keys_box[0]) else index
-            row_invalid = {col_name: text for (row_key, col_name), text in invalid.items() if _keys_equal(row_key, key)}
             items.append(
                 {
                     "key": key,
+                    "repeat_key": _row_repeat_key(key),
                     "index": index,
                     "row": dict(row),
                     "columns": [dict(column) for column in columns],
-                    "invalid": row_invalid,
                 }
             )
         return items
@@ -1146,16 +1183,23 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             editor_type = column.get("editor_type", "text")
             with contextlib.suppress(Exception):
                 if editor_type == "bool":
-                    node.checked = bool(staged_row.get(col_name))
+                    desired_checked = bool(staged_row.get(col_name))
+                    if getattr(node, "checked", None) != desired_checked:
+                        node.checked = desired_checked
                 elif editor_type == "select":
                     current = staged_row.get(col_name)
-                    node.value = "" if current is None else str(current)
+                    desired_value = "" if current is None else str(current)
+                    if getattr(node, "value", None) != desired_value:
+                        node.value = desired_value
                 else:
                     entry = (key, col_name)
-                    if entry in invalid_box[0]:
-                        node.value = invalid_box[0][entry]
-                    else:
-                        node.value = _display_text(staged_row.get(col_name), None)
+                    desired_text = (
+                        invalid_box[0][entry]
+                        if entry in invalid_box[0]
+                        else _display_text(staged_row.get(col_name), None)
+                    )
+                    if getattr(node, "value", None) != desired_text:
+                        node.value = desired_text
 
     root_state_c = use_computed(_root_state_str)
     rows_view_c = use_computed(_rows_view)
@@ -1208,6 +1252,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         added_initials_box[0].clear()
         add_event_box[0] = None
         delete_event_box[0] = None
+        _destroy_cell_computeds()
         for consumer in consumers:
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
@@ -1463,6 +1508,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         stale_refs = [ref_key for ref_key in editor_refs_box[0] if _keys_equal(ref_key[0], key)]
         for ref_key in stale_refs:
             editor_refs_box[0].pop(ref_key, None)
+        _destroy_cell_computeds(_row_repeat_key(key))
         stale_entries = [entry for entry in invalid_box[0] if _keys_equal(entry[0], key)]
         for entry in stale_entries:
             invalid_box[0].pop(entry, None)
@@ -1638,29 +1684,47 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             str(label),
         )
 
-    def _make_row(item: dict[str, Any]) -> Any:
+    def _make_row(item: dict[str, Any], repeat_key: str) -> Any:
         """Build one body row for a staged row view item.
 
         Args:
             item: Row view item with pinned key, row, and columns.
+            repeat_key: Epoch-scoped key assigned to the repeated row.
 
         Returns:
             A ``tr`` element with one cell per effective column.
 
         """
+        _destroy_cell_computeds(repeat_key)
         key = item["key"]
         row: dict[str, Any] = item["row"]
         columns: list[dict[str, Any]] = item["columns"]
-        invalid: dict[str, str] = item["invalid"]
         cells: list[Any] = []
         for column in columns:
             col_name = str(column.get("key") or "")
+
+            def _cell_state(rk: Any = key, cn: str = col_name) -> Any:
+                invalid = invalid_sig.value or {}
+                return (
+                    "invalid"
+                    if any(entry_col == cn and _keys_equal(entry_key, rk) for entry_key, entry_col in invalid)
+                    else False
+                )
+
+            cell_state_c = use_computed(_cell_state)
+            cell_computeds_box[0].setdefault(repeat_key, []).append(cell_state_c)
             td_attrs: dict[str, Any] = {
                 "class": cls_attr(_CELL_CLASS, props.get("cls_cell", None)),
-                "data-state": "invalid" if col_name in invalid else False,
+                "data-state": cell_state_c,
             }
             if bool(column.get("editable", True)):
-                cells.append(create_element("td", td_attrs, _make_editor(key, column, row, invalid.get(col_name))))
+                cells.append(
+                    create_element(
+                        "td",
+                        td_attrs,
+                        _make_editor(key, column, row, invalid_box[0].get((key, col_name))),
+                    )
+                )
             else:
                 cells.append(
                     create_element(
@@ -1704,7 +1768,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             {},
             create_element("tr", {}, repeat(columns_sig, _make_header)),
         )
-        tbody = create_element("tbody", {}, repeat(rows_view_c, _make_row))
+        tbody = create_element("tbody", {}, repeat(rows_view_c, _make_row, key=lambda item: item["repeat_key"]))
         children: list[Any] = [
             create_element(
                 "table",
@@ -1724,6 +1788,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             A status element announcing the loading state.
 
         """
+        _destroy_cell_computeds()
         return create_element(
             "div",
             {"class": cls_attr(_LOADING_CLASS, None), "role": "status"},
@@ -1737,6 +1802,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             An alert element with the error detail and Retry button.
 
         """
+        _destroy_cell_computeds()
         error_value = qr_obj.error.value if qr_obj is not None else None
         detail = str(error_value) if error_value is not None else "An error occurred"
         return create_element(
@@ -1761,6 +1827,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             An empty-state element, with the Add-row button when dynamic.
 
         """
+        _destroy_cell_computeds()
         children: list[Any] = [
             create_element(
                 "div",
