@@ -29,7 +29,7 @@ An attribute value: a plain value or a reactive signal providing one.
 ClassValue: TypeAlias = ...
 ```
 
-Key: `webcompy.elements._dsl:ClassValue` · Exports: `from webcompy.elements import ClassValue`
+Key: `webcompy.elements._dsl:ClassValue` · Exports: `from webcompy.elements import ClassValue`, `from webcompy.flow import ClassValue`
 
 Recursive class attribute value accepted by `cls` attributes and styling hooks.
 
@@ -171,7 +171,7 @@ class ElementAbstract(SignalReceivable):
     def __init__(self) -> None
 ```
 
-Key: `webcompy.elements.types._abstract:ElementAbstract` · Exports: `from webcompy.elements.types import ElementAbstract`, `from webcompy.template import ElementAbstract`
+Key: `webcompy.elements.types._abstract:ElementAbstract` · Exports: `from webcompy.elements.types import ElementAbstract`, `from webcompy.flow import ElementAbstract`, `from webcompy.template import ElementAbstract`
 
 Base class of all virtual DOM nodes.
 
@@ -195,7 +195,7 @@ Handles DOM node creation and hydration adoption, applying the processed attribu
 ElementChildren: TypeAlias = ElementAbstract | SignalBase[Any] | str | None
 ```
 
-Key: `webcompy.elements.typealias._element_property:ElementChildren` · Exports: `from webcompy.elements.typealias import ElementChildren`, `from webcompy.template import ElementChildren`
+Key: `webcompy.elements.typealias._element_property:ElementChildren` · Exports: `from webcompy.elements.typealias import ElementChildren`, `from webcompy.flow import ElementChildren`, `from webcompy.template import ElementChildren`
 
 A child node: an element, a reactive value rendering as text, a plain string, or `None`.
 
@@ -291,7 +291,7 @@ class FragmentElement(DynamicElement):
     def __init__(self, children: list[ElementAbstract] | None = None) -> None
 ```
 
-Key: `webcompy.elements.types._fragment:FragmentElement` · Exports: `from webcompy.elements.types import FragmentElement`, `from webcompy.template import FragmentElement`
+Key: `webcompy.elements.types._fragment:FragmentElement` · Exports: `from webcompy.elements.types import FragmentElement`, `from webcompy.flow import FragmentElement`, `from webcompy.template import FragmentElement`
 
 Container rendering its children inline without a DOM wrapper.
 
@@ -503,6 +503,16 @@ Key: `webcompy.elements.typealias._html_tag_names:HtmlTags` · Exports: `from we
 
 All HTML tag names accepted by `create_element`, grouped by content category.
 
+### is_bind_target
+
+```python
+def is_bind_target(value: Any) -> bool
+```
+
+Key: `webcompy.elements._bind:is_bind_target` · Exports: `from webcompy.flow import is_bind_target`
+
+Return True only for a plain writable Signal instance (not subclasses).
+
 ### MultiLineTextElement
 
 ```python
@@ -558,7 +568,7 @@ def repeat(
 ) -> RepeatElement
 ```
 
-Key: `webcompy.elements.generators:repeat` · Exports: `from webcompy.elements import repeat`
+Key: `webcompy.elements.generators:repeat` · Exports: `from webcompy.elements import repeat`, `from webcompy.flow import repeat`
 
 Create an element repeating `template` for each item of a reactive sequence.
 
@@ -737,6 +747,21 @@ Create an element rendering the first case whose condition is truthy.
 
 **Returns:** A `SwitchElement` swapping its children as conditions change.
 
+### SwitchCase
+
+```python
+class SwitchCase(TypedDict)
+```
+
+Key: `webcompy.elements.generators:SwitchCase` · Exports: `from webcompy.flow import SwitchCase`
+
+Condition and content generator pairing for one `switch` branch.
+
+**Attributes:**
+
+- `case`: Reactive condition tested for truthiness.
+- `generator`: Generator producing the branch content when this case is the first truthy one.
+
 ### SwitchCases
 
 ```python
@@ -811,7 +836,7 @@ class TextElement(ElementAbstract):
     def __init__(self, text: str | SignalBase[Any]) -> None
 ```
 
-Key: `webcompy.elements.types._text:TextElement` · Exports: `from webcompy.elements.types import TextElement`
+Key: `webcompy.elements.types._text:TextElement` · Exports: `from webcompy.elements.types import TextElement`, `from webcompy.flow import TextElement`
 
 Text node element whose content may track a reactive value.
 

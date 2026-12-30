@@ -264,6 +264,12 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
             "/documents/api/testing",
         ),
         (
+            "migration_from_streamlit.md",
+            "/documents/migration/from-streamlit",
+            "api_flow.md",
+            "/documents/api/flow",
+        ),
+        (
             "migration_from_jinja2_fastapi.md",
             "/documents/migration/from-jinja2-fastapi",
             "migration_compatibility_notes.md",

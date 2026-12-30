@@ -226,14 +226,18 @@ class TestManifestContent:
         migration = next(section for section in DOCS_SECTIONS if section["title"] == "Migration")
         assert [page["path"] for page in migration["pages"]] == [
             "/documents/migration/from-jinja2-fastapi",
+            "/documents/migration/from-streamlit",
             "/documents/migration/compatibility-notes",
         ]
         prev_first, next_first = prev_next("/documents/migration/from-jinja2-fastapi")
         assert prev_first is not None and prev_first["path"] == "/documents/examples/local-sqlite-analytics"
-        assert next_first is not None and next_first["path"] == "/documents/migration/compatibility-notes"
-        prev_second, next_second = prev_next("/documents/migration/compatibility-notes")
+        assert next_first is not None and next_first["path"] == "/documents/migration/from-streamlit"
+        prev_second, next_second = prev_next("/documents/migration/from-streamlit")
         assert prev_second is not None and prev_second["path"] == "/documents/migration/from-jinja2-fastapi"
-        assert next_second is not None and next_second["path"] == "/documents/api/app-and-components"
+        assert next_second is not None and next_second["path"] == "/documents/migration/compatibility-notes"
+        prev_third, next_third = prev_next("/documents/migration/compatibility-notes")
+        assert prev_third is not None and prev_third["path"] == "/documents/migration/from-streamlit"
+        assert next_third is not None and next_third["path"] == "/documents/api/app-and-components"
 
     def test_api_reference_pages_in_order(self) -> None:
         api = next(section for section in DOCS_SECTIONS if section["title"] == "API Reference")
@@ -246,13 +250,17 @@ class TestManifestContent:
             "/documents/api/ui",
             "/documents/api/server-and-cli",
             "/documents/api/data-packages",
+            "/documents/api/flow",
             "/documents/api/testing",
         ]
         prev_first, next_first = prev_next("/documents/api/app-and-components")
         assert prev_first is not None and prev_first["path"] == "/documents/migration/compatibility-notes"
         assert next_first is not None and next_first["path"] == "/documents/api/template-and-markdown"
+        prev_flow, next_flow = prev_next("/documents/api/flow")
+        assert prev_flow is not None and prev_flow["path"] == "/documents/api/data-packages"
+        assert next_flow is not None and next_flow["path"] == "/documents/api/testing"
         prev_last, next_last = prev_next("/documents/api/testing")
-        assert prev_last is not None and prev_last["path"] == "/documents/api/data-packages"
+        assert prev_last is not None and prev_last["path"] == "/documents/api/flow"
         assert next_last is None
 
     def test_examples_pages_in_order(self) -> None:

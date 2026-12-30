@@ -1007,7 +1007,7 @@ Inside the block, composables and lifecycle hooks target this component's contex
 class ComponentContext(Protocol[PropsType])
 ```
 
-Key: `webcompy.components._libs:ComponentContext` · Exports: `from webcompy.components import ComponentContext`
+Key: `webcompy.components._libs:ComponentContext` · Exports: `from webcompy.components import ComponentContext`, `from webcompy.flow import ComponentContext`
 
 Interface the component setup function receives.
 
@@ -1208,7 +1208,7 @@ Return the hydration-stable per-instance transfer id.
 ComponentDisplay: TypeAlias = ...
 ```
 
-Key: `webcompy.components._generator:ComponentDisplay` · Exports: `from webcompy.components import ComponentDisplay`
+Key: `webcompy.components._generator:ComponentDisplay` · Exports: `from webcompy.components import ComponentDisplay`, `from webcompy.flow import ComponentDisplay`
 
 Supported CSS `display` modes for named components.
 
@@ -1228,7 +1228,7 @@ class ComponentGenerator(Generic[PropsType]):
     ) -> None
 ```
 
-Key: `webcompy.components._generator:ComponentGenerator` · Exports: `from webcompy.components import ComponentGenerator`
+Key: `webcompy.components._generator:ComponentGenerator` · Exports: `from webcompy.components import ComponentGenerator`, `from webcompy.flow import ComponentGenerator`
 
 Component instance factory created by `define_component`.
 
@@ -1414,7 +1414,7 @@ def define_component(
 ) -> Callable[[FuncComponentDef[PropsType]], ComponentGenerator[PropsType]]
 ```
 
-Key: `webcompy.components._generator:define_component` · Exports: `from webcompy.components import define_component`
+Key: `webcompy.components._generator:define_component` · Exports: `from webcompy.components import define_component`, `from webcompy.flow import define_component`
 
 Decorate a setup function into a named component generator.
 
@@ -1618,7 +1618,7 @@ Called inside a component setup function, the result is registered with the comp
 class WebComPyComponentException(WebComPyException)
 ```
 
-Key: `webcompy.components._libs:WebComPyComponentException` · Exports: `from webcompy.components import WebComPyComponentException`
+Key: `webcompy.components._libs:WebComPyComponentException` · Exports: `from webcompy.components import WebComPyComponentException`, `from webcompy.flow import WebComPyComponentException`
 
 Error raised for invalid component definitions or usage.
 
@@ -1951,7 +1951,7 @@ Return whether `obj` is JSON-serializable as a top-level list or dict.
 def is_live_client() -> bool
 ```
 
-Key: `webcompy.utils._environment:is_live_client` · Exports: `from webcompy.utils import is_live_client`
+Key: `webcompy.utils._environment:is_live_client` · Exports: `from webcompy.flow import is_live_client`, `from webcompy.utils import is_live_client`
 
 Return whether execution is inside a live interactive client context.
 
@@ -2063,7 +2063,7 @@ Strip leading blank lines and dedent the remaining block.
 class WebComPyException(Exception)
 ```
 
-Key: `webcompy.exception:WebComPyException` · Exports: `from webcompy.exception import WebComPyException`, `from webcompy.template import WebComPyException`
+Key: `webcompy.exception:WebComPyException` · Exports: `from webcompy.exception import WebComPyException`, `from webcompy.flow import WebComPyException`, `from webcompy.template import WebComPyException`
 
 Base class for all WebComPy exceptions.
 

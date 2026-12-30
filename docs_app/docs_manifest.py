@@ -514,6 +514,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "source": "documents/migration_from_jinja2_fastapi.md",
             },
             {
+                "label": "From Streamlit",
+                "path": "/documents/migration/from-streamlit",
+                "source": "documents/migration_from_streamlit.md",
+            },
+            {
                 "label": "Compatibility Notes",
                 "path": "/documents/migration/compatibility-notes",
                 "source": "documents/migration_compatibility_notes.md",
@@ -562,6 +567,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "label": "Data Packages",
                 "path": "/documents/api/data-packages",
                 "source": "documents/api_data_packages.md",
+            },
+            {
+                "label": "Flow UI",
+                "path": "/documents/api/flow",
+                "source": "documents/api_flow.md",
             },
             {
                 "label": "Testing",

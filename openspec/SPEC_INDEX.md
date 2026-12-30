@@ -56,6 +56,7 @@ the per-area reference.
 - **Streaming Chat UI Components** — `ui-chat-views/spec.md`, `ui-science-and-rich-views/spec.md`, `ui-primitives/spec.md`, `port-abstraction/spec.md`
 - **Charts & Media Players** — `ui-charts-and-media/spec.md`, `port-abstraction/spec.md`, `elements/spec.md`, `ui-primitives/spec.md`, `file-io/spec.md`
 - **Data Editor & Selection/Action Controls** — `ui-data-editor-and-selection/spec.md`, `ui-workbench-and-data/spec.md`, `ui-parameter-controls/spec.md`, `ui-overlay/spec.md`, `ui-primitives/spec.md`, `forms/spec.md`, `port-abstraction/spec.md`
+- **Imperative UI Builder (`webcompy.flow`)** — `flow-ui/spec.md`, `flow-ui-invariants/spec.md`, `architecture-invariants/spec.md`
 - **Form Control Binding & FormField Context Confinement** — `ui-form-controls/spec.md`
 - **Parameter Controls & Clipboard Port** — `ui-parameter-controls/spec.md`, `ui-form-controls/spec.md`, `forms/spec.md`, `elements/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`
 - **File Control Binding, User Activation & Dropzone Drag-Depth Contract** — `ui-file-controls/spec.md`, `ui-form-controls/spec.md`, `ui-primitives/spec.md`
@@ -138,6 +139,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ui/headless/_dom_id.py`, `_tabs.py`, `_collapse.py`, `_accordion.py`, `_alert.py`, `_progress.py`, `_badge.py`, `_skeleton.py`, `_card.py`, `webcompy/ui/components/_tabs.py`, `_collapse.py`, `_accordion.py`, `_alert.py`, `_progress.py`, `_badge.py`, `_skeleton.py`, `_card.py`, `webcompy/ui/_styles/primitives.css` | `ui-disclosure/spec.md`, `ui-primitives/spec.md`, `transition/spec.md` |
 | `webcompy/ui/headless/_app_shell.py`, `_sidebar.py`, `_container.py`, `_stack.py`, `_grid.py`, `_divider.py`, `_heading.py`, `_text.py`, `_code.py`, `_kbd.py`, `_avatar.py`, `_button.py`, `_icon_button.py`, `_button_group.py`, `_theme_switch.py`, `webcompy/ui/components/_app_shell.py`, `_sidebar.py`, `_container.py`, `_stack.py`, `_grid.py`, `_divider.py`, `_heading.py`, `_text.py`, `_code.py`, `_kbd.py`, `_avatar.py`, `_button.py`, `_icon_button.py`, `_button_group.py`, `_theme_switch.py`, `webcompy/ui/_styles/layout.css` | `ui-design-system-layout/spec.md`, `ui-primitives/spec.md`, `css-architecture-invariants/spec.md`, `theme-system/spec.md` |
 | `webcompy/ui/code_block/` | `code-block/spec.md`, `syntax-highlight-lexers/spec.md`, `component-styling/spec.md` |
+| `webcompy/flow/` | `flow-ui/spec.md`, `flow-ui-invariants/spec.md`, `ui-parameter-controls/spec.md`, `ui-data-editor-and-selection/spec.md` |
 | `webcompy/template/`, `webcompy/template/_expression.py` | `template-engine/spec.md`, `markdown-document/spec.md` |
 | `webcompy/template/_markdown_default.py` | `template-engine/spec.md`, `markdown-conformance/spec.md` |
 | `webcompy/template/_markdown_for.py` | `template-engine/spec.md` |
@@ -476,5 +478,5 @@ Authoritative registry of `<DOMAIN>` prefixes used in `[REQ|TEST|INV-<DOMAIN>-<N
 | W3 | DOM & Rendering | `ELEM`, `HTMLDSL`, `RVIEW`, `VDOM`, `LIST`, `TMPL`, `COMP`, `COMPOSABLE`, `CE`, `ASYNCR`, `ASETUP`, `SUSPENSE`, `CLIENTONLY`, `TELEPORT`, `TRANS`, `HEAD`, `APPSTYLE`, `SCOPEDCSS`, `CSSSTYLE` |
 | W4 | State & Router | `REACT`, `ROSIG`, `EFFECT`, `SIGSTR`, `SIGXFER`, `ROUTER`, `RHOOKS`, `SCROLL`, `I18N`, `FORMS`, `THEME`, `TOKENS` |
 | W5 | Server, RPC & Data | `SSG`, `HYDRATE`, `CODEC`, `COMPRESS`, `ASGI`, `SFETCH`, `FETCHMW`, `JRPC`, `RPCCON`, `RPCMW`, `RPCSTR`, `RPCWS`, `SSE`, `SSEPARSE`, `WS`, `TAPI`, `TREAL`, `TRESP`, `DATA`, `DATACTR`, `DATASYNC`, `DATASRV`, `IDB`, `FILEIO` |
-| W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `UILAYOUT`, `UIPARAM`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER`, `UIDATA`, `UISCI`, `UIADV`, `UICHAT`, `UICHART`, `UIEDIT` |
+| W6 | UI & Markdown | `UIPRIM`, `UICOMP`, `UIDISC`, `UIFORM`, `UIFILE`, `UIOVERLAY`, `UILAYOUT`, `UIPARAM`, `MDCONF`, `MDDOC`, `CODEBLK`, `LEXER`, `UIDATA`, `UISCI`, `UIADV`, `UICHAT`, `UICHART`, `UIEDIT`, `FLOW` |
 | W7 | CLI, Build & SingleHTML | `CLI`, `INSPECT`, `PREBUILD`, `LOCK`, `DEPRES`, `PKGKIND`, `CACHE`, `WHEEL`, `PWA`, `SINGLEHTML`, `LOADING` |

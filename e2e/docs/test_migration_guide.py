@@ -22,7 +22,7 @@ def test_migration_from_jinja2_fastapi_page_and_demo(page, docs_page_on, assert_
     expect(page.get_by_role("heading", name="Next steps", level=2)).to_be_visible()
     expect(page.locator(".docs-toc")).to_be_visible()
     expect(page.locator(".docs-pager-prev a")).to_have_text("Local SQLite & Parallel Analytics")
-    expect(page.locator(".docs-pager-next a")).to_have_text("Compatibility Notes")
+    expect(page.locator(".docs-pager-next a")).to_have_text("From Streamlit")
 
     toc_link = page.locator(".docs-toc a", has_text="Phased strangler checklist").first
     expect(toc_link).to_be_visible()
@@ -60,6 +60,67 @@ def test_migration_from_jinja2_fastapi_page_and_demo(page, docs_page_on, assert_
     assert api_requests == []
 
 
+def test_migration_from_streamlit_page_and_demo(page, docs_page_on, assert_no_console_errors) -> None:
+    docs_page_on("/documents/migration/from-streamlit")
+    assert page.title() == "Migrating from Streamlit - WebComPy Docs"
+    expect(page.locator(".docs-sidebar")).to_be_visible()
+    expect(page.locator(".docs-sidebar-active")).to_contain_text("From Streamlit")
+    expect(page.get_by_role("heading", name="Migrating from Streamlit", level=1)).to_be_visible()
+    expect(page.get_by_role("heading", name="Live demo: imperative dashboard", level=2)).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Fine-grained reactivity instead of full-script reruns", level=2)
+    ).to_be_visible()
+    expect(page.get_by_role("heading", name="Next steps", level=2)).to_be_visible()
+    expect(page.locator(".docs-toc")).to_be_visible()
+    expect(page.locator(".docs-pager-prev a")).to_have_text("From Jinja2 + FastAPI")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Compatibility Notes")
+
+    toc_link = page.locator(".docs-toc a", has_text="Forms and staged parameters").first
+    expect(toc_link).to_be_visible()
+    href = toc_link.get_attribute("href")
+    assert href is not None and "#" in href
+    toc_link.click()
+    assert page.url.endswith(href)
+
+    frame = _wait_for_demo_iframe(page, "migration_flow")
+    expect(frame.get_by_role("heading", name="Flow UI Explorer", level=1)).to_be_visible()
+    expect(frame.locator("body")).to_contain_text("Hello, Ada! Budget: 50%")
+    expect(frame.locator("body")).to_contain_text("Details are visible.")
+    expect(frame.locator("body")).to_contain_text("Watchlist")
+    expect(frame.locator("body")).to_contain_text("Reports")
+    expect(frame.locator("body")).to_contain_text("Linus")
+    expect(frame.locator("body")).to_contain_text("Selected task: None")
+
+    name_input = frame.get_by_placeholder("Your name")
+    name_input.fill("Grace")
+    expect(frame.locator("body")).to_contain_text("Hello, Grace! Budget: 50%")
+
+    frame.locator('input[type="range"][aria-label="Budget"]').evaluate(
+        "el => { el.value = '75'; el.dispatchEvent(new Event('input', { bubbles: true }));"
+        " el.dispatchEvent(new Event('change', { bubbles: true })); }"
+    )
+    expect(frame.locator("body")).to_contain_text("Hello, Grace! Budget: 75%")
+
+    frame.get_by_role("switch").click()
+    expect(frame.locator("body")).to_contain_text("Details are hidden.")
+    expect(frame.locator("body")).not_to_contain_text("Details are visible.")
+    frame.get_by_role("switch").click()
+    expect(frame.locator("body")).to_contain_text("Details are visible.")
+
+    frame.locator('input[type="range"][aria-label="Threshold"]').evaluate(
+        "el => { el.value = '80'; el.dispatchEvent(new Event('input', { bubbles: true }));"
+        " el.dispatchEvent(new Event('change', { bubbles: true })); }"
+    )
+    expect(frame.locator("body")).to_contain_text("Dirty: True")
+    expect(frame.locator("body")).not_to_contain_text("Applied threshold: 80%")
+    frame.get_by_role("button", name="Apply").click()
+    expect(frame.locator("body")).to_contain_text("Applied threshold: 80%")
+    expect(frame.locator("body")).to_contain_text("Dirty: False")
+
+    frame.get_by_label("Select row").first.click()
+    expect(frame.locator("body")).to_contain_text("Selected task: 1")
+
+
 def test_migration_compatibility_notes_page(docs_page_on, assert_no_console_errors) -> None:
     page = docs_page_on("/documents/migration/compatibility-notes")
     assert page.title() == "Jinja2 Compatibility Notes - WebComPy Docs"
@@ -70,7 +131,7 @@ def test_migration_compatibility_notes_page(docs_page_on, assert_no_console_erro
     expect(page.get_by_role("heading", name="Next steps", level=2)).to_be_visible()
     expect(page.locator(".docs-toc")).to_be_visible()
     expect(page.locator("article.prose")).to_contain_text("{% extends %} is not supported in WebComPy templates")
-    expect(page.locator(".docs-pager-prev a")).to_have_text("From Jinja2 + FastAPI")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("From Streamlit")
     expect(page.locator(".docs-pager-next a")).to_have_text("App & Components")
 
 

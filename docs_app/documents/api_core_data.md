@@ -867,7 +867,7 @@ class Field(Generic[T]):
     ) -> None
 ```
 
-Key: `webcompy.forms._field:Field` · Exports: `from webcompy.forms import Field`
+Key: `webcompy.forms._field:Field` · Exports: `from webcompy.flow import Field`, `from webcompy.forms import Field`
 
 Reactive form state bound to a single `Signal` value.
 

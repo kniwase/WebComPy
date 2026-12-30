@@ -107,6 +107,16 @@ _SENTINEL = object()
 
 
 def set_active_consumer(consumer: SignalNode | None) -> SignalNode | None:
+    """Set the currently active reactive consumer and return the previous one.
+
+    Args:
+        consumer: Consumer node to install as active, or ``None`` to
+            clear the active consumer.
+
+    Returns:
+        The previously active consumer, or ``None`` when there was none.
+
+    """
     global _active_consumer_global
     prev = _active_consumer_global
     _active_consumer_global = consumer

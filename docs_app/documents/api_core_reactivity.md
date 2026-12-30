@@ -359,7 +359,7 @@ Sort the list in place, notifying consumers.
 def readonly(reactive: SignalBase[V]) -> ReadonlySignal[V]
 ```
 
-Key: `webcompy.signal._readonly:readonly` · Exports: `from webcompy.signal import readonly`
+Key: `webcompy.signal._readonly:readonly` · Exports: `from webcompy.flow import readonly`, `from webcompy.signal import readonly`
 
 Wrap `reactive` in a read-only view of its value.
 
@@ -376,7 +376,7 @@ class ReadonlySignal(Computed[V]):
     def __init__(self) -> None
 ```
 
-Key: `webcompy.signal._readonly:ReadonlySignal` · Exports: `from webcompy.signal import ReadonlySignal`
+Key: `webcompy.signal._readonly:ReadonlySignal` · Exports: `from webcompy.flow import ReadonlySignal`, `from webcompy.signal import ReadonlySignal`
 
 Read-only reactive view over an underlying `SignalBase`.
 
@@ -388,7 +388,7 @@ Broadcasting the current value of the wrapped signal without exposing a write pa
 class Signal(SignalBase[V])
 ```
 
-Key: `webcompy.signal._base:Signal` · Exports: `from webcompy.signal import Signal`
+Key: `webcompy.signal._base:Signal` · Exports: `from webcompy.flow import Signal`, `from webcompy.signal import Signal`
 
 Mutable reactive value container.
 
@@ -438,7 +438,7 @@ class SignalBase(SignalNode, Generic[V]):
     def __init__(self, init_value: V) -> None
 ```
 
-Key: `webcompy.signal._base:SignalBase` · Exports: `from webcompy.signal import SignalBase`
+Key: `webcompy.signal._base:SignalBase` · Exports: `from webcompy.flow import SignalBase`, `from webcompy.signal import SignalBase`
 
 Base class of all reactive value containers.
 
@@ -499,7 +499,7 @@ Return the current value, recording a read dependency.
 def use_computed(factory: Callable[[], T]) -> Computed[T]
 ```
 
-Key: `webcompy.signal._computed:use_computed` · Exports: `from webcompy import use_computed`, `from webcompy.signal import use_computed`
+Key: `webcompy.signal._computed:use_computed` · Exports: `from webcompy import use_computed`, `from webcompy.flow import use_computed`, `from webcompy.signal import use_computed`
 
 Create a reactive Computed value.
 
@@ -652,7 +652,7 @@ def use_state(
 ) -> Signal[T]
 ```
 
-Key: `webcompy.signal._composable:use_state` · Exports: `from webcompy import use_state`, `from webcompy.signal import use_state`
+Key: `webcompy.signal._composable:use_state` · Exports: `from webcompy import use_state`, `from webcompy.flow import use_state`, `from webcompy.signal import use_state`
 
 Create a transfer-capable reactive Signal.
 
@@ -666,6 +666,22 @@ Call inside a component setup function. On the server the factory runs to produc
 **Returns:** A `Signal[T]` registered for SSR transfer when called inside component setup.
 
 ## Internal Reactivity Graph
+
+### set_active_consumer
+
+```python
+def set_active_consumer(consumer: SignalNode | None) -> SignalNode | None
+```
+
+Key: `webcompy.signal._graph:set_active_consumer` · Exports: `from webcompy.flow import set_active_consumer`
+
+Set the currently active reactive consumer and return the previous one.
+
+**Args:**
+
+- `consumer`: Consumer node to install as active, or `None` to clear the active consumer.
+
+**Returns:** The previously active consumer, or `None` when there was none.
 
 ### SignalNode
 

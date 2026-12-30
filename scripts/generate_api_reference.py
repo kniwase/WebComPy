@@ -237,6 +237,15 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
         ),
     ),
     ApiPageSpec(
+        filename="api_flow.md",
+        slug="flow",
+        title="Flow UI API",
+        description="API reference for webcompy.flow imperative UI builder (FlowUI and define_flow_component).",
+        clusters=(ApiClusterRule("Imperative UI Builder (webcompy.flow)", ("webcompy.flow",)),),
+        default_intro="Reference for `webcompy.flow` (`FlowUI` and `define_flow_component`).",
+        default_see_also="- Concept guides: [From Streamlit](/documents/migration/from-streamlit) and [UI & Theme API](/documents/api/ui).",
+    ),
+    ApiPageSpec(
         filename="api_testing.md",
         slug="testing",
         title="Testing API",
@@ -623,6 +632,7 @@ REQUIRED_ALL_EXPORT_MODULES: tuple[str, ...] = (
     "webcompy.elements",
     "webcompy.elements.raw",
     "webcompy.reactive_view",
+    "webcompy.flow",
 )
 
 
