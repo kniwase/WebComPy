@@ -1015,7 +1015,6 @@ def build_chart(
             last_qr_state[0] = state_key
             if deferred:
                 _clear_tooltip()
-                _destroy_marker_computeds()
                 return
             try:
                 normalized = _normalize_rows(raw_data)
@@ -1025,8 +1024,6 @@ def build_chart(
                 internal_rows.value = []
                 raise
             _clear_tooltip()
-            if not normalized:
-                _destroy_marker_computeds()
             internal_rows.value = normalized
 
         if _qr_deferred():
@@ -1049,8 +1046,6 @@ def build_chart(
                 internal_rows.value = []
                 raise
             _clear_tooltip()
-            if not normalized:
-                _destroy_marker_computeds()
             internal_rows.value = normalized
 
         internal_rows.value = _normalize_rows(data_raw.value)
@@ -1294,6 +1289,7 @@ def build_chart(
 
     def _make_error() -> Any:
         """Build the error status region with its Retry action."""
+        _destroy_marker_computeds()
         status_children: list[Any] = [
             create_element("span", {"class": f"{prefix}-status-text"}, error_text_computed),
         ]
@@ -1313,10 +1309,12 @@ def build_chart(
 
     def _make_loading() -> Any:
         """Build the loading status region."""
+        _destroy_marker_computeds()
         return create_element("div", {"class": f"{prefix}-status", "role": "status"}, "Loading…")
 
     def _make_empty() -> Any:
         """Build the empty status region."""
+        _destroy_marker_computeds()
         return create_element("div", {"class": f"{prefix}-status"}, "No data available")
 
     def _make_ready() -> Any:

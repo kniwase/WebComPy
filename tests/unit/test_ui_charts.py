@@ -618,6 +618,21 @@ def test_repeated_live_updates_do_not_grow_active_tooltip_consumers_unboundedly(
 
             assert _consumer_count(active_tooltip) <= baseline_count
             assert _computed_consumer_count(active_tooltip) <= baseline_computed_count
+
+            rows_signal.value = [{"x": 1, "v": float("nan")}, {"x": 2, "v": float("nan")}]
+            _flush(result)
+            assert _root(body).getAttribute("data-state") == "empty"
+            assert _computed_consumer_count(active_tooltip) < baseline_computed_count
+
+            rows_signal.value = [{"x": 1, "v": 10}, {"x": 2, "v": 20}]
+            _flush(result)
+            assert _root(body).getAttribute("data-state") == "ready"
+            assert _computed_consumer_count(active_tooltip) >= 2
+
+            rows_signal.value = []
+            _flush(result)
+            assert _root(body).getAttribute("data-state") == "empty"
+            assert _computed_consumer_count(active_tooltip) < baseline_computed_count
     finally:
         _active_app_context.reset(token)
 
