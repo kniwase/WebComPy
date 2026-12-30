@@ -563,6 +563,7 @@ def test_repeated_live_updates_do_not_grow_active_tooltip_consumers_unboundedly(
     from webcompy.signal import Computed
 
     rows_signal: Signal[Any] = Signal([{"x": 1, "v": 10}, {"x": 2, "v": 20}, {"x": 3, "v": 15}])
+    existing_signal_ids = {id(obj) for obj in gc.get_objects() if isinstance(obj, Signal)}
     app_ctx = _FakeAppCtx()
     token = _active_app_context.set(cast("Any", app_ctx))
     try:
@@ -596,7 +597,11 @@ def test_repeated_live_updates_do_not_grow_active_tooltip_consumers_unboundedly(
                     edge = obj.producers
                     while edge is not None:
                         producer = edge.producer
-                        if isinstance(producer, Signal) and not isinstance(producer, Computed):
+                        if (
+                            isinstance(producer, Signal)
+                            and not isinstance(producer, Computed)
+                            and id(producer) not in existing_signal_ids
+                        ):
                             producer_value = producer.value
                             if producer_value is None or (isinstance(producer_value, dict) and "key" in producer_value):
                                 candidates[id(producer)] = producer
