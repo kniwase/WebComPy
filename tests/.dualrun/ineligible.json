@@ -10,6 +10,7 @@
   "tests/acceptance/api/test_worker_definitions_and_hooks.py": "module-scope side-effecting call at line 21",
   "tests/acceptance/cli/test_init_template_dsl.py": "pragma 'browser-dualrun: skip'",
   "tests/acceptance/components/test_deferred_setup.py": "module-scope side-effecting call at line 18",
+  "tests/acceptance/components/test_ui_advanced_and_chat.py": "top-level import of 'webcompy_testing.FakeBrowserFFIPort' at line 21",
   "tests/acceptance/components/test_ui_design_system_and_layout.py": "module-scope side-effecting call at line 30",
   "tests/acceptance/components/test_ui_parameter_controls.py": "top-level import of 'webcompy_testing.FakeClipboardPort' at line 40",
   "tests/acceptance/components/test_ui_science_and_rich_views.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 32",
