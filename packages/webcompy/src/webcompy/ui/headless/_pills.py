@@ -191,13 +191,11 @@ def Pills(context: ComponentContext[PillsProps]) -> Any:
         write_signal: Any = external_signal
         effective_signal: Any = external_signal
     elif is_multi:
-        write_signal = Signal(list(validated_initial))
-        effective_signal = write_signal
+        write_signal = validated_signal
+        effective_signal = validated_signal
     else:
         write_signal = Signal(initial_raw)
         effective_signal = write_signal
-    if is_multi and external_signal is None:
-        effective_signal = validated_signal
 
     disabled_raw: Any = props.get("disabled", False)
     consumers: list[Any] = []
@@ -219,13 +217,16 @@ def Pills(context: ComponentContext[PillsProps]) -> Any:
     def _enabled_indices() -> list[int]:
         return [i for i in range(len(options)) if not _option_disabled(i)]
 
+    def _values_equal(left: Any, right: Any) -> bool:
+        if isinstance(left, bool) != isinstance(right, bool):
+            return False
+        if left is not None and right is not None:
+            return bool(left == right)
+        return left is right
+
     def _find_index(value: Any) -> int | None:
         for i in range(len(options)):
-            option_value = _option_value(i)
-            if option_value is not None and value is not None:
-                if option_value == value:
-                    return i
-            elif option_value is value:
+            if _values_equal(_option_value(i), value):
                 return i
         return None
 
@@ -243,13 +244,7 @@ def Pills(context: ComponentContext[PillsProps]) -> Any:
         current = validated_signal.value if validated_signal is not None else []
         if current is None:
             return False
-        for item in current:
-            if item is not None and value is not None:
-                if item == value:
-                    return True
-            elif item is value:
-                return True
-        return False
+        return any(_values_equal(item, value) for item in current)
 
     def _clear_parse_error() -> None:
         if field is not None:
@@ -284,7 +279,7 @@ def Pills(context: ComponentContext[PillsProps]) -> Any:
         new_value: list[Any] = []
         found = False
         for item in current_list:
-            if not found and item == option_value:
+            if not found and _values_equal(item, option_value):
                 found = True
                 continue
             new_value.append(item)

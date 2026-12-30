@@ -213,6 +213,9 @@ def _td_text(td: Any) -> str:
     value = getattr(control, "value", None)
     if value is not None:
         return str(value)
+    attr_value = _attr(control, "value")
+    if attr_value is not None:
+        return str(attr_value)
     return (td.textContent or "").strip()
 
 
@@ -5178,3 +5181,26 @@ def test_uiedit_009_dual_binding_bare_on_change_and_readonly_signalbase() -> Non
         WebComPyException,
     )
     _assert_render_raises(ui_headless.Feedback, {"value": ReactiveList([0])}, WebComPyException)
+
+
+@pytest.mark.spec("TEST-UIEDIT-002")
+def test_data_editor_dynamic_empty_queryresult_add_row_renders_ready() -> None:
+    qr, _calls = _make_fake_query_result(data=[])
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": qr,
+        "columns": [{"key": "name"}],
+        "num_rows": "dynamic",
+        "on_diff": diffs.append,
+    }
+    with TestRenderer.render(_page_for(ui_headless.DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        _click_add_row(body)
+        assert _root_state(body) == "ready"
+        assert len(_body_rows(body)) == 1
+        assert len(_by_tag(body, "input")) == 1
+        assert diffs[-1] == {"added": [{"name": ""}], "edited": {}, "deleted": []}
+        _click_delete_row(body, 0)
+        assert _root_state(body) == "empty"

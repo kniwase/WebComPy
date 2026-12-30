@@ -547,7 +547,7 @@ def test_restore_prior_emitted_snapshot_is_external_replacement() -> None:
 
         rows_sig.value = [{"name": "Carol"}]
         _flush(result)
-        assert (body.textContent or "").find("Carol") >= 0
+        assert _by_tag(body, "input")[0].getAttribute("value") == "Carol"
 
         _edit_text_cell(body, 0, 0, "Dave")
         assert rows_sig.value == [{"name": "Dave"}]
@@ -557,7 +557,7 @@ def test_restore_prior_emitted_snapshot_is_external_replacement() -> None:
         rows_sig.value = emitted_snapshot
         _flush(result)
         assert rows_sig.value == [{"name": "Alicia"}]
-        assert "Alicia" in (body.textContent or "")
+        assert _by_tag(body, "input")[0].getAttribute("value") == "Alicia"
         assert len(changes) == change_count
         assert len(diffs) > diff_count
         assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
@@ -818,7 +818,7 @@ def test_live_rebaseline_post_apply_duplicate_clears_parse_error_and_rows() -> N
             draft.value.value = [{"id": "x", "name": "Carol"}]
             _flush(result)
             assert _headers(body) == ["id", "name"]
-            assert "Carol" in (body.textContent or "")
+            assert [node.getAttribute("value") for node in _by_tag(body, "input")] == ["x", "Carol"]
     finally:
         _active_app_context.reset(token)
 
@@ -848,7 +848,7 @@ def test_live_rebaseline_ready_reset_token_qr_duplicate_clears_to_empty() -> Non
             query_result.data.value = [{"id": "a", "name": "X"}, {"id": "a", "name": "Y"}]
             _flush(result)
             assert [e for e in app_ctx.errors if isinstance(e, ValueError)] == []
-            assert "Alicia" in (body.textContent or "")
+            assert [node.getAttribute("value") for node in _by_tag(body, "input")] == ["a", "Alicia"]
 
             change_count = len(changes)
             diff_count = len(diffs)
@@ -1035,3 +1035,97 @@ def test_live_rebaseline_external_field_duplicate_clears_parse_error_clean_and_d
             assert _headers(body) == ["id", "score"]
     finally:
         _active_app_context.reset(token)
+
+
+def test_data_editor_input_void_elements_have_no_text_children() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    props: dict[str, Any] = {
+        "value": [{"name": "Alice", "score": 30, "active": True}],
+        "columns": [
+            {"key": "name", "editor_type": "text"},
+            {"key": "score", "editor_type": "number"},
+            {"key": "active", "editor_type": "bool"},
+        ],
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        inputs = _by_tag(body, "input")
+        assert len(inputs) == 3
+        for node in inputs:
+            assert node.childNodes.length == 0
+
+
+def test_data_editor_added_row_preserves_initial_int_mode_after_float_edit() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([])
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "columns": [{"key": "count", "editor_type": "number"}],
+        "num_rows": "dynamic",
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _click(_find_button(body, "add"))
+        _flush(result)
+        assert rows_sig.value == [{"count": 0}]
+        _edit_text_cell(body, 0, 0, "1.5")
+        assert rows_sig.value == [{"count": 1.5}]
+        assert type(rows_sig.value[0]["count"]) is float
+        _edit_text_cell(body, 0, 0, "7")
+        assert rows_sig.value == [{"count": 7}]
+        assert type(rows_sig.value[0]["count"]) is int
+
+
+def test_data_editor_empty_queryresult_add_row_transitions_to_ready() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    for initial_data in ([], None):
+        qr, _calls = _make_fake_query_result(data=initial_data)
+        diffs: list[Any] = []
+        props: dict[str, Any] = {
+            "value": qr,
+            "columns": [{"key": "name"}],
+            "num_rows": "dynamic",
+            "on_diff": diffs.append,
+        }
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root_state(body) == "empty"
+            _click(_find_button(body, "add"))
+            _flush(result)
+            assert _root_state(body) == "ready"
+            assert len(_body_rows(body)) == 1
+            assert len(_by_tag(body, "input")) == 1
+            assert diffs[-1] == {"added": [{"name": ""}], "edited": {}, "deleted": []}
+            _click(_find_button(body, "delete", 0))
+            _flush(result)
+            assert _root_state(body) == "empty"
+
+
+def test_data_editor_on_diff_rebaseline_skips_stale_on_change() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"name": "Alice"}])
+    changes: list[Any] = []
+
+    def _on_diff(_diff: dict[str, Any]) -> None:
+        if _diff["edited"]:
+            rows_sig.value = [{"name": "External"}]
+
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "on_diff": _on_diff,
+        "on_change": changes.append,
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 0, "Alicia")
+        _flush(result)
+        assert rows_sig.value == [{"name": "External"}]
+        assert changes == []

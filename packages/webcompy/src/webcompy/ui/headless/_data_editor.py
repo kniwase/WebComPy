@@ -742,6 +742,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     staged_rows_box: list[list[dict[str, Any]]] = [_copy_rows(initial_rows)]
     staged_keys_box: list[list[Any]] = [list(initial_keys)]
     added_keys_box: list[list[Any]] = [[]]
+    added_initials_box: list[dict[Any, dict[str, Any]]] = [{}]
     deleted_keys_box: list[list[Any]] = [[]]
     invalid_box: list[dict[tuple[Any, str], str]] = [{}]
     new_counter_box: list[int] = [0]
@@ -882,8 +883,10 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         staged_rows_box[0] = []
         staged_keys_box[0] = []
         added_keys_box[0] = []
+        added_initials_box[0] = {}
         deleted_keys_box[0] = []
         invalid_box[0] = {}
+        editor_refs_box[0].clear()
         failed_empty_box[0] = True
         replace_epoch_box[0] += 1
         effective_columns_box[0] = [] if columns_inferred else [dict(column) for column in (explicit_columns or [])]
@@ -906,8 +909,10 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         staged_rows_box[0] = _copy_rows(normalized_rows)
         staged_keys_box[0] = list(keys)
         added_keys_box[0] = []
+        added_initials_box[0] = {}
         deleted_keys_box[0] = []
         invalid_box[0] = {}
+        editor_refs_box[0].clear()
         failed_empty_box[0] = False
         replace_epoch_box[0] += 1
         effective_columns_box[0] = (
@@ -1079,6 +1084,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 return "loading"
             if failed_empty_box[0]:
                 return "empty"
+            if added_keys_box[0]:
+                return "ready"
             raw_data = qr_obj.data.value
             if raw_data is None or _is_invalid_raw_shape(raw_data):
                 return "empty"
@@ -1198,6 +1205,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         """Detach every observer and internal computed owned by this editor."""
         destroyed_box[0] = True
         editor_refs_box[0].clear()
+        add_event_box[0] = None
+        delete_event_box[0] = None
         for consumer in consumers:
             with contextlib.suppress(Exception):
                 consumer_destroy(consumer)
@@ -1239,6 +1248,8 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             return
         if callable(on_diff):
             on_diff(_diff_payload())
+        if replace_epoch_box[0] != epoch_before:
+            return
         if callable(on_change):
             on_change(_copy_rows(staged_rows_box[0]))
 
@@ -1308,6 +1319,9 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         if baseline_index >= 0:
             baseline_value = baseline_rows_box[0][baseline_index].get(col_name)
             return baseline_value
+        initial_row = added_initials_box[0].get(key)
+        if initial_row is not None:
+            return initial_row.get(col_name)
         return staged_row.get(col_name)
 
     def _commit_textual(ev: Any, key: Any, column: Mapping[str, Any]) -> None:
@@ -1416,6 +1430,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         staged_keys_box[0].append(key)
         staged_rows_box[0].append(new_row)
         added_keys_box[0].append(key)
+        added_initials_box[0][key] = dict(new_row)
         rows_sig.value = _copy_rows(staged_rows_box[0])
         _emit_valid_callbacks()
 
@@ -1441,8 +1456,12 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         added_index = _key_index(added_keys_box[0], key)
         if added_index >= 0:
             added_keys_box[0].pop(added_index)
+            added_initials_box[0].pop(key, None)
         else:
             deleted_keys_box[0].append(key)
+        stale_refs = [ref_key for ref_key in editor_refs_box[0] if _keys_equal(ref_key[0], key)]
+        for ref_key in stale_refs:
+            editor_refs_box[0].pop(ref_key, None)
         stale_entries = [entry for entry in invalid_box[0] if _keys_equal(entry[0], key)]
         for entry in stale_entries:
             invalid_box[0].pop(entry, None)
@@ -1558,7 +1577,6 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                     "class": cls_attr(_INPUT_CLASS, None),
                     event("change"): lambda ev, k=key, c=dict(column): _commit_bool(ev, k, c),
                 },
-                _display_text(row.get(col_name), None),
             )
         if editor_type == "select":
             current = row.get(col_name)
@@ -1600,7 +1618,6 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 event("input"): handler,
                 event("change"): handler,
             },
-            text_value,
         )
 
     def _make_header(column: dict[str, Any]) -> Any:

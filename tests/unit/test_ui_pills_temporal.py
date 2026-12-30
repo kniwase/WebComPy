@@ -344,3 +344,47 @@ def test_date_time_input_unmount_via_remove_element_detaches_observers() -> None
             assert field._parse_error.value == "after unmount"
     finally:
         _active_app_context.reset(token)
+
+
+def test_temporal_apply_valid_does_not_overwrite_sync_subscriber_rewrite() -> None:
+    from webcompy.ui.headless import DateTimeInput, TimeInput
+
+    time_sig: Signal[Any] = Signal("09:00")
+    time_rewrote = [False]
+
+    def _rewrite_time(val: Any) -> None:
+        if val == "10:15" and not time_rewrote[0]:
+            time_rewrote[0] = True
+            time_sig.value = "11:00"
+
+    time_sig.on_after_updating(_rewrite_time)
+    with _render(_element(TimeInput, {"value": time_sig})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _by_tag(body, "input")[0]
+        node.value = "10:15"
+        node.dispatchEvent(VirtualDOMEvent("input", bubbles=True, cancelable=True))
+        _flush(result)
+        assert time_rewrote[0] is True
+        assert time_sig.value == "11:00"
+        assert node.getAttribute("value") == "11:00"
+
+    dt_sig: Signal[Any] = Signal("2026-01-01T09:00")
+    dt_rewrote = [False]
+
+    def _rewrite_dt(val: Any) -> None:
+        if val == "2026-01-02T10:15" and not dt_rewrote[0]:
+            dt_rewrote[0] = True
+            dt_sig.value = "2026-01-03T11:00"
+
+    dt_sig.on_after_updating(_rewrite_dt)
+    with _render(_element(DateTimeInput, {"value": dt_sig})) as result:
+        body = result.body_node
+        assert body is not None
+        node = _by_tag(body, "input")[0]
+        node.value = "2026-01-02T10:15"
+        node.dispatchEvent(VirtualDOMEvent("input", bubbles=True, cancelable=True))
+        _flush(result)
+        assert dt_rewrote[0] is True
+        assert dt_sig.value == "2026-01-03T11:00"
+        assert node.getAttribute("value") == "2026-01-03T11:00"

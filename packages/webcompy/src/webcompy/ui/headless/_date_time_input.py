@@ -148,9 +148,9 @@ def DateTimeInput(context: ComponentContext[DateTimeInputProps]) -> Any:
         if field is not None:
             field.dirty.value = True
             _clear_parse_error()
-        signal.value = value
         validated_text.value = value or ""
         draft_text.value = None
+        signal.value = value
         _sync_input_value()
         if on_change is not None:
             on_change(value)
