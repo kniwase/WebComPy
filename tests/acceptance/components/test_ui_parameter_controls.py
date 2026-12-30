@@ -1618,3 +1618,128 @@ def test_parameter_controls_api_validation_cls_and_namespace_parity() -> None:
 
         with pytest.raises(TypeError), TestRenderer.render(LegacyPage):
             pass
+
+
+@pytest.mark.spec("TEST-UIPARAM-011")
+def test_external_parameter_form_controller_injection_and_conflicts() -> None:
+    from webcompy.ui.headless import ParameterFormController
+
+    layers: list[tuple[Any, str]] = [(ui_headless.ParameterForm, "headless"), (ui.ParameterForm, "themed")]
+    for parameter_form, layer in layers:
+        controller = ParameterFormController(fields=None, on_apply=None)
+        committed: Signal[int] = Signal(5)
+        draft: Signal[int] = Signal(5)
+        controller.register("count", committed, draft)
+        captured: dict[str, Any] = {}
+
+        def builder(received: Any, _captured: dict[str, Any] = captured, _draft: Any = draft) -> Any:
+            _captured["controller"] = received
+            return ui.NumberInput({"value": _draft})
+
+        accepted_props: dict[str, Any] = {
+            "controller": controller,
+            "fields": None,
+            "on_apply": None,
+            "builder": builder,
+        }
+
+        @define_component(custom_element_name=f"acc-uiparam011-{layer}-ok")
+        def AcceptedPage(_context: ComponentContext[None], c: Any = parameter_form, p: Any = accepted_props) -> Any:
+            return c(p)
+
+        with TestRenderer.render(AcceptedPage) as result:
+            assert captured["controller"] is controller
+            assert _button_by_label(result.body_node, "Apply") is not None
+            assert _button_by_label(result.body_node, "Reset") is not None
+            assert controller.dirty.value is False
+        controller.dispose()
+
+        conflict_props_list: list[dict[str, Any]] = [
+            {"controller": ParameterFormController(), "fields": {}, "on_apply": None},
+            {"controller": ParameterFormController(), "fields": None, "on_apply": lambda values: None},
+        ]
+        for index, conflict_props in enumerate(conflict_props_list):
+
+            @define_component(custom_element_name=f"acc-uiparam011-{layer}-conflict-{index}")
+            def ConflictPage(_context: ComponentContext[None], c: Any = parameter_form, p: Any = conflict_props) -> Any:
+                return c(p)
+
+            with pytest.raises(WebComPyException), TestRenderer.render(ConflictPage):
+                pass
+
+
+@pytest.mark.spec("TEST-UIPARAM-011")
+def test_external_controller_register_dirty_apply_reset_and_dispose() -> None:
+    from webcompy.forms import Field
+    from webcompy.signal import Computed
+    from webcompy.ui.headless import ParameterFormController
+
+    dup_controller = ParameterFormController()
+    dup_controller.register("count", Signal(5), Signal(5))
+    with pytest.raises(WebComPyException):
+        dup_controller.register("count", Signal(6), Signal(6))
+    dup_controller.dispose()
+
+    mismatch_controller = ParameterFormController()
+    with pytest.raises(WebComPyException):
+        mismatch_controller.register("count", use_field(Signal(5)), Signal(5))
+    mismatch_controller.dispose()
+
+    bad_field_controller = ParameterFormController()
+    with pytest.raises(WebComPyException):
+        bad_field_controller.register(
+            "count",
+            Field(cast("Any", Computed(lambda: 5))),
+            use_field(Signal(5)),
+        )
+    bad_field_controller.dispose()
+
+    calls: list[dict[str, Any]] = []
+    captured: dict[str, Any] = {}
+    controller = ParameterFormController(
+        fields=None,
+        on_apply=lambda values: calls.append(dict(values)),
+    )
+    assert controller.dirty.value is False
+    committed_name: Signal[str] = Signal("alpha")
+    draft_name: Signal[str] = Signal("alpha")
+    controller.register("name", committed_name, draft_name)
+    assert controller.dirty.value is False
+
+    def builder(received: Any) -> Any:
+        captured["controller"] = received
+        return ui.Input(cast("Any", {"value": draft_name}))
+
+    @define_component(custom_element_name="acc-uiparam011-apply-reset")
+    def ApplyResetPage(_context: ComponentContext[None]) -> Any:
+        return ui.ParameterForm(
+            {
+                "controller": controller,
+                "fields": None,
+                "on_apply": None,
+                "builder": builder,
+            }
+        )
+
+    with TestRenderer.render(ApplyResetPage) as result:
+        body = result.body_node
+        assert body is not None
+        assert captured["controller"] is controller
+        assert controller.dirty.value is False
+        draft_name.value = "beta"
+        assert controller.dirty.value is True
+        _click(_button_by_label(body, "Reset"))
+        assert calls == []
+        assert draft_name.value == "alpha"
+        assert committed_name.value == "alpha"
+        assert controller.dirty.value is False
+        draft_name.value = "beta"
+        _click(_button_by_label(body, "Apply"))
+        assert calls == [{"name": "beta"}]
+        assert committed_name.value == "beta"
+        assert controller.dirty.value is False
+        _click(_button_by_label(body, "Apply"))
+        assert calls == [{"name": "beta"}]
+
+    controller.dispose()
+    controller.dispose()
