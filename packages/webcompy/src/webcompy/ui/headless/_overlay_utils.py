@@ -562,15 +562,25 @@ def setup_overlay_anchor(
                 element = None
         return element
 
-    def _apply(dom_port: Any, rect: Any) -> None:
+    def _apply(dom_port: Any, rect: Any) -> bool:
         style = compute_anchor_style(rect, placement=placement, align=align)
         element = _resolve_element(dom_port, target_id, get_target)
         if element is not None and hasattr(element, "setAttribute"):
             with contextlib.suppress(Exception):
                 element.setAttribute("style", style)
+                return True
+        return False
 
-    def _measure() -> None:
-        if positioning != "anchor" or _is_destroyed():
+    def _schedule_retry(remaining: int) -> None:
+        if remaining <= 0 or not active[0] or _is_destroyed():
+            return
+        host_port = _resolve_host()
+        if host_port is not None:
+            with contextlib.suppress(Exception):
+                host_port.schedule_macro_task(lambda: _measure(remaining - 1))
+
+    def _measure(remaining: int = 0) -> None:
+        if positioning != "anchor" or not active[0] or _is_destroyed():
             return
         try:
             if not is_open():
@@ -584,13 +594,15 @@ def setup_overlay_anchor(
             return
         trigger_el = _resolve_element(dom_port, trigger_id, get_trigger)
         if trigger_el is None:
+            _schedule_retry(remaining)
             return
         if hasattr(trigger_el, "getBoundingClientRect"):
             try:
                 rect = trigger_el.getBoundingClientRect()
             except Exception:
                 return
-            _apply(dom_port, rect)
+            if not _apply(dom_port, rect):
+                _schedule_retry(remaining)
             return
         if hasattr(dom_port, "query_bounding_client_rect"):
             try:
@@ -601,14 +613,15 @@ def setup_overlay_anchor(
             seq = measure_seq[0]
 
             def _on_rect(rect: Any) -> None:
-                if seq != measure_seq[0] or _is_destroyed() or rect is None:
+                if seq != measure_seq[0] or not active[0] or _is_destroyed() or rect is None:
                     return
                 try:
                     if not is_open():
                         return
                 except Exception:
                     return
-                _apply(dom_port, rect)
+                if not _apply(dom_port, rect):
+                    _schedule_retry(remaining)
                 if hasattr(dom_port, "flush"):
                     with contextlib.suppress(Exception):
                         dom_port.flush()
@@ -616,19 +629,19 @@ def setup_overlay_anchor(
             resolve_async(dom_port.query_bounding_client_rect(trigger_el), on_done=_on_rect, on_error=lambda _e: None)
 
     if positioning == "anchor":
-        _measure()
+        _measure(0)
         host_port = _resolve_host()
         if host_port is not None:
             with contextlib.suppress(Exception):
-                host_port.schedule_macro_task(_measure)
+                host_port.schedule_macro_task(lambda: _measure(5))
             add_window_listener = getattr(host_port, "add_window_event_listener", None)
             if add_window_listener is not None:
                 with contextlib.suppress(Exception):
-                    cleanups.append(add_window_listener("resize", lambda _ev: _measure()))
+                    cleanups.append(add_window_listener("resize", lambda _ev: _measure(0)))
         dom_port = _resolve_dom()
         if dom_port is not None:
             with contextlib.suppress(Exception):
-                cleanups.append(dom_port.add_document_event_listener("scroll", lambda _ev: _measure(), capture=True))
+                cleanups.append(dom_port.add_document_event_listener("scroll", lambda _ev: _measure(0), capture=True))
 
     def _cleanup() -> None:
         if not active[0]:
