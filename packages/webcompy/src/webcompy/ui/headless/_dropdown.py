@@ -232,6 +232,20 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             )
         )
 
+    def _schedule_focus_edge(last: bool, host: Any, remaining: int = 10) -> None:
+        if destroyed[0] or not is_open():
+            return
+        try:
+            dom = inject(DOM_PORT_KEY, default=None)
+            menu_el = dom.get_element_by_id(menu_id) if dom is not None else None
+        except Exception:
+            menu_el = None
+        if menu_el is not None:
+            _focus_edge_item(last=last)
+            return
+        if remaining > 0:
+            host.schedule_macro_task(lambda: _schedule_focus_edge(last, host, remaining - 1))
+
     def _on_open_change(new_val: bool) -> None:
         if new_val:
             _setup_outside()
@@ -257,7 +271,14 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
                 pass
 
     def _focus_first() -> None:
-        _focus_edge_item(last=False)
+        try:
+            host = inject(HOST_PORT_KEY, default=None)
+        except Exception:
+            host = None
+        if host is not None:
+            _schedule_focus_edge(False, host)
+        else:
+            _focus_edge_item(last=False)
 
     if is_open_computed is not None:
         is_open_computed.on_after_updating(_on_open_change)
@@ -328,7 +349,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             except Exception:
                 host = None
             if host is not None:
-                host.schedule_macro_task(lambda: _focus_edge_item(last=focus_last))
+                host.schedule_macro_task(lambda: _schedule_focus_edge(focus_last, host))
             else:
                 _focus_edge_item(last=focus_last)
 

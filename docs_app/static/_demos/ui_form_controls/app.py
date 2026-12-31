@@ -121,7 +121,7 @@ def UiFormControlsDemo(_: ComponentContext[None]) -> Any:
                 Switch(field=updates_field, label="Product updates"),
                 Switch(field=marketing_field, label="Marketing emails"),
             ],
-            FormField(field=agree_field)[Checkbox(field=agree_field, label="I accept the terms")],
+            FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)],
             div(cls="ufc-demo-actions")[
                 button(type="submit", id="ufc-demo-submit")["Submit"],
                 button(type="button", id="ufc-demo-reset", on_click=_on_reset)["Reset"],

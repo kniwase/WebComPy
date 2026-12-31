@@ -1242,7 +1242,7 @@ def test_ui_form_controls_demo_registers_notes_updates_marketing_and_standalone_
     assert "marketing=marketing_field" in use_form_block
 
     toggles_start = source.index('div(cls="ufc-demo-toggles")')
-    agree_field_markup = 'FormField(field=agree_field)[Checkbox(field=agree_field, label="I accept the terms")]'
+    agree_field_markup = 'FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)]'
     agree_pos = source.index(agree_field_markup)
     assert agree_pos > toggles_start
     assert "agree_field" not in source[toggles_start:agree_pos]

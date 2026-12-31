@@ -96,7 +96,7 @@ def OverlayPage(context: ComponentContext[RouterContext]):
             ),
         ),
         html.DIV(
-            {"data-testid": "dropdown-multi-wrapper"},
+            {"data-testid": "dropdown-multi-wrapper", "style": "display:flex;gap:12rem;"},
             html.DIV(
                 {"data-testid": "dropdown-a"},
                 Dropdown(
