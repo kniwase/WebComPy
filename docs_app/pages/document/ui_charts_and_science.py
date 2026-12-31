@@ -305,19 +305,9 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
 
     with reactive_view() as math_preview_view:
         if latex_text.value.strip():
-            math_preview_view.set(Math(latex=latex_text.value, display=True))
+            math_preview_view.set(Math(latex=latex_text, display=True))
         else:
             math_preview_view.set(p["Type a LaTeX expression above to preview it."])
-
-    with reactive_view() as markdown_preview_view:
-        markdown_preview_view.set(
-            Markdown(
-                content=markdown_text.value,
-                heading_ids=True,
-                code_blocks=True,
-                copyable_code_blocks=True,
-            )
-        )
 
     svg_text = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img">'
@@ -373,14 +363,13 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         ],
         div(cls="charts-demo-preview")[Math(latex=r"\sum_{i=1}^{n} i = \frac{n(n+1)}{2}", display=True)],
         div(cls="charts-demo-field")[
-            label[
-                "Live LaTeX preview (edit the expression)",
-                Input(
-                    value=latex_text,
-                    aria_label="LaTeX expression",
-                    placeholder=r"E = mc^2",
-                ),
-            ],
+            label(for_="charts-latex-input")["Live LaTeX preview (edit the expression)"],
+            Input(
+                id="charts-latex-input",
+                value=latex_text,
+                aria_label="LaTeX expression",
+                placeholder=r"E = mc^2",
+            ),
         ],
         div(cls="charts-demo-row")[
             button(type="button", cls="charts-demo-button", on_click=_make_malformed)["Test malformed LaTeX fallback"],
@@ -390,17 +379,23 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         span(cls="charts-demo-note")["Malformed LaTeX falls back to escaped source text instead of breaking the page."],
         h3["Markdown"],
         div(cls="charts-demo-field")[
-            label[
-                "Live Markdown preview (edit the source)",
-                Textarea(
-                    value=markdown_text,
-                    aria_label="Markdown source",
-                    placeholder="Write Markdown here...",
-                    rows=7,
-                ),
-            ],
+            label(for_="charts-markdown-input")["Live Markdown preview (edit the source)"],
+            Textarea(
+                id="charts-markdown-input",
+                value=markdown_text,
+                aria_label="Markdown source",
+                placeholder="Write Markdown here...",
+                rows=7,
+            ),
         ],
-        div(cls="charts-demo-preview")[markdown_preview_view],
+        div(cls="charts-demo-preview")[
+            Markdown(
+                content=markdown_text,
+                heading_ids=True,
+                code_blocks=True,
+                copyable_code_blocks=True,
+            )
+        ],
     ]
 
 

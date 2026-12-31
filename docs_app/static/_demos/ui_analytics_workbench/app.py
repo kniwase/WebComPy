@@ -351,7 +351,6 @@ def AnalyticsWorkbenchDemo(_: ComponentContext[None]) -> Any:
                             data=revenue_by_date,
                             x="date",
                             y="revenue",
-                            title="Revenue by date",
                             aria_label="Revenue by date",
                             legend=False,
                         )
@@ -364,7 +363,6 @@ def AnalyticsWorkbenchDemo(_: ComponentContext[None]) -> Any:
                             data=revenue_by_region,
                             x="region",
                             y="revenue",
-                            title="Revenue by region",
                             aria_label="Revenue by region",
                             legend=False,
                         )
