@@ -917,6 +917,72 @@ class TestCombobox:
         assert style_calls == []
         assert queued == []
 
+    def test_single_select_displays_selected_label_and_reverts_on_cancel(self, live_client) -> None:
+        from webcompy.ui import Combobox
+
+        value_sig: Signal[str] = Signal("banana")
+        props: dict[str, Any] = {
+            "options": list(_OPTIONS),
+            "value": value_sig,
+            "placeholder": "Pick a fruit",
+        }
+        with _render(_element(Combobox, props)) as result:
+            _drain(result)
+            inp = _search_input(result)
+            assert inp.getAttribute("value") == "Banana"
+
+            _dispatch(inp, "click")
+            _drain(result)
+            assert _option_labels(result) == ["Apple", "Banana", "Apricot", "Cherry"]
+
+            _type_query(result, "ap")
+            _drain(result)
+            assert _option_labels(result) == ["Apple", "Apricot"]
+
+            _press_key(result, "Escape")
+            _drain(result)
+            assert _listbox(result) is None
+            assert inp.getAttribute("value") == "Banana"
+            assert inp.value == "Banana"
+
+            _dispatch(inp, "click")
+            _drain(result)
+            _type_query(result, "ch")
+            _drain(result)
+            assert _option_labels(result) == ["Cherry"]
+            _dispatch(inp, "blur")
+            _drain(result)
+            assert inp.getAttribute("value") == "Banana"
+            assert inp.value == "Banana"
+
+            _dispatch(_option_by_label(result, "Cherry"), "click")
+            _drain(result)
+            assert value_sig.value == "cherry"
+            assert inp.getAttribute("value") == "Cherry"
+            assert inp.value == "Cherry"
+
+    def test_multiple_and_external_query_keep_query_display(self, live_client) -> None:
+        from webcompy.ui import Combobox
+
+        with _render(
+            _element(
+                Combobox,
+                {"options": list(_OPTIONS), "value": Signal(["apple"]), "multiple": True, "open": Signal(True)},
+            )
+        ) as result:
+            _drain(result)
+            assert _search_input(result).getAttribute("value") == ""
+
+        with _render(
+            _element(
+                Combobox,
+                {"options": list(_OPTIONS), "value": Signal("banana"), "query": "zzz", "open": Signal(True)},
+            )
+        ) as result:
+            _drain(result)
+            assert _search_input(result).getAttribute("value") == "zzz"
+            assert _option_labels(result) == []
+
 
 def _range_inputs(result: Any) -> list[Any]:
     return _find_all_result(

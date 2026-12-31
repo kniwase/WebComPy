@@ -661,3 +661,31 @@ class TestMarkdownStylingAndParity:
             with _render_value(Markdown, payload) as result:
                 _drain(result)
                 assert "srcset=" not in result.to_html().lower(), payload
+
+    def test_typeddict_signal_with_options_updates_headings_lists_and_code(self) -> None:
+        from webcompy.ui import Markdown
+
+        content_sig: Signal[str] = Signal("# First Heading\n\n- item one")
+        with _render_props(
+            Markdown,
+            {
+                "content": content_sig,
+                "heading_ids": True,
+                "code_blocks": True,
+                "copyable_code_blocks": True,
+            },
+        ) as result:
+            _drain(result)
+            h1 = result.query_selector("h1")
+            assert h1 is not None
+            assert h1.getAttribute("id")
+            assert "item one" in (result.body_node.textContent or "")
+
+            content_sig.value = "## Updated Heading\n\n- updated item\n\n```python\nprint(42)\n```"
+            _drain(result)
+            h2 = result.query_selector("h2")
+            assert h2 is not None
+            assert (h2.textContent or "").strip() == "Updated Heading"
+            assert h2.getAttribute("id")
+            assert "updated item" in (result.body_node.textContent or "")
+            assert "print(42)" in (result.body_node.textContent or "")

@@ -481,3 +481,52 @@ def test_code_block_container_code_block_padding_top_without_padding_right() -> 
     assert match is not None
     assert "padding-top: calc(var(--space-4) + 1.5rem)" in match.group(1)
     assert "padding-right: 4.75rem" not in css
+
+
+def test_primitives_css_qa_visual_rules() -> None:
+    css = _css_text("primitives.css")
+
+    math_rule = re.search(r"\.webcompy-math\s+math\s*\{([^}]*)\}", css, re.DOTALL)
+    assert math_rule is not None
+    assert "font-family:" in math_rule.group(1)
+    assert "STIX Two Math" in math_rule.group(1)
+    assert "serif" in math_rule.group(1)
+
+    track_rail = re.search(r"\.webcompy-range-slider-track::before\s*\{([^}]*)\}", css, re.DOTALL)
+    assert track_rail is not None
+    assert "background-color: var(--color-border)" in track_rail.group(1)
+    assert "color-mix(" in track_rail.group(1)
+
+    range_fill = re.search(r"\.webcompy-range-slider-range\s*\{([^}]*)\}", css, re.DOTALL)
+    assert range_fill is not None
+    assert "z-index: 1" in range_fill.group(1)
+
+    stat_rule = re.search(r"\.webcompy-stat\s*\{([^}]*)\}", css, re.DOTALL)
+    assert stat_rule is not None
+    assert "padding: var(--space-4)" in stat_rule.group(1)
+    assert "border: 1px solid var(--color-border)" in stat_rule.group(1)
+
+    checkbox_rule = re.search(r"\.webcompy-data-table-cell\s+input\[type=\"checkbox\"\]\s*\{([^}]*)\}", css, re.DOTALL)
+    assert checkbox_rule is not None
+    assert "margin-inline-end: var(--space-2)" in checkbox_rule.group(1)
+
+    editor_scroll = re.search(r"\.webcompy-data-editor\s*>\s*div\s*\{([^}]*)\}", css, re.DOTALL)
+    assert editor_scroll is not None
+    assert "overflow-x: auto" in editor_scroll.group(1)
+
+    delete_rule = re.search(
+        r"\.webcompy-data-editor\s+\.webcompy-headless-data-editor-delete\s*\{([^}]*)\}", css, re.DOTALL
+    )
+    assert delete_rule is not None
+    assert "border-color: var(--color-danger-border)" in delete_rule.group(1)
+    assert "background-color: var(--color-danger-subtle)" in delete_rule.group(1)
+
+    prose = _css_text("prose.css")
+    table_rule = re.search(r"\.prose\s+\.prose-table-wrapper\s*>\s*table\s*\{([^}]*)\}", prose, re.DOTALL)
+    assert table_rule is not None
+    assert "width: 100%" in table_rule.group(1)
+    cell_code = re.search(
+        r"\.prose\s+\.prose-table-wrapper\s+:is\(th,\s*td\)\s*>\s*code\s*\{([^}]*)\}", prose, re.DOTALL
+    )
+    assert cell_code is not None
+    assert "overflow-wrap: anywhere" in cell_code.group(1)
