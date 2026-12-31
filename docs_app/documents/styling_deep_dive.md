@@ -298,5 +298,5 @@ Display and cascade precedence on the wrapper is strictly ordered: framework def
 - Revisit theme switching with `use_theme()` and `webcompy.css` utility classes in [Styling & Themes](/documents/basic/styling-and-themes).
 - Review custom-element wrapper behavior and `display` options in [Custom Elements](/documents/advanced/custom-elements).
 - Pair box-generating wrapper styles with enter/leave animations in [Transition](/documents/advanced/transition).
-- Inspect how first-party design tokens structure the `components` layer in [UI Primitives](/documents/basic/ui-primitives).
+- Inspect how first-party design tokens structure the `components` layer in [UI Primitives](/documents/ui/primitives).
 - Full API: [App & Components API](/documents/api/app-and-components) and [UI & Theme API](/documents/api/ui).

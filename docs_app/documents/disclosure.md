@@ -5,7 +5,7 @@ description: Show/hide content with Tabs, Collapse, and Accordion, and surface s
 
 # Disclosure & Feedback
 
-Disclosure and feedback components from `webcompy.ui` organize collapsible sections, tabbed panels, and status indicators with built-in WAI-ARIA behavior. Every component ships as a headless/themed pair following the two-layer model in [UI Primitives](/documents/basic/ui-primitives).
+Disclosure and feedback components from `webcompy.ui` organize collapsible sections, tabbed panels, and status indicators with built-in WAI-ARIA behavior. Every component ships as a headless/themed pair following the two-layer model in [UI Primitives](/documents/ui/primitives).
 
 ## At a glance
 
@@ -104,8 +104,8 @@ Interact with the live `Tabs`, `Collapse`, `Accordion`, `Alert`, `Progress`, `Ba
 
 ## Next steps
 
-- Understand headless vs themed layering in [UI Primitives](/documents/basic/ui-primitives).
-- See dialogs, drawers, dropdowns, and toasts in [Overlay Components](/documents/basic/overlay).
+- Understand headless vs themed layering in [UI Primitives](/documents/ui/primitives).
+- See dialogs, drawers, dropdowns, and toasts in [Overlay Components](/documents/ui/overlay).
 - Explore validated inputs and form controls in [Forms](/documents/basic/forms).
 - Review custom element wrapper behavior in [Custom Elements](/documents/advanced/custom-elements) and the headless contract in [UI Headless Contract](/documents/advanced/ui-headless-contract).
 - Full API: [UI & Theme API](/documents/api/ui).

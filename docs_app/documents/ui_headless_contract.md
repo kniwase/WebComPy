@@ -9,7 +9,7 @@ Every first-party widget in `webcompy.ui` splits into two clean layers: a behavi
 
 ## When to use
 
-- **Shipping fast with built-in design tokens (`var(--color-*)`, `var(--space-*)`) and overrides** — import directly from `webcompy.ui` (see [UI Primitives](/documents/basic/ui-primitives), [Overlay Components](/documents/basic/overlay), [Disclosure & Feedback](/documents/basic/disclosure), and [Forms](/documents/basic/forms)).
+- **Shipping fast with built-in design tokens (`var(--color-*)`, `var(--space-*)`) and overrides** — import directly from `webcompy.ui` (see [UI Primitives](/documents/ui/primitives), [Overlay Components](/documents/ui/overlay), [Disclosure & Feedback](/documents/ui/disclosure), and [Forms](/documents/basic/forms)).
 - **Replacing visual CSS completely or wrapping a brand design system around WebComPy's ARIA and keyboard logic** — import from `webcompy.ui.headless` and compose your own `@define_component()` wrapper.
 - **Inspecting CSS `@layer` cascade precedence** — see [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 
@@ -165,7 +165,7 @@ Card(cls="pricing-card", cls_header="pricing-card-head")[
 
 ## Next steps
 
-- Review all themed primitives and quick-start component examples in [UI Primitives](/documents/basic/ui-primitives), [Overlay Components](/documents/basic/overlay), [Disclosure & Feedback](/documents/basic/disclosure), and [Forms](/documents/basic/forms).
+- Review all themed primitives and quick-start component examples in [UI Primitives](/documents/ui/primitives), [Overlay Components](/documents/ui/overlay), [Disclosure & Feedback](/documents/ui/disclosure), and [Forms](/documents/basic/forms).
 - Customize `@layer components` CSS rules and tokens in [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 - Learn how `<headless-*>` and `<webcompy-*>` custom-element tags upgrade during hydration in [Custom Elements](/documents/advanced/custom-elements).
 - Inspect DI scoping rules powering `FormField` slot isolation in [Dependency Injection Deep Dive](/documents/advanced/dependency-injection-deep-dive).

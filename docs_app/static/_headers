@@ -13,6 +13,9 @@
 /_webcompy-ui/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/_webcompy-ui/index.css
+  Cache-Control: public, max-age=300, must-revalidate
+
 /_demos/*
   Cache-Control: public, max-age=300, must-revalidate
 

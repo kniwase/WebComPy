@@ -5,7 +5,7 @@ description: Build accessible Modal, Drawer, Dropdown, and Toast overlays with T
 
 # Overlay Components
 
-WebComPy ships accessible overlay primitives — `Modal`, `Drawer`, `Dropdown`, and `ToastHost` (paired with `use_toast()`) — rendered through `Teleport` and animated with `Transition`. Every overlay component ships as a headless/themed pair following the model described in [UI Primitives](/documents/basic/ui-primitives).
+WebComPy ships accessible overlay primitives — `Modal`, `Drawer`, `Dropdown`, and `ToastHost` (paired with `use_toast()`) — rendered through `Teleport` and animated with `Transition`. Every overlay component ships as a headless/themed pair following the model described in [UI Primitives](/documents/ui/primitives).
 
 ## At a glance
 
@@ -70,8 +70,8 @@ Use the buttons and menu trigger below to test live `Modal`, `Drawer`, `Dropdown
 
 ## Next steps
 
-- Review the two-layer architecture and part class hooks in [UI Primitives](/documents/basic/ui-primitives).
-- Explore tabs, accordions, alerts, progress bars, badges, skeletons, and cards in [Disclosure & Feedback](/documents/basic/disclosure).
+- Review the two-layer architecture and part class hooks in [UI Primitives](/documents/ui/primitives).
+- Explore tabs, accordions, alerts, progress bars, badges, skeletons, and cards in [Disclosure & Feedback](/documents/ui/disclosure).
 - Learn how `@layer components` and theme tokens work in [Styling & Themes](/documents/basic/styling-and-themes).
 - Inspect headless `data-state` attributes, part-class props, and custom theme authoring in [UI Headless Contract](/documents/advanced/ui-headless-contract).
 - Full API: [UI & Theme API](/documents/api/ui).

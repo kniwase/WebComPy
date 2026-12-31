@@ -24,5 +24,5 @@ Use `Transition` whenever banners, drawers, modals, or status notices should ani
 ## Next steps
 
 - Read the complete duration resolution order and `prefers-reduced-motion` behavior in [Transition](/documents/advanced/transition).
-- Combine CSS transitions with portal overlays in [Teleport](/documents/examples/teleport) and [Overlay Components](/documents/basic/overlay).
+- Combine CSS transitions with portal overlays in [Teleport](/documents/examples/teleport) and [Overlay Components](/documents/ui/overlay).
 - Explore reactive CSS generation in [Styling Deep Dive](/documents/advanced/styling-deep-dive).

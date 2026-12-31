@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="WebComPy Video Player Offline Poster">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="24" y="24" width="592" height="312" rx="16" fill="none" stroke="#60a5fa" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="320" cy="160" r="44" fill="#1f6feb" fill-opacity="0.9"/>
+  <polygon points="308,138 308,182 346,160" fill="#ffffff"/>
+  <text x="320" y="242" text-anchor="middle" fill="#e6edf3" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="600">WebComPy VideoPlayer Preview</text>
+  <text x="320" y="274" text-anchor="middle" fill="#93c5fd" font-family="system-ui, -apple-system, sans-serif" font-size="14">Offline SVG poster with WebVTT captions track</text>
+</svg>

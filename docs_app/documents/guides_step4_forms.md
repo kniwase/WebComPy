@@ -69,4 +69,4 @@ Because `filtered` and `remaining` read `t["done"].value` inside `use_computed`,
 ## Next steps
 
 - Replace local in-memory seeding with HTTP loading and persistence in [Step 5: Remote Data](/documents/guides/todo-remote-data).
-- Explore all built-in validators and UI form controls in [Forms](/documents/basic/forms) and [UI Primitives](/documents/basic/ui-primitives).
+- Explore all built-in validators and UI form controls in [Forms](/documents/basic/forms) and [UI Primitives](/documents/ui/primitives).

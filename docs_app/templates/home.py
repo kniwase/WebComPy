@@ -100,7 +100,7 @@ def HomeContent(_: ComponentContext[None]):
                     lambda: div[
                         "Headless and token-themed dialogs, forms, and disclosures with built-in light and dark modes. ",
                         DocsLink(
-                            to="/documents/basic/ui-primitives",
+                            to="/documents/ui/primitives",
                             text="Explore UI Primitives →",
                         ),
                     ]
