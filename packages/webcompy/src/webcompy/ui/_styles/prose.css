@@ -101,11 +101,12 @@
   }
 
   .prose .prose-table-wrapper > table {
+    width: 100%;
     margin: 0;
   }
 
   .prose .prose-table-wrapper :is(th, td) > code {
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
   }
 
   .prose table {

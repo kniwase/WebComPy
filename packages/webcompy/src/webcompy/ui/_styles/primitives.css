@@ -1690,6 +1690,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-card);
     color: var(--color-fg);
   }
 
@@ -2054,6 +2058,8 @@
     accent-color: var(--color-accent);
     width: var(--space-4);
     height: var(--space-4);
+    margin-inline-end: var(--space-2);
+    vertical-align: middle;
     cursor: pointer;
   }
 
@@ -2320,6 +2326,10 @@
     padding: var(--space-3) var(--space-4);
     text-align: center;
     overflow-x: auto;
+  }
+
+  .webcompy-math math {
+    font-family: math, "Cambria Math", "STIX Two Math", "Latin Modern Math", "DejaVu Math TeX Gyre", serif;
   }
 
   .webcompy-math-fallback {
@@ -2759,9 +2769,22 @@
     height: var(--control-height-md);
   }
 
+  .webcompy-range-slider-track::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0.25rem;
+    background-color: var(--color-border);
+    background-color: color-mix(in srgb, var(--color-fg) 20%, var(--color-bg-elevated));
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
   .webcompy-range-slider-range {
     position: absolute;
     left: 0;
+    z-index: 1;
     height: 0.25rem;
     background-color: var(--color-accent);
     border-radius: 999px;
@@ -4162,7 +4185,14 @@
     flex-direction: column;
     gap: var(--space-3);
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     color: var(--color-fg);
+  }
+
+  .webcompy-data-editor > div {
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   .webcompy-data-editor[data-fetching="true"] .webcompy-data-editor-table {
@@ -4191,6 +4221,7 @@
     font-size: var(--font-size-sm);
     font-weight: 600;
     text-align: left;
+    white-space: nowrap;
     color: var(--color-fg);
     border-bottom: 1px solid var(--color-border);
   }
@@ -4226,6 +4257,10 @@
     border-radius: var(--radius-sm);
     padding: var(--space-1) var(--space-2);
     transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+
+  .webcompy-data-editor .webcompy-headless-data-editor-input:not([type="checkbox"]) {
+    min-width: 6.5rem;
   }
 
   .webcompy-data-editor .webcompy-headless-data-editor-input[type="checkbox"] {
@@ -4297,14 +4332,15 @@
   }
 
   .webcompy-data-editor .webcompy-headless-data-editor-delete {
-    color: var(--color-fg-muted);
-    background: none;
-    border-color: transparent;
+    color: var(--color-danger-fg);
+    background-color: var(--color-danger-subtle);
+    border-color: var(--color-danger-border);
   }
 
   .webcompy-data-editor .webcompy-headless-data-editor-delete:hover:not(:disabled) {
-    color: var(--color-danger-fg);
-    background-color: var(--color-bg-hover);
+    color: var(--color-on-accent);
+    background-color: var(--color-danger);
+    border-color: var(--color-danger);
   }
 
   .webcompy-data-editor .webcompy-headless-data-editor-add:focus-visible,

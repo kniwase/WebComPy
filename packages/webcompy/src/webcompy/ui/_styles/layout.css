@@ -70,6 +70,16 @@
     padding: var(--space-4);
   }
 
+  @media (min-width: 769px) {
+    .webcompy-app-shell:has(> .webcompy-app-shell-sidebar .webcompy-sidebar[data-state='closed']:not([data-drawer='true'])) {
+      grid-template-columns: var(--wc-sidebar-collapsed-width, 3rem) 1fr;
+    }
+
+    .webcompy-app-shell-sidebar .webcompy-sidebar:not([data-drawer='true']) {
+      height: 100%;
+    }
+  }
+
   @media (max-width: 768px) {
     .webcompy-app-shell {
       grid-template-columns: 1fr;
