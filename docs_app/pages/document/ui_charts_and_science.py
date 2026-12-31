@@ -373,12 +373,14 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         ],
         div(cls="charts-demo-preview")[Math(latex=r"\sum_{i=1}^{n} i = \frac{n(n+1)}{2}", display=True)],
         div(cls="charts-demo-field")[
-            label["Live LaTeX preview (edit the expression)"],
-            Input(
-                value=latex_text,
-                aria_label="LaTeX expression",
-                placeholder=r"E = mc^2",
-            ),
+            label[
+                "Live LaTeX preview (edit the expression)",
+                Input(
+                    value=latex_text,
+                    aria_label="LaTeX expression",
+                    placeholder=r"E = mc^2",
+                ),
+            ],
         ],
         div(cls="charts-demo-row")[
             button(type="button", cls="charts-demo-button", on_click=_make_malformed)["Test malformed LaTeX fallback"],
@@ -388,13 +390,15 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         span(cls="charts-demo-note")["Malformed LaTeX falls back to escaped source text instead of breaking the page."],
         h3["Markdown"],
         div(cls="charts-demo-field")[
-            label["Live Markdown preview (edit the source)"],
-            Textarea(
-                value=markdown_text,
-                aria_label="Markdown source",
-                placeholder="Write Markdown here...",
-                rows=7,
-            ),
+            label[
+                "Live Markdown preview (edit the source)",
+                Textarea(
+                    value=markdown_text,
+                    aria_label="Markdown source",
+                    placeholder="Write Markdown here...",
+                    rows=7,
+                ),
+            ],
         ],
         div(cls="charts-demo-preview")[markdown_preview_view],
     ]

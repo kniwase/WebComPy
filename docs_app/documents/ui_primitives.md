@@ -99,8 +99,8 @@ The showcase below is rendered by the page component itself — the themed spinn
 ## Next steps
 
 - Arrange pages with shells, containers, grids, stacks, split panes, and cards in [Layout Components](/documents/ui/layout).
-- Explore dialog, drawer, dropdown, and toast overlays in [Overlay Components](/documents/ui/overlay).
-- Explore tabs, accordions, alerts, progress bars, badges, skeletons, and cards in [Disclosure & Feedback](/documents/ui/disclosure).
+- Explore modal, drawer, dropdown, toast, tooltip, and popover overlays in [Overlay Components](/documents/ui/overlay).
+- Explore tabs, accordions, alerts, progress bars, badges, skeletons, cards, and feedback controls in [Disclosure & Feedback](/documents/ui/disclosure).
 - See first-party form controls integrated with validation in [Forms](/documents/basic/forms).
 - Customize design tokens and themes in [Styling & Themes](/documents/basic/styling-and-themes).
 - Inspect `data-state` contracts, `cls` / part-class hooks, and headless authoring patterns in [UI Headless Contract](/documents/advanced/ui-headless-contract).
