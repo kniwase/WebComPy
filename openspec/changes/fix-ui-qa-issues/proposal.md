@@ -14,7 +14,7 @@ Real-browser QA against `dev.webcompy.net` uncovered 11 UI, accessibility, styli
   - Increase `.webcompy-skeleton` background contrast in dark mode using `color-mix()` with a token fallback.
   - Align `.webcompy-toast` content and dismiss button with flex spacing and change the dismiss glyph from `"x"` to `"\u00d7"` (`×`).
   - Replace `.code-block-container > .code-block` `padding-right: 4.75rem;` with `padding-top: calc(var(--space-4) + 1.5rem);` so the Copy button does not overlap the first line of code.
-- **Bug 9–10 (`ui_form_controls` demo)**: Register `notes`, `updates`, and `marketing` fields with `use_form(...)` and move the consent `FormField` + `Checkbox` out of `.ufc-demo-toggles` with a single label on `Checkbox`.
+- **Bug 9–10 (`ui_form_controls` demo)**: Register `notes`, `updates`, and `marketing` fields with `use_form(...)` and move the consent `FormField` + `Checkbox` out of `.ufc-demo-toggles` with a single label on `FormField` (`FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)]`), matching `Checkbox`'s contract inside `FormField`.
 - **Bug 11 (`ajax.Response.content`, `DemoDisplay`, and `_headers`)**: Expose `content: bytes = b""` on `webcompy.ajax.Response` and forward `FetchPort.Response.content`; decode `res.content` as UTF-8 in `DemoDisplay` when `res.text` is empty (e.g., `application/octet-stream`); add `Content-Type: text/x-python; charset=utf-8` for `/_demos/*.py` in `docs_app/static/_headers`.
 
 ## Known Issues Addressed
@@ -36,15 +36,15 @@ None.
 
 ### Modified Capabilities
 
-- `ui-form-controls`: Clarify `REQ-UIFORM-005` so DSL subscript children also receive `FormField` association IDs and themed error messages stack vertically.
-- `ui-form-controls-testing`: Update `TEST-UIFORM-005` boundary classes and pass criteria for DSL subscript child wiring and sibling isolation.
-- `ui-overlay`: Update `REQ-UIOVERLAY-004` (trigger `ArrowDown`/`ArrowUp` open + non-native menuitem `tabindex="-1"` + proxy-safe equality) and `REQ-UIOVERLAY-006` / `REQ-UIOVERLAY-011` (Toast `"×"` dismiss glyph and flex layout, Dropdown menu list-style reset).
-- `ui-overlay-testing`: Update `TEST-UIOVERLAY-004`, `TEST-UIOVERLAY-006`, and `TEST-UIOVERLAY-011` pass criteria accordingly.
-- `ui-disclosure`: Clarify `REQ-UIDISC-002` (real-browser tablist keyboard activation) and `REQ-UIDISC-008` / `REQ-UIDISC-009` (Accordion inner padding, Skeleton dark-mode contrast fallback).
-- `ui-disclosure-testing`: Add `TEST-UIDISC-FLOW-001` (tier-2 real-browser Tabs keyboard navigation flow) and update `TEST-UIDISC-002` / `TEST-UIDISC-009` notes if needed.
+- `ui-form-controls`: Update `REQ-UIFORM-005` so DSL subscript children also receive `FormField` association IDs and themed error messages stack vertically.
+- `ui-form-controls-testing`: Update `TEST-UIFORM-005` boundary classes and pass criteria for DSL subscript child wiring, sibling isolation, and vertical error region styling.
+- `ui-overlay`: Update `REQ-UIOVERLAY-004` (trigger `ArrowDown`/`ArrowUp` open + non-native menuitem `tabindex="-1"` + proxy-safe equality + list-style reset) and `REQ-UIOVERLAY-006` (Toast `"\u00d7"` dismiss glyph and flex layout).
+- `ui-overlay-testing`: Update `TEST-UIOVERLAY-004` and `TEST-UIOVERLAY-006` pass criteria accordingly.
+- `ui-disclosure`: Update `REQ-UIDISC-009` (Accordion inner padding and Skeleton dark-mode contrast fallback).
+- `ui-disclosure-testing`: Add `TEST-UIDISC-FLOW-001` (tier-2 real-browser Tabs keyboard navigation flow) and update `TEST-UIDISC-009` for Accordion padding and Skeleton contrast assertions.
 - `async`: Update `REQ-ASYNC-003` to expose raw `content: bytes` on `ajax.Response` forwarded from `FetchPort`.
 - `async-testing`: Update `TEST-ASYNC-003` to cover `content: bytes` forwarding on binary responses.
-- `docs-site-documents`: Update `REQ-DOCSSITE-022` (demo source display binary UTF-8 fallback and form demo completeness) and `REQ-DOCSSITE-030` (`/_demos/*.py` `Content-Type` header).
+- `docs-site-documents`: Update `REQ-DOCSSITE-030` (`/_demos/*.py` `Content-Type` header).
 
 ## Behavior Boundaries
 

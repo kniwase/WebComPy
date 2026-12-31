@@ -21,9 +21,9 @@ Therefore, no production runtime bug was reproducible in `Tabs` or element hydra
 ### Bug 3: `Dropdown` Keyboard Navigation, `tabindex="-1"`, and `JsProxy` Equality
 
 - Adding a `keydown` handler on the trigger button lets `ArrowDown`/`ArrowUp` open a closed signal-controlled menu and focus the first/last enabled item, and delegates `ArrowDown`/`ArrowUp`/`Home`/`End`/`Escape` to `_on_menu_keydown` when already open.
-- A `_focus_menu_item(item)` helper adds `tabindex="-1"` to non-natively-focusable items (`li`, `div`, etc.) when no `tabindex` attribute is present, because browsers silently ignore `.focus()` on elements without `tabindex`.
+- A `_focus_menu_item(item)` helper adds `tabindex="-1"` to non-natively-focusable items (`li`, `div`, `<a>` without `href`, etc.) when no `tabindex` attribute is present, because browsers silently ignore `.focus()` on elements without `tabindex`.
 - Comparing DOM nodes with `is` or `==` (`it is active or it == active`, `n is ancestor or n == ancestor`) accommodates Pyodide returning distinct `JsProxy` wrapper objects for the same underlying DOM node.
-- Tracking a pending focus-edge flag prevents `_on_open_change`'s scheduled `_focus_first` call from overriding `ArrowUp`'s focus-last behavior.
+- Opening via trigger `ArrowDown`/`ArrowUp` sets a synchronous `trigger_focus_scheduled` guard cleared in `finally` so `_on_open_change(True)` does not schedule a competing focus-first task. Focus placement then runs through `_schedule_focus_edge(last, host, seq, remaining=10)`, which retries on macrotasks until the teleported menu element is mounted and no longer `hidden` (for `render_closed=True`), aborting immediately when `seq` no longer matches `open_seq` so rapid close/reopen cycles cannot apply stale focus.
 
 ### Bugs 4–8a, 8b: Stylesheets and Toast Dismiss Glyph
 

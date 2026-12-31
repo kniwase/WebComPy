@@ -90,6 +90,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
     menu_ref: list[Any] = [None]
     destroyed: list[bool] = [False]
     trigger_focus_scheduled: list[bool] = [False]
+    open_seq: list[int] = [0]
 
     def _clear() -> None:
         while cleanups:
@@ -99,22 +100,25 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
 
     def _focus_menu_item(item: Any) -> None:
         tag = str(getattr(item, "tagName", None) or getattr(item, "nodeName", None) or "").lower()
-        if tag not in ("button", "a", "input", "select", "textarea") and item.getAttribute("tabindex") is None:
+        is_native_focusable = tag in ("button", "input", "select", "textarea") or (
+            tag == "a" and item.getAttribute("href") is not None
+        )
+        if not is_native_focusable and item.getAttribute("tabindex") is None:
             item.setAttribute("tabindex", "-1")
         item.focus()
 
-    def _focus_edge_item(last: bool = False) -> None:
+    def _focus_edge_item(last: bool = False, *, dom: Any = None, menu_el: Any = None) -> None:
         if destroyed[0] or not is_open():
             return
         try:
-            dom = inject(DOM_PORT_KEY, default=None)
-            if dom is None:
+            resolved_dom = dom if dom is not None else inject(DOM_PORT_KEY, default=None)
+            if resolved_dom is None:
                 return
-            menu_el = dom.get_element_by_id(menu_id)
-            if menu_el is None:
+            resolved_menu = menu_el if menu_el is not None else resolved_dom.get_element_by_id(menu_id)
+            if resolved_menu is None:
                 return
             try:
-                items = dom.query_selector_all('[role="menuitem"]', root=menu_el)
+                items = resolved_dom.query_selector_all('[role="menuitem"]', root=resolved_menu)
                 enabled = [
                     it
                     for it in items
@@ -232,21 +236,35 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             )
         )
 
-    def _schedule_focus_edge(last: bool, host: Any, remaining: int = 10) -> None:
-        if destroyed[0] or not is_open():
+    def _is_menu_hidden(menu_el: Any) -> bool:
+        try:
+            if bool(getattr(menu_el, "hidden", False)):
+                return True
+        except Exception:
+            pass
+        try:
+            return menu_el.getAttribute("hidden") is not None
+        except Exception:
+            return False
+
+    def _schedule_focus_edge(last: bool, host: Any, seq: int, remaining: int = 10) -> None:
+        if destroyed[0] or not is_open() or seq != open_seq[0]:
             return
         try:
             dom = inject(DOM_PORT_KEY, default=None)
             menu_el = dom.get_element_by_id(menu_id) if dom is not None else None
         except Exception:
+            dom = None
             menu_el = None
-        if menu_el is not None:
-            _focus_edge_item(last=last)
+        if menu_el is not None and not _is_menu_hidden(menu_el):
+            _focus_edge_item(last=last, dom=dom, menu_el=menu_el)
             return
         if remaining > 0:
-            host.schedule_macro_task(lambda: _schedule_focus_edge(last, host, remaining - 1))
+            host.schedule_macro_task(lambda: _schedule_focus_edge(last, host, seq, remaining - 1))
 
     def _on_open_change(new_val: bool) -> None:
+        open_seq[0] += 1
+        seq = open_seq[0]
         if new_val:
             _setup_outside()
             if trigger_focus_scheduled[0]:
@@ -255,7 +273,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             try:
                 host = inject(HOST_PORT_KEY, default=None)
                 if host is not None:
-                    host.schedule_macro_task(_focus_first)
+                    host.schedule_macro_task(lambda: _focus_first(seq))
             except Exception:
                 pass
         else:
@@ -270,13 +288,16 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             except Exception:
                 pass
 
-    def _focus_first() -> None:
+    def _focus_first(seq: int | None = None) -> None:
+        expected_seq = open_seq[0] if seq is None else seq
+        if expected_seq != open_seq[0]:
+            return
         try:
             host = inject(HOST_PORT_KEY, default=None)
         except Exception:
             host = None
         if host is not None:
-            _schedule_focus_edge(False, host)
+            _schedule_focus_edge(False, host, expected_seq)
         else:
             _focus_edge_item(last=False)
 
@@ -348,8 +369,9 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
                 host = inject(HOST_PORT_KEY, default=None)
             except Exception:
                 host = None
+            seq = open_seq[0]
             if host is not None:
-                host.schedule_macro_task(lambda: _schedule_focus_edge(focus_last, host))
+                host.schedule_macro_task(lambda: _schedule_focus_edge(focus_last, host, seq))
             else:
                 _focus_edge_item(last=focus_last)
 
