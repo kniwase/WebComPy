@@ -8,14 +8,14 @@ import wave
 from contextlib import suppress
 from typing import Any, ClassVar, Literal, TypedDict
 
-from webcompy.components import ComponentContext, define_component, on_before_destroy
+from webcompy.components import ComponentContext, define_component, on_before_destroy, on_mounted
 from webcompy.css import StyleSheet
 from webcompy.di import inject
 from webcompy.elements import div, h3, p, slot
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
-from webcompy.signal import use_reactive_list, use_state
+from webcompy.signal import Signal, use_reactive_list, use_state
 from webcompy.template import load_markdown_document
 from webcompy.ui import AudioPlayer, ChatInput, ChatMessage, ChatThread, VideoPlayer
 
@@ -78,6 +78,11 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         return buffer.getvalue()
 
     wav_bytes = _make_wav_bytes()
+    audio_src: Signal[bytes | None] = use_state(lambda: None)
+
+    @on_mounted
+    def _populate_audio_src() -> None:
+        audio_src.value = wav_bytes
 
     messages = use_reactive_list(
         lambda: [
@@ -253,7 +258,7 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         h3["AudioPlayer"],
         div(cls="media-demo-preview")[
             AudioPlayer(
-                src=wav_bytes,
+                src=audio_src,
                 mime_type="audio/wav",
                 controls=True,
                 downloadable=True,

@@ -49,7 +49,7 @@ class AnalyticsWorkbenchDemoStyles(StyleSheet):
         },
         ".aw-section h2": {"margin": "0"},
         ".aw-kpis": {"display": "grid", "gap": "var(--space-3)"},
-        ".aw-demo .aw-kpi-grid": {"grid-template-columns": "repeat(auto-fit, minmax(min(11rem, 100%), 1fr))"},
+        ".aw-demo .aw-kpi-grid": {"grid-template-columns": "repeat(2, minmax(0, 1fr))"},
         ".aw-demo .aw-charts-grid": {"grid-template-columns": "repeat(auto-fit, minmax(min(18rem, 100%), 1fr))"},
         ".aw-filter-grid": {
             "display": "grid",
@@ -290,14 +290,14 @@ def AnalyticsWorkbenchDemo(_: ComponentContext[None]) -> Any:
                     label="Total Revenue",
                     value=use_computed(lambda: _money(kpis.value["total_revenue"])),
                     delta=use_computed(lambda: kpis.value["revenue_delta"]),
-                    delta_label="vs first half",
+                    delta_label="% vs first half",
                     sparkline=use_computed(lambda: kpis.value["sparkline_revenue"]),
                 ),
                 Stat(
                     label="Avg Order Value",
                     value=use_computed(lambda: _money(kpis.value["average_order"])),
                     delta=use_computed(lambda: kpis.value["average_delta"]),
-                    delta_label="vs first half",
+                    delta_label="% vs first half",
                     sparkline=use_computed(lambda: kpis.value["sparkline_average"]),
                 ),
                 Stat(

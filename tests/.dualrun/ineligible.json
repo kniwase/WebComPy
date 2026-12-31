@@ -101,6 +101,7 @@
   "tests/unit/test_dev_server_reload.py": "top-level import from 'webcompy_cli._server' at line 21",
   "tests/unit/test_docs_demos.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 13",
   "tests/unit/test_docs_migration_guide.py": "module-scope side-effecting call at line 13",
+  "tests/unit/test_docs_ui_coverage.py": "top-level import from 'docs_app.docs_manifest' at line 13",
   "tests/unit/test_dom_namespace.py": "top-level import of 'webcompy_testing.FakeBrowserDOMPort' at line 17",
   "tests/unit/test_dynamic_child_node_index.py": "top-level import of unmounted module 'tests.unit.conftest' at line 9",
   "tests/unit/test_e2e_log_filename.py": "top-level import of 'e2e.core.conftest' at line 6",

@@ -2,12 +2,12 @@
 
 from typing import Any, ClassVar
 
-from webcompy.components import ComponentContext, define_component
+from webcompy.components import ComponentContext, define_component, on_mounted
 from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h3, label, p, span
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
-from webcompy.signal import use_state
+from webcompy.signal import Signal, use_state
 from webcompy.template import load_markdown_document
 from webcompy.ui import (
     AreaChart,
@@ -327,6 +327,11 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         "</svg>"
     )
     svg_bytes = svg_text.encode("utf-8")
+    figure_src: Signal[bytes | None] = use_state(lambda: None)
+
+    @on_mounted
+    def _populate_figure_src() -> None:
+        figure_src.value = svg_bytes
 
     return div(cls="charts-demo")[
         h3["LineChart"],
@@ -344,7 +349,7 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         h3["Figure"],
         div(cls="charts-demo-preview")[
             Figure(
-                src=svg_bytes,
+                src=figure_src,
                 alt="Sample SVG diagram showing a rising line across four quarters",
                 mime_type="image/svg+xml",
                 caption="Sample diagram rendered from inline SVG bytes, converted to a blob URL with zoom and download.",
