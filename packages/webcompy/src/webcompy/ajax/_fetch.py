@@ -36,12 +36,14 @@ class Response:
         status_code: HTTP status code.
         reason: Human-readable HTTP status text.
         ok: Whether the status code is in the success range.
+        content: Raw response body bytes.
 
     Attributes:
         text: Response body as decoded text.
         headers: Response headers as a ``{name: value}`` mapping.
         status_code: HTTP status code.
         ok: Whether the status code is in the success range.
+        content: Raw response body bytes.
 
     """
 
@@ -50,6 +52,7 @@ class Response:
     _status_code: int
     _reason: str
     _ok: bool
+    _content: bytes
 
     def __init__(
         self,
@@ -58,12 +61,14 @@ class Response:
         status_code: int,
         reason: str,
         ok: bool,
+        content: bytes = b"",
     ) -> None:
         self._text = text
         self._headers = headers
         self._status_code = status_code
         self._reason = reason
         self._ok = ok
+        self._content = content
 
     def __repr__(self) -> str:
         return (
@@ -146,6 +151,16 @@ class Response:
         """
         return self._ok
 
+    @property
+    def content(self) -> bytes:
+        """The raw response body bytes.
+
+        Returns:
+            The raw response payload as bytes.
+
+        """
+        return self._content
+
 
 def _deserialize_if_typed(res: Response, response_type: type[T] | None) -> Response | T:
     if response_type is None:
@@ -174,12 +189,15 @@ def _deserialize_if_typed(res: Response, response_type: type[T] | None) -> Respo
 
 
 def _port_response_to_client(ports_res: Any) -> Response:
+    raw_content = getattr(ports_res, "content", b"")
+    content = bytes(raw_content) if isinstance(raw_content, (bytes, bytearray)) else b""
     return Response(
         text=ports_res.text,
         headers=ports_res.headers,
         status_code=ports_res.status_code,
         reason=ports_res.status_text,
         ok=ports_res.ok,
+        content=content,
     )
 
 

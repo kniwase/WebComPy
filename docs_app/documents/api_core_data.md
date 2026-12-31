@@ -490,6 +490,7 @@ class Response:
         status_code: int,
         reason: str,
         ok: bool,
+        content: bytes = b'',
     ) -> None
 ```
 
@@ -504,6 +505,7 @@ An HTTP response returned by `HttpClient`.
 - `status_code`: HTTP status code.
 - `reason`: Human-readable HTTP status text.
 - `ok`: Whether the status code is in the success range.
+- `content`: Raw response body bytes.
 
 **Attributes:**
 
@@ -511,8 +513,20 @@ An HTTP response returned by `HttpClient`.
 - `headers`: Response headers as a `{name: value}` mapping.
 - `status_code`: HTTP status code.
 - `ok`: Whether the status code is in the success range.
+- `content`: Raw response body bytes.
 
 #### Members
+
+**`content`** (property)
+
+```python
+@property
+def content(self) -> bytes
+```
+
+The raw response body bytes.
+
+**Returns:** The raw response payload as bytes.
 
 **`headers`** (property)
 
