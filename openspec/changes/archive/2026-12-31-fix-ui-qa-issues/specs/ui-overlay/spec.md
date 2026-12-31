@@ -15,7 +15,7 @@ Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` re
 #### Scenario: [EndUser] Closed trigger ArrowDown and ArrowUp open and focus edge items
 
 - **WHEN** a closed signal-controlled Dropdown trigger receives `ArrowDown` or `ArrowUp`
-- **THEN** the menu SHALL open, non-natively-focusable menu items SHALL receive `tabindex="-1"`, and focus SHALL move to the first enabled item for `ArrowDown` or the last enabled item for `ArrowUp`
+- **THEN** the menu SHALL open, the focused non-natively-focusable menu item SHALL receive `tabindex="-1"`, and focus SHALL move to the first enabled item for `ArrowDown` or the last enabled item for `ArrowUp`
 
 #### Scenario: [EndUser] Proxy-equal active element advances menu focus
 

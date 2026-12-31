@@ -5,7 +5,7 @@
 - **Traces**: `REQ-UIOVERLAY-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; trigger/menu ARIA, propagation stop, closed-trigger arrows + `tabindex="-1"`, proxy-equal focus, disabled skip, list-style reset
-- **Pass-Criteria**: SHALL hold: ARIA matches, click stops propagation, closed-trigger arrows focus edges (`tabindex="-1"`), proxy-equal nodes advance/activate, menu sets `list-style: none; margin: 0`.
+- **Pass-Criteria**: SHALL hold: ARIA/`data-state` match, click stops propagation, closed-trigger arrows open and focus edges (`tabindex="-1"`), proxy-equal nodes advance/activate, disabled skipped, menu sets `list-style: none; margin: 0`.
 
 #### Scenario: Traced requirement 004 holds
 
