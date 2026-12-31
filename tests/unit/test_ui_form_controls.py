@@ -547,6 +547,44 @@ class TestContextConfinement:
         finally:
             var.reset(token)
 
+    def test_themed_dsl_subscript_slotted_control_wired_sibling_isolated(self) -> None:
+        from webcompy.ui.components import FormField as ThemedFormField
+        from webcompy.ui.components import Input as ThemedInput
+
+        name_field = _required_field()
+        other_field = _required_field()
+
+        @define_component(custom_element_name="test-ff-confinement-themed-dsl")
+        def Page(ctx: ComponentContext) -> Any:
+            return html.DIV(
+                {},
+                ThemedFormField(field=name_field, label="Full name")[ThemedInput(field=name_field)],
+                ThemedInput(field=other_field),
+            )
+
+        var, token = _set_app_ctx()
+        try:
+            with TestRenderer.render(Page) as result:
+                body = result.body_node
+                inputs = _find_all(body, lambda n: n.nodeName == "INPUT")
+                assert len(inputs) == 2
+                name_field.touched.value = True
+                other_field.touched.value = True
+                label_node = _find_tag(body, "LABEL")
+                error_region = next(n for n in _find_all(body, lambda n: n.getAttribute("role") == "alert"))
+                slotted_input, sibling_input = inputs
+                assert slotted_input.getAttribute("id") is not None
+                assert label_node.getAttribute("for") == slotted_input.getAttribute("id")
+                assert slotted_input.getAttribute("aria-invalid") == "true"
+                error_id = error_region.getAttribute("id")
+                assert error_id is not None
+                assert error_id.startswith("webcompy-form-field-error-")
+                assert slotted_input.getAttribute("aria-describedby") == error_id
+                assert sibling_input.getAttribute("id") is None
+                assert sibling_input.getAttribute("aria-describedby") is None
+        finally:
+            var.reset(token)
+
     def test_template_path_slotted_control_wired_sibling_isolated(self) -> None:
         from webcompy.di import inject
         from webcompy.di._keys import _COMPONENT_STORE_KEY
