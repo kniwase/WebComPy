@@ -67,7 +67,7 @@ def test_mirrored_markdown_pages_served_normalized(docs_server_url: str, serving
     sample_pages = (
         "/documents/getting-started/what-is-webcompy.md",
         "/documents/basic/reactive-view.md",
-        "/documents/basic/ui-primitives.md",
+        "/documents/ui/primitives.md",
         "/documents/advanced/programmatic-elements.md",
         "/documents/examples/todo.md",
         "/documents/migration/from-jinja2-fastapi.md",
@@ -91,7 +91,7 @@ def test_mirrored_markdown_pages_served_normalized(docs_server_url: str, serving
 
     assert "```python" in bodies["/documents/examples/todo.md"]
     assert "Signal" in bodies["/documents/api/reactivity.md"]
-    assert "#" in bodies["/documents/basic/ui-primitives.md"]
+    assert "#" in bodies["/documents/ui/primitives.md"]
 
 
 @pytest.mark.e2e

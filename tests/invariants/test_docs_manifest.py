@@ -198,9 +198,15 @@ class TestManifestContent:
             for rel_path in resources:
                 assert (DOCS_APP_DIR / rel_path).is_file(), f"Missing declared resource {rel_path} for {child['path']}"
 
-        assert by_path["basic/ui-primitives"]["resources"] == ["documents/ui_primitives.md"]
-        assert by_path["basic/overlay"]["resources"] == ["documents/overlay.md"]
-        assert by_path["basic/disclosure"]["resources"] == ["documents/disclosure.md"]
+        assert by_path["ui/primitives"]["resources"] == ["documents/ui_primitives.md"]
+        assert by_path["ui/layout"]["resources"] == ["documents/ui_layout.md"]
+        assert by_path["ui/overlay"]["resources"] == ["documents/overlay.md"]
+        assert by_path["ui/disclosure"]["resources"] == ["documents/disclosure.md"]
+        assert by_path["ui/inputs"]["resources"] == ["documents/ui_inputs.md"]
+        assert by_path["ui/navigation"]["resources"] == ["documents/ui_navigation.md"]
+        assert by_path["ui/data"]["resources"] == ["documents/ui_data.md"]
+        assert by_path["ui/charts-and-science"]["resources"] == ["documents/ui_charts_and_science.md"]
+        assert by_path["ui/media-and-chat"]["resources"] == ["documents/ui_media_and_chat.md"]
 
     def test_index_excluded_from_nav_and_pager_pages(self) -> None:
         assert DOCS_INDEX["path"] not in [page["path"] for page in flatten_pages()]
@@ -210,6 +216,7 @@ class TestManifestContent:
             "Getting Started",
             "Guides",
             "Basic Usage",
+            "UI Components",
             "Advanced Usage",
             "Server & Tooling",
             "Examples",
@@ -230,7 +237,7 @@ class TestManifestContent:
             "/documents/migration/compatibility-notes",
         ]
         prev_first, next_first = prev_next("/documents/migration/from-jinja2-fastapi")
-        assert prev_first is not None and prev_first["path"] == "/documents/examples/local-sqlite-analytics"
+        assert prev_first is not None and prev_first["path"] == "/documents/examples/streaming-chat"
         assert next_first is not None and next_first["path"] == "/documents/migration/from-streamlit"
         prev_second, next_second = prev_next("/documents/migration/from-streamlit")
         assert prev_second is not None and prev_second["path"] == "/documents/migration/from-jinja2-fastapi"
@@ -281,6 +288,8 @@ class TestManifestContent:
             "/documents/examples/web-workers",
             "/documents/examples/worker-matplotlib",
             "/documents/examples/local-sqlite-analytics",
+            "/documents/examples/analytics-workbench",
+            "/documents/examples/streaming-chat",
         ]
         prev_first, next_first = prev_next("/documents/examples/hello-world")
         assert prev_first is not None and prev_first["path"] == "/documents/server/deployment-templates"
