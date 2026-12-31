@@ -77,9 +77,9 @@ Render an accordion and mount it into the collector.
 
 **Args:**
 
-- `items`: Entries forwarded to the component.
-- `single_open`: Optional single open forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `items`: Sequence of accordion section definitions.
+- `single_open`: Whether opening one section automatically closes the others.
+- `cls`: Additional CSS classes applied to the accordion.
 
 **`alert`** (method)
 
@@ -100,12 +100,12 @@ Render an alert and mount it into the collector.
 
 **Args:**
 
-- `content`: Content forwarded to the component `default` slot.
-- `variant`: Optional variant forwarded to the component.
-- `dismissable`: Optional dismissable forwarded to the component.
-- `on_dismiss`: Optional on dismiss forwarded to the component.
-- `dismiss_label`: Optional dismiss label forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `content`: Alert message rendered inside the default slot.
+- `variant`: Visual style variant indicating alert severity.
+- `dismissable`: Whether the alert renders a dismiss button.
+- `on_dismiss`: Callback invoked when the alert is dismissed.
+- `dismiss_label`: Accessible label for the dismiss button.
+- `cls`: Additional CSS classes applied to the alert.
 
 **`app_shell`** (method)
 
@@ -124,10 +124,10 @@ Collect children into the main region of an application shell.
 
 **Args:**
 
-- `cls`: Static classes forwarded to the component.
-- `cls_header`: Optional cls header forwarded to the component.
-- `cls_sidebar`: Optional cls sidebar forwarded to the component.
-- `cls_main`: Optional cls main forwarded to the component.
+- `cls`: Additional CSS classes applied to the app shell root.
+- `cls_header`: CSS classes applied to the header region.
+- `cls_sidebar`: CSS classes applied to the sidebar region.
+- `cls_main`: CSS classes applied to the main content region.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -151,13 +151,13 @@ Render an area chart and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `x`: Optional x forwarded to the component.
-- `y`: Optional y forwarded to the component.
-- `title`: Title text forwarded to the component.
+- `data`: Tabular or series data plotted by the chart.
+- `x`: Field name used for the x-axis.
+- `y`: Field name or sequence of field names used for the y-axis.
+- `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
-- `legend`: Optional legend forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `legend`: Whether to display the chart legend.
+- `cls`: Additional CSS classes applied to the area chart.
 
 **`audio_player`** (method)
 
@@ -184,18 +184,18 @@ Render an audio player and mount it into the collector.
 
 **Args:**
 
-- `src`: Media source forwarded to the component.
-- `mime_type`: Optional mime type forwarded to the component.
-- `controls`: Optional controls forwarded to the component.
-- `autoplay`: Optional autoplay forwarded to the component.
-- `loop`: Optional loop forwarded to the component.
-- `muted`: Optional muted forwarded to the component.
-- `preload`: Optional preload forwarded to the component.
-- `start_time`: Optional start time forwarded to the component.
-- `downloadable`: Optional downloadable forwarded to the component.
-- `filename`: Optional filename forwarded to the component.
+- `src`: Audio source URL, raw bytes, or reactive signal.
+- `mime_type`: MIME type used when `src` provides raw binary bytes.
+- `controls`: Whether to display native browser playback controls.
+- `autoplay`: Whether playback starts automatically when ready.
+- `loop`: Whether playback restarts automatically after ending.
+- `muted`: Whether audio starts muted.
+- `preload`: Browser media preload hint (such as `none`, `metadata`, or `auto`).
+- `start_time`: Initial playback offset in seconds.
+- `downloadable`: Whether to expose a download action.
+- `filename`: Suggested filename used when downloading the audio.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the audio player.
 
 **`avatar`** (method)
 
@@ -215,11 +215,11 @@ Render an avatar and mount it into the collector.
 
 **Args:**
 
-- `src`: Media source forwarded to the component.
+- `src`: Image source URL for the avatar.
 - `name`: Optional display or fallback name forwarded to the avatar component.
-- `alt`: Optional alt forwarded to the component.
-- `size`: Optional size forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `alt`: Alternative text for the avatar image.
+- `size`: Avatar size (`sm`, `md`, or `lg`).
+- `cls`: Additional CSS classes applied to the avatar.
 
 **`badge`** (method)
 
@@ -237,9 +237,9 @@ Render a badge and mount it into the collector.
 
 **Args:**
 
-- `content`: Content forwarded to the component `default` slot.
-- `variant`: Optional variant forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `content`: Badge label rendered inside the default slot.
+- `variant`: Visual style variant for the badge.
+- `cls`: Additional CSS classes applied to the badge.
 
 **`bar_chart`** (method)
 
@@ -261,13 +261,13 @@ Render a bar chart and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `x`: Optional x forwarded to the component.
-- `y`: Optional y forwarded to the component.
-- `title`: Title text forwarded to the component.
+- `data`: Tabular or series data plotted by the chart.
+- `x`: Field name used for the x-axis.
+- `y`: Field name or sequence of field names used for the y-axis.
+- `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
-- `legend`: Optional legend forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `legend`: Whether to display the chart legend.
+- `cls`: Additional CSS classes applied to the bar chart.
 
 **`breadcrumb`** (method)
 
@@ -287,11 +287,11 @@ Render a breadcrumb trail and mount it into the collector.
 
 **Args:**
 
-- `items`: Entries forwarded to the component.
-- `separator`: Optional separator forwarded to the component.
+- `items`: Ordered sequence of breadcrumb trail entries.
+- `separator`: Separator text rendered between breadcrumb items.
 - `aria_label`: Optional accessible label.
-- `on_navigate`: Optional on navigate forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `on_navigate`: Callback invoked with the destination when a breadcrumb item is clicked.
+- `cls`: Additional CSS classes applied to the breadcrumb trail.
 
 **`button`** (method)
 
@@ -313,13 +313,13 @@ Render a button whose label enters the default slot.
 
 **Args:**
 
-- `label`: Button label forwarded to the component `default` slot.
-- `variant`: Optional variant forwarded to the component.
-- `size`: Optional size forwarded to the component.
+- `label`: Button text rendered inside the default slot.
+- `variant`: Visual style variant (`primary`, `secondary`, `ghost`, or `danger`).
+- `size`: Button size (`sm`, `md`, or `lg`).
 - `disabled`: Optional flag or signal disabling the component.
-- `loading`: Optional loading forwarded to the component.
+- `loading`: Whether to show a loading state on the button.
 - `on_click`: Optional callback invoked when the control is clicked.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the button.
 
 **`card`** (method)
 
@@ -338,10 +338,10 @@ Collect children into a card container.
 
 **Args:**
 
-- `cls`: Static classes forwarded to the component.
-- `cls_header`: Optional cls header forwarded to the component.
-- `cls_body`: Optional cls body forwarded to the component.
-- `cls_footer`: Optional cls footer forwarded to the component.
+- `cls`: Additional CSS classes applied to the card root.
+- `cls_header`: CSS classes applied to the header region.
+- `cls_body`: CSS classes applied to the body region.
+- `cls_footer`: CSS classes applied to the footer region.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -373,17 +373,17 @@ Render a chat input and return its bound signal.
 
 - `value`: Static value, caller signal, or omitted sentinel selecting auto-created state.
 - `on_change`: Optional callback invoked with each new value.
-- `on_submit`: Optional on submit forwarded to the component.
-- `on_stop`: Optional on stop forwarded to the component.
-- `streaming`: Optional streaming forwarded to the component.
+- `on_submit`: Callback invoked with the message text when submitted.
+- `on_stop`: Callback invoked when the stop button is clicked during streaming.
+- `streaming`: Whether the input displays an active streaming state.
 - `placeholder`: Optional placeholder text.
-- `rows`: Optional rows forwarded to the component.
-- `max_rows`: Optional max rows forwarded to the component.
-- `submit_label`: Optional submit label forwarded to the component.
-- `stop_label`: Optional stop label forwarded to the component.
+- `rows`: Initial visible row count for the textarea.
+- `max_rows`: Maximum row count the textarea grows to while typing.
+- `submit_label`: Accessible or visible label for the submit button.
+- `stop_label`: Accessible or visible label for the stop button.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the chat input.
 
 **Returns:** The signal bound to the rendered chat input.
 
@@ -411,13 +411,13 @@ Render a chat message and mount it into the collector.
 
 - `content`: Message content forwarded to the chat message component.
 - `role`: Message role forwarded to the chat message component.
-- `markdown`: Optional markdown forwarded to the component.
-- `avatar`: Optional avatar forwarded to the component.
-- `avatar_alt`: Optional avatar alt forwarded to the component.
+- `markdown`: Whether to render message content as Markdown.
+- `avatar`: Avatar image URL for the message sender.
+- `avatar_alt`: Alternative text for the sender avatar image.
 - `name`: Optional sender display name forwarded to the chat message component.
-- `timestamp`: Optional timestamp forwarded to the component.
-- `streaming`: Optional streaming forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `timestamp`: Optional timestamp displayed with the message.
+- `streaming`: Whether the message is currently streaming.
+- `cls`: Additional CSS classes applied to the chat message.
 
 **`chat_thread`** (method)
 
@@ -438,12 +438,12 @@ Collect chat messages into a thread container.
 
 **Args:**
 
-- `bottom_threshold`: Optional bottom threshold forwarded to the component.
+- `bottom_threshold`: Pixel distance from the bottom considered scrolled to the latest message.
 - `aria_label`: Optional accessible label.
-- `jump_label`: Optional jump label forwarded to the component.
-- `auto_scroll`: Optional auto scroll forwarded to the component.
-- `scroll_trigger`: Optional scroll trigger forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `jump_label`: Label text for the jump-to-bottom button.
+- `auto_scroll`: Whether to scroll automatically when new content arrives near the bottom.
+- `scroll_trigger`: Signal whose updates trigger an auto-scroll check.
+- `cls`: Additional CSS classes applied to the chat thread.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -507,13 +507,13 @@ Render a chip and mount it into the collector.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
-- `removable`: Optional removable forwarded to the component.
-- `on_remove`: Optional on remove forwarded to the component.
-- `variant`: Optional variant forwarded to the component.
+- `label`: Text label displayed inside the chip.
+- `removable`: Whether the chip renders a remove button.
+- `on_remove`: Callback invoked when the remove button is clicked.
+- `variant`: Visual style variant for the chip.
 - `disabled`: Optional flag or signal disabling the component.
-- `remove_label`: Optional remove label forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `remove_label`: Accessible label for the remove button.
+- `cls`: Additional CSS classes applied to the chip.
 
 **`code`** (method)
 
@@ -525,8 +525,8 @@ Render inline code and mount it into the collector.
 
 **Args:**
 
-- `content`: Content forwarded to the component `default` slot.
-- `cls`: Static classes forwarded to the component.
+- `content`: Code text rendered inside the default slot.
+- `cls`: Additional CSS classes applied to the code element.
 
 **`code_input`** (method)
 
@@ -603,8 +603,8 @@ Render a color input and return its bound signal.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a color value is required.
+- `cls`: Additional CSS classes applied to the color input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -689,8 +689,8 @@ Collect children into a container.
 
 **Args:**
 
-- `size`: Optional size forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `size`: Maximum width preset (`sm`, `md`, `lg`, `xl`, or `full`).
+- `cls`: Additional CSS classes applied to the container.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -711,10 +711,10 @@ Render a copy button and mount it into the collector.
 
 **Args:**
 
-- `text`: Text forwarded to the component.
+- `text`: Text string or signal copied to the clipboard when clicked.
 - `disabled`: Optional flag or signal disabling the component.
-- `reset_key`: Optional reset key forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `reset_key`: Value whose changes reset the copied confirmation state.
+- `cls`: Additional CSS classes applied to the copy button.
 
 **`data_editor`** (method)
 
@@ -834,13 +834,13 @@ Render a date input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `min`: Optional min forwarded to the component.
-- `max`: Optional max forwarded to the component.
+- `min`: Earliest selectable date string.
+- `max`: Latest selectable date string.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a date is required.
+- `cls`: Additional CSS classes applied to the date input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -876,13 +876,13 @@ Render a date range input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `min`: Optional min forwarded to the component.
-- `max`: Optional max forwarded to the component.
+- `min`: Earliest selectable date string.
+- `max`: Latest selectable date string.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a date range is required.
+- `cls`: Additional CSS classes applied to the date range input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -919,14 +919,14 @@ Render a date-time input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `min`: Optional min forwarded to the component.
-- `max`: Optional max forwarded to the component.
-- `step`: Optional step forwarded to the component.
+- `min`: Earliest selectable date-time string.
+- `max`: Latest selectable date-time string.
+- `step`: Step granularity in seconds for the date-time input.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a date-time value is required.
+- `cls`: Additional CSS classes applied to the date-time input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -944,8 +944,8 @@ Render a divider and mount it into the collector.
 
 **Args:**
 
-- `orientation`: Orientation forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `orientation`: Layout orientation (`horizontal` or `vertical`).
+- `cls`: Additional CSS classes applied to the divider.
 
 **`download_button`** (method)
 
@@ -965,11 +965,11 @@ Render a download button and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `filename`: Optional filename forwarded to the component.
-- `mime_type`: Optional mime type forwarded to the component.
+- `data`: Payload bytes, string, or callable producing the download content.
+- `filename`: Suggested filename for the downloaded file.
+- `mime_type`: MIME type metadata for the downloaded payload.
 - `disabled`: Optional flag or signal disabling the component.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the download button.
 
 **`drawer`** (method)
 
@@ -988,10 +988,10 @@ Collect children into a drawer overlay.
 
 **Args:**
 
-- `open`: Optional open forwarded to the component.
+- `open`: Whether the drawer is open or follows a boolean signal.
 - `aria_label`: Optional accessible label.
-- `aria_labelledby`: Optional aria labelledby forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `aria_labelledby`: ID of the element that labels this drawer for assistive technologies.
+- `cls`: Additional CSS classes applied to the drawer.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -1016,14 +1016,14 @@ Render a dropdown and mount it into the collector.
 
 **Args:**
 
-- `trigger`: Trigger content forwarded to the component `trigger` slot.
-- `content`: Content forwarded to the component `default` slot.
-- `open`: Optional open forwarded to the component.
-- `placement`: Optional placement forwarded to the component.
-- `align`: Optional align forwarded to the component.
-- `positioning`: Optional positioning forwarded to the component.
-- `transition_name`: Optional transition name forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `trigger`: Element or text placed in the `trigger` slot.
+- `content`: Dropdown menu content rendered inside the default slot.
+- `open`: Whether the dropdown is open or follows a boolean signal.
+- `placement`: Preferred side relative to the trigger.
+- `align`: Alignment along the trigger cross-axis.
+- `positioning`: Positioning strategy (`anchor` by default, or `none` for manual positioning).
+- `transition_name`: Optional CSS transition name applied to open/close animations.
+- `cls`: Additional CSS classes applied to the dropdown.
 
 **`each`** (method)
 
@@ -1060,9 +1060,9 @@ Render an empty-state message and mount it into the collector.
 
 **Args:**
 
-- `title`: Title text forwarded to the component.
-- `description`: Optional description forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `title`: Primary heading shown in the empty state.
+- `description`: Supporting description explaining the empty state.
+- `cls`: Additional CSS classes applied to the empty state.
 
 **`expander`** (method)
 
@@ -1083,10 +1083,10 @@ Collect children into a collapsible expander region.
 **Args:**
 
 - `label`: Expander trigger label forwarded to the collapse component.
-- `open`: Optional open forwarded to the component.
-- `on_toggle`: Optional on toggle forwarded to the component.
-- `animated`: Optional animated forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `open`: Whether the expander starts open or follows a boolean signal.
+- `on_toggle`: Callback invoked with the new open state when toggled.
+- `animated`: Whether expand and collapse transitions are animated.
+- `cls`: Additional CSS classes applied to the expander.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -1118,13 +1118,13 @@ Render a feedback selector and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `variant`: Optional variant forwarded to the component.
-- `clearable`: Optional clearable forwarded to the component.
+- `variant`: Icon scale style used for feedback choices.
+- `clearable`: Whether the selected feedback can be cleared.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether feedback input is required.
+- `cls`: Additional CSS classes applied to the feedback selector.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -1154,15 +1154,15 @@ Render a figure and mount it into the collector.
 
 **Args:**
 
-- `src`: Media source forwarded to the component.
-- `alt`: Optional alt forwarded to the component.
-- `mime_type`: Optional mime type forwarded to the component.
-- `caption`: Optional caption forwarded to the component.
-- `loading`: Optional loading forwarded to the component.
-- `zoomable`: Optional zoomable forwarded to the component.
-- `downloadable`: Optional downloadable forwarded to the component.
-- `filename`: Optional filename forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `src`: Image source URL, raw bytes, or reactive signal.
+- `alt`: Alternative text describing the image.
+- `mime_type`: MIME type used when `src` provides raw binary bytes.
+- `caption`: Optional caption displayed beneath the image.
+- `loading`: Whether to show a loading overlay while the image is loading.
+- `zoomable`: Whether clicking the image opens a zoomed modal view.
+- `downloadable`: Whether to show a download action for the image.
+- `filename`: Suggested filename used when downloading the image.
+- `cls`: Additional CSS classes applied to the figure.
 
 **`file_dropzone`** (method)
 
@@ -1197,18 +1197,18 @@ Render a file dropzone and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `accept`: Optional accept forwarded to the component.
-- `multiple`: Optional multiple forwarded to the component.
-- `on_reject`: Optional on reject forwarded to the component.
-- `clearable`: Optional clearable forwarded to the component.
+- `accept`: Accepted MIME types or filename extensions.
+- `multiple`: Whether selecting multiple files is allowed.
+- `on_reject`: Callback invoked when dropped or selected files fail validation.
+- `clearable`: Whether selected files can be cleared.
 - `placeholder`: Optional placeholder text.
-- `hint`: Optional hint forwarded to the component.
-- `clear_label`: Optional clear label forwarded to the component.
+- `hint`: Helper text displayed inside the dropzone.
+- `clear_label`: Label displayed on the clear button.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether selecting at least one file is required.
+- `cls`: Additional CSS classes applied to the file dropzone.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -1249,18 +1249,18 @@ Render a file input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `accept`: Optional accept forwarded to the component.
-- `multiple`: Optional multiple forwarded to the component.
-- `on_reject`: Optional on reject forwarded to the component.
-- `clearable`: Optional clearable forwarded to the component.
+- `accept`: Accepted MIME types or filename extensions.
+- `multiple`: Whether selecting multiple files is allowed.
+- `on_reject`: Callback invoked when selected files fail validation.
+- `clearable`: Whether selected files can be cleared.
 - `placeholder`: Optional placeholder text.
-- `button_label`: Optional button label forwarded to the component.
-- `clear_label`: Optional clear label forwarded to the component.
+- `button_label`: Label displayed on the file selection button.
+- `clear_label`: Label displayed on the clear button.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether selecting at least one file is required.
+- `cls`: Additional CSS classes applied to the file input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -1301,18 +1301,18 @@ Render a file uploader as a dropzone alias and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `accept`: Optional accept forwarded to the component.
-- `multiple`: Optional multiple forwarded to the component.
-- `on_reject`: Optional on reject forwarded to the component.
-- `clearable`: Optional clearable forwarded to the component.
+- `accept`: Accepted MIME types or filename extensions.
+- `multiple`: Whether selecting multiple files is allowed.
+- `on_reject`: Callback invoked when dropped or selected files fail validation.
+- `clearable`: Whether selected files can be cleared.
 - `placeholder`: Optional placeholder text.
-- `hint`: Optional hint forwarded to the component.
-- `clear_label`: Optional clear label forwarded to the component.
+- `hint`: Helper text displayed inside the uploader.
+- `clear_label`: Label displayed on the clear button.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether selecting at least one file is required.
+- `cls`: Additional CSS classes applied to the file uploader.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -1336,9 +1336,9 @@ Collect children into a grid container.
 
 **Args:**
 
-- `columns`: Column count or configurations forwarded to the component.
-- `gap`: Optional gap forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `columns`: Number of columns in the grid layout.
+- `gap`: CSS gap value between grid cells.
+- `cls`: Additional CSS classes applied to the grid container.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -1358,9 +1358,9 @@ Render a heading and mount it into the collector.
 
 **Args:**
 
-- `content`: Heading text forwarded to the component `default` slot.
-- `level`: Optional level forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `content`: Heading text rendered inside the default slot.
+- `level`: Heading level (for example, `1` through `6`).
+- `cls`: Additional CSS classes applied to the heading.
 
 **`icon_button`** (method)
 
@@ -1383,14 +1383,14 @@ Render an icon button and mount it into the collector.
 
 **Args:**
 
-- `content`: Icon content forwarded to the component `default` slot.
+- `content`: Icon content rendered inside the button's default slot.
 - `aria_label`: Optional accessible label.
-- `variant`: Optional variant forwarded to the component.
-- `size`: Optional size forwarded to the component.
+- `variant`: Visual style variant (`primary`, `secondary`, `ghost`, or `danger`).
+- `size`: Button size (`sm`, `md`, or `lg`).
 - `disabled`: Optional flag or signal disabling the component.
-- `loading`: Optional loading forwarded to the component.
+- `loading`: Whether to show a loading state on the button.
 - `on_click`: Optional callback invoked when the control is clicked.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the icon button.
 
 **`input`** (method)
 
@@ -1452,11 +1452,11 @@ Render structured data as a tree and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `expand_depth`: Optional expand depth forwarded to the component.
-- `copyable`: Optional copyable forwarded to the component.
-- `root_name`: Optional root name forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `data`: JSON-compatible value or signal to display as a collapsible tree.
+- `expand_depth`: Initial nesting depth expanded by default.
+- `copyable`: Whether to show copy actions for values and nodes.
+- `root_name`: Optional label displayed for the root node.
+- `cls`: Additional CSS classes applied to the JSON viewer.
 
 **`kbd`** (method)
 
@@ -1468,8 +1468,8 @@ Render a keyboard key hint and mount it into the collector.
 
 **Args:**
 
-- `content`: Content forwarded to the component `default` slot.
-- `cls`: Static classes forwarded to the component.
+- `content`: Key label rendered inside the keyboard hint.
+- `cls`: Additional CSS classes applied to the key hint.
 
 **`key_value`** (method)
 
@@ -1488,10 +1488,10 @@ Render key-value pairs and mount them into the collector.
 
 **Args:**
 
-- `items`: Entries forwarded to the component.
-- `copyable`: Optional copyable forwarded to the component.
-- `layout`: Optional layout forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `items`: Mapping or sequence of `(key, value)` pairs to display.
+- `copyable`: Whether values include a copy button.
+- `layout`: Layout style for displaying key-value pairs.
+- `cls`: Additional CSS classes applied to the key-value list.
 
 **`line_chart`** (method)
 
@@ -1513,13 +1513,13 @@ Render a line chart and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `x`: Optional x forwarded to the component.
-- `y`: Optional y forwarded to the component.
-- `title`: Title text forwarded to the component.
+- `data`: Tabular or series data plotted by the chart.
+- `x`: Field name used for the x-axis.
+- `y`: Field name or sequence of field names used for the y-axis.
+- `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
-- `legend`: Optional legend forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `legend`: Whether to display the chart legend.
+- `cls`: Additional CSS classes applied to the line chart.
 
 **`link_button`** (method)
 
@@ -1542,14 +1542,14 @@ Render a link button carrying the label in its default slot.
 
 **Args:**
 
-- `label`: Link label forwarded to the component `default` slot.
+- `label`: Link text rendered inside the default slot.
 - `href`: Link target forwarded to the link button.
-- `external`: Optional external forwarded to the component.
-- `target`: Optional target forwarded to the component.
-- `rel`: Optional rel forwarded to the component.
+- `external`: Whether to treat the destination as an external link.
+- `target`: HTML `target` attribute (for example, `_blank`).
+- `rel`: HTML `rel` attribute applied to the anchor element.
 - `disabled`: Optional flag or signal disabling the component.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the link button.
 
 **`markdown`** (method)
 
@@ -1562,7 +1562,7 @@ Render markdown content and mount it into the collector.
 **Args:**
 
 - `content`: Markdown source forwarded to the markdown component.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the markdown container.
 
 **`math`** (method)
 
@@ -1581,8 +1581,8 @@ Render mathematical notation and mount it into the collector.
 **Args:**
 
 - `latex`: LaTeX source forwarded to the math component.
-- `display`: Optional display forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `display`: Whether to render the expression in display (block) mode instead of inline.
+- `cls`: Additional CSS classes applied to the math element.
 
 **`menu_button`** (method)
 
@@ -1605,14 +1605,14 @@ Render a menu button and mount it into the collector.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
-- `items`: Entries forwarded to the component.
-- `placement`: Optional placement forwarded to the component.
-- `align`: Optional align forwarded to the component.
-- `positioning`: Optional positioning forwarded to the component.
+- `label`: Label displayed on the trigger button.
+- `items`: Sequence of menu item definitions.
+- `placement`: Preferred side relative to the trigger (`top`, `bottom`, `left`, or `right`).
+- `align`: Alignment relative to the trigger (`start` or `end`).
+- `positioning`: Positioning strategy (`anchor` or `none`).
 - `disabled`: Optional flag or signal disabling the component.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the menu button.
 
 **`metric`** (method)
 
@@ -1634,13 +1634,13 @@ Render a statistic summary as a Streamlit-style metric alias.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
-- `value`: Static value or signal forwarded to the component.
-- `delta`: Optional delta forwarded to the component.
-- `delta_label`: Optional delta label forwarded to the component.
-- `inverse`: Optional inverse forwarded to the component.
-- `sparkline`: Optional sparkline forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `label`: Label describing the metric.
+- `value`: Displayed metric value or signal.
+- `delta`: Optional numeric change indicator.
+- `delta_label`: Optional descriptive label accompanying `delta`.
+- `inverse`: Whether to invert positive/negative delta styling.
+- `sparkline`: Optional sequence of numeric values rendered as a sparkline.
+- `cls`: Additional CSS classes applied to the metric block.
 
 **`modal`** (method)
 
@@ -1659,10 +1659,10 @@ Collect children into a modal overlay.
 
 **Args:**
 
-- `open`: Optional open forwarded to the component.
+- `open`: Whether the modal is open or follows a boolean signal.
 - `aria_label`: Optional accessible label.
-- `aria_labelledby`: Optional aria labelledby forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `aria_labelledby`: ID of the element that labels this modal for assistive technologies.
+- `cls`: Additional CSS classes applied to the modal.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -1769,11 +1769,11 @@ Render pagination controls and mount them into the collector.
 
 **Args:**
 
-- `page`: Current page forwarded to the component.
-- `total_pages`: Optional total pages forwarded to the component.
-- `on_page_change`: Optional on page change forwarded to the component.
-- `sibling_count`: Optional sibling count forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `page`: Current 1-based page number or signal.
+- `total_pages`: Total number of available pages.
+- `on_page_change`: Callback invoked with the newly selected page number.
+- `sibling_count`: Number of page buttons shown adjacent to the active page.
+- `cls`: Additional CSS classes applied to the pagination control.
 
 **`parameter_form`** (method)
 
@@ -1830,14 +1830,14 @@ Render a pills selector and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `options`: Choice options forwarded to the component.
-- `selection_mode`: Optional selection mode forwarded to the component.
-- `clearable`: Optional clearable forwarded to the component.
+- `options`: Sequence of pill option entries.
+- `selection_mode`: Selection behavior (single or multiple).
+- `clearable`: Whether the current selection can be cleared.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a selection is required.
+- `cls`: Additional CSS classes applied to the pills selector.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -1870,18 +1870,18 @@ Render a popover and mount it into the collector.
 
 **Args:**
 
-- `trigger`: Trigger content forwarded to the component `trigger` slot.
-- `content`: Content forwarded to the component `default` slot.
-- `open`: Optional open forwarded to the component.
-- `on_close`: Optional on close forwarded to the component.
-- `on_open_change`: Optional on open change forwarded to the component.
+- `trigger`: Element or text placed in the `trigger` slot.
+- `content`: Popover panel body rendered inside the default slot.
+- `open`: Whether the popover is open or follows a boolean signal.
+- `on_close`: Callback invoked when the popover requests to close.
+- `on_open_change`: Callback invoked with the new open state when visibility changes.
 - `aria_label`: Optional accessible label.
-- `aria_labelledby`: Optional aria labelledby forwarded to the component.
-- `placement`: Optional placement forwarded to the component.
-- `align`: Optional align forwarded to the component.
-- `positioning`: Optional positioning forwarded to the component.
-- `transition_name`: Optional transition name forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `aria_labelledby`: ID of the element that labels this popover for assistive technologies.
+- `placement`: Preferred side relative to the trigger (for example, `top` or `bottom`).
+- `align`: Alignment along the trigger cross-axis.
+- `positioning`: Positioning strategy (`anchor` by default, or `none` for manual positioning).
+- `transition_name`: Optional CSS transition name applied to open/close animations.
+- `cls`: Additional CSS classes applied to the popover.
 
 **`progress`** (method)
 
@@ -1902,12 +1902,12 @@ Render a progress indicator and mount it into the collector.
 
 **Args:**
 
-- `value`: Static value or signal forwarded to the component.
-- `min`: Optional min forwarded to the component.
-- `max`: Optional max forwarded to the component.
-- `indeterminate`: Optional indeterminate forwarded to the component.
+- `value`: Current progress value or numeric signal.
+- `min`: Minimum bound of the progress range.
+- `max`: Maximum bound of the progress range.
+- `indeterminate`: Whether to display an indeterminate loading animation.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the progress bar.
 
 **`radio_group`** (method)
 
@@ -1937,13 +1937,13 @@ Render a radio group input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `options`: Choice options forwarded to the component.
-- `legend`: Optional legend forwarded to the component.
+- `options`: Sequence of selectable radio option entries.
+- `legend`: Group legend displayed for the radio buttons.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a selection is required.
+- `cls`: Additional CSS classes applied to the radio group.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2017,13 +2017,13 @@ Render a scatter chart and mount it into the collector.
 
 **Args:**
 
-- `data`: Data forwarded to the component.
-- `x`: Optional x forwarded to the component.
-- `y`: Optional y forwarded to the component.
-- `title`: Title text forwarded to the component.
+- `data`: Tabular or series data plotted by the chart.
+- `x`: Field name used for the x-axis.
+- `y`: Field name or sequence of field names used for the y-axis.
+- `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
-- `legend`: Optional legend forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `legend`: Whether to display the chart legend.
+- `cls`: Additional CSS classes applied to the scatter chart.
 
 **`segmented_control`** (method)
 
@@ -2052,12 +2052,12 @@ Render a segmented control input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `options`: Choice options forwarded to the component.
+- `options`: Sequence of segment option entries.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a selection is required.
+- `cls`: Additional CSS classes applied to the segmented control.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2092,12 +2092,12 @@ Render a select input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `options`: Choice options forwarded to the component.
+- `options`: Sequence of selectable option entries.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether the select input is marked as required.
+- `cls`: Additional CSS classes applied to the select input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2132,12 +2132,12 @@ Render a select slider input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `options`: Choice options forwarded to the component.
+- `options`: Ordered sequence of discrete option entries.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a value is required.
+- `cls`: Additional CSS classes applied to the select slider.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2177,11 +2177,11 @@ Collect children into a sidebar container.
 
 **Args:**
 
-- `collapsed`: Optional collapsed forwarded to the component.
-- `on_toggle`: Optional on toggle forwarded to the component.
-- `drawer_mode`: Optional drawer mode forwarded to the component.
+- `collapsed`: Whether the sidebar starts collapsed or follows a boolean signal.
+- `on_toggle`: Callback invoked with the new collapsed state when toggled.
+- `drawer_mode`: Whether the sidebar renders in drawer mode.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the sidebar.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -2202,10 +2202,10 @@ Render a skeleton placeholder and mount it into the collector.
 
 **Args:**
 
-- `shape`: Skeleton shape forwarded to the component.
-- `width`: Optional width forwarded to the component.
-- `height`: Optional height forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `shape`: Placeholder shape (such as text, circle, or rectangle).
+- `width`: CSS width of the skeleton placeholder.
+- `height`: CSS height of the skeleton placeholder.
+- `cls`: Additional CSS classes applied to the skeleton.
 
 **`slider`** (method)
 
@@ -2284,10 +2284,10 @@ Render a spinner and mount it into the collector.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
+- `label`: Visible status text displayed alongside the spinner.
 - `aria_label`: Optional accessible label.
-- `size`: Optional size forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `size`: Spinner size (`sm`, `md`, or `lg`).
+- `cls`: Additional CSS classes applied to the spinner.
 
 **`split_pane`** (method)
 
@@ -2311,15 +2311,15 @@ Render a split pane and mount it into the collector.
 
 **Args:**
 
-- `first`: First pane content forwarded to the component.
-- `second`: Second pane content forwarded to the component.
-- `orientation`: Orientation forwarded to the component.
-- `ratio`: Optional ratio forwarded to the component.
-- `min_ratio`: Optional min ratio forwarded to the component.
-- `max_ratio`: Optional max ratio forwarded to the component.
-- `step`: Optional step forwarded to the component.
+- `first`: Content rendered in the first pane.
+- `second`: Content rendered in the second pane.
+- `orientation`: Split direction (horizontal or vertical).
+- `ratio`: Initial size ratio between the first and second panes, or a signal.
+- `min_ratio`: Minimum allowed ratio for the first pane.
+- `max_ratio`: Maximum allowed ratio for the first pane.
+- `step`: Adjustment increment used for keyboard resizing.
 - `on_change`: Optional callback invoked with each new value.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the split pane.
 
 **`stack`** (method)
 
@@ -2339,11 +2339,11 @@ Collect children into a stack container.
 
 **Args:**
 
-- `direction`: Optional direction forwarded to the component.
-- `gap`: Optional gap forwarded to the component.
-- `align`: Optional align forwarded to the component.
-- `justify`: Optional justify forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `direction`: Flex direction (`vertical` or `horizontal`).
+- `gap`: CSS gap value between stacked children.
+- `align`: CSS `align-items` value for children.
+- `justify`: CSS `justify-content` value for children.
+- `cls`: Additional CSS classes applied to the stack container.
 
 **Returns:** A context manager collecting the enclosed children into the component.
 
@@ -2367,13 +2367,13 @@ Render a statistic summary and mount it into the collector.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
-- `value`: Static value or signal forwarded to the component.
-- `delta`: Optional delta forwarded to the component.
-- `delta_label`: Optional delta label forwarded to the component.
-- `inverse`: Optional inverse forwarded to the component.
-- `sparkline`: Optional sparkline forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `label`: Label describing the statistic.
+- `value`: Displayed statistic value or signal.
+- `delta`: Optional numeric change indicator.
+- `delta_label`: Optional descriptive label accompanying `delta`.
+- `inverse`: Whether to invert positive/negative delta styling.
+- `sparkline`: Optional sequence of numeric values rendered as a sparkline.
+- `cls`: Additional CSS classes applied to the stat block.
 
 **`status_box`** (method)
 
@@ -2394,12 +2394,12 @@ Render a titled status region and mount it into the collector.
 
 **Args:**
 
-- `label`: Label text forwarded to the component.
-- `state`: Optional state forwarded to the component.
-- `expanded`: Optional expanded forwarded to the component.
-- `steps`: Step entries forwarded to the component.
-- `on_toggle`: Optional on toggle forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `label`: Header label describing the status region.
+- `state`: Current status state (`running`, `complete`, or `error`).
+- `expanded`: Whether the status details start expanded or follow a boolean signal.
+- `steps`: Optional sequence of step strings or mappings shown inside the box.
+- `on_toggle`: Callback invoked with the new expanded state when toggled.
+- `cls`: Additional CSS classes applied to the status box.
 
 **`stepper`** (method)
 
@@ -2420,12 +2420,12 @@ Render a stepper and mount it into the collector.
 
 **Args:**
 
-- `steps`: Step entries forwarded to the component.
-- `active`: Optional active forwarded to the component.
-- `orientation`: Orientation forwarded to the component.
-- `on_step_click`: Optional on step click forwarded to the component.
+- `steps`: Ordered sequence of step definitions.
+- `active`: Index or key of the active step, or a signal.
+- `orientation`: Layout orientation of the stepper.
+- `on_step_click`: Callback invoked when a step is clicked.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the stepper.
 
 **`switch`** (method)
 
@@ -2464,11 +2464,11 @@ Render tabbed panels and mount them into the collector.
 
 **Args:**
 
-- `tabs`: Tab entries forwarded to the component.
-- `active`: Optional active forwarded to the component.
-- `on_select`: Optional on select forwarded to the component.
+- `tabs`: Sequence of tab definitions.
+- `active`: Key of the active tab or a signal controlling it.
+- `on_select`: Callback invoked with the selected tab key.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the tabs container.
 
 **`text`** (method)
 
@@ -2486,9 +2486,9 @@ Render body text and mount it into the collector.
 
 **Args:**
 
-- `content`: Text content forwarded to the component `default` slot.
-- `variant`: Optional variant forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `content`: Text content rendered inside the default slot.
+- `variant`: Typography variant (`body`, `muted`, or `caption`).
+- `cls`: Additional CSS classes applied to the text element.
 
 **`text_input`** (method)
 
@@ -2561,12 +2561,12 @@ Render a textarea input and return its bound signal.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
 - `placeholder`: Optional placeholder text.
-- `rows`: Optional rows forwarded to the component.
+- `rows`: Visible line height of the textarea.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether text input is required.
+- `cls`: Additional CSS classes applied to the textarea.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2590,9 +2590,9 @@ Render a theme switch and mount it into the collector.
 
 **Args:**
 
-- `mode`: Mode forwarded to the component.
+- `mode`: Switch behavior (`toggle` or `cycle`).
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the theme switch.
 
 **`time_input`** (method)
 
@@ -2623,14 +2623,14 @@ Render a time input and return its bound signal.
 - `field`: Optional form field binding used instead of `value`.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional registration key and HTML `name` value.
-- `min`: Optional min forwarded to the component.
-- `max`: Optional max forwarded to the component.
-- `step`: Optional step forwarded to the component.
+- `min`: Earliest selectable time string.
+- `max`: Latest selectable time string.
+- `step`: Step granularity in seconds for the time input.
 - `on_change`: Optional callback invoked with each new value.
 - `aria_label`: Optional accessible label.
 - `disabled`: Optional flag or signal disabling the component.
-- `required`: Optional required marker forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `required`: Whether a time value is required.
+- `cls`: Additional CSS classes applied to the time input.
 
 **Returns:** The signal bound to the rendered input.
 
@@ -2701,16 +2701,16 @@ Render a tooltip and mount it into the collector.
 
 **Args:**
 
-- `trigger`: Trigger content forwarded to the component `trigger` slot.
-- `content`: Content forwarded to the component `default` slot.
-- `open`: Optional open forwarded to the component.
-- `on_open_change`: Optional on open change forwarded to the component.
-- `placement`: Optional placement forwarded to the component.
-- `align`: Optional align forwarded to the component.
-- `positioning`: Optional positioning forwarded to the component.
-- `transition_name`: Optional transition name forwarded to the component.
+- `trigger`: Element or text placed in the `trigger` slot.
+- `content`: Tooltip body rendered inside the default slot.
+- `open`: Whether the tooltip is open or follows a boolean signal.
+- `on_open_change`: Callback invoked with the new open state when visibility changes.
+- `placement`: Preferred side relative to the trigger (for example, `top` or `bottom`).
+- `align`: Alignment along the trigger cross-axis.
+- `positioning`: Positioning strategy (`anchor` by default, or `none` for manual positioning).
+- `transition_name`: Optional CSS transition name applied to open/close animations.
 - `disabled`: Optional flag or signal disabling the component.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the tooltip.
 
 **`tree_view`** (method)
 
@@ -2733,14 +2733,14 @@ Render a tree view and mount it into the collector.
 
 **Args:**
 
-- `items`: Entries forwarded to the component.
-- `selected`: Optional selected forwarded to the component.
-- `expanded`: Optional expanded forwarded to the component.
-- `default_expanded`: Optional default expanded forwarded to the component.
-- `on_select`: Optional on select forwarded to the component.
-- `on_expand_change`: Optional on expand change forwarded to the component.
+- `items`: Sequence of hierarchical tree node definitions.
+- `selected`: Selected node ID or signal controlling selection.
+- `expanded`: Expanded node IDs or signal controlling expansion.
+- `default_expanded`: Node IDs initially expanded when uncontrolled.
+- `on_select`: Callback invoked with the selected node ID.
+- `on_expand_change`: Callback invoked when node expansion changes.
 - `aria_label`: Optional accessible label.
-- `cls`: Static classes forwarded to the component.
+- `cls`: Additional CSS classes applied to the tree view.
 
 **`video_player`** (method)
 
@@ -2769,20 +2769,20 @@ Render a video player and mount it into the collector.
 
 **Args:**
 
-- `src`: Media source forwarded to the component.
-- `mime_type`: Optional mime type forwarded to the component.
-- `controls`: Optional controls forwarded to the component.
-- `autoplay`: Optional autoplay forwarded to the component.
-- `loop`: Optional loop forwarded to the component.
-- `muted`: Optional muted forwarded to the component.
-- `preload`: Optional preload forwarded to the component.
-- `start_time`: Optional start time forwarded to the component.
-- `downloadable`: Optional downloadable forwarded to the component.
-- `filename`: Optional filename forwarded to the component.
+- `src`: Video source URL, raw bytes, or reactive signal.
+- `mime_type`: MIME type used when `src` provides raw binary bytes.
+- `controls`: Whether to display native browser playback controls.
+- `autoplay`: Whether playback starts automatically when ready.
+- `loop`: Whether playback restarts automatically after ending.
+- `muted`: Whether audio starts muted.
+- `preload`: Browser media preload hint (such as `none`, `metadata`, or `auto`).
+- `start_time`: Initial playback offset in seconds.
+- `downloadable`: Whether to expose a download action.
+- `filename`: Suggested filename used when downloading the video.
 - `aria_label`: Optional accessible label.
-- `poster`: Optional poster forwarded to the component.
-- `tracks`: Optional tracks forwarded to the component.
-- `cls`: Static classes forwarded to the component.
+- `poster`: Poster image URL displayed before playback starts.
+- `tracks`: Sequence of caption or subtitle track definitions.
+- `cls`: Additional CSS classes applied to the video player.
 
 **`when`** (method)
 
