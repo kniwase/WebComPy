@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 def test_readonly_signal_pager(docs_page_on, assert_no_console_errors):
     page = docs_page_on("/documents/advanced/readonly-signal")
     expect(page.locator(".docs-pager-prev")).to_have_count(1)
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Disclosure & Feedback")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Media & Chat")
     expect(page.locator(".docs-pager-next")).to_have_count(1)
     expect(page.locator(".docs-pager-next a")).to_have_text("Signals and Streams")
 

@@ -77,12 +77,11 @@ def MediaAndChatDemo(context: ComponentContext[None]):
             wav_file.writeframes(frames)
         return buffer.getvalue()
 
-    wav_bytes = _make_wav_bytes()
     audio_src: Signal[bytes | None] = use_state(lambda: None)
 
     @on_mounted
     def _populate_audio_src() -> None:
-        audio_src.value = wav_bytes
+        audio_src.value = _make_wav_bytes()
 
     messages = use_reactive_list(
         lambda: [
@@ -121,8 +120,11 @@ def MediaAndChatDemo(context: ComponentContext[None]):
     stream_visible = use_state(lambda: False)
     task_ref: list[Any] = [None]
     coro_ref: list[Any] = [None]
+    generation_ref: list[int] = [0]
 
-    def _finish_streaming(suffix: str = "") -> None:
+    def _finish_streaming(suffix: str = "", generation: int | None = None) -> None:
+        if generation is not None and generation != generation_ref[0]:
+            return
         if not stream_visible.value:
             return
         final_text = stream_text.value + suffix
@@ -139,7 +141,7 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         )
         is_streaming.value = False
 
-    async def _stream_reply(prompt: str) -> None:
+    async def _stream_reply(prompt: str, generation: int) -> None:
         tokens = [
             "Echoing locally (no network call): ",
             prompt,
@@ -151,17 +153,20 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         try:
             for token in tokens:
                 await asyncio.sleep(0.22)
+                if generation != generation_ref[0]:
+                    return
                 text += token
                 stream_text.value = text
         except asyncio.CancelledError:
-            _finish_streaming(suffix=" …")
+            _finish_streaming(suffix=" …", generation=generation)
             raise
         else:
-            _finish_streaming()
+            _finish_streaming(generation=generation)
         finally:
-            is_streaming.value = False
-            task_ref[0] = None
-            coro_ref[0] = None
+            if generation == generation_ref[0]:
+                is_streaming.value = False
+                task_ref[0] = None
+                coro_ref[0] = None
 
     def _cancel_task() -> None:
         task = task_ref[0]
@@ -177,6 +182,8 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         coro_ref[0] = None
 
     def _stop_streaming() -> None:
+        generation = generation_ref[0]
+        generation_ref[0] = generation + 1
         _cancel_task()
         _finish_streaming(suffix=" …")
         is_streaming.value = False
@@ -185,6 +192,8 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         prompt = text.strip()
         if not prompt or is_streaming.value:
             return
+        generation_ref[0] += 1
+        generation = generation_ref[0]
         stream_text.value = ""
         messages.append(
             ChatDemoMessage(
@@ -198,7 +207,7 @@ def MediaAndChatDemo(context: ComponentContext[None]):
         )
         stream_visible.value = True
         is_streaming.value = True
-        coro = _stream_reply(prompt)
+        coro = _stream_reply(prompt, generation)
         coro_ref[0] = coro
         if scheduler is not None:
             task_ref[0] = scheduler.schedule(coro)
@@ -210,6 +219,7 @@ def MediaAndChatDemo(context: ComponentContext[None]):
 
     @on_before_destroy
     def _cleanup_streaming() -> None:
+        generation_ref[0] += 1
         _cancel_task()
 
     with reactive_view() as messages_view:

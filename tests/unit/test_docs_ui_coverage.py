@@ -5,7 +5,7 @@ import asyncio
 import importlib
 import sys
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -187,7 +187,10 @@ def test_headers_define_ui_css_cache_rule() -> None:
     lines = (DOCS_APP_DIR / "static" / "_headers").read_text(encoding="utf-8").splitlines()
     path_index = lines.index("/_webcompy-ui/index.css")
     following = [line.strip() for line in lines[path_index + 1 :] if line.strip()]
-    assert following[0] == "Cache-Control: public, max-age=300, must-revalidate"
+    assert following[:2] == [
+        "! Cache-Control",
+        "Cache-Control: public, max-age=300, must-revalidate",
+    ]
 
 
 def test_standard_html_registers_new_ui_demos() -> None:
@@ -364,3 +367,28 @@ def test_data_demo_empty_state_toggle_and_restore() -> None:
             restored_html = result.to_html()
             assert "Ada Lovelace — Admin" in restored_html
             assert "No records yet" not in restored_html
+
+
+@pytest.mark.asyncio
+async def test_media_and_chat_stop_then_resubmit_keeps_new_reply_streaming() -> None:
+    def _submit_via_enter(textarea: VirtualDOMNode, text: str) -> None:
+        textarea.value = text
+        textarea.dispatchEvent(VirtualDOMEvent("input"))
+        enter_ev = VirtualDOMEvent("keydown", cancelable=True)
+        cast("Any", enter_ev).key = "Enter"
+        textarea.dispatchEvent(enter_ev)
+
+    with mock_app_run():
+        component = _demo_component("docs_app.pages.document.ui_media_and_chat", "MediaAndChatDemo")
+        with TestRenderer.render(component) as result:
+            textarea = result.query_selector("textarea")
+            assert textarea is not None
+            _submit_via_enter(textarea, "First prompt")
+            await asyncio.sleep(0)
+            _click(_button_by_text(result, "Stop"))
+            _submit_via_enter(textarea, "Second prompt")
+            await result._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain()
+            await asyncio.sleep(0)
+            html = result.to_html()
+            assert "Echoing locally (no network call): Second prompt" in html
+            assert "This demo ends cleanly when streaming finishes." in html

@@ -326,12 +326,11 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
         '<text x="510" y="318" text-anchor="middle" fill="#e6edf3" font-family="system-ui, sans-serif" font-size="22">Q4</text>'
         "</svg>"
     )
-    svg_bytes = svg_text.encode("utf-8")
     figure_src: Signal[bytes | None] = use_state(lambda: None)
 
     @on_mounted
     def _populate_figure_src() -> None:
-        figure_src.value = svg_bytes
+        figure_src.value = svg_text.encode("utf-8")
 
     return div(cls="charts-demo")[
         h3["LineChart"],

@@ -5,7 +5,7 @@ from typing import Any, ClassVar
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.css import StyleSheet
-from webcompy.elements import div, h3, p, pre, slot, span
+from webcompy.elements import div, h3, label, p, pre, slot, span
 from webcompy.forms import min_length, required, use_field
 from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
@@ -189,10 +189,14 @@ def InputsDemo(context: ComponentContext[None]):
                 ),
                 div(cls="inputs-demo-row")[
                     span["Contact method:"],
-                    Radio(value=contact_method, option_value="email", name="contact-method", aria_label="Email"),
-                    span["Email"],
-                    Radio(value=contact_method, option_value="sms", name="contact-method", aria_label="SMS"),
-                    span["SMS"],
+                    label(cls="inputs-demo-row")[
+                        Radio(value=contact_method, option_value="email", name="contact-method", aria_label="Email"),
+                        span["Email"],
+                    ],
+                    label(cls="inputs-demo-row")[
+                        Radio(value=contact_method, option_value="sms", name="contact-method", aria_label="SMS"),
+                        span["SMS"],
+                    ],
                 ],
                 p(cls="inputs-demo-readout")[f"Contact method: {contact_method.value}"],
             ],

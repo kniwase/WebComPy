@@ -285,7 +285,7 @@ def AnalyticsWorkbenchDemo(_: ComponentContext[None]) -> Any:
             "Use the staged filters to narrow the workbench on Apply."
         ],
         div(cls="aw-kpis")[
-            Grid(columns=4, gap="var(--space-3)", cls="aw-kpi-grid")[
+            Grid(columns=2, gap="var(--space-3)", cls="aw-kpi-grid")[
                 Stat(
                     label="Total Revenue",
                     value=use_computed(lambda: _money(kpis.value["total_revenue"])),
