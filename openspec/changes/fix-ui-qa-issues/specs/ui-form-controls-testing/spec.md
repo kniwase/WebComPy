@@ -4,7 +4,7 @@
 
 - **Traces**: `REQ-UIFORM-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`; label `for`, untouched suppression, touched-invalid ARIA, id parity, explicit/DSL-subscript sibling confinement, vertical error CSS, missing-`field` error
+- **Boundary-Classes**: `end-user`; label `for`, untouched suppression, touched-invalid ARIA, id parity, explicit/DSL-subscript sibling confinement, standalone control without context, vertical error CSS, missing-`field` error
 - **Pass-Criteria**: SHALL hold: errors and linkage appear only when touched-invalid, ids match across renders, DSL subscript children adopt ids while siblings stay isolated, error CSS stacks vertically.
 
 #### Scenario: Traced requirement 005 holds

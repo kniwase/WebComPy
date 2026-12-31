@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-Each family component SHALL ship as a headless/themed pair (`webcompy.ui.headless`, `webcompy.ui.components`, with only themed re-exported at `webcompy.ui`). Themed styles SHALL consume tokens, pad Accordion triggers and inner content wrappers without disturbing collapse animation, and give Skeleton visible contrast across themes.
+Each family component SHALL exist in `webcompy.ui.headless` (behavior-only, `data-state`, class pass-through) and `webcompy.ui.components` composing it with primitives-stylesheet token defaults (Accordion trigger/inner-content padding keeping collapse animation; visible Skeleton contrast across themes). Only themed exports SHALL appear at `webcompy.ui`, equal to `webcompy.ui.components`.
 
 #### Scenario: [API] Themed variants consume tokens
 

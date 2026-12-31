@@ -4,7 +4,7 @@
 
 - **Boundary**: `end-user`
 
-Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` referencing `role="menu"` (no list markers, `role="menuitem"` items, Teleport + Transition), toggle on click, stop propagation, and use `trigger`/`default` slots. Keys (enabled items, identity/equality match): closed-trigger `ArrowDown`/`ArrowUp` open and focus edges (`tabindex="-1"` on non-native items); Arrow wrap, Home/End jump, Escape close + refocus, Enter/Space activate + close.
+Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` referencing `role="menu"` (no list markers, `role="menuitem"`, Teleport + Transition), toggle on click, stop propagation, and use `trigger`/`default` slots (not `items`). Keys (enabled items, identity/equality): closed-trigger `ArrowDown`/`ArrowUp` open and focus edges (`tabindex="-1"` on non-native items); Arrow wrap, Home/End jump, Escape close + refocus, Enter/Space activate + close.
 
 #### Scenario: [EndUser] Arrow key navigation
 
@@ -36,7 +36,7 @@ Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` re
 
 - **Boundary**: `api`
 
-`use_toast()` SHALL return `(push, state)` — `push(message, variant, duration)` (seconds, `float | None`; `None` disables auto-dismiss) appends to `toasts`, state `dismiss`. Host SHALL Teleport-render queue in `aria-live="polite"` region (error `role="alert"`, else `role="status"`); each toast SHALL expose `data-state="visible"`, a flex-aligned layout, and a dismiss button labeled `"\u00d7"`, marked `hidden` on dismiss before leave-end removal.
+`use_toast()` SHALL return `(push, state)` — `push(message, variant, duration)` (seconds, `float | None`; `None` disables auto-dismiss) appends to `toasts`, state `dismiss`. Host SHALL Teleport-render queue in `aria-live="polite"` region (error `role="alert"`, else `role="status"`); each toast SHALL expose `data-state="visible"`, flex layout, and a dismiss button (`aria-label="Dismiss"`, text `"\u00d7"`), marked `hidden` on dismiss before leave-end removal.
 
 #### Scenario: [API] Push and render
 

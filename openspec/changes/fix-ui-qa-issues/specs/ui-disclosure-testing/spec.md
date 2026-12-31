@@ -4,8 +4,8 @@
 
 - **Traces**: `REQ-UIDISC-009`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; eight-name export identity, headless exclusion, family stylesheet markers, Accordion padding selectors, Skeleton contrast fallback
-- **Pass-Criteria**: SHALL hold: eight names match across namespaces (no headless at top level), stylesheet markers exist, Accordion pads inner wrappers, Skeleton declares token fallback plus `color-mix`.
+- **Boundary-Classes**: `api`; eight-name headless/components resolution, `webcompy.ui` equal to `webcompy.ui.components`, headless exclusion, stylesheet markers, Accordion padding, Skeleton contrast
+- **Pass-Criteria**: SHALL hold: eight names resolve; `webcompy.ui` exports equal `webcompy.ui.components` (no headless); stylesheet markers exist; Accordion pads inner wrappers; Skeleton uses token fallback + `color-mix`.
 
 #### Scenario: Traced requirement 009 holds
 
