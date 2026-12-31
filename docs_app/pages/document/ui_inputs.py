@@ -46,6 +46,7 @@ class InputsDemoStyles(StyleSheet):
         ".inputs-demo": {"display": "grid", "gap": "var(--space-4)", "margin": "var(--space-4) 0"},
         ".inputs-demo h3": {"margin": "0"},
         ".inputs-demo-grid": {"display": "grid", "gap": "var(--space-3)", "max-width": "32rem"},
+        ".inputs-demo-grid > *": {"min-width": "0"},
         ".inputs-demo-row": {
             "display": "flex",
             "flex-wrap": "wrap",
@@ -65,6 +66,9 @@ class InputsDemoStyles(StyleSheet):
             "border-radius": "var(--radius-md)",
             "padding": "var(--space-3)",
             "margin": "0",
+            "max-width": "100%",
+            "white-space": "pre-wrap",
+            "overflow-wrap": "anywhere",
             "overflow-x": "auto",
         },
     }

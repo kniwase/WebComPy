@@ -431,6 +431,56 @@ class TestTreeView:
             _press_on_treeitem(result, "Docs", "ArrowLeft")
             assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "true"
 
+    def test_clicking_nodes_selects_enabled_ignores_disabled_and_toggle(self) -> None:
+        from webcompy.ui.headless import TreeView
+
+        selected_sig: Signal[Any] = Signal("")
+        selected_calls: list[Any] = []
+        items: list[dict[str, Any]] = [
+            {
+                "id": "docs",
+                "label": "Docs",
+                "children": [
+                    {"id": "readme", "label": "Readme"},
+                    {"id": "locked", "label": "Locked", "disabled": True},
+                ],
+            },
+        ]
+        props: dict[str, Any] = {
+            "items": items,
+            "selected": selected_sig,
+            "default_expanded": ["docs"],
+            "on_select": selected_calls.append,
+        }
+        with _render(_element(TreeView, props)) as result:
+            _drain(result)
+            _click(_treeitem_by_label(result, "Readme"))
+            _drain(result)
+            assert selected_sig.value == "readme"
+            assert selected_calls == ["readme"]
+            assert _treeitem_by_label(result, "Readme").getAttribute("aria-selected") == "true"
+
+            _click(_treeitem_by_label(result, "Docs"))
+            _drain(result)
+            assert selected_sig.value == "docs"
+            assert selected_calls == ["readme", "docs"]
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-selected") == "true"
+
+            _click(_treeitem_by_label(result, "Locked"))
+            _drain(result)
+            assert selected_sig.value == "docs"
+            assert selected_calls == ["readme", "docs"]
+            assert _treeitem_by_label(result, "Locked").getAttribute("aria-selected") != "true"
+
+            docs = _treeitem_by_label(result, "Docs")
+            toggles = _find_all(docs, lambda n: _node_name(n) == "BUTTON")
+            assert toggles, "expected branch toggle button"
+            _click(toggles[0])
+            _drain(result)
+            assert _treeitem_by_label(result, "Docs").getAttribute("aria-expanded") == "false"
+            assert selected_sig.value == "docs"
+            assert selected_calls == ["readme", "docs"]
+
 
 def _breadcrumb_nav(result: Any) -> Any:
     navs = _find_all_result(result, lambda n: _node_name(n) == "NAV")
@@ -538,6 +588,65 @@ class TestBreadcrumb:
                 normalized = re.sub(r"[\x00-\x20\x7f\\]+", "", rendered).lower()
                 assert not normalized.startswith((f"{scheme}:", "javascript:", "data:", "vbscript:"))
                 assert normalized != re.sub(r"[\x00-\x20\x7f\\]+", "", href).lower()
+
+    def test_on_navigate_prevents_default_without_modifiers(self) -> None:
+        from webcompy.ui.headless import Breadcrumb
+
+        navigated: list[str] = []
+        props: dict[str, Any] = {
+            "items": [
+                {"label": "Home", "href": "#home"},
+                {"label": "Docs", "href": "#docs"},
+                {"label": "Current"},
+            ],
+            "on_navigate": navigated.append,
+        }
+        with _render(_element(Breadcrumb, props)) as result:
+            _drain(result)
+            links = _find_all(_breadcrumb_nav(result), lambda n: _node_name(n) == "A")
+            assert len(links) == 2
+            ev = _click(links[1])
+            _drain(result)
+            assert ev.defaultPrevented is True
+            assert navigated == ["#docs"]
+
+    @pytest.mark.parametrize("modifier", ["metaKey", "ctrlKey", "shiftKey", "altKey"])
+    def test_on_navigate_preserves_default_with_modifier_key(self, modifier: str) -> None:
+        from webcompy.ui.headless import Breadcrumb
+
+        navigated: list[str] = []
+        props: dict[str, Any] = {
+            "items": [
+                {"label": "Home", "href": "#home"},
+                {"label": "Current"},
+            ],
+            "on_navigate": navigated.append,
+        }
+        with _render(_element(Breadcrumb, props)) as result:
+            _drain(result)
+            link = _find_all(_breadcrumb_nav(result), lambda n: _node_name(n) == "A")[0]
+            ev = VirtualDOMEvent("click", bubbles=True, cancelable=True)
+            setattr(cast("Any", ev), modifier, True)
+            link.dispatchEvent(ev)
+            _drain(result)
+            assert ev.defaultPrevented is False
+            assert navigated == []
+
+    def test_without_on_navigate_preserves_default_link_navigation(self) -> None:
+        from webcompy.ui.headless import Breadcrumb
+
+        props: dict[str, Any] = {
+            "items": [
+                {"label": "Home", "href": "#home"},
+                {"label": "Current"},
+            ],
+        }
+        with _render(_element(Breadcrumb, props)) as result:
+            _drain(result)
+            link = _find_all(_breadcrumb_nav(result), lambda n: _node_name(n) == "A")[0]
+            ev = _click(link)
+            _drain(result)
+            assert ev.defaultPrevented is False
 
 
 def _step_by_state(result: Any, state: str) -> Any:

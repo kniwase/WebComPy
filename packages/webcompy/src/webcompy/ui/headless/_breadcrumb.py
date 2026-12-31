@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypedDict
 
@@ -113,6 +114,25 @@ def _normalize_items(raw: Any) -> list[dict[str, Any]]:
     return normalized
 
 
+def _has_modifier_key(event_obj: Any) -> bool:
+    """Return whether a click event carries a navigation modifier key.
+
+    Args:
+        event_obj: DOM click event or mapping.
+
+    Returns:
+        ``True`` when meta, ctrl, shift, or alt is pressed.
+
+    """
+    if event_obj is None:
+        return False
+    for key in ("metaKey", "ctrlKey", "shiftKey", "altKey"):
+        pressed = event_obj.get(key, False) if isinstance(event_obj, Mapping) else getattr(event_obj, key, False)
+        if bool(pressed):
+            return True
+    return False
+
+
 @define_component(custom_element_name="headless-breadcrumb")
 def Breadcrumb(context: ComponentContext[BreadcrumbProps]) -> Any:
     """Render a semantic navigation trail.
@@ -120,9 +140,12 @@ def Breadcrumb(context: ComponentContext[BreadcrumbProps]) -> Any:
     The trail renders as a ``nav`` landmark containing an ordered
     list. Non-final items with a safe href render as links, unsafe
     hrefs render as plain text without an ``href``, and the final
-    item carries ``aria-current="page"``. Decorative separators
-    render only between items. Legacy ``class_name``/``class_*``
-    props raise ``TypeError``.
+    item carries ``aria-current="page"``. When ``on_navigate`` is
+    provided for a non-final link and no navigation modifier key is
+    pressed, the click prevents default browser navigation before
+    invoking ``on_navigate``. Decorative separators render only
+    between items. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the breadcrumb props plus
@@ -182,7 +205,16 @@ def Breadcrumb(context: ComponentContext[BreadcrumbProps]) -> Any:
             """
             if callable(item_on_click):
                 item_on_click()
-            if not is_final and callable(on_navigate) and isinstance(safe_href, str):
+            if (
+                not is_final
+                and callable(on_navigate)
+                and isinstance(safe_href, str)
+                and not _has_modifier_key(_event_obj)
+            ):
+                prevent = getattr(_event_obj, "preventDefault", None)
+                if callable(prevent):
+                    with contextlib.suppress(Exception):
+                        prevent()
                 on_navigate(safe_href)
 
         return _handler

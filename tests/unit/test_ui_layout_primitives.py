@@ -631,3 +631,39 @@ class TestRound1ReviewRegressions:
             collapsed.value = True
             collapsed.value = False
             assert len(dom_port._document_listeners.get("keydown", [])) == 0
+
+    def test_layout_css_collapses_app_shell_grid_on_desktop_when_sidebar_closed(self) -> None:
+        css = (STYLES_DIR / "layout.css").read_text(encoding="utf-8")
+        assert "@media (min-width: 769px)" in css
+        assert (
+            ".webcompy-app-shell:has(> .webcompy-app-shell-sidebar "
+            ".webcompy-sidebar[data-state='closed']:not([data-drawer='true']))" in css
+        )
+        assert "grid-template-columns: var(--wc-sidebar-collapsed-width, 3rem) 1fr;" in css
+
+    def test_appshell_sidebar_toggle_updates_aria_and_data_state(self) -> None:
+        @define_component(custom_element_name="test-appshell-sidebar-collapse")
+        def Page(ctx: ComponentContext[None]) -> Any:
+            from webcompy.ui import AppShell, Sidebar
+
+            collapsed = use_state(lambda: False)
+            return AppShell(
+                {},
+                slots={
+                    "sidebar": lambda: Sidebar({"collapsed": collapsed}, slots={"default": lambda: "Nav"}),
+                    "main": lambda: html.DIV({}, "Main"),
+                },
+            )
+
+        with TestRenderer.render(Page) as result:
+            root = result.body_node
+            toggle = _toggle(root)
+            sidebar = _by_class_substring(root, "webcompy-sidebar")[0]
+            region = _by_class_substring(root, "webcompy-sidebar-region")[0]
+            assert toggle.getAttribute("aria-expanded") == "true"
+            assert sidebar.getAttribute("data-state") == "open"
+            assert region.getAttribute("data-state") == "open"
+            _click(toggle)
+            assert toggle.getAttribute("aria-expanded") == "false"
+            assert sidebar.getAttribute("data-state") == "closed"
+            assert region.getAttribute("data-state") == "closed"

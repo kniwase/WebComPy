@@ -40,6 +40,27 @@ class OverlayDemoStyles(StyleSheet):
             "background-color": "var(--color-bg-elevated)",
             "color": "var(--color-fg)",
         },
+        ".overlay-demo-trigger": {
+            "display": "inline-flex",
+            "align-items": "center",
+            "gap": "var(--space-2)",
+            "padding": "var(--space-2) var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+            "background-color": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+            "font-size": "var(--font-size-sm)",
+            "font-weight": "500",
+            "cursor": "pointer",
+        },
+        ".overlay-demo-trigger:hover": {
+            "background-color": "var(--color-bg-hover)",
+            "border-color": "var(--color-accent)",
+        },
+        ".overlay-demo-trigger:focus-visible": {
+            "outline": "2px solid var(--color-focus-ring)",
+            "outline-offset": "2px",
+        },
     }
 
 
@@ -122,7 +143,7 @@ def OverlayDemo(context: ComponentContext[None]):
             slot(lambda: div["Drawer content"])
         ],
         h3["Dropdown"],
-        Dropdown(open=dropdown_open, on_close=_close_dropdown)[
+        Dropdown(open=dropdown_open, on_close=_close_dropdown, cls_trigger="overlay-demo-trigger")[
             slot("trigger", lambda: span["Open Menu"]),
             slot(
                 lambda: [
@@ -179,7 +200,7 @@ def OverlayDemo(context: ComponentContext[None]):
             Tooltip(content="This tooltip is disabled.", disabled=True)["Disabled tooltip trigger"],
         ],
         h3["Popover"],
-        Popover(aria_label="Demo popover")[
+        Popover(aria_label="Demo popover", cls_trigger="overlay-demo-trigger")[
             slot("trigger", lambda: span["Open Popover"]),
             slot(
                 lambda: div(cls="overlay-demo-popover-panel")[

@@ -586,3 +586,22 @@ class TestMathRendererDIAndLazyLoading:
             assert msup.getAttribute("mathvariant") is None
             assert mi is not None
             assert mi.getAttribute("mathvariant") == "bold"
+
+    def test_reactive_signal_transitions_between_rendered_and_fallback(self) -> None:
+        from webcompy.ui import Math
+
+        latex_sig: Signal[str] = Signal(r"E = mc^2")
+        with _render(Math, {"latex": latex_sig, "display": True}) as result:
+            root = _find_by_class_fragment(result.body_node, "webcompy-math")
+            assert root.getAttribute("data-state") == "rendered"
+            assert result.query_selector("math") is not None
+
+            latex_sig.value = r"\frac{1}{2"
+            _drain(result)
+            assert root.getAttribute("data-state") == "fallback"
+            assert r"\frac{1}{2" in (result.body_node.textContent or "")
+
+            latex_sig.value = r"E = mc^2"
+            _drain(result)
+            assert root.getAttribute("data-state") == "rendered"
+            assert result.query_selector("math") is not None

@@ -45,7 +45,7 @@ class DataDemoStyles(StyleSheet):
         ".ui-data-demo-stats": {
             "display": "grid",
             "grid-template-columns": "repeat(auto-fit, minmax(12rem, 1fr))",
-            "gap": "var(--space-3)",
+            "gap": "var(--space-4)",
         },
         ".ui-data-demo-readout": {
             "font-size": "var(--font-size-sm)",

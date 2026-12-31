@@ -187,9 +187,11 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
     list. Arrow keys move focus between visible items, ArrowRight
     expands a collapsed branch or moves to its first child,
     ArrowLeft collapses an expanded branch or moves to the parent,
-    Home and End jump to the first and last visible items, and
-    Enter or Space selects the focused item unless disabled. Legacy
-    ``class_name``/``class_*`` props raise ``TypeError``.
+    Home and End jump to the first and last visible items, clicking
+    an enabled item selects and focuses it (while branch toggle
+    buttons only expand or collapse), and Enter or Space selects the
+    focused item unless disabled. Legacy ``class_name``/``class_*``
+    props raise ``TypeError``.
 
     Args:
         context: Component context carrying the tree view props plus
@@ -520,11 +522,12 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
 
         return _handler
 
-    def _make_click_handler(node_id: str) -> Callable[[Any], None]:
-        """Build a click handler focusing ``node_id``.
+    def _make_click_handler(node_id: str, disabled: bool) -> Callable[[Any], None]:
+        """Build a click handler focusing and selecting ``node_id``.
 
         Args:
-            node_id: Node id the handler focuses.
+            node_id: Node id the handler focuses and selects.
+            disabled: Whether the node is disabled.
 
         Returns:
             The click handler.
@@ -532,7 +535,7 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
         """
 
         def _handler(event_obj: Any = None) -> None:
-            """Focus the bound node without bubbling to parent items.
+            """Focus and select the bound node without bubbling to parent items.
 
             Args:
                 event_obj: DOM click event.
@@ -540,6 +543,8 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
             """
             _stop(event_obj)
             _set_focus(node_id)
+            if not disabled:
+                _select(node_id)
 
         return _handler
 
@@ -645,7 +650,7 @@ def TreeView(context: ComponentContext[TreeViewProps]) -> Any:
             "tabindex": use_computed(_tabindex_value),
             "class": cls_attr(_ITEM_CLASS, props.get("cls_item", None)),
             event("keydown"): _make_key_handler(node_id),
-            event("click"): _make_click_handler(node_id),
+            event("click"): _make_click_handler(node_id, disabled),
         }
         if has_children:
             item_attrs["aria-expanded"] = use_computed(_aria_expanded_value)
