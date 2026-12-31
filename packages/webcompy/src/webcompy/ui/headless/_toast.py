@@ -85,7 +85,7 @@ def ToastHost(context: ComponentContext[ToastHostProps]) -> Any:
                     "aria-label": "Dismiss",
                     _event("click"): (lambda _e, rid=rec.id: on_dismiss(rid) if on_dismiss else None),  # type: ignore[arg-type]
                 },
-                "x",
+                "\u00d7",
             )
             item = create_element("div", item_attrs, rec.message, dismiss_btn)  # type: ignore[arg-type]
 

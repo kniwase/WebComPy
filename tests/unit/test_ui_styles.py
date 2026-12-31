@@ -433,3 +433,51 @@ def test_primitives_math_rule_preserves_native_mathml_display() -> None:
     assert ".webcompy-math:not(math)" in css
     assert not re.search(r"(?<!:not\(math\))\.webcompy-math\s*\{[^}]*display\s*:", css)
     assert not re.search(r'(?<!:not\(math\))\.webcompy-math\[data-display="block"\]\s*\{[^}]*display\s*:', css)
+
+
+def test_primitives_css_contains_form_error_dropdown_accordion_skeleton_and_toast_rules() -> None:
+    css = _css_text("primitives.css")
+
+    def _rule_body(selector: str) -> str:
+        start = css.index(f"{selector} {{")
+        end = css.index("}", start)
+        return css[start:end]
+
+    form_field_error = _rule_body(".webcompy-form-field-error")
+    assert "display: flex" in form_field_error
+    assert "flex-direction: column" in form_field_error
+    assert "gap: var(--space-1)" in form_field_error
+
+    dropdown_menu = _rule_body(".webcompy-dropdown-menu")
+    assert "list-style: none" in dropdown_menu
+    assert "margin: 0" in dropdown_menu
+
+    accordion_trigger = _rule_body(".webcompy-accordion .webcompy-collapse-trigger")
+    assert "padding: var(--space-3) var(--space-4)" in accordion_trigger
+
+    accordion_content = _rule_body(".webcompy-accordion .webcompy-collapse-content > *")
+    assert "padding-inline: var(--space-4)" in accordion_content
+
+    accordion_first_child = _rule_body(".webcompy-accordion .webcompy-collapse-content > * > :first-child")
+    assert "margin-top: 0" in accordion_first_child
+
+    accordion_last_child = _rule_body(".webcompy-accordion .webcompy-collapse-content > * > :last-child")
+    assert "margin-bottom: var(--space-3)" in accordion_last_child
+
+    skeleton = _rule_body(".webcompy-skeleton")
+    assert "background: var(--color-bg-active, var(--color-border))" in skeleton
+    assert "background: color-mix(in srgb, var(--color-fg) 14%, transparent)" in skeleton
+
+    toast = _rule_body(".webcompy-toast")
+    assert "display: flex" in toast
+    assert "align-items: center" in toast
+    assert "justify-content: space-between" in toast
+    assert "gap: var(--space-3)" in toast
+
+
+def test_code_block_container_code_block_padding_top_without_padding_right() -> None:
+    css = _css_text("code-block.css")
+    match = re.search(r"\.code-block-container\s*>\s*\.code-block\s*\{([^}]*)\}", css, re.DOTALL)
+    assert match is not None
+    assert "padding-top: calc(var(--space-4) + 1.5rem)" in match.group(1)
+    assert "padding-right: 4.75rem" not in css

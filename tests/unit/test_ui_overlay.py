@@ -1506,6 +1506,28 @@ class TestToast:
             # If Page rendered without error, the composable registered cleanup
             assert result.body_node is not None
 
+    def test_dismiss_button_uses_multiplication_sign(self, overlay_env):
+        from webcompy.ui.composables._toast import ToastRecord
+        from webcompy.ui.headless import ToastHost
+
+        sig: Signal[list[ToastRecord]] = Signal(
+            [ToastRecord(id="1", message="Hello", variant="info", duration=None, leaving=False)]
+        )
+
+        @define_component(custom_element_name="test-toast-dismiss-glyph")
+        def Page(ctx):
+            return ToastHost({"toasts": sig, "transition_name": "webcompy-toast"})
+
+        with TestRenderer.render(Page) as result:
+            body = result.body_node
+            assert body is not None
+            buttons = _find_all(
+                body,
+                lambda n: n.nodeName == "BUTTON" and n.getAttribute("aria-label") == "Dismiss",
+            )
+            assert len(buttons) == 1
+            assert buttons[0].textContent == "\u00d7"
+
 
 class TestIntegration:
     """Integration 6.5: Teleport, closed no content, data-state vocabularies."""

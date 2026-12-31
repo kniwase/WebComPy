@@ -38,7 +38,7 @@
   }
 
   .code-block-container > .code-block {
-    padding-right: 4.75rem;
+    padding-top: calc(var(--space-4) + 1.5rem);
   }
 
   .code-block-copy {
