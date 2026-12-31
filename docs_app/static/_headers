@@ -15,3 +15,6 @@
 
 /_demos/*
   Cache-Control: public, max-age=300, must-revalidate
+
+/_demos/*.py
+  Content-Type: text/x-python; charset=utf-8

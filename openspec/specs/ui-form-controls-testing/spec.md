@@ -58,12 +58,12 @@ Verification specification for `ui-form-controls`: each requirement traces exact
 
 - **Traces**: `REQ-UIFORM-005`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `end-user`; label `for` linkage, untouched-invalid suppression, touched-invalid error/`aria-invalid`/`aria-describedby`, server/client id equality, sibling confinement, standalone control without context, missing-`field` rejection
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: errors and linkage appear only when touched-invalid, ids match across renders, and siblings never observe slot ids.
+- **Boundary-Classes**: `end-user`; label `for`, untouched suppression, touched-invalid ARIA, id parity, explicit/DSL-subscript sibling confinement, standalone control without context, vertical error CSS, missing-`field` error
+- **Pass-Criteria**: SHALL hold: errors and linkage appear only when touched-invalid, ids match across renders, DSL subscript children adopt ids while siblings stay isolated, error CSS stacks vertically.
 
 #### Scenario: Traced requirement 005 holds
 
-- **WHEN** fake-DOM renders `FormField` with a slotted control plus a sibling control, checks untouched then touched-invalid states, and re-renders with the same instance ids
+- **WHEN** fake-DOM renders `FormField` with slotted controls (explicit `slots` and DSL subscript) plus sibling controls, checks untouched then touched-invalid states, re-renders with the same instance ids, and inspects the themed stylesheet
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: data-state gating verification [TEST-UIFORM-006]

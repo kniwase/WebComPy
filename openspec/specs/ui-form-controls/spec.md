@@ -80,7 +80,7 @@ Each control (`Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`)
 
 - **Boundary**: `end-user`
 
-`FormField` SHALL require `field`, render `<label for>` for non-empty label text only, a control slot, and an error region. Transfer-id-derived ids SHALL be confined to its slot render pass; slotted controls SHALL adopt them (explicit `id` wins), siblings SHALL NOT. Only touched-invalid SHALL set `aria-invalid`/`aria-describedby`, show errors, and root `data-state`.
+`FormField` SHALL require `field`, render `<label for>` for non-empty label text only, a control slot, and an error region stacking multiple errors vertically. Transfer-id-derived ids SHALL be confined to its slot render pass, including DSL subscript children; slotted controls SHALL adopt them (explicit `id` wins), siblings SHALL NOT. Only touched-invalid SHALL set `aria-invalid`/`aria-describedby`, show errors, and root `data-state`.
 
 #### Scenario: [EndUser] Errors appear after blur, wired accessibly
 
@@ -103,6 +103,17 @@ Each control (`Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`)
 - **THEN** the standalone control SHALL NOT carry the `FormField` control id
 - **AND** its `aria-describedby` SHALL NOT reference the `FormField` error region
 - **AND** its `data-state` SHALL follow its own `Field` gating
+
+#### Scenario: [EndUser] DSL subscript child adopts FormField ids while sibling stays isolated
+
+- **WHEN** a themed `FormField` receives a bound control via subscript syntax alongside a sibling bound control
+- **THEN** the subscript child SHALL adopt the `FormField` control `id` matching `<label for>`, `aria-invalid="true"`, and `aria-describedby` when touched and invalid
+- **AND** the sibling control SHALL NOT receive the `FormField` control `id` or `aria-describedby`
+
+#### Scenario: [EndUser] Multiple errors stack vertically in themed error region
+
+- **WHEN** the themed stylesheet styles the `FormField` error region
+- **THEN** the error region rule SHALL lay out multiple error messages in a vertical column with token spacing
 
 ### Requirement: Bound controls shall expose validation state via data-state [REQ-UIFORM-006]
 

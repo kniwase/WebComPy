@@ -377,6 +377,27 @@ class TestHttpClientHeaderFidelity:
         assert "%3B" not in content_type
 
 
+class TestHttpClientContent:
+    @pytest.mark.asyncio
+    async def test_get_preserves_content_when_text_empty(self):
+        from webcompy.ports._fetch import Response as PortResponse
+
+        port_response = PortResponse(
+            text="",
+            headers={"content-type": "application/octet-stream"},
+            status_code=200,
+            status_text="OK",
+            ok=True,
+            content=b"print('hello')",
+        )
+        scope = DIScope()
+        scope.provide(FETCH_PORT_KEY, FakeFetchPort(responses={("GET", "/demo.py"): port_response}))
+        with scope:
+            res = await HttpClient.get("/demo.py")
+        assert res.text == ""
+        assert res.content == b"print('hello')"
+
+
 def _port_response(text, status_code=200, ok=True, headers=None):
     from webcompy.ports._fetch import Response as PortResponse
 

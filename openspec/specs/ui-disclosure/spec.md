@@ -109,9 +109,11 @@ Badge SHALL render a compact status label with variant styling hooks (unknown va
 
 - **Boundary**: `api`
 
-Each family component SHALL exist as a headless component under `webcompy.ui.headless` (behavior-only, `data-state`, class pass-through) and a themed component under `webcompy.ui.components` composing it with token-based defaults from the primitives stylesheet. Only themed components SHALL be re-exported at `webcompy.ui` top level, with identity equal to `webcompy.ui.components`.
+Each family component SHALL exist in `webcompy.ui.headless` (behavior-only, `data-state`, class pass-through) and `webcompy.ui.components` composing it with primitives-stylesheet token defaults (Accordion trigger/inner-content padding keeping collapse animation; visible Skeleton contrast across themes). Only themed exports SHALL appear at `webcompy.ui`, equal to `webcompy.ui.components`.
 
 #### Scenario: [API] Themed variants consume tokens
 
 - **WHEN** any themed component of this family renders
 - **THEN** its default styles SHALL consume design tokens and be overridable through class pass-through
+- **AND** themed Accordion SHALL pad triggers and inner content wrappers without padding the grid collapse container itself
+- **AND** themed Skeleton SHALL use a contrast-preserving background with a token fallback

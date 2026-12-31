@@ -64,8 +64,8 @@ def OverlayDemo(context: ComponentContext[None]):
             slot("trigger", lambda: span["Open Menu"]),
             slot(
                 lambda: [
-                    li(role="menuitem")["Item 1"],
-                    li(role="menuitem")["Item 2"],
+                    li(role="menuitem", tabindex="-1")["Item 1"],
+                    li(role="menuitem", tabindex="-1")["Item 2"],
                 ]
             ),
         ],

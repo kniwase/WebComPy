@@ -198,6 +198,8 @@
     box-shadow: var(--shadow-md);
     padding: var(--space-1);
     min-width: 10rem;
+    list-style: none;
+    margin: 0;
   }
 
   .webcompy-dropdown-enter-from {
@@ -294,6 +296,10 @@
   }
 
   .webcompy-toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--color-bg);
@@ -422,6 +428,22 @@
     border-top: 1px solid var(--color-border-muted);
   }
 
+  .webcompy-accordion .webcompy-collapse-trigger {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .webcompy-accordion .webcompy-collapse-content > * {
+    padding-inline: var(--space-4);
+  }
+
+  .webcompy-accordion .webcompy-collapse-content > * > :first-child {
+    margin-top: 0;
+  }
+
+  .webcompy-accordion .webcompy-collapse-content > * > :last-child {
+    margin-bottom: var(--space-3);
+  }
+
   .webcompy-alert {
     display: flex;
     align-items: flex-start;
@@ -538,7 +560,8 @@
   .webcompy-skeleton {
     min-height: 1rem;
     border-radius: var(--radius-sm);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-active, var(--color-border));
+    background: color-mix(in srgb, var(--color-fg) 14%, transparent);
     animation: webcompy-skeleton-shimmer 1.4s ease-in-out infinite;
   }
 
@@ -761,6 +784,9 @@
   }
 
   .webcompy-form-field-error {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
     color: var(--color-danger);
     font-size: var(--font-size-sm);
   }

@@ -1229,3 +1229,65 @@ async def test_local_sqlite_analytics_demo_sync_crud_p2p_and_db_export_import():
                 await scheduler.drain()
                 assert "Rows shown: 4" in result.to_html()
                 await local_src.close()
+
+
+def test_ui_form_controls_demo_registers_notes_updates_marketing_and_standalone_agree_field():
+    source = (DOCS_APP_DIR / "static" / "_demos" / "ui_form_controls" / "app.py").read_text(encoding="utf-8")
+
+    use_form_start = source.index("use_form(")
+    use_form_end = source.index("\n    )", use_form_start)
+    use_form_block = source[use_form_start:use_form_end]
+    assert "notes=notes_field" in use_form_block
+    assert "updates=updates_field" in use_form_block
+    assert "marketing=marketing_field" in use_form_block
+
+    toggles_start = source.index('div(cls="ufc-demo-toggles")')
+    agree_field_markup = 'FormField(field=agree_field, label="I accept the terms")[Checkbox(field=agree_field)]'
+    agree_pos = source.index(agree_field_markup)
+    assert agree_pos > toggles_start
+    assert "agree_field" not in source[toggles_start:agree_pos]
+    assert "Checkbox" not in source[toggles_start:agree_pos]
+
+
+@pytest.mark.asyncio
+async def test_demo_display_decodes_octet_stream_content_as_utf8():
+    from docs_app.components.demo_display import DemoDisplay
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+
+    @define_component(custom_element_name="test-demo-display-page")
+    def _Page(_context: ComponentContext[None]) -> Any:
+        return DemoDisplay(title="Demo", app_name="demo", demo_path="/_demos/demo/app.py")
+
+    scope = DIScope()
+    scope.provide(
+        FETCH_PORT_KEY,
+        FakeFetchPort(
+            responses={
+                ("GET", "/_demos/demo/app.py"): Response(
+                    text="",
+                    headers={"content-type": "application/octet-stream"},
+                    status_code=200,
+                    status_text="OK",
+                    ok=True,
+                    content=b"print('demo ok')",
+                )
+            }
+        ),
+    )
+
+    with TestRenderer.render(_Page, parent_scope=scope) as result:
+        await result._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain()
+        await asyncio.sleep(0)
+        await result._scope.inject(ASYNC_SCHEDULER_PORT_KEY).drain()
+        assert "demo ok" in result.to_html()
+        code = result.query_selector("code")
+        assert code is not None
+        assert "print('demo ok')" in (code.textContent or "")
+
+
+def test_docs_headers_defines_python_content_type_for_demo_py_files():
+    import re
+
+    headers_text = (DOCS_APP_DIR / "static" / "_headers").read_text(encoding="utf-8")
+    assert re.search(r"^/_demos/\*\.py\s*\n\s+Content-Type: text/x-python; charset=utf-8$", headers_text, re.MULTILINE)

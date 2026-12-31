@@ -54,7 +54,8 @@ def DemoDisplay(context: ComponentContext[DemoComponentProps]):
         try:
             res = await HttpClient.get(context.props["demo_path"])
             if res.ok:
-                source_code.value = strip_multiline_text(res.text).strip()
+                raw_text = res.text or (res.content.decode("utf-8", errors="replace") if res.content else "")
+                source_code.value = strip_multiline_text(raw_text).strip()
             else:
                 source_code.value = f"# Failed to load {context.props['demo_path']}"
         except Exception:

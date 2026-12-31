@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -15,6 +16,8 @@ from webcompy.forms._field import Field
 from webcompy.signal import Computed, Signal, SignalBase, use_computed, use_state
 from webcompy.ui._class_utils import cls_attr
 from webcompy.ui.headless._form_field_context import FORM_FIELD_CONTEXT_KEY, FormFieldContext
+
+_active_form_field_context: ContextVar[FormFieldContext | None] = ContextVar("_active_form_field_context", default=None)
 
 
 @dataclass(frozen=True)
@@ -74,11 +77,22 @@ def resolve_bind_target(props: Mapping[str, Any], control: str) -> BindSpec:
 def form_field_context() -> FormFieldContext | None:
     """Return the surrounding ``FormFieldContext`` when one is provided.
 
+    The active ``ContextVar`` set by :func:`providing_form_field_context`
+    takes precedence, because deferred slot content (for example DSL
+    subscript children) may run under a captured outer DI scope that
+    bypasses the provider's component-scoped registration. When no
+    active context is set, the value is resolved through DI injection
+    instead.
+
     Returns:
-        The injected context, or ``None`` outside a ``FormField``'s slot
-        subtree (or when no active DI scope is present).
+        The active or injected context, or ``None`` outside a
+        ``FormField``'s slot subtree (or when no active DI scope is
+        present).
 
     """
+    active = _active_form_field_context.get()
+    if active is not None:
+        return active
     return inject(FORM_FIELD_CONTEXT_KEY, default=None)
 
 
@@ -87,10 +101,13 @@ def providing_form_field_context(context: ComponentContext[Any], ctx: FormFieldC
     """Provide a ``FormFieldContext`` for the duration of the provider's render pass.
 
     Registers ``ctx`` in the provider's component-scoped DI context and
-    keeps the association visible only to controls constructed while the
-    wrapped body runs (slot content evaluates eagerly inside it). The
-    previously active scope is restored on exit so controls rendered
-    afterwards as siblings of the provider never resolve this context.
+    also sets it as the active form field context, so controls
+    constructed while the wrapped body runs resolve it even when their
+    deferred setup runs under a captured outer DI scope (as with DSL
+    subscript slot children). Both the active context and the
+    previously active DI scope are restored on exit, so controls
+    rendered afterwards as siblings of the provider never resolve this
+    context.
 
     Args:
         context: The provider component's context, used to register the
@@ -98,15 +115,20 @@ def providing_form_field_context(context: ComponentContext[Any], ctx: FormFieldC
         ctx: The association context to expose to slotted controls.
 
     Yields:
-        None: The active DI scope is confined to the ``with`` block.
+        None: The active DI scope and form field context are confined
+            to the ``with`` block.
 
     """
     previous = _active_di_scope.get(None)
     context.provide(FORM_FIELD_CONTEXT_KEY, ctx)
+    ctx_token = _active_form_field_context.set(ctx)
     try:
         yield
     finally:
-        _active_di_scope.set(previous)  # type: ignore[arg-type]
+        try:
+            _active_form_field_context.reset(ctx_token)
+        finally:
+            _active_di_scope.set(previous)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
