@@ -24,5 +24,5 @@ Use `Teleport` whenever overlays must escape ancestor `overflow: hidden`, `trans
 ## Next steps
 
 - Understand SSR block markers (`wc-teleport-block`), hydration adoption, and target rejection diagnostics in [Teleport](/documents/advanced/teleport).
-- Use production-ready overlays built on `Teleport` in [Overlay Components](/documents/basic/overlay).
+- Use production-ready overlays built on `Teleport` in [Overlay Components](/documents/ui/overlay).
 - Add smooth enter/leave animations to overlays with [Transition](/documents/examples/transition).

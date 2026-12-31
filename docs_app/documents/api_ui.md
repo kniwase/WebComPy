@@ -5264,6 +5264,6 @@ Tokenize TOML source in source order.
 ## Next steps
 
 <!-- author:start:see-also -->
-- Core guides: [UI Primitives](/documents/basic/ui-primitives), [Overlay Components](/documents/basic/overlay), [Disclosure & Feedback](/documents/basic/disclosure), and [Styling & Themes](/documents/basic/styling-and-themes).
+- Core guides: [UI Primitives](/documents/ui/primitives), [Overlay Components](/documents/ui/overlay), [Disclosure & Feedback](/documents/ui/disclosure), and [Styling & Themes](/documents/basic/styling-and-themes).
 - Architecture & styling: [UI Headless Contract](/documents/advanced/ui-headless-contract) and [Styling Deep Dive](/documents/advanced/styling-deep-dive).
 <!-- author:end:see-also -->

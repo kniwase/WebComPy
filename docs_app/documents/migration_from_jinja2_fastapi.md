@@ -248,7 +248,7 @@ async def create_user(payload: CreateUserPayload):
     ...
 ```
 
-Bind fields interactively using `use_field(use_state(...), validators=[...])`, aggregate with `use_form(...)`, wire inputs with `:bind` or `webcompy.ui` controls (`Input`, `FormField`, `Select`, `Checkbox`), and call `HttpClient.post("/api/users", json=values)` inside `form.submit(...)`. See [Forms](/documents/basic/forms) and [UI Primitives](/documents/basic/ui-primitives).
+Bind fields interactively using `use_field(use_state(...), validators=[...])`, aggregate with `use_form(...)`, wire inputs with `:bind` or `webcompy.ui` controls (`Input`, `FormField`, `Select`, `Checkbox`), and call `HttpClient.post("/api/users", json=values)` inside `form.submit(...)`. See [Forms](/documents/basic/forms) and [UI Primitives](/documents/ui/primitives).
 
 ### 4. Global CSS → `webcompy.css` and cascade layers
 

@@ -176,7 +176,7 @@ API_PAGES: tuple[ApiPageSpec, ...] = (
             ApiClusterRule("Code Block & Syntax Highlighting", ("webcompy.ui.code_block",)),
         ),
         default_intro="Reference for WebComPy UI themed components, accessible headless primitives, typed design tokens, theme controls, UI composables, CSS helpers, and code block lexers.",
-        default_see_also="- Concept guides: [UI Primitives](/documents/basic/ui-primitives), [Styling & Themes](/documents/basic/styling-and-themes), and [UI Headless Contract](/documents/advanced/ui-headless-contract).",
+        default_see_also="- Concept guides: [UI Primitives](/documents/ui/primitives), [Styling & Themes](/documents/basic/styling-and-themes), and [UI Headless Contract](/documents/advanced/ui-headless-contract).",
     ),
     ApiPageSpec(
         filename="api_server_cli.md",

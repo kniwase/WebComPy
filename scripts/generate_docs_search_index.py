@@ -15,12 +15,6 @@ if str(_REPO_ROOT) not in sys.path:
 _DOCS_APP_DIR = _REPO_ROOT / "docs_app"
 _OUTPUT_PATH = _DOCS_APP_DIR / "docs_search_index.py"
 
-_COMPONENT_MARKDOWN_SOURCES: dict[str, str] = {
-    "/documents/basic/ui-primitives": "documents/ui_primitives.md",
-    "/documents/basic/overlay": "documents/overlay.md",
-    "/documents/basic/disclosure": "documents/disclosure.md",
-}
-
 _EXCLUDED_HEADINGS = frozenset({"at a glance", "next steps", "notes & caveats"})
 _FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 _HEADING_RE = re.compile(r"^(#{2,3})\s+(.+?)\s*$", re.MULTILINE)
@@ -43,7 +37,14 @@ def collect_search_metadata() -> dict[str, dict[str, str | tuple[str, ...]]]:
     for section in DOCS_SECTIONS:
         for page in section["pages"]:
             path = page["path"]
-            source = page.get("source") or _COMPONENT_MARKDOWN_SOURCES.get(path)
+            source = page.get("source") or next(
+                (
+                    resource
+                    for resource in page.get("resources", ())
+                    if isinstance(resource, str) and resource.endswith(".md")
+                ),
+                None,
+            )
             if not source:
                 continue
             md_path = _DOCS_APP_DIR / source

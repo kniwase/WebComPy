@@ -25,5 +25,5 @@ Use this pattern for multi-field workflows requiring blur-gated error display, A
 ## Next steps
 
 - Learn validator APIs and `bind=` rules in [Forms](/documents/basic/forms).
-- Inspect headless vs. themed contracts and DI slot association IDs in [UI Headless Contract](/documents/advanced/ui-headless-contract) and [UI Primitives](/documents/basic/ui-primitives).
+- Inspect headless vs. themed contracts and DI slot association IDs in [UI Headless Contract](/documents/advanced/ui-headless-contract) and [UI Primitives](/documents/ui/primitives).
 - Wire form submission through a mocked or real HTTP endpoint in [Fetch Middleware](/documents/examples/fetch-middleware).

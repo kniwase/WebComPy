@@ -212,7 +212,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
         def OrderedHost(_: ComponentContext[None]):
             return docs_page_template(
                 doc,
-                "/documents/basic/overlay",
+                "/documents/ui/overlay",
                 extra_content=html.DIV({"class": "overlay-demo"}, "Demo body"),
                 before_heading_id="notes--caveats",
             )
@@ -225,7 +225,7 @@ class TestHeadingAnchorsAndTemplatePlacement:
 
     def test_docs_page_components_do_not_duplicate_docs_page_style(self) -> None:
         from docs_app.pages.document.installation import InstallationPage
-        from docs_app.pages.document.overlay import OverlayPage
+        from docs_app.pages.document.ui_overlay import OverlayPage
         from docs_app.pages.document.ui_primitives import UiPrimitivesPage
 
         assert not hasattr(InstallationPage, "scoped_style")
@@ -238,8 +238,8 @@ class TestDocsSearch:
         from docs_app.components.docs_search import _filter_entries
 
         assert any(entry["path"] == "/documents/basic/routing" for entry in _filter_entries("router"))
-        assert any(entry["path"] == "/documents/basic/overlay" for entry in _filter_entries("modal"))
-        assert any(entry["path"] == "/documents/basic/disclosure" for entry in _filter_entries("tabs"))
+        assert any(entry["path"] == "/documents/ui/overlay" for entry in _filter_entries("modal"))
+        assert any(entry["path"] == "/documents/ui/disclosure" for entry in _filter_entries("tabs"))
         assert any(entry["path"] == "/documents/api/reactivity" for entry in _filter_entries("use_state"))
         assert len(_filter_entries("signal")) > 2
 

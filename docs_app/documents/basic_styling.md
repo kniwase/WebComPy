@@ -225,7 +225,7 @@ app.append_style(":root { --color-accent: #2563eb; }")
 
 ## Next steps
 
-- Review how `webcompy.ui` uses design tokens and cascade layers in [UI Primitives](/documents/basic/ui-primitives).
+- Review how `webcompy.ui` uses design tokens and cascade layers in [UI Primitives](/documents/ui/primitives).
 - See host wrapper and `display` rules in [Custom Elements](/documents/advanced/custom-elements).
 - Continue to [Styling Deep Dive](/documents/advanced/styling-deep-dive) for `StyleSheet` nesting, reactive custom properties, `GlobalStyleSheet`, pre-paint styles, and the full cascade model.
 - Full API: [App & Components API](/documents/api/app-and-components) and [UI & Theme API](/documents/api/ui).

@@ -79,19 +79,19 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
         ),
         (
             "ui_primitives.md",
-            "/documents/basic/ui-primitives",
+            "/documents/ui/primitives",
             "ui_headless_contract.md",
             "/documents/advanced/ui-headless-contract",
         ),
         (
             "overlay.md",
-            "/documents/basic/overlay",
+            "/documents/ui/overlay",
             "ui_headless_contract.md",
             "/documents/advanced/ui-headless-contract",
         ),
         (
             "disclosure.md",
-            "/documents/basic/disclosure",
+            "/documents/ui/disclosure",
             "ui_headless_contract.md",
             "/documents/advanced/ui-headless-contract",
         ),
@@ -247,7 +247,7 @@ def test_basic_and_advanced_split_policy_pairs_are_reciprocal() -> None:
         ),
         (
             "ui_primitives.md",
-            "/documents/basic/ui-primitives",
+            "/documents/ui/primitives",
             "api_ui.md",
             "/documents/api/ui",
         ),

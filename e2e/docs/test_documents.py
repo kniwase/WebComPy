@@ -27,6 +27,7 @@ def test_documents_page_content(docs_page_on, assert_no_console_errors):
     expect(page.get_by_role("heading", name="Getting Started")).to_be_visible()
     expect(page.get_by_role("heading", name="Guides")).to_be_visible()
     expect(page.get_by_role("heading", name="Basic Usage")).to_be_visible()
+    expect(page.get_by_role("heading", name="UI Components")).to_be_visible()
     expect(page.get_by_role("heading", name="Advanced Usage")).to_be_visible()
     expect(page.get_by_role("heading", name="Server & Tooling")).to_be_visible()
     expect(page.get_by_role("heading", name="Examples")).to_be_visible()
@@ -59,7 +60,7 @@ def _contrast_from_rgb_lists(fg: list[float], bg: list[float]) -> float:
 
 @pytest.mark.e2e
 def test_disclosure_page_no_overflow_or_toc_overlap_across_viewports(docs_page_on, assert_no_console_errors):
-    page = docs_page_on("/documents/basic/disclosure")
+    page = docs_page_on("/documents/ui/disclosure")
     assert page.locator(".prose .prose-table-wrapper").count() > 0
 
     for width, height in [(390, 844), (1024, 900), (1100, 900), (1280, 900), (1440, 900)]:
@@ -103,7 +104,7 @@ def test_theme_form_control_contrast_under_os_and_site_combinations(
     page, docs_page_on, os_scheme, assert_no_console_errors
 ):
     page.emulate_media(color_scheme=os_scheme)
-    docs_page_on("/documents/basic/disclosure")
+    docs_page_on("/documents/ui/disclosure")
 
     toggle = page.locator("button.theme-toggle")
     expect(toggle).to_be_visible()
@@ -211,7 +212,7 @@ def test_unknown_route_404_has_zero_hydration_mismatches(docs_page_on, docs_cons
 
 @pytest.mark.e2e
 def test_ui_primitives_headless_spinner_visible_and_contrasting(docs_page_on, assert_no_console_errors):
-    page = docs_page_on("/documents/basic/ui-primitives")
+    page = docs_page_on("/documents/ui/primitives")
     spinner = page.locator(".docs-headless-spinner-demo[data-state='loading']")
     expect(spinner).to_be_visible()
     toggle = page.locator("button.theme-toggle")
@@ -323,7 +324,7 @@ def test_docs_search_filters_and_navigates(docs_app_page, assert_no_console_erro
     assert layout["metaW"] > 0
     modal_link.click()
     expect(search_input).not_to_be_visible()
-    expect(docs_app_page).to_have_url(re.compile(r"/documents/basic/overlay"))
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/ui/overlay"))
     assert docs_app_page.evaluate("() => document.querySelectorAll('script#wc-manifest').length") == 1
 
     docs_app_page.keyboard.press("/")
@@ -369,9 +370,9 @@ def test_not_found_recovery_links_and_h1(docs_page_on, assert_no_console_errors)
 @pytest.mark.parametrize(
     ("route", "demo_selector"),
     [
-        ("/documents/basic/ui-primitives", ".spinner-showcase"),
-        ("/documents/basic/overlay", ".overlay-demo"),
-        ("/documents/basic/disclosure", ".disclosure-demo"),
+        ("/documents/ui/primitives", ".spinner-showcase"),
+        ("/documents/ui/overlay", ".overlay-demo"),
+        ("/documents/ui/disclosure", ".disclosure-demo"),
     ],
 )
 def test_ui_docs_live_demos_before_next_steps_and_heading_hierarchy(
@@ -567,7 +568,7 @@ def test_first_page_pager_navigation_preserves_both_prev_and_next_links(
 def test_overlay_page_hydrates_without_mismatches_or_leftover_teleport_blocks(
     docs_page_on, docs_console_messages, assert_no_console_errors
 ):
-    page = docs_page_on("/documents/basic/overlay")
+    page = docs_page_on("/documents/ui/overlay")
     expect(page.locator(".overlay-demo")).to_be_visible()
     assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
     assert page.locator(".py-error").count() == 0

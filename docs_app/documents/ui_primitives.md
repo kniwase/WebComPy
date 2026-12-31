@@ -1,6 +1,6 @@
 ---
 title: UI Primitives
-description: The two-layer first-party component model — headless behavior cores and token-themed skins — with the Spinner as the worked example.
+description: Headless cores and token-themed skins for WebComPy UI primitives such as Spinner, Button, Avatar, and Chip.
 ---
 
 # UI Primitives
@@ -35,7 +35,7 @@ from webcompy.ui.components import Spinner  # themed (explicit)
 from webcompy.ui.headless import Spinner    # headless (full control)
 ```
 
-Importing a name from `webcompy.ui` always yields the themed variant. Use `webcompy.ui.headless` when you want to supply every visual decision yourself. Both namespaces expose the same 23 component names across overlays, disclosure, feedback, and form controls.
+Importing a name from `webcompy.ui` always yields the themed variant. Use `webcompy.ui.headless` when you want to supply every visual decision yourself. Both namespaces expose the same component names, and the full 84-component themed showcase is documented live under [UI Components](/documents/ui/primitives) — see also [Layout Components](/documents/ui/layout), [Overlay Components](/documents/ui/overlay), and [Disclosure & Feedback](/documents/ui/disclosure).
 
 ## Stylesheet delivery and cascade
 
@@ -86,17 +86,21 @@ The themed `Spinner` draws a token-colored ring and animates it with a CSS rotat
 
 ## Live example
 
-The showcase below is rendered by the page component itself — the themed spinners are the real framework components, and the bottom row is the headless `Spinner` styled entirely by external CSS through `cls` and `data-state`.
+The showcase below is rendered by the page component itself — the themed spinners are the real framework components, and the bottom row is the headless `Spinner` styled entirely by external CSS through `cls` and `data-state`. Below the spinners, the same showcase renders live `Button` variants (primary, secondary, ghost, danger, disabled, and loading), `IconButton` with an `aria_label`, a `ButtonGroup`, `LinkButton` (external and disabled), `CopyButton`, `DownloadButton` (text and bytes payloads), `MenuButton` with `MenuItem` entries that update a reactive readout, `ThemeSwitch` with a reactive theme readout, `Heading` levels 3 and 4, `Text` body/muted/caption variants, inline `Code`, `Kbd` shortcuts, `Avatar` initials at three sizes, `Chip` variants with a removable and a disabled chip, and horizontal and vertical `Divider` separators.
 
 ## Notes & caveats
 
 - Headless components still attach structural behavioral CSS (such as `webcompy-sr-only` or positioning primitives), while leaving colors, borders, typography, and spacing unstyled.
 - Pass props as keyword arguments and default or named slots via `[...]` and `slot("name", lambda: ...)` (using lazy callables for reopened overlays and panels) when calling UI components.
+- `ThemeSwitch` updates the theme provided through dependency injection and raises `LookupError` when no theme manager is provided; read the current theme with `use_theme()` when you need a reactive readout.
+- `MenuButton` validates its `items` as `MenuItem` mappings with a string `label` and a callable `on_select` per entry; keyboard-open the menu and select an item to see the callback fire once.
+- `Chip` exposes its `variant` as a `data-variant` attribute and renders a remove button only when `removable` is set or `on_remove` is provided.
 
 ## Next steps
 
-- Explore dialog, drawer, dropdown, and toast overlays in [Overlay Components](/documents/basic/overlay).
-- Explore tabs, accordions, alerts, progress bars, badges, skeletons, and cards in [Disclosure & Feedback](/documents/basic/disclosure).
+- Arrange pages with shells, containers, grids, stacks, split panes, and cards in [Layout Components](/documents/ui/layout).
+- Explore modal, drawer, dropdown, toast, tooltip, and popover overlays in [Overlay Components](/documents/ui/overlay).
+- Explore tabs, accordions, alerts, progress bars, badges, skeletons, cards, and feedback controls in [Disclosure & Feedback](/documents/ui/disclosure).
 - See first-party form controls integrated with validation in [Forms](/documents/basic/forms).
 - Customize design tokens and themes in [Styling & Themes](/documents/basic/styling-and-themes).
 - Inspect `data-state` contracts, `cls` / part-class hooks, and headless authoring patterns in [UI Headless Contract](/documents/advanced/ui-headless-contract).
