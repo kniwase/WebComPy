@@ -262,10 +262,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "retry via reset().",
         "headings": ("ErrorBoundary parameters", "Recovering with reset() and catch_events"),
     },
-    "/documents/basic/ui-primitives": {
-        "description": "The two-layer first-party component model — headless behavior "
-        "cores and token-themed skins — with the Spinner as the worked "
-        "example.",
+    "/documents/ui/primitives": {
+        "description": "Headless cores and token-themed skins for WebComPy UI primitives "
+        "such as Spinner, Button, Avatar, and Chip.",
         "headings": (
             "Three import paths",
             "Stylesheet delivery and cascade",
@@ -274,24 +273,68 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Live example",
         ),
     },
-    "/documents/basic/overlay": {
-        "description": "Build accessible Modal, Drawer, Dropdown, and Toast overlays with "
-        "Teleport, Transition animations, and keyboard management.",
-        "headings": ("Component overview", "Modal", "Drawer", "Dropdown", "Toast", "Live example"),
+    "/documents/ui/layout": {
+        "description": "AppShell, Sidebar, Container, Grid, Stack, SplitPane, and Card layout "
+        "primitives with token-based responsive schemes.",
+        "headings": (
+            "Component overview",
+            "AppShell and Sidebar",
+            "Container, Grid, and Stack",
+            "SplitPane",
+            "Card",
+            "Live example",
+        ),
     },
-    "/documents/basic/disclosure": {
-        "description": "Show/hide content with Tabs, Collapse, and Accordion, and surface "
-        "status with Alert, Progress, Badge, Skeleton, and Card "
-        "components.",
+    "/documents/ui/overlay": {
+        "description": "Accessible Modal, Drawer, Dropdown, Toast, Tooltip, and Popover "
+        "overlays with keyboard and focus management.",
+        "headings": (
+            "Component overview",
+            "Modal",
+            "Drawer",
+            "Dropdown",
+            "Toast",
+            "Tooltip",
+            "Popover",
+            "Live example",
+        ),
+    },
+    "/documents/ui/disclosure": {
+        "description": "Tabs, Accordion, Collapse, Alert, Progress, Badge, Skeleton, Card, "
+        "and Feedback for disclosure and status tasks.",
         "headings": (
             "Component overview",
             "Tabs",
             "Collapse and Accordion",
             "Alert and Progress",
             "Badge, Skeleton, and Card",
+            "Feedback",
             "Headless variants",
             "Live example",
         ),
+    },
+    "/documents/ui/inputs": {
+        "description": "Live showcase of 24 webcompy.ui inputs: text, sliders, selection, "
+        "date/time, file, code, and staged ParameterForm.",
+        "headings": ("Component overview", "Live example"),
+    },
+    "/documents/ui/navigation": {
+        "description": "Navigate pages and hierarchies with Breadcrumb, Pagination, Stepper, and TreeView.",
+        "headings": ("Component overview", "Live example"),
+    },
+    "/documents/ui/data": {
+        "description": "Display, edit, and summarize data with DataTable, DataEditor, Stat, "
+        "KeyValue, JsonViewer, StatusBox, and EmptyState.",
+        "headings": ("Component overview", "Live example"),
+    },
+    "/documents/ui/charts-and-science": {
+        "description": "SVG charts, figures, math, and Markdown from webcompy.ui for "
+        "data-rich, offline-friendly pages.",
+        "headings": ("Component overview", "Live example"),
+    },
+    "/documents/ui/media-and-chat": {
+        "description": "Offline audio/video players and a streaming chat demo built from webcompy.ui components.",
+        "headings": ("Component overview", "Live example"),
     },
     "/documents/advanced/readonly-signal": {
         "description": "Expose reactive state to consumers without letting them "
@@ -1042,6 +1085,18 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "upsert sync, WorkerPoolExecutor P2P aggregation, "
         "and .db snapshot export/import on static hosting.",
         "headings": ("What this demonstrates", "How it works", "Production CLI & WorkerBuildConfig wiring"),
+    },
+    "/documents/examples/analytics-workbench": {
+        "description": "Offline KPI workbench with staged ParameterForm "
+        "filters, reactive Stat cards and charts, and inline "
+        "DataEditor editing.",
+        "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
+    },
+    "/documents/examples/streaming-chat": {
+        "description": "Offline chat demo with StatusBox progress, token "
+        "streaming, Stop cancellation, copyable code, and thumbs "
+        "feedback.",
+        "headings": ("What this demonstrates", "Key mechanisms and how to adapt"),
     },
     "/documents/migration/from-jinja2-fastapi": {
         "description": "Architecture guide, ASGI strangler integration, live "
