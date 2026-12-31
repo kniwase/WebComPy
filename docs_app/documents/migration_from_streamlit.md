@@ -43,7 +43,7 @@ def Dashboard(ui: FlowUI) -> None:
     )
 ```
 
-The live demo below runs exactly this style of builder (`sliders`, `toggle`, `metric`, `columns`, `when`, `each`, `parameter_form`, and `data_table`) entirely in your browser with zero network calls.
+The live demo below runs exactly this style of builder (`slider`, `toggle`, `metric`, `columns`, `when`, `each`, `parameter_form`, and `data_table`) entirely in your browser with zero network calls.
 
 ## Live demo: imperative dashboard
 
@@ -56,7 +56,7 @@ Use this table as the porting checklist. Widget wrappers take a `Signal` (or a `
 | Streamlit | WebComPy Flow | Notes |
 |---|---|---|
 | `st.title(text)` | `ui.heading(text, level=1)` | `level=2` for `st.header`, `level=3` for `st.subheader` |
-| `st.write(obj)` | `ui.write(obj)` | Dispatches by type: elements mount directly, non-empty row sequences render a data table, `bytes` render a figure, everything else renders text |
+| `st.write(obj)` | `ui.write(obj)` | Dispatches by type: `ElementAbstract` mounts directly, `bytes` render `Figure`, `str` renders `Markdown`, query results and non-empty row sequences render `DataTable`, `Mapping` renders `JsonViewer`, everything else renders `Text` |
 | `st.markdown(text)` / `st.text(text)` / `st.code(code)` | `ui.markdown(text)` / `ui.text(text)` / `ui.code(code)` | `ui.text()` accepts a `Signal` for reactive text |
 | `st.caption(text)` / `st.divider()` | `ui.text(text)` / `ui.divider()` | Use `ui.markdown()` / `ui.heading()` for richer captions |
 | `st.metric(label, value, delta=...)` | `ui.metric(label, value, delta=...)` | `value` may be a plain value or a `Signal` |
@@ -211,7 +211,7 @@ The same collector-stack model backs `ui.container()`, `ui.card()`, `ui.stack()`
 
 ## Displaying data and files
 
-`ui.write(...)` dispatches on the runtime type of its argument: an `ElementAbstract` mounts directly, a query result renders its data table states, a non-empty sequence of row objects (mappings, dataclasses, `to_dict()` objects) renders `DataTable`, and everything else renders text (scalar lists such as `[1, 2, 3]` stay text, they do not become tables).
+`ui.write(...)` dispatches on the runtime type of its argument: an `ElementAbstract` mounts directly, `bytes` render `Figure`, `str` renders `Markdown`, a query result or a non-empty sequence of row objects (mappings, dataclasses, `to_dict()` objects) renders `DataTable`, a `Mapping` renders `JsonViewer`, and everything else renders `Text` (scalar lists such as `[1, 2, 3]` stay text, they do not become tables).
 
 > **Bytes always become a figure.** `ui.write(bytes)` routes `bytes` unconditionally to `Figure` (no magic-byte sniffing), so arbitrary non-image bytes should use explicit widgets instead of `ui.write(bytes)` — for example `ui.download_button(data, filename=...)` for downloads, `ui.file_uploader(...)` for uploads, or `ui.data_table(rows)` once payloads are decoded into rows. Reserve `ui.figure(src)` / `ui.write(image_bytes)` for actual images.
 

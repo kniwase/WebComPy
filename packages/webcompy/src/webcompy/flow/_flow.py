@@ -2945,7 +2945,7 @@ class FlowUI:
 
         Args:
             src: Media source forwarded to the component.
-            name: Optional registration key and HTML ``name`` value.
+            name: Optional display or fallback name forwarded to the avatar component.
             alt: Optional alt forwarded to the component.
             size: Optional size forwarded to the component.
             cls: Static classes forwarded to the component.
@@ -5395,7 +5395,7 @@ class FlowUI:
             markdown: Optional markdown forwarded to the component.
             avatar: Optional avatar forwarded to the component.
             avatar_alt: Optional avatar alt forwarded to the component.
-            name: Optional registration key and HTML ``name`` value.
+            name: Optional sender display name forwarded to the chat message component.
             timestamp: Optional timestamp forwarded to the component.
             streaming: Optional streaming forwarded to the component.
             cls: Static classes forwarded to the component.
