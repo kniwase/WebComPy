@@ -2291,7 +2291,7 @@ Key: `webcompy.ui.headless._breadcrumb:Breadcrumb` · Exports: `from webcompy.ui
 
 Render a semantic navigation trail.
 
-The trail renders as a `nav` landmark containing an ordered list. Non-final items with a safe href render as links, unsafe hrefs render as plain text without an `href`, and the final item carries `aria-current="page"`. Decorative separators render only between items. Legacy `class_name`/`class_*` props raise `TypeError`.
+The trail renders as a `nav` landmark containing an ordered list. Non-final items with a safe href render as links, unsafe hrefs render as plain text without an `href`, and the final item carries `aria-current="page"`. When `on_navigate` is provided for a non-final link and no navigation modifier key is pressed, the click prevents default browser navigation before invoking `on_navigate`. Decorative separators render only between items. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -2642,7 +2642,7 @@ Key: `webcompy.ui.headless._combobox:Combobox` · Exports: `from webcompy.ui.hea
 
 Render a searchable single or multi-select combobox control.
 
-The input carries `role="combobox"` and the options render through `Teleport` to `body` wrapped in a `Transition` as a `role="listbox"` anchored to the input by default. Typing filters options case-insensitively in `client` search mode or reports the query through `on_search` leaving the options unfiltered in `external` mode. Arrow keys, Home, and End move the active option, Enter selects it, and Escape closes the listbox. Selecting in single mode sets the value and closes; in multiple mode selected values render as removable chips and toggling keeps the listbox open. While open, capture-phase outside-click and Escape listeners plus anchor scroll/resize listeners are registered and removed on close or destroy.
+The input carries `role="combobox"` and the options render through `Teleport` to `body` wrapped in a `Transition` as a `role="listbox"` anchored to the input by default. Typing filters options case-insensitively in `client` search mode or reports the query through `on_search` leaving the options unfiltered in `external` mode. Arrow keys, Home, and End move the active option, Enter selects it, and Escape closes the listbox. Selecting in single mode sets the value, displays the selected option label in the input, and closes (reverting uncommitted typing on close or blur when no external `query` is supplied); in multiple mode selected values render as removable chips and toggling keeps the listbox open. While open, capture-phase outside-click and Escape listeners plus anchor scroll/resize listeners are registered and removed on close or destroy.
 
 **Args:**
 
@@ -4425,7 +4425,7 @@ Key: `webcompy.ui.headless._tree_view:TreeView` · Exports: `from webcompy.ui.he
 
 Render a hierarchical tree view with keyboard navigation.
 
-The root renders as `role="tree"` and each node as a nested `role="treeitem"` carrying `aria-level`, `aria-selected`, a roving `tabindex`, and `aria-expanded` only on branches. Expanded branches render their children inside a `role="group"` list. Arrow keys move focus between visible items, ArrowRight expands a collapsed branch or moves to its first child, ArrowLeft collapses an expanded branch or moves to the parent, Home and End jump to the first and last visible items, and Enter or Space selects the focused item unless disabled. Legacy `class_name`/`class_*` props raise `TypeError`.
+The root renders as `role="tree"` and each node as a nested `role="treeitem"` carrying `aria-level`, `aria-selected`, a roving `tabindex`, and `aria-expanded` only on branches. Expanded branches render their children inside a `role="group"` list. Arrow keys move focus between visible items, ArrowRight expands a collapsed branch or moves to its first child, ArrowLeft collapses an expanded branch or moves to the parent, Home and End jump to the first and last visible items, clicking an enabled item selects and focuses it (while branch toggle buttons only expand or collapse), and Enter or Space selects the focused item unless disabled. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 

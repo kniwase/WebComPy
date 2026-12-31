@@ -148,11 +148,14 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
     reports the query through ``on_search`` leaving the options
     unfiltered in ``external`` mode. Arrow keys, Home, and End move
     the active option, Enter selects it, and Escape closes the
-    listbox. Selecting in single mode sets the value and closes; in
-    multiple mode selected values render as removable chips and
-    toggling keeps the listbox open. While open, capture-phase
-    outside-click and Escape listeners plus anchor scroll/resize
-    listeners are registered and removed on close or destroy.
+    listbox. Selecting in single mode sets the value, displays the
+    selected option label in the input, and closes (reverting
+    uncommitted typing on close or blur when no external ``query`` is
+    supplied); in multiple mode selected values render as removable
+    chips and toggling keeps the listbox open. While open,
+    capture-phase outside-click and Escape listeners plus anchor
+    scroll/resize listeners are registered and removed on close or
+    destroy.
 
     Args:
         context: Component context carrying the combobox props plus
@@ -206,11 +209,13 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
 
     query_raw = props.get("query")
     external_query: Any = query_raw if isinstance(query_raw, SignalBase) else None
+    has_external_query = external_query is not None or query_raw is not None
     internal_query: Any = None
     if external_query is None:
         initial_query = "" if query_raw is None else str(query_raw)
         internal_query = use_state("combobox-query", lambda: initial_query)
 
+    is_typing = use_state("combobox-typing", lambda: False)
     active_index = use_state("combobox-active-index", lambda: -1)
 
     try:
@@ -266,6 +271,46 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
             value = internal_query.value
             return "" if value is None else str(value)
         return ""
+
+    def _selected_label() -> str:
+        raw = _current_value_raw()
+        if raw is None or isinstance(raw, (list, tuple, set)):
+            return ""
+        target = str(raw)
+        if not target:
+            return ""
+        for option in _all_options():
+            if option["value"] == target:
+                return str(option["label"])
+        return target
+
+    def _display_value() -> str:
+        if _is_multiple() or has_external_query or bool(is_typing.value):
+            return _current_query()
+        return _selected_label()
+
+    def _sync_input_dom_value(text: str) -> None:
+        if destroyed[0]:
+            return
+        node: Any = None
+        dom = _get_dom()
+        if dom is not None:
+            with contextlib.suppress(Exception):
+                node = dom.get_element_by_id(input_id)
+        if node is None:
+            node = _resolve_ref(input_ref[0])
+        if node is not None:
+            with contextlib.suppress(Exception):
+                node.value = text
+
+    def _reset_single_typing() -> None:
+        if _is_multiple() or has_external_query:
+            return
+        if bool(is_typing.value):
+            is_typing.value = False
+        if internal_query is not None and str(internal_query.value or "") != "":
+            internal_query.value = ""
+        _sync_input_dom_value(_display_value())
 
     def _search_mode() -> str:
         value = _unwrap(props.get("search_mode"), "client")
@@ -341,6 +386,8 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
                 _write_open(False)
             elif internal_open is not None:
                 internal_open.value = False
+            if not _is_open():
+                _reset_single_typing()
         finally:
             close_in_flight[0] = False
 
@@ -377,6 +424,7 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
             _commit_value(new_value)
         else:
             _commit_value(option_value)
+            _reset_single_typing()
             _request_close()
 
     def _remove_value(option_value: str) -> None:
@@ -412,6 +460,8 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         if target is None and isinstance(event_obj, dict):
             target = event_obj.get("target")
         text = str(getattr(target, "value", "") or "") if target is not None else ""
+        if not _is_multiple() and not has_external_query:
+            is_typing.value = True
         if external_query is not None:
             with contextlib.suppress(Exception):
                 external_query.value = text
@@ -420,6 +470,24 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         active_index.value = -1
         if _search_mode() == "external" and callable(on_search):
             on_search(text)
+
+    def _on_input_blur(event_obj: Any = None) -> None:
+        if destroyed[0]:
+            return
+        related = (
+            event_obj.get("relatedTarget") if isinstance(event_obj, dict) else getattr(event_obj, "relatedTarget", None)
+        )
+        if related is not None:
+            listbox_el = None
+            dom = _get_dom()
+            if dom is not None:
+                with contextlib.suppress(Exception):
+                    listbox_el = dom.get_element_by_id(listbox_id)
+            if listbox_el is None:
+                listbox_el = _resolve_ref(listbox_ref[0])
+            if listbox_el is not None and _node_contains(listbox_el, related, ancestor_id=listbox_id):
+                return
+        _reset_single_typing()
 
     def _on_input_click(_event_obj: Any) -> None:
         if destroyed[0] or _is_disabled():
@@ -610,6 +678,10 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
             _setup_listeners()
         else:
             _clear()
+            _reset_single_typing()
+
+    display_value_computed = use_computed(_display_value)
+    display_value_consumer = display_value_computed.on_after_updating(_sync_input_dom_value)
 
     open_consumer = open_computed.on_after_updating(_on_open_reactive)
     if _is_open():
@@ -626,6 +698,10 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
 
     def _on_destroy_combobox() -> None:
         destroyed[0] = True
+        with contextlib.suppress(Exception):
+            consumer_destroy(display_value_consumer)
+        with contextlib.suppress(Exception):
+            consumer_destroy(display_value_computed)
         with contextlib.suppress(Exception):
             consumer_destroy(open_consumer)
         with contextlib.suppress(Exception):
@@ -673,13 +749,14 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         "role": "combobox",
         "aria-autocomplete": "list",
         "class": cls_attr(_INPUT_CLASS, props.get("cls_input", None)),
-        "value": use_computed(lambda: _current_query()),
+        "value": display_value_computed,
         "aria-expanded": use_computed(lambda: "true" if bool(open_computed.value) else "false"),
         "aria-controls": use_computed(lambda: listbox_id if bool(open_computed.value) else False),
         "aria-activedescendant": use_computed(lambda: _active_descendant()),
         event("click"): _on_input_click,
         event("input"): _on_input,
         event("keydown"): _on_input_keydown,
+        event("blur"): _on_input_blur,
     }
     if placeholder_raw is not None:
         input_attrs["placeholder"] = use_computed(lambda: _read_text(placeholder_raw))
@@ -721,26 +798,30 @@ def Combobox(context: ComponentContext[ComboboxProps]) -> Any:
         )
 
     has_no_options = use_computed(lambda: len(filtered_computed.value) == 0)
-    listbox_attrs: dict[str, Any] = {
-        "id": listbox_id,
-        "role": "listbox",
-        "data-state": use_computed(lambda: "open" if bool(open_computed.value) else "closed"),
-        "data-placement": placement,
-        "data-align": align,
-        "class": cls_attr(_LISTBOX_CLASS, props.get("cls_listbox", None)),
-    }
-    listbox_el = create_element(
-        "ul",
-        listbox_attrs,
-        switch({"case": has_no_options, "generator": _make_empty}),
-        repeat(filtered_computed, _make_option),
-    )
-    listbox_ref[0] = listbox_el
+
+    def _build_listbox() -> Any:
+        listbox_attrs: dict[str, Any] = {
+            "id": listbox_id,
+            "role": "listbox",
+            "data-state": "open" if bool(open_computed.value) else "closed",
+            "data-placement": placement,
+            "data-align": align,
+            "class": cls_attr(_LISTBOX_CLASS, props.get("cls_listbox", None)),
+            event("mousedown"): _prevent,
+        }
+        el = create_element(
+            "ul",
+            listbox_attrs,
+            switch({"case": has_no_options, "generator": _make_empty}),
+            repeat(filtered_computed, _make_option),
+        )
+        listbox_ref[0] = el
+        return el
 
     def _child_gen() -> Any:
         if not bool(open_computed.value):
             return None
-        return listbox_el
+        return _build_listbox()
 
     teleported_panel: Any = Transition(
         {"name": transition_name or "webcompy-headless-combobox", "duration": 0},
