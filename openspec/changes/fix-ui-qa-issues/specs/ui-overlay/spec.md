@@ -4,7 +4,7 @@
 
 - **Boundary**: `end-user`
 
-Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` referencing its `role="menu"` (no list markers, `role="menuitem"` items, Teleport + Transition), toggle on click, and stop propagation. Closed trigger `ArrowDown`/`ArrowUp` SHALL open and focus edge items (adding `tabindex="-1"` to non-native items). Keys SHALL match active nodes by identity or equality.
+Trigger SHALL expose `aria-expanded`, `aria-haspopup="menu"`, `aria-controls` referencing `role="menu"` (no list markers, `role="menuitem"` items, Teleport + Transition), toggle on click, stop propagation, and use `trigger`/`default` slots. Keys (enabled items, identity/equality match): closed-trigger `ArrowDown`/`ArrowUp` open and focus edges (`tabindex="-1"` on non-native items); Arrow wrap, Home/End jump, Escape close + refocus, Enter/Space activate + close.
 
 #### Scenario: [EndUser] Arrow key navigation
 

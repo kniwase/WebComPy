@@ -57,7 +57,6 @@ None.
 - `packages/webcompy/src/webcompy/ui/headless/_form_utils.py`
 - `packages/webcompy/src/webcompy/ui/headless/_dropdown.py`
 - `packages/webcompy/src/webcompy/ui/headless/_toast.py`
-- `packages/webcompy/src/webcompy/ui/headless/_tabs.py` (and/or runtime binding path if Bug 2 diagnosis points there)
 - `packages/webcompy/src/webcompy/ui/_styles/primitives.css`
 - `packages/webcompy/src/webcompy/ui/_styles/code-block.css`
 - `packages/webcompy/src/webcompy/ajax/_fetch.py`
@@ -66,4 +65,5 @@ None.
 - `docs_app/static/_demos/ui_form_controls/app.py`
 - `docs_app/static/_headers`
 - `docs_app/documents/api_core_data.md` (regenerated)
+- `e2e/core/my_app/pages/overlay.py`
 - `tests/unit/`, `tests/browser/`

@@ -273,7 +273,7 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             try:
                 host = inject(HOST_PORT_KEY, default=None)
                 if host is not None:
-                    host.schedule_macro_task(lambda: _focus_first(seq))
+                    host.schedule_macro_task(lambda: _focus_first(seq, host=host))
             except Exception:
                 pass
         else:
@@ -288,16 +288,18 @@ def Dropdown(context: ComponentContext[DropdownProps]) -> Any:
             except Exception:
                 pass
 
-    def _focus_first(seq: int | None = None) -> None:
+    def _focus_first(seq: int | None = None, *, host: Any = None) -> None:
         expected_seq = open_seq[0] if seq is None else seq
         if expected_seq != open_seq[0]:
             return
-        try:
-            host = inject(HOST_PORT_KEY, default=None)
-        except Exception:
-            host = None
-        if host is not None:
-            _schedule_focus_edge(False, host, expected_seq)
+        resolved_host = host
+        if resolved_host is None:
+            try:
+                resolved_host = inject(HOST_PORT_KEY, default=None)
+            except Exception:
+                resolved_host = None
+        if resolved_host is not None:
+            _schedule_focus_edge(False, resolved_host, expected_seq)
         else:
             _focus_edge_item(last=False)
 

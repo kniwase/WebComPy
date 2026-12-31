@@ -1337,6 +1337,284 @@ class TestDropdown:
             assert activated == ["clicked", "clicked"]
             assert closed == ["close", "close"]
 
+    @staticmethod
+    def _install_queuing_host_port(result):
+        """Replace ``HOST_PORT_KEY`` with a wrapper queuing macro tasks."""
+        from webcompy.ports._keys import HOST_PORT_KEY
+
+        inner = result._scope.inject(HOST_PORT_KEY, default=None)
+        assert inner is not None
+
+        class _QueuingHostPort:
+            """Host port wrapper recording macro tasks instead of running them."""
+
+            def __init__(self, wrapped):
+                self._wrapped = wrapped
+                self.queue: list[Any] = []
+
+            def schedule_macro_task(self, callback):
+                self.queue.append(callback)
+
+            def __getattr__(self, name: str) -> Any:
+                wrapped = object.__getattribute__(self, "_wrapped")
+                return getattr(wrapped, name)
+
+        queuing = _QueuingHostPort(inner)
+        result._scope.provide(HOST_PORT_KEY, queuing)
+        return queuing
+
+    @staticmethod
+    def _active_element(host_port):
+        getter = host_port.create_js_global_getter(
+            "document",
+            wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+        )
+        return getter()
+
+    def test_open_seq_cancels_stale_focus_on_rapid_close_reopen(self, overlay_env):
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(False)
+
+        @define_component(custom_element_name="test-dropdown-open-seq-stale-focus")
+        def Page(ctx):
+            return Dropdown(
+                {"open": open_sig, "positioning": "none", "transition_name": "webcompy-dropdown"},
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            # ``positioning="none"`` keeps anchor-measure macrotasks out of
+            # the queue so it holds only the trigger focus tasks.
+            host_port = self._install_queuing_host_port(result)
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+
+            def _keydown(node, key):
+                event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+                cast("Any", event).key = key
+                node.dispatchEvent(event)
+
+            # Open via ArrowUp: queues the focus-last macrotask only.
+            _keydown(trigger, "ArrowUp")
+            _overlay_flush(result)
+            assert open_sig.value is True
+            assert len(host_port.queue) == 1
+            assert self._active_element(host_port) is None
+
+            # Close before the queued macrotask runs, then reopen via
+            # ArrowDown: queues the focus-first macrotask behind it.
+            open_sig.value = False
+            _overlay_flush(result)
+            assert len(host_port.queue) == 1
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+            _keydown(trigger, "ArrowDown")
+            _overlay_flush(result)
+            assert open_sig.value is True
+            assert len(host_port.queue) == 2
+
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+
+            # FIFO flush: the stale focus-last task must be ignored.
+            stale = host_port.queue.pop(0)
+            stale()
+            assert self._active_element(host_port) is not items[-1]
+            assert self._active_element(host_port) is not items[0]
+
+            while host_port.queue:
+                callback = host_port.queue.pop(0)
+                callback()
+            assert self._active_element(host_port) is items[0]
+            assert self._active_element(host_port) is not items[-1]
+
+    def test_schedule_focus_edge_retries_while_menu_hidden_render_closed(self, overlay_env):
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(False)
+
+        @define_component(custom_element_name="test-dropdown-hidden-retry-focus")
+        def Page(ctx):
+            return Dropdown(
+                {"open": open_sig, "render_closed": True, "positioning": "none"},
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            host_port = self._install_queuing_host_port(result)
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            assert menu.getAttribute("hidden") is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+            event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+            cast("Any", event).key = "ArrowDown"
+            trigger.dispatchEvent(event)
+            assert open_sig.value is True
+            assert len(host_port.queue) == 1
+
+            # The fake DOM clears ``hidden`` synchronously when the signal
+            # flips; re-apply it to model the macrotask firing while the
+            # menu is still hidden (the retry branch under test).
+            menu.setAttribute("hidden", "")
+            first = host_port.queue.pop(0)
+            first()
+            assert self._active_element(host_port) is not items[0]
+            assert len(host_port.queue) == 1
+
+            menu.removeAttribute("hidden")
+            assert menu.getAttribute("hidden") is None
+            retry = host_port.queue.pop(0)
+            retry()
+            assert self._active_element(host_port) is items[0]
+            assert len(host_port.queue) == 0
+
+    def test_focus_menu_item_native_and_explicit_tabindex_handling(self, overlay_env):
+        from webcompy.ports._keys import HOST_PORT_KEY
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        @define_component(custom_element_name="test-dropdown-native-tabindex")
+        def Page(ctx):
+            return Dropdown(
+                {"open": True, "positioning": "none"},
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.BUTTON({"role": "menuitem"}, "Btn"),
+                            html.A({"role": "menuitem", "href": "/x"}, "Link"),
+                            html.A({"role": "menuitem"}, "NoHref"),
+                            html.LI({"role": "menuitem", "tabindex": "0"}, "Explicit"),
+                            html.LI({"role": "menuitem"}, "Plain"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            _overlay_flush(result)
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            assert host_port is not None
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 5
+            assert [item.getAttribute("tabindex") for item in items] == [None, None, None, "0", None]
+
+            items[0].focus()
+            assert self._active_element(host_port) is items[0]
+            for expected in items[1:]:
+                event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+                cast("Any", event).key = "ArrowDown"
+                menu.dispatchEvent(event)
+                assert self._active_element(host_port) is expected
+
+            # Natively focusable items and an explicit tabindex stay
+            # unchanged; <a> without href and <li> gain tabindex="-1".
+            assert [item.getAttribute("tabindex") for item in items] == [None, None, "-1", "0", "-1"]
+
+    def test_trigger_keydown_delegates_when_already_open(self, overlay_env):
+        from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(True)
+        closed: list[str] = []
+
+        @define_component(custom_element_name="test-dropdown-trigger-delegates-open")
+        def Page(ctx):
+            return Dropdown(
+                {
+                    "open": open_sig,
+                    "positioning": "none",
+                    "on_close": lambda: closed.append("close"),
+                },
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            _overlay_flush(result)
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            assert dom_port is not None
+            assert host_port is not None
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+
+            # The fake DOM port cannot resolve the root-scoped trigger by
+            # id (same stub as the anchor tests); menu lookup still
+            # delegates to the original implementation.
+            trigger_id = trigger.getAttribute("id")
+            original_lookup = dom_port.get_element_by_id
+            dom_port.get_element_by_id = lambda element_id: (
+                trigger if element_id == trigger_id else original_lookup(element_id)
+            )
+
+            def _keydown_on_trigger(key):
+                event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+                cast("Any", event).key = key
+                trigger.dispatchEvent(event)
+
+            items[0].focus()
+            assert self._active_element(host_port) is items[0]
+
+            _keydown_on_trigger("ArrowDown")
+            assert self._active_element(host_port) is items[1]
+            _keydown_on_trigger("ArrowUp")
+            assert self._active_element(host_port) is items[0]
+            _keydown_on_trigger("End")
+            assert self._active_element(host_port) is items[-1]
+            _keydown_on_trigger("Home")
+            assert self._active_element(host_port) is items[0]
+
+            _keydown_on_trigger("Escape")
+            assert closed == ["close"]
+            assert self._active_element(host_port) is trigger
+
 
 class TestToast:
     """Toast 6.4: push, variant, auto-dismiss, manual dismiss, destroy."""
