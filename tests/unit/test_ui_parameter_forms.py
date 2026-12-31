@@ -984,3 +984,130 @@ class TestParameterControlsValidationAndParity:
                 props = _minimal_props(name)
                 props[key] = "legacy"
                 _render_raises(_element(component, props), TypeError, key)
+
+
+@pytest.mark.spec("TEST-UIPARAM-011")
+class TestParameterFormControllerRegistration:
+    """External ParameterFormController registration, dirty, and injection."""
+
+    def test_controller_defaults_accept_none_and_register_bumps_dirty(self) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        controller = ParameterFormController(fields=None, on_apply=None)
+        assert controller.drafts == {}
+        assert controller.dirty.value is False
+        assert ParameterFormController().dirty.value is False
+
+        committed: Signal[int] = Signal(5)
+        draft: Signal[int] = Signal(9)
+        controller.register("count", committed, draft)
+        assert controller.drafts["count"] is draft
+        assert controller.dirty.value is True
+        draft.value = 5
+        assert controller.dirty.value is False
+        draft.value = 7
+        assert controller.dirty.value is True
+        controller.dispose()
+
+    def test_register_rejects_duplicate_key(self) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        controller = ParameterFormController()
+        controller.register("count", Signal(5), Signal(5))
+        with pytest.raises(WebComPyException):
+            controller.register("count", Signal(6), Signal(6))
+        controller.dispose()
+
+    def test_register_rejects_mismatched_field_and_signal_kinds(self) -> None:
+        from webcompy.forms import Field
+        from webcompy.ui.headless import ParameterFormController
+
+        field_committed = use_field(Signal(5))
+        signal_draft: Signal[int] = Signal(5)
+        controller = ParameterFormController()
+        with pytest.raises(WebComPyException):
+            controller.register("count", field_committed, signal_draft)
+        controller.dispose()
+
+        controller = ParameterFormController()
+        field_draft = use_field(Signal(5))
+        with pytest.raises(WebComPyException):
+            controller.register("count", Signal(5), field_draft)
+        controller.dispose()
+        assert isinstance(field_committed, Field)
+
+    def test_register_rejects_non_writable_targets_including_field_value(self) -> None:
+        from webcompy.forms import Field
+        from webcompy.signal import Computed, readonly
+        from webcompy.ui.headless import ParameterFormController
+
+        bad_pairs: list[tuple[Any, Any]] = [
+            (Computed(lambda: 5), Signal(5)),
+            (Signal(5), Computed(lambda: 5)),
+            (readonly(Signal(5)), Signal(5)),
+            (Field(cast("Any", Computed(lambda: 5))), use_field(Signal(5))),
+            (use_field(Signal(5)), Field(cast("Any", Computed(lambda: 5)))),
+            (cast("Any", 5), Signal(5)),
+        ]
+        for committed, draft in bad_pairs:
+            controller = ParameterFormController()
+            with pytest.raises(WebComPyException):
+                controller.register("count", committed, draft)
+            controller.dispose()
+
+    def test_controller_dispose_is_idempotent_after_register(self) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        controller = ParameterFormController(fields=None, on_apply=None)
+        controller.register("count", Signal(5), Signal(5))
+        controller.dispose()
+        controller.dispose()
+
+    @pytest.mark.parametrize("layer", ["headless", "themed"])
+    def test_external_controller_accepted_with_none_fields_and_on_apply(self, layer: str) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        parameter_form = _layer_component("ParameterForm", layer)
+        controller = ParameterFormController(fields=None, on_apply=None)
+        committed: Signal[int] = Signal(5)
+        draft: Signal[int] = Signal(5)
+        controller.register("count", committed, draft)
+        captured: dict[str, Any] = {}
+
+        def builder(received: Any) -> Any:
+            captured["controller"] = received
+            return None
+
+        props: dict[str, Any] = {
+            "controller": controller,
+            "fields": None,
+            "on_apply": None,
+            "builder": builder,
+        }
+        with _render(_element(parameter_form, props)) as result:
+            assert captured["controller"] is controller
+            assert _button_by_label(result.body_node, "Apply") is not None
+            assert _button_by_label(result.body_node, "Reset") is not None
+            assert controller.dirty.value is False
+            draft.value = 8
+            assert controller.dirty.value is True
+            _dispatch(_button_by_label(result.body_node, "Apply"), "click")
+            assert committed.value == 8
+        controller.dispose()
+        controller.dispose()
+
+    @pytest.mark.parametrize("layer", ["headless", "themed"])
+    @pytest.mark.parametrize("conflict", ["empty-fields", "on-apply"])
+    def test_external_controller_conflicts_raise(self, layer: str, conflict: str) -> None:
+        from webcompy.ui.headless import ParameterFormController
+
+        parameter_form = _layer_component("ParameterForm", layer)
+        controller = ParameterFormController()
+        props: dict[str, Any] = {"controller": controller, "fields": None, "on_apply": None}
+        if conflict == "empty-fields":
+            props["fields"] = {}
+        else:
+            props["on_apply"] = lambda values: None
+        with pytest.raises(WebComPyException), _render(_element(parameter_form, props)):
+            pass
+        controller.dispose()

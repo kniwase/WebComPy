@@ -1071,6 +1071,22 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "What stays server-side (honest scope note)",
         ),
     },
+    "/documents/migration/from-streamlit": {
+        "description": "Side-by-side Streamlit to webcompy.flow mapping, "
+        "fine-grained signal reactivity instead of full-script "
+        "reruns, double-decorator routing, and staged "
+        "ParameterForm patterns with a live imperative demo.",
+        "headings": (
+            "A minimal Streamlit script, ported",
+            "Live demo: imperative dashboard",
+            "Streamlit to webcompy.flow mapping",
+            "Fine-grained reactivity instead of full-script reruns",
+            "Routing with the double decorator",
+            "Forms and staged parameters",
+            "Columns, sidebar, and layout containers",
+            "Displaying data and files",
+        ),
+    },
     "/documents/migration/compatibility-notes": {
         "description": "Complete matrix mapping Jinja2 directives, filters, "
         "expressions, tests, and HTML behavior to WebComPy's "
@@ -1968,6 +1984,10 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "testing.RecordedCall",
             "SqliteTestHarness",
         ),
+    },
+    "/documents/api/flow": {
+        "description": "API reference for webcompy.flow imperative UI builder (FlowUI and define_flow_component).",
+        "headings": ("Imperative UI Builder (webcompy.flow)", "define_flow_component", "FlowUI"),
     },
     "/documents/api/testing": {
         "description": "API reference for webcompy_testing component rendering, ASGI helpers, "

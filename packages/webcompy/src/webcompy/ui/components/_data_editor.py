@@ -17,6 +17,7 @@ from webcompy.ui.headless._data_table import ColumnConfig
 
 if TYPE_CHECKING:
     from webcompy.data import QueryResult
+    from webcompy.elements.types import ElementAbstract
 
 __all__ = ["DataEditor", "DataEditorProps", "EditorColumnConfig", "ThemedDataEditorProps"]
 
@@ -92,4 +93,24 @@ def DataEditor(context: ComponentContext[ThemedDataEditorProps]) -> Any:
     for prop_name in _FORWARDED_PROPS:
         if prop_name in props:
             headless_props[prop_name] = props[prop_name]
+    if "_on_rows_sync" in props:
+        headless_props["_on_rows_sync"] = props["_on_rows_sync"]
     return HeadlessDataEditor(cast("Any", headless_props))
+
+
+def _create_data_editor_with_sync(
+    props: ThemedDataEditorProps,
+    *,
+    on_rows_sync: Callable[[list[dict[str, Any]]], None],
+) -> ElementAbstract:
+    """Create a themed data editor forwarding a rows synchronization callback.
+
+    Args:
+        props: Themed data editor props forwarded to the editor.
+        on_rows_sync: Callback receiving fresh copies of the current rows whenever the editor synchronizes its staged rows.
+
+    Returns:
+        The rendered themed data editor element.
+
+    """
+    return cast("ElementAbstract", DataEditor(**props, _on_rows_sync=on_rows_sync))

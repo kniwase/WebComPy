@@ -27,6 +27,7 @@ _API_REFERENCE_PAGES = [
         "Data Packages API",
         "Contracts, DataSource DI, SWR Cache & Local SQLite Sync",
     ),
+    ("/documents/api/flow", "Flow UI", "Flow UI API", "Imperative UI Builder (webcompy.flow)"),
     ("/documents/api/testing", "Testing", "Testing API", "Browser Test Runner"),
 ]
 
@@ -70,7 +71,7 @@ def test_api_reference_toc_anchor_and_pager_boundaries(docs_page_on, assert_no_c
     assert page.url.endswith(href)
 
     page = docs_page_on("/documents/api/testing")
-    expect(page.locator(".docs-pager-prev a")).to_have_text("Data Packages")
+    expect(page.locator(".docs-pager-prev a")).to_have_text("Flow UI")
     expect(page.locator(".docs-pager-next a")).to_have_count(0)
 
 

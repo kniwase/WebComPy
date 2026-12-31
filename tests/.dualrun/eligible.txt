@@ -61,6 +61,8 @@ tests/unit/test_error_boundary.py
 tests/unit/test_event_error_routing.py
 tests/unit/test_fetch_middleware.py
 tests/unit/test_fetch_port_bytes_body_private.py
+tests/unit/test_flow_core.py
+tests/unit/test_flow_typing.py
 tests/unit/test_forms.py
 tests/unit/test_framework_css_access.py
 tests/unit/test_frontmatter.py

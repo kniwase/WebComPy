@@ -53,16 +53,21 @@ def _set_target_value(target: Field[Any] | SignalBase[Any], value: Any) -> None:
 class ParameterFormController:
     """Own the staged draft state handed to a ``ParameterForm`` builder.
 
-    Instances are created by ``ParameterForm`` (not by callers) and
-    passed to the ``builder`` prop. Each committed ``fields`` entry gets
-    a staged draft clone: a ``Field`` committed target produces a draft
+    Instances are created by ``ParameterForm`` from its ``fields`` and
+    ``on_apply`` props, or by callers and passed through the
+    ``controller`` prop. Each committed ``fields`` entry gets a staged
+    draft clone: a ``Field`` committed target produces a draft
     ``Field`` carrying the same validators, and a signal committed
-    target produces a plain draft signal. Controls rendered by the
-    builder bind to the drafts, so edits stay staged until Apply
-    commits them back to the committed targets or Reset restores them.
+    target produces a plain draft signal. Callers may also construct
+    an empty controller and add committed and draft pairs later
+    through :meth:`register`. Controls rendered by the builder bind
+    to the drafts, so edits stay staged until Apply commits them back
+    to the committed targets or Reset restores them.
 
     Args:
-        fields: Committed ``Field`` or signal targets keyed by name.
+        fields: Committed ``Field`` or signal targets keyed by name, or
+            ``None`` for an empty registry whose entries are added
+            later through :meth:`register`.
         on_apply: Optional callback invoked once with the committed
             values mapping after a successful Apply.
 
@@ -72,9 +77,10 @@ class ParameterFormController:
             value.
 
     Raises:
-        WebComPyException: When a committed target is neither a
-            ``Field`` nor a plain writable ``Signal`` (for example a
-            ``Computed`` or read-only signal).
+        WebComPyException: When a committed target supplied through
+            ``fields`` is neither a ``Field`` nor a plain writable
+            ``Signal`` (for example a ``Computed`` or read-only
+            signal).
 
     """
 
@@ -83,10 +89,11 @@ class ParameterFormController:
 
     def __init__(
         self,
-        fields: Mapping[str, Field[Any] | SignalBase[Any]],
+        fields: Mapping[str, Field[Any] | SignalBase[Any]] | None = None,
         on_apply: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
-        self._fields: dict[str, Field[Any] | SignalBase[Any]] = dict(fields)
+        self._version: Signal[int] = Signal(0)
+        self._fields: dict[str, Field[Any] | SignalBase[Any]] = dict(fields) if fields is not None else {}
         for key, target in self._fields.items():
             if isinstance(target, Field):
                 continue
@@ -110,6 +117,53 @@ class ParameterFormController:
                 self.drafts[key] = draft_signal
         self.dirty: Computed[bool] = Computed(self._compute_dirty)
 
+    def register(
+        self,
+        key: str,
+        committed: Field[Any] | SignalBase[Any],
+        draft: Field[Any] | SignalBase[Any],
+    ) -> None:
+        """Register a committed and staged draft pair under ``key``.
+
+        The pair joins the staged registry used by Apply, Reset, and
+        ``dirty`` tracking. Registering bumps a reactive version
+        signal read by ``dirty`` so ``dirty`` reflects a newly
+        registered pair immediately, even when the pair is already
+        dirty at registration time.
+
+        Args:
+            key: Registration key for the committed and draft pair.
+            committed: Committed ``Field`` or writable signal target.
+            draft: Staged draft ``Field`` or writable signal target
+                paired with ``committed``.
+
+        Raises:
+            WebComPyException: When ``key`` is already registered,
+                when exactly one of ``committed`` and ``draft`` is a
+                ``Field``, or when either target is not writable (a
+                ``Field`` whose ``value`` fails ``is_bind_target``,
+                or a non-``Field`` target that is not a plain writable
+                ``Signal``).
+
+        """
+        if key in self._fields:
+            raise WebComPyException(f"ParameterForm field '{key}' is already registered")
+        if isinstance(committed, Field) != isinstance(draft, Field):
+            raise WebComPyException(
+                f"ParameterForm field '{key}' committed and draft targets must both be Field or both be Signal"
+            )
+        if isinstance(committed, Field):
+            draft_field = cast("Field[Any]", draft)
+            if not is_bind_target(getattr(committed, "value", None)) or not is_bind_target(
+                getattr(draft_field, "value", None)
+            ):
+                raise WebComPyException(f"ParameterForm field '{key}' must be a Field or writable Signal")
+        elif not is_bind_target(committed) or not is_bind_target(draft):
+            raise WebComPyException(f"ParameterForm field '{key}' must be a Field or writable Signal")
+        self._fields[key] = committed
+        self.drafts[key] = draft
+        self._version.value += 1
+
     def _compute_dirty(self) -> bool:
         """Return whether any draft differs from its committed value.
 
@@ -117,6 +171,7 @@ class ParameterFormController:
             True while any staged draft differs from its committed target.
 
         """
+        _ = self._version.value
         for key, committed in self._fields.items():
             draft = self.drafts.get(key)
             if draft is None:
@@ -206,11 +261,22 @@ class ParameterFormController:
 
 
 class ParameterFormProps(TypedDict, total=False):
-    """Props accepted by the headless ``ParameterForm`` component."""
+    """Props accepted by the headless ``ParameterForm`` component.
 
-    fields: Mapping[str, Field[Any] | SignalBase[Any]]
+    The ``fields`` and ``on_apply`` props construct the form
+    controller internally when no ``controller`` prop is given. A
+    pre-constructed ``controller`` prop replaces both: supplying a
+    non-``None`` ``fields`` (including an empty mapping) or a
+    non-``None`` ``on_apply`` alongside a ``controller`` raises a
+    ``WebComPyException``, while ``fields=None`` and ``on_apply=None``
+    are accepted. The ``builder`` prop receives the controller, and
+    the ``default`` slot renders the body when no builder is given.
+    """
+
+    fields: Mapping[str, Field[Any] | SignalBase[Any]] | None
+    controller: ParameterFormController
     builder: Callable[[ParameterFormController], Any]
-    on_apply: Callable[[dict[str, Any]], None]
+    on_apply: Callable[[dict[str, Any]], None] | None
     apply_label: str
     reset_label: str
     disabled: bool | SignalBase[bool]
@@ -233,37 +299,57 @@ def ParameterForm(context: ComponentContext[ParameterFormProps]) -> Any:
     """Render staged parameter controls with explicit Apply and Reset actions.
 
     The ``fields`` prop registers committed ``Field`` or signal targets
-    keyed by name. Staged drafts are created from the committed targets
-    and handed to the ``builder`` prop as a ``ParameterFormController``;
-    the builder's return value renders the control body, typically
-    controls bound to ``controller.drafts`` entries. When no ``builder``
-    is given, the ``default`` slot renders the body instead. The
-    controller tracks ``dirty`` (any draft differing from its committed
-    value). Apply checks invalid drafts first (even untouched or
-    value-equal drafts with parse errors) and calls ``touch_all()``
-    to surface the errors, commits nothing, and does not invoke
-    ``on_apply``; Apply while clean is then a no-op; a dirty, valid
-    Apply commits every draft and invokes ``on_apply`` once with the
-    committed values mapping. Reset restores the drafts
-    from the committed values and clears dirty state without invoking
-    ``on_apply``. The action buttons use the ``apply_label`` and
-    ``reset_label`` props, defaulting to ``"Apply"`` and ``"Reset"``.
+    keyed by name. Alternatively, a pre-constructed ``controller``
+    prop supplies the staged registry directly: its ``fields`` and
+    ``on_apply`` are already bound, pairs may be added through
+    ``controller.register``, and combining a non-``None`` ``controller``
+    with a non-``None`` ``fields`` (including an empty mapping) or a
+    non-``None`` ``on_apply`` raises. Staged drafts are handed to the
+    ``builder`` prop as a ``ParameterFormController``; the builder's
+    return value renders the control body, typically controls bound
+    to ``controller.drafts`` entries. When no ``builder`` is given,
+    the ``default`` slot renders the body instead. The controller
+    tracks ``dirty`` (any draft differing from its committed value).
+    Apply checks invalid drafts first (even untouched or value-equal
+    drafts with parse errors) and calls ``touch_all()`` to surface
+    the errors, commits nothing, and does not invoke ``on_apply``;
+    Apply while clean is then a no-op; a dirty, valid Apply commits
+    every draft and invokes ``on_apply`` once with the committed
+    values mapping. Reset restores the drafts from the committed
+    values and clears dirty state without invoking ``on_apply``. The
+    action buttons use the ``apply_label`` and ``reset_label`` props,
+    defaulting to ``"Apply"`` and ``"Reset"``. The controller is
+    disposed when the form is destroyed, safe to call repeatedly.
 
     Args:
         context: Component context carrying the parameter-form props
-            plus the ``cls``, ``cls_body``, ``cls_actions``,
-            ``cls_apply``, and ``cls_reset`` props, and the ``default``
-            slot used when no ``builder`` prop is given.
+            (``fields``, ``controller``, ``builder``, ``on_apply``,
+            action labels, and ``disabled``) plus the ``cls``,
+            ``cls_body``, ``cls_actions``, ``cls_apply``, and
+            ``cls_reset`` props, and the ``default`` slot used when
+            no ``builder`` prop is given.
 
     Returns:
         The rendered headless parameter-form element.
 
+    Raises:
+        WebComPyException: When a ``controller`` prop is combined
+            with a non-``None`` ``fields`` or ``on_apply`` prop.
+
     """
     props = context.props or {}
     reject_legacy_class_props(props)
-    fields_value: Mapping[str, Field[Any] | SignalBase[Any]] = props.get("fields") or {}
-    on_apply = props.get("on_apply")
-    controller = ParameterFormController(fields_value, on_apply)
+    passed_controller = props.get("controller")
+    if passed_controller is not None:
+        if props.get("fields") is not None or props.get("on_apply") is not None:
+            raise WebComPyException(
+                "ParameterForm accepts either a 'controller' prop or 'fields'/'on_apply' props, not both"
+            )
+        controller = passed_controller
+    else:
+        raw_fields = props.get("fields")
+        fields_value: Mapping[str, Field[Any] | SignalBase[Any]] = raw_fields if raw_fields is not None else {}
+        controller = ParameterFormController(fields_value, props.get("on_apply"))
     _register_before_destroy_chained(controller.dispose)
     disabled_raw = props.get("disabled", False)
 

@@ -810,6 +810,62 @@ def test_migration_users_owns_directory_styles():
         assert PageShell is not None and UserDirectory is not None
 
 
+def test_migration_flow_demo_renders_and_interacts():
+    with mock_app_run():
+        from static._demos.migration_flow.app import MigrationFlowApp as App
+
+        with TestRenderer.render(App) as result:
+            html = result.to_html()
+            assert "Flow UI Explorer" in html
+            assert "Hello, Ada! Budget: 50%" in html
+            assert "Details are visible." in html
+            assert "Reports" in html
+            assert "Alerts" in html
+            assert "Linus" in html
+            assert "Selected task: None" in html
+
+            text_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "text"]
+            assert len(text_inputs) == 1
+            text_inputs[0].value = "Grace"
+            text_inputs[0].dispatchEvent(VirtualDOMEvent("input"))
+            assert "Hello, Grace! Budget: 50%" in result.to_html()
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            budget_slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Budget")
+            budget_slider.value = "75"
+            budget_slider.dispatchEvent(VirtualDOMEvent("input"))
+            assert "Hello, Grace! Budget: 75%" in result.to_html()
+
+            switch = next(n for n in result.query_selector_all("input") if n.getAttribute("role") == "switch")
+            switch.checked = False
+            switch.dispatchEvent(VirtualDOMEvent("click"))
+            switch.dispatchEvent(VirtualDOMEvent("change"))
+            assert "Details are hidden." in result.to_html()
+            assert "Details are visible." not in result.to_html()
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            threshold_slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Threshold")
+            threshold_slider.value = "80"
+            threshold_slider.dispatchEvent(VirtualDOMEvent("input"))
+            assert "Dirty: True" in result.to_html()
+            assert "Applied threshold: 80%" not in result.to_html()
+
+            apply_btn = result.find_by_text("Apply")
+            assert apply_btn is not None
+            apply_btn.dispatchEvent(VirtualDOMEvent("click"))
+            assert "Applied threshold: 80%" in result.to_html()
+            assert "Dirty: False" in result.to_html()
+
+            row_checkboxes = [
+                n for n in result.query_selector_all("input") if n.getAttribute("aria-label") == "Select row"
+            ]
+            assert len(row_checkboxes) == 3
+            row_checkboxes[0].checked = True
+            row_checkboxes[0].dispatchEvent(VirtualDOMEvent("click"))
+            row_checkboxes[0].dispatchEvent(VirtualDOMEvent("change"))
+            assert "Selected task: 1" in result.to_html()
+
+
 @pytest.mark.parametrize("step_name", ["step3", "step4", "step5", "step6"])
 def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
     import importlib

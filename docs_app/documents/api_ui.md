@@ -1073,13 +1073,17 @@ Key: `webcompy.ui.components._parameter_form:ParameterForm` · Exports: `from we
 
 Render a themed parameter form composing the headless `ParameterForm`.
 
-Composes the headless `ParameterForm` with the default `webcompy-parameter-form` class and body, actions, Apply, and Reset classes. User classes are appended after the themed defaults. The `builder` prop (receiving the shared `ParameterFormController`) and the `default` slot are forwarded to the headless component. Staged drafts, dirty tracking, the clean/invalid Apply gating, Reset restoration, and the single `on_apply` invocation follow the headless component contract.
+Composes the headless `ParameterForm` with the default `webcompy-parameter-form` class and body, actions, Apply, and Reset classes. User classes are appended after the themed defaults. The `builder` prop (receiving the shared `ParameterFormController`) and the `default` slot are forwarded to the headless component. A pre-constructed `controller` prop is forwarded as-is and replaces `fields` and `on_apply`: combining a non-`None` `controller` with a non-`None` `fields` (including an empty mapping) or a non-`None` `on_apply` raises, while `fields=None` and `on_apply=None` are accepted. Staged drafts, dirty tracking, the clean/invalid Apply gating, Reset restoration, and the single `on_apply` invocation follow the headless component contract.
 
 **Args:**
 
-- `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
+- `context`: Component context carrying the parameter-form props (`fields`, `controller`, `builder`, `on_apply`, action labels, and `disabled`) plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered themed parameter-form element.
+
+**Raises:**
+
+- `WebComPyException`: When a `controller` prop is combined with a non-`None` `fields` or `on_apply` prop.
 
 ### components.Pills
 
@@ -1834,6 +1838,8 @@ class ThemedParameterFormProps(TypedDict, total=False)
 Key: `webcompy.ui.components._parameter_form:ThemedParameterFormProps` · Exports: `from webcompy.ui import ParameterFormProps`, `from webcompy.ui.components import ParameterFormProps`
 
 Props accepted by the themed `ParameterForm` component.
+
+The `fields` and `on_apply` props construct the form controller internally when no `controller` prop is given. A pre-constructed `controller` prop replaces both: supplying a non-`None` `fields` (including an empty mapping) or a non-`None` `on_apply` alongside a `controller` raises a `WebComPyException`, while `fields=None` and `on_apply=None` are accepted. The `builder` prop receives the controller, and the `default` slot renders the body when no builder is given.
 
 ### ThemedPillsProps
 
@@ -3574,13 +3580,17 @@ Key: `webcompy.ui.headless._parameter_form:ParameterForm` · Exports: `from webc
 
 Render staged parameter controls with explicit Apply and Reset actions.
 
-The `fields` prop registers committed `Field` or signal targets keyed by name. Staged drafts are created from the committed targets and handed to the `builder` prop as a `ParameterFormController`; the builder's return value renders the control body, typically controls bound to `controller.drafts` entries. When no `builder` is given, the `default` slot renders the body instead. The controller tracks `dirty` (any draft differing from its committed value). Apply checks invalid drafts first (even untouched or value-equal drafts with parse errors) and calls `touch_all()` to surface the errors, commits nothing, and does not invoke `on_apply`; Apply while clean is then a no-op; a dirty, valid Apply commits every draft and invokes `on_apply` once with the committed values mapping. Reset restores the drafts from the committed values and clears dirty state without invoking `on_apply`. The action buttons use the `apply_label` and `reset_label` props, defaulting to `"Apply"` and `"Reset"`.
+The `fields` prop registers committed `Field` or signal targets keyed by name. Alternatively, a pre-constructed `controller` prop supplies the staged registry directly: its `fields` and `on_apply` are already bound, pairs may be added through `controller.register`, and combining a non-`None` `controller` with a non-`None` `fields` (including an empty mapping) or a non-`None` `on_apply` raises. Staged drafts are handed to the `builder` prop as a `ParameterFormController`; the builder's return value renders the control body, typically controls bound to `controller.drafts` entries. When no `builder` is given, the `default` slot renders the body instead. The controller tracks `dirty` (any draft differing from its committed value). Apply checks invalid drafts first (even untouched or value-equal drafts with parse errors) and calls `touch_all()` to surface the errors, commits nothing, and does not invoke `on_apply`; Apply while clean is then a no-op; a dirty, valid Apply commits every draft and invokes `on_apply` once with the committed values mapping. Reset restores the drafts from the committed values and clears dirty state without invoking `on_apply`. The action buttons use the `apply_label` and `reset_label` props, defaulting to `"Apply"` and `"Reset"`. The controller is disposed when the form is destroyed, safe to call repeatedly.
 
 **Args:**
 
-- `context`: Component context carrying the parameter-form props plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
+- `context`: Component context carrying the parameter-form props (`fields`, `controller`, `builder`, `on_apply`, action labels, and `disabled`) plus the `cls`, `cls_body`, `cls_actions`, `cls_apply`, and `cls_reset` props, and the `default` slot used when no `builder` prop is given.
 
 **Returns:** The rendered headless parameter-form element.
+
+**Raises:**
+
+- `WebComPyException`: When a `controller` prop is combined with a non-`None` `fields` or `on_apply` prop.
 
 ### ParameterFormController
 
@@ -3588,7 +3598,7 @@ The `fields` prop registers committed `Field` or signal targets keyed by name. S
 class ParameterFormController:
     def __init__(
         self,
-        fields: Mapping[str, Field[Any] | SignalBase[Any]],
+        fields: Mapping[str, Field[Any] | SignalBase[Any]] | None = None,
         on_apply: Callable[[dict[str, Any]], None] | None = None,
     ) -> None
 ```
@@ -3597,11 +3607,11 @@ Key: `webcompy.ui.headless._parameter_form:ParameterFormController` · Exports: 
 
 Own the staged draft state handed to a `ParameterForm` builder.
 
-Instances are created by `ParameterForm` (not by callers) and passed to the `builder` prop. Each committed `fields` entry gets a staged draft clone: a `Field` committed target produces a draft `Field` carrying the same validators, and a signal committed target produces a plain draft signal. Controls rendered by the builder bind to the drafts, so edits stay staged until Apply commits them back to the committed targets or Reset restores them.
+Instances are created by `ParameterForm` from its `fields` and `on_apply` props, or by callers and passed through the `controller` prop. Each committed `fields` entry gets a staged draft clone: a `Field` committed target produces a draft `Field` carrying the same validators, and a signal committed target produces a plain draft signal. Callers may also construct an empty controller and add committed and draft pairs later through `register`. Controls rendered by the builder bind to the drafts, so edits stay staged until Apply commits them back to the committed targets or Reset restores them.
 
 **Args:**
 
-- `fields`: Committed `Field` or signal targets keyed by name.
+- `fields`: Committed `Field` or signal targets keyed by name, or `None` for an empty registry whose entries are added later through `register`.
 - `on_apply`: Optional callback invoked once with the committed values mapping after a successful Apply.
 
 **Attributes:**
@@ -3611,7 +3621,7 @@ Instances are created by `ParameterForm` (not by callers) and passed to the `bui
 
 **Raises:**
 
-- `WebComPyException`: When a committed target is neither a `Field` nor a plain writable `Signal` (for example a `Computed` or read-only signal).
+- `WebComPyException`: When a committed target supplied through `fields` is neither a `Field` nor a plain writable `Signal` (for example a `Computed` or read-only signal).
 
 #### Members
 
@@ -3630,6 +3640,29 @@ def dispose(self) -> None
 ```
 
 Destroy reactive subscriptions owned by this controller.
+
+**`register`** (method)
+
+```python
+def register(
+    self,
+    key: str,
+    committed: Field[Any] | SignalBase[Any],
+    draft: Field[Any] | SignalBase[Any],
+) -> None
+```
+
+Register a committed and staged draft pair under `key`.
+
+**Args:**
+
+- `key`: Registration key for the committed and draft pair.
+- `committed`: Committed `Field` or writable signal target.
+- `draft`: Staged draft `Field` or writable signal target paired with `committed`.
+
+**Raises:**
+
+- `WebComPyException`: When `key` is already registered, when exactly one of `committed` and `draft` is a `Field`, or when either target is not writable (a `Field` whose `value` fails `is_bind_target`, or a non-`Field` target that is not a plain writable `Signal`).
 
 **`reset`** (method)
 
@@ -3656,6 +3689,8 @@ class ParameterFormProps(TypedDict, total=False)
 Key: `webcompy.ui.headless._parameter_form:ParameterFormProps` · Exports: `from webcompy.ui.headless import ParameterFormProps`
 
 Props accepted by the headless `ParameterForm` component.
+
+The `fields` and `on_apply` props construct the form controller internally when no `controller` prop is given. A pre-constructed `controller` prop replaces both: supplying a non-`None` `fields` (including an empty mapping) or a non-`None` `on_apply` alongside a `controller` raises a `WebComPyException`, while `fields=None` and `on_apply=None` are accepted. The `builder` prop receives the controller, and the `default` slot renders the body when no builder is given.
 
 ### PillOption
 

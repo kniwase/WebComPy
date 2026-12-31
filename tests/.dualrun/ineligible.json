@@ -43,6 +43,7 @@
   "tests/acceptance/contracts/test_transfer_meta.py": "pragma 'browser-dualrun: skip'",
   "tests/acceptance/contracts/test_typed_transfer.py": "module-scope side-effecting call at line 27",
   "tests/acceptance/elements/test_dom_namespace.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 31",
+  "tests/acceptance/flow/test_flow_ui.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 27",
   "tests/acceptance/reactive_view/test_import_protocol.py": "module-scope side-effecting call at line 14",
   "tests/acceptance/router/test_router_link_dsl.py": "top-level import of 'webcompy_testing.FakeHistoryPort' at line 18",
   "tests/conformance/test_gfm_spec.py": "pragma 'browser-dualrun: skip'",
@@ -56,6 +57,7 @@
   "tests/invariants/test_docs_llms.py": "top-level import from 'docs_app._llms' at line 10",
   "tests/invariants/test_docs_manifest.py": "top-level import from 'docs_app.docs_manifest' at line 9",
   "tests/invariants/test_docs_page.py": "top-level import from 'docs_app.components.docs_page' at line 5",
+  "tests/invariants/test_flow_invariants.py": "pragma 'browser-dualrun: skip'",
   "tests/invariants/test_lazy_imports.py": "pragma 'browser-dualrun: skip'",
   "tests/invariants/test_package_distribution.py": "pragma 'browser-dualrun: skip'",
   "tests/invariants/test_package_topology.py": "pragma 'browser-dualrun: skip'",
@@ -114,6 +116,7 @@
   "tests/unit/test_event_source_port.py": "top-level import of 'webcompy_testing.FakeEventSourcePort' at line 10",
   "tests/unit/test_fetch_port_binary.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 18",
   "tests/unit/test_files_api_blob_destroy_private.py": "top-level import of 'webcompy_testing.FakeBlobUrlPort' at line 16",
+  "tests/unit/test_flow_controls_and_widgets.py": "top-level import of 'webcompy_testing.FakeAsyncSchedulerPort' at line 29",
   "tests/unit/test_fragment.py": "top-level import of unmounted module 'tests.unit.conftest' at line 5",
   "tests/unit/test_framework_css_bundling.py": "top-level import from 'webcompy_cli._wheel_builder' at line 6",
   "tests/unit/test_framework_ui_html.py": "module-scope side-effecting call at line 7",
@@ -250,6 +253,7 @@
   "tests/unit/test_worker_codec.py": "module-scope side-effecting call at line 17",
   "tests/unit/test_worker_executor.py": "module-scope side-effecting call at line 118",
   "tests/unit/test_worker_executor_codec.py": "module-scope side-effecting call at line 28",
+  "tests/unit/test_worker_flow_pruning.py": "top-level import of 'webcompy_cli._dependency_resolver' at line 8",
   "tests/unit/test_worker_peer_and_di.py": "top-level import of 'webcompy_testing.FakeFetchPort' at line 23",
   "tests/unit/test_worker_ports.py": "pragma 'browser-dualrun: skip'"
 }
