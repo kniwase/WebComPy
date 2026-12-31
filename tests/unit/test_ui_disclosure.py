@@ -219,6 +219,43 @@ class TestTabs:
             _keydown(tablist, "ArrowRight")
             assert active() is tab_btns[1]
 
+    def test_signal_controlled_bubbling_keydown_from_tab_button(self) -> None:
+        selected: list[str] = []
+
+        @define_component(custom_element_name="test-tabs-signal-bubble")
+        def Page(ctx):
+            from webcompy.ui import Tabs
+
+            active_tab = use_state(lambda: "a")
+
+            def _on_select(key: str) -> None:
+                selected.append(key)
+                active_tab.value = key
+
+            return Tabs(
+                {
+                    "tabs": [
+                        {"key": "a", "label": "Profile", "content": lambda: html.SPAN({}, "A")},
+                        {"key": "b", "label": "Settings", "content": lambda: html.SPAN({}, "B")},
+                        {"key": "c", "label": "Advanced", "content": lambda: html.SPAN({}, "C")},
+                    ],
+                    "active": active_tab,
+                    "on_select": _on_select,
+                }
+            )
+
+        with TestRenderer.render(Page) as result:
+            root = result.body_node
+            tab_btns = _by_role(root, "tab")
+            _keydown(tab_btns[0], "ArrowRight")
+            assert selected == ["b"]
+            assert tab_btns[1].getAttribute("aria-selected") == "true"
+            assert tab_btns[1].getAttribute("tabindex") == "0"
+            _keydown(tab_btns[1], "ArrowLeft")
+            assert selected == ["b", "a"]
+            assert tab_btns[0].getAttribute("aria-selected") == "true"
+            assert tab_btns[0].getAttribute("tabindex") == "0"
+
     def test_two_tabs_distinct_hydration_stable_ids(self) -> None:
         from webcompy.components._component import _active_app_context
 

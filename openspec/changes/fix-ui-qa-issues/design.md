@@ -10,7 +10,13 @@ Using a module-private `ContextVar[FormFieldContext | None]` (default `None`) se
 
 ### Bug 2: `Tabs` Real-Browser Keyboard Navigation
 
-CPython unit tests pass for `_on_tablist_keydown`, so the failure observed on `dev.webcompy.net/documents/basic/disclosure/` requires live Direct Pyodide / Playwright inspection (Phase 2). Suspected causes are hydration skipping/dropping the `keydown` listener on `[role="tablist"]`, or Pyodide `JsProxy` differences in `evt.key`, `evt.target`, or `_tab_nodes_from` traversal. This section will be updated with the verified root cause and chosen fix after Phase 2 investigation.
+Live Direct Pyodide / Playwright verification was executed against local SSR (`docs_app` via `webcompy start`), local SSG (`docs_app/dist`, both direct load and SPA navigation), and the live `https://dev.webcompy.net/documents/basic/disclosure/` deployment:
+
+- CDP `DOMDebugger.getEventListeners` confirmed a bubbling `keydown` listener is attached on `[role="tablist"]` in all three environments (SSR, SSG direct, SSG SPA, and live site), and `[role="tablist"]` / all `[role="tab"]` nodes carry `__webcompy_node__ = true` with zero console or page errors.
+- Pressing real `ArrowRight`, `ArrowLeft`, `Home`, and `End` keys from the focused tab button moves both `document.activeElement` and `aria-selected` / `tabindex` / panel `hidden` state cleanly with wrapping at both ends in all tested modes.
+- Dispatching a synthetic non-bubbling `KeyboardEvent("keydown", {bubbles: false})` directly on a tab button does not reach the tablist listener (expected DOM behavior since the listener is registered on `role="tablist"`), whereas bubbling events and real keyboard presses work identically.
+
+Therefore, no production runtime bug was reproducible in `Tabs` or element hydration on current `main` (`4b64e96d`); the QA observation is consistent with a synthetic non-bubbling event or pre-fix state. To prevent regressions, we add tier-2 Direct Pyodide browser coverage (`tests/browser/test_ui_disclosure_browser.py`, tracing `TEST-UIDISC-FLOW-001`) covering both signal-controlled and uncontrolled `Tabs`, plus bubbling tab-button keydown coverage in `tests/unit/test_ui_disclosure.py`.
 
 ### Bug 3: `Dropdown` Keyboard Navigation, `tabindex="-1"`, and `JsProxy` Equality
 
