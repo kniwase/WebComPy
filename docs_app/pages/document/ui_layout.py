@@ -259,6 +259,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="sm": "ui-layout-switcher-active" if container_size.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value="sm": "true" if container_size.value == value else "false"),
                     on_click=_set_container_size("sm"),
                 )["Small"],
                 button(
@@ -266,6 +267,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="md": "ui-layout-switcher-active" if container_size.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value="md": "true" if container_size.value == value else "false"),
                     on_click=_set_container_size("md"),
                 )["Medium"],
                 button(
@@ -273,6 +275,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="lg": "ui-layout-switcher-active" if container_size.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value="lg": "true" if container_size.value == value else "false"),
                     on_click=_set_container_size("lg"),
                 )["Large"],
                 span(cls="ui-layout-readout")[use_computed(lambda: f"Container size: {container_size.value}")],
@@ -287,6 +290,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value=2: "ui-layout-switcher-active" if grid_columns.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value=2: "true" if grid_columns.value == value else "false"),
                     on_click=_set_grid_columns(2),
                 )["2 columns"],
                 button(
@@ -294,6 +298,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value=3: "ui-layout-switcher-active" if grid_columns.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value=3: "true" if grid_columns.value == value else "false"),
                     on_click=_set_grid_columns(3),
                 )["3 columns"],
                 button(
@@ -301,6 +306,7 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value=4: "ui-layout-switcher-active" if grid_columns.value == value else ""
                     ),
+                    aria_pressed=use_computed(lambda value=4: "true" if grid_columns.value == value else "false"),
                     on_click=_set_grid_columns(4),
                 )["4 columns"],
                 button(
@@ -308,12 +314,18 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="var(--space-2)": "ui-layout-switcher-active" if grid_gap.value == value else ""
                     ),
+                    aria_pressed=use_computed(
+                        lambda value="var(--space-2)": "true" if grid_gap.value == value else "false"
+                    ),
                     on_click=_set_grid_gap("var(--space-2)"),
                 )["Small gap"],
                 button(
                     type="button",
                     cls=use_computed(
                         lambda value="var(--space-4)": "ui-layout-switcher-active" if grid_gap.value == value else ""
+                    ),
+                    aria_pressed=use_computed(
+                        lambda value="var(--space-4)": "true" if grid_gap.value == value else "false"
                     ),
                     on_click=_set_grid_gap("var(--space-4)"),
                 )["Large gap"],
@@ -336,12 +348,18 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="vertical": "ui-layout-switcher-active" if stack_direction.value == value else ""
                     ),
+                    aria_pressed=use_computed(
+                        lambda value="vertical": "true" if stack_direction.value == value else "false"
+                    ),
                     on_click=_set_stack_direction("vertical"),
                 )["Vertical"],
                 button(
                     type="button",
                     cls=use_computed(
                         lambda value="horizontal": "ui-layout-switcher-active" if stack_direction.value == value else ""
+                    ),
+                    aria_pressed=use_computed(
+                        lambda value="horizontal": "true" if stack_direction.value == value else "false"
                     ),
                     on_click=_set_stack_direction("horizontal"),
                 )["Horizontal"],
@@ -350,12 +368,18 @@ def LayoutDemo(context: ComponentContext[None]):
                     cls=use_computed(
                         lambda value="var(--space-2)": "ui-layout-switcher-active" if stack_gap.value == value else ""
                     ),
+                    aria_pressed=use_computed(
+                        lambda value="var(--space-2)": "true" if stack_gap.value == value else "false"
+                    ),
                     on_click=_set_stack_gap("var(--space-2)"),
                 )["Small gap"],
                 button(
                     type="button",
                     cls=use_computed(
                         lambda value="var(--space-5)": "ui-layout-switcher-active" if stack_gap.value == value else ""
+                    ),
+                    aria_pressed=use_computed(
+                        lambda value="var(--space-5)": "true" if stack_gap.value == value else "false"
                     ),
                     on_click=_set_stack_gap("var(--space-5)"),
                 )["Large gap"],

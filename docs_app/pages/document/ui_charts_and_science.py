@@ -141,11 +141,13 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": line_mode.value == "revenue"},
+                    aria_pressed="true" if line_mode.value == "revenue" else "false",
                     on_click=lambda _e: setattr(line_mode, "value", "revenue"),
                 )["Revenue vs Cost"],
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": line_mode.value == "latency"},
+                    aria_pressed="true" if line_mode.value == "latency" else "false",
                     on_click=lambda _e: setattr(line_mode, "value", "latency"),
                 )["Latency vs Errors"],
             ]
@@ -181,11 +183,13 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": bar_mode.value == "revenue"},
+                    aria_pressed="true" if bar_mode.value == "revenue" else "false",
                     on_click=lambda _e: setattr(bar_mode, "value", "revenue"),
                 )["Revenue vs Cost"],
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": bar_mode.value == "latency"},
+                    aria_pressed="true" if bar_mode.value == "latency" else "false",
                     on_click=lambda _e: setattr(bar_mode, "value", "latency"),
                 )["Latency vs Errors"],
             ]
@@ -221,11 +225,13 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": area_mode.value == "traffic"},
+                    aria_pressed="true" if area_mode.value == "traffic" else "false",
                     on_click=lambda _e: setattr(area_mode, "value", "traffic"),
                 )["Traffic"],
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": area_mode.value == "revenue"},
+                    aria_pressed="true" if area_mode.value == "revenue" else "false",
                     on_click=lambda _e: setattr(area_mode, "value", "revenue"),
                 )["Revenue"],
             ]
@@ -261,11 +267,13 @@ def ChartsAndScienceDemo(context: ComponentContext[None]):
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": scatter_mode.value == "positive"},
+                    aria_pressed="true" if scatter_mode.value == "positive" else "false",
                     on_click=lambda _e: setattr(scatter_mode, "value", "positive"),
                 )["Positive correlation"],
                 button(
                     type="button",
                     cls={"charts-demo-button": True, "is-active": scatter_mode.value == "negative"},
+                    aria_pressed="true" if scatter_mode.value == "negative" else "false",
                     on_click=lambda _e: setattr(scatter_mode, "value", "negative"),
                 )["Negative correlation"],
             ]

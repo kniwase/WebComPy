@@ -1,6 +1,7 @@
 """Standalone docs demo: an offline streaming chat assistant."""
 
 import asyncio
+import inspect
 from contextlib import suppress
 from typing import Any, ClassVar, Literal, TypedDict
 
@@ -267,7 +268,7 @@ def StreamingChatDemo(context: ComponentContext[None]) -> Any:
                 task.cancel()
             if not isinstance(task, asyncio.Task):
                 coro = coro_ref[0]
-                if coro is not None:
+                if coro is not None and inspect.getcoroutinestate(coro) == inspect.CORO_CREATED:
                     with suppress(Exception):
                         coro.close()
         task_ref[0] = None
@@ -277,9 +278,9 @@ def StreamingChatDemo(context: ComponentContext[None]) -> Any:
         if not stream_active_ref[0]:
             is_streaming.value = False
             return
+        generation_ref[0] += 1
         _cancel_task()
         _finish_streaming(stopped=True)
-        generation_ref[0] += 1
         is_streaming.value = False
 
     def _submit_prompt(text: str) -> None:
@@ -327,8 +328,8 @@ def StreamingChatDemo(context: ComponentContext[None]) -> Any:
 
     @on_before_destroy
     def _cleanup_streaming() -> None:
-        _cancel_task()
         generation_ref[0] += 1
+        _cancel_task()
         stream_active_ref[0] = False
 
     def _assistant_block(message: _StreamingChatMessage) -> Any:
@@ -337,7 +338,6 @@ def StreamingChatDemo(context: ComponentContext[None]) -> Any:
                 role=message["role"],
                 name=message["name"],
                 streaming=message["streaming"],
-                key=message["id"],
             )[
                 slot(
                     lambda content=message["content"]: Markdown(
@@ -350,7 +350,7 @@ def StreamingChatDemo(context: ComponentContext[None]) -> Any:
                     variant="thumbs",
                     value=_rating_signal(message["id"]),
                     clearable=True,
-                    aria_label="Rate this response",
+                    aria_label=f"Rate response {message['id']}",
                     on_change=_on_feedback_change,
                 ),
                 CopyButton(text=message["content"])["Copy response"],

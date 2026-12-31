@@ -1,6 +1,7 @@
 """Media & Chat components documentation page."""
 
 import asyncio
+import inspect
 import io
 import math
 import struct
@@ -175,7 +176,7 @@ def MediaAndChatDemo(context: ComponentContext[None]):
                 task.cancel()
             if not isinstance(task, asyncio.Task):
                 coro = coro_ref[0]
-                if coro is not None:
+                if coro is not None and inspect.getcoroutinestate(coro) == inspect.CORO_CREATED:
                     with suppress(Exception):
                         coro.close()
         task_ref[0] = None

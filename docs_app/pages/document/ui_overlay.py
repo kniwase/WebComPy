@@ -25,6 +25,11 @@ class OverlayDemoStyles(StyleSheet):
             "align-items": "center",
         },
         ".overlay-demo-readout": {"font-size": "var(--font-size-sm)", "color": "var(--color-fg-muted)"},
+        ".overlay-demo-switcher-active": {
+            "background-color": "var(--color-accent)",
+            "border-color": "var(--color-accent)",
+            "color": "var(--color-on-accent)",
+        },
         ".overlay-demo-popover-panel": {
             "display": "grid",
             "gap": "var(--space-2)",
@@ -131,10 +136,42 @@ def OverlayDemo(context: ComponentContext[None]):
         ToastHost(toasts=toast_state.toasts, on_dismiss=toast_state.dismiss, on_remove=toast_state._remove),
         h3["Tooltip"],
         div(cls="overlay-demo-row")[
-            button(on_click=_set_tooltip_placement("top"))["Top"],
-            button(on_click=_set_tooltip_placement("bottom"))["Bottom"],
-            button(on_click=_set_tooltip_placement("left"))["Left"],
-            button(on_click=_set_tooltip_placement("right"))["Right"],
+            button(
+                type="button",
+                cls=use_computed(
+                    lambda value="top": "overlay-demo-switcher-active" if tooltip_placement.value == value else ""
+                ),
+                aria_pressed=use_computed(lambda value="top": "true" if tooltip_placement.value == value else "false"),
+                on_click=_set_tooltip_placement("top"),
+            )["Top"],
+            button(
+                type="button",
+                cls=use_computed(
+                    lambda value="bottom": "overlay-demo-switcher-active" if tooltip_placement.value == value else ""
+                ),
+                aria_pressed=use_computed(
+                    lambda value="bottom": "true" if tooltip_placement.value == value else "false"
+                ),
+                on_click=_set_tooltip_placement("bottom"),
+            )["Bottom"],
+            button(
+                type="button",
+                cls=use_computed(
+                    lambda value="left": "overlay-demo-switcher-active" if tooltip_placement.value == value else ""
+                ),
+                aria_pressed=use_computed(lambda value="left": "true" if tooltip_placement.value == value else "false"),
+                on_click=_set_tooltip_placement("left"),
+            )["Left"],
+            button(
+                type="button",
+                cls=use_computed(
+                    lambda value="right": "overlay-demo-switcher-active" if tooltip_placement.value == value else ""
+                ),
+                aria_pressed=use_computed(
+                    lambda value="right": "true" if tooltip_placement.value == value else "false"
+                ),
+                on_click=_set_tooltip_placement("right"),
+            )["Right"],
             span(cls="overlay-demo-readout")[use_computed(lambda: f"Tooltip placement: {tooltip_placement.value}")],
         ],
         div(cls="overlay-demo-row")[

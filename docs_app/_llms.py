@@ -223,7 +223,7 @@ def render_llms_small_txt() -> str:
         "",
         "## Additional documentation links",
         "",
-        "Guides, Advanced Usage, Examples, Migration, and full API Reference pages are omitted from this "
+        "Guides, UI Components, Advanced Usage, Examples, Migration, and full API Reference pages are omitted from this "
         "compact bundle to stay within smaller context limits. Fetch any page as raw Markdown below "
         f"or load the complete bundle at {SITE_BASE_URL}/llms-full.txt.",
     ]

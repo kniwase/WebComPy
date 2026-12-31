@@ -392,3 +392,19 @@ async def test_media_and_chat_stop_then_resubmit_keeps_new_reply_streaming() -> 
             html = result.to_html()
             assert "Echoing locally (no network call): Second prompt" in html
             assert "This demo ends cleanly when streaming finishes." in html
+
+
+@pytest.mark.asyncio
+async def test_streaming_chat_mid_stream_stop_does_not_deadlock_drain() -> None:
+    with mock_app_run():
+        component = _demo_component("static._demos.ui_streaming_chat.app", "StreamingChatDemo")
+        with TestRenderer.render(component) as result:
+            scheduler = result._scope.inject(ASYNC_SCHEDULER_PORT_KEY)
+            _click(_button_by_text(result, "Reactive state example"))
+            drain_task = asyncio.create_task(scheduler.drain())
+            await asyncio.sleep(0.05)
+            _click(_button_by_text(result, "Stop"))
+            await asyncio.wait_for(drain_task, timeout=2.5)
+            html = result.to_html()
+            assert "Streaming stopped." in html
+            assert "Stopped" in html
