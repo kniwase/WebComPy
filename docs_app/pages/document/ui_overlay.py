@@ -5,17 +5,37 @@ from typing import Any, ClassVar
 from webcompy.components import ComponentContext, define_component
 from webcompy.css import StyleSheet
 from webcompy.elements import button, div, h3, li, p, slot, span
+from webcompy.reactive_view import reactive_view
 from webcompy.router import RouterContext
-from webcompy.signal import use_state
+from webcompy.signal import use_computed, use_state
 from webcompy.template import load_markdown_document
-from webcompy.ui import Drawer, Dropdown, Modal, ToastHost
+from webcompy.ui import Drawer, Dropdown, Modal, Popover, ToastHost, Tooltip
 from webcompy.ui.composables import use_toast
 
 from ...components.docs_page import docs_page_template
 
 
 class OverlayDemoStyles(StyleSheet):
-    root: ClassVar[Any] = {".overlay-demo": {"display": "grid", "gap": "var(--space-3)", "margin": "var(--space-4) 0"}}
+    root: ClassVar[Any] = {
+        ".overlay-demo": {"display": "grid", "gap": "var(--space-3)", "margin": "var(--space-4) 0"},
+        ".overlay-demo-row": {
+            "display": "flex",
+            "flex-wrap": "wrap",
+            "gap": "var(--space-2)",
+            "align-items": "center",
+        },
+        ".overlay-demo-readout": {"font-size": "var(--font-size-sm)", "color": "var(--color-fg-muted)"},
+        ".overlay-demo-popover-panel": {
+            "display": "grid",
+            "gap": "var(--space-2)",
+            "min-width": "12rem",
+            "padding": "var(--space-3)",
+            "border": "1px solid var(--color-border)",
+            "border-radius": "var(--radius-md)",
+            "background-color": "var(--color-bg-elevated)",
+            "color": "var(--color-fg)",
+        },
+    }
 
 
 @define_component(cls=OverlayDemoStyles.root)
@@ -24,6 +44,8 @@ def OverlayDemo(context: ComponentContext[None]):
     drawer_open = use_state(lambda: False)
     dropdown_open = use_state(lambda: False)
     push, toast_state = use_toast()
+    tooltip_placement = use_state(lambda: "bottom")
+    popover_count = use_state(lambda: 0)
 
     def _open_modal(_e):
         modal_open.value = True
@@ -42,6 +64,41 @@ def OverlayDemo(context: ComponentContext[None]):
 
     def _push_toast(_e):
         push("Saved successfully!", "success", 3.0)
+
+    def _set_tooltip_placement(placement: str):
+        def _handler(_e):
+            tooltip_placement.value = placement
+
+        return _handler
+
+    def _increment_popover_counter(_e):
+        popover_count.value = popover_count.value + 1
+
+    with reactive_view() as tooltip_view:
+        if tooltip_placement.value == "top":
+            tooltip_view.set(
+                Tooltip(content="Tooltip text shown on hover or focus.", placement="top")[
+                    slot("trigger", lambda: button(type="button")["Hover or focus me"])
+                ]
+            )
+        elif tooltip_placement.value == "left":
+            tooltip_view.set(
+                Tooltip(content="Tooltip text shown on hover or focus.", placement="left")[
+                    slot("trigger", lambda: button(type="button")["Hover or focus me"])
+                ]
+            )
+        elif tooltip_placement.value == "right":
+            tooltip_view.set(
+                Tooltip(content="Tooltip text shown on hover or focus.", placement="right")[
+                    slot("trigger", lambda: button(type="button")["Hover or focus me"])
+                ]
+            )
+        else:
+            tooltip_view.set(
+                Tooltip(content="Tooltip text shown on hover or focus.", placement="bottom")[
+                    slot("trigger", lambda: button(type="button")["Hover or focus me"])
+                ]
+            )
 
     return div(cls="overlay-demo")[
         h3["Modal"],
@@ -72,6 +129,30 @@ def OverlayDemo(context: ComponentContext[None]):
         h3["Toast"],
         button(on_click=_push_toast)["Push Toast"],
         ToastHost(toasts=toast_state.toasts, on_dismiss=toast_state.dismiss, on_remove=toast_state._remove),
+        h3["Tooltip"],
+        div(cls="overlay-demo-row")[
+            button(on_click=_set_tooltip_placement("top"))["Top"],
+            button(on_click=_set_tooltip_placement("bottom"))["Bottom"],
+            button(on_click=_set_tooltip_placement("left"))["Left"],
+            button(on_click=_set_tooltip_placement("right"))["Right"],
+            span(cls="overlay-demo-readout")[use_computed(lambda: f"Tooltip placement: {tooltip_placement.value}")],
+        ],
+        div(cls="overlay-demo-row")[
+            tooltip_view,
+            Tooltip(content="This tooltip is disabled.", disabled=True)["Disabled tooltip trigger"],
+        ],
+        h3["Popover"],
+        Popover(aria_label="Demo popover")[
+            slot("trigger", lambda: span["Open Popover"]),
+            slot(
+                lambda: div(cls="overlay-demo-popover-panel")[
+                    p["Popover content"],
+                    button(on_click=_increment_popover_counter)["Increment counter"],
+                    span[use_computed(lambda: f"Popover counter: {popover_count.value}")],
+                ]
+            ),
+        ],
+        span(cls="overlay-demo-readout")[use_computed(lambda: f"Popover counter (page): {popover_count.value}")],
     ]
 
 
