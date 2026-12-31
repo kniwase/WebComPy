@@ -1155,6 +1155,188 @@ class TestDropdown:
             # No getBoundingClientRect available: no offsets are emitted
             assert menu.getAttribute("style") is None
 
+    def test_trigger_arrow_down_opens_and_focuses_first_item(self, overlay_env):
+        from webcompy.ports._keys import HOST_PORT_KEY
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(False)
+
+        @define_component(custom_element_name="test-dropdown-trigger-arrow-down")
+        def Page(ctx):
+            return Dropdown(
+                {"open": open_sig, "transition_name": "webcompy-dropdown"},
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+            assert open_sig.value is False
+            event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+            cast("Any", event).key = "ArrowDown"
+            trigger.dispatchEvent(event)
+            _overlay_flush(result)
+            assert open_sig.value is True
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+            assert items[0].getAttribute("tabindex") == "-1"
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            assert host_port is not None
+            getter = host_port.create_js_global_getter(
+                "document",
+                wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+            )
+            assert getter() is items[0]
+
+    def test_trigger_arrow_up_opens_and_focuses_last_enabled_item(self, overlay_env):
+        from webcompy.ports._keys import HOST_PORT_KEY
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(False)
+
+        @define_component(custom_element_name="test-dropdown-trigger-arrow-up")
+        def Page(ctx):
+            return Dropdown(
+                {"open": open_sig, "transition_name": "webcompy-dropdown"},
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem", "aria-disabled": "true"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            trigger = self._find_trigger(result._root_node)
+            assert trigger is not None
+            assert open_sig.value is False
+            event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+            cast("Any", event).key = "ArrowUp"
+            trigger.dispatchEvent(event)
+            _overlay_flush(result)
+            assert open_sig.value is True
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+            last_enabled = items[1]
+            assert last_enabled.getAttribute("tabindex") == "-1"
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            assert host_port is not None
+            getter = host_port.create_js_global_getter(
+                "document",
+                wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+            )
+            assert getter() is last_enabled
+
+    def test_menu_keydown_proxy_equal_active_element(self, overlay_env):
+        from webcompy.ports._keys import DOM_PORT_KEY, HOST_PORT_KEY
+        from webcompy.ui.headless import Dropdown
+        from webcompy_server.ports._virtual_dom import VirtualDOMEvent
+
+        open_sig = Signal(True)
+        closed: list[str] = []
+        activated: list[str] = []
+
+        class _ProxyElement:
+            def __init__(self, target):
+                self._target = target
+                self.click_calls = 0
+
+            def __eq__(self, other: object) -> bool:
+                return other is self._target
+
+            def __hash__(self) -> int:
+                return object.__hash__(self)
+
+            def click(self) -> None:
+                self.click_calls += 1
+                activated.append("clicked")
+
+        @define_component(custom_element_name="test-dropdown-proxy-active-element")
+        def Page(ctx):
+            return Dropdown(
+                {
+                    "open": open_sig,
+                    "on_close": lambda: closed.append("close"),
+                    "transition_name": "webcompy-dropdown",
+                },
+                slots=cast(
+                    "Any",
+                    {
+                        "trigger": lambda: "Trigger",
+                        "default": lambda: [
+                            html.LI({"role": "menuitem"}, "A"),
+                            html.LI({"role": "menuitem"}, "B"),
+                            html.LI({"role": "menuitem"}, "C"),
+                        ],
+                    },
+                ),
+            )
+
+        with TestRenderer.render(Page) as result:
+            dom_port = result._scope.inject(DOM_PORT_KEY, default=None)
+            host_port = result._scope.inject(HOST_PORT_KEY, default=None)
+            assert dom_port is not None
+            assert host_port is not None
+            menu = self._find_menu(result.body_node)
+            assert menu is not None
+            items = _find_all(menu, lambda n: n.getAttribute("role") == "menuitem")
+            assert len(items) == 3
+
+            def active():
+                getter = host_port.create_js_global_getter(
+                    "document",
+                    wrapper=lambda doc: getattr(doc, "activeElement", None) if doc is not None else None,
+                )
+                return getter()
+
+            def set_active(value):
+                doc_root = cast("Any", dom_port)._html
+                object.__setattr__(doc_root, "_fake_active_element", value)
+
+            wrapper_first = _ProxyElement(items[0])
+            assert wrapper_first is not items[0]
+            assert wrapper_first == items[0]
+            set_active(wrapper_first)
+            assert active() is wrapper_first
+
+            event_down = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+            cast("Any", event_down).key = "ArrowDown"
+            menu.dispatchEvent(event_down)
+            assert active() is items[1]
+
+            wrapper_second = _ProxyElement(items[1])
+            assert wrapper_second is not items[1]
+            assert wrapper_second == items[1]
+            set_active(wrapper_second)
+            for key in ("Enter", " "):
+                event = VirtualDOMEvent("keydown", bubbles=True, cancelable=True)
+                cast("Any", event).key = key
+                menu.dispatchEvent(event)
+            assert wrapper_second.click_calls == 2
+            assert activated == ["clicked", "clicked"]
+            assert closed == ["close", "close"]
+
 
 class TestToast:
     """Toast 6.4: push, variant, auto-dismiss, manual dismiss, destroy."""
