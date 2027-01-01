@@ -36,7 +36,8 @@ def Markdown(context: ComponentContext[ThemedMarkdownProps | str | SignalBase[st
     ``webcompy-markdown`` and ``prose`` classes placed before any
     user ``cls`` value. Content is accepted as a props mapping, a
     direct string, or a signal or computed following the headless
-    contract, with no prose stylesheet linked automatically. Legacy
+    contract. The prose stylesheet is linked automatically by default
+    via ``WebComPyAppConfig.use_prose_style``. Legacy
     ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:

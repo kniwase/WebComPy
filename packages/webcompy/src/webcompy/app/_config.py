@@ -93,6 +93,8 @@ class WebComPyAppConfig:
         compression_threshold: Minimum payload size in bytes before the
             hydration payload is gzip-compressed.
         on_error: Callback invoked when a render operation raises an exception.
+        use_prose_style: Whether to include the bundled ``prose.css``
+            typography stylesheet automatically (defaults to ``True``).
 
     Attributes:
         base_url: Base URL the application is served under (defaults to ``"/"``).
@@ -108,6 +110,8 @@ class WebComPyAppConfig:
         compression_threshold: Minimum payload size in bytes before the
             hydration payload is gzip-compressed.
         on_error: Callback invoked when a render operation raises an exception.
+        use_prose_style: Whether to include the bundled ``prose.css``
+            typography stylesheet automatically (defaults to ``True``).
 
     """
 
@@ -122,8 +126,13 @@ class WebComPyAppConfig:
     loading: dict | None = None
     compression_threshold: int | None = 1024
     on_error: Callable[[Exception], Any] | None = None
+    use_prose_style: bool = True
 
     def __post_init__(self):
+        if not isinstance(self.use_prose_style, bool):
+            raise TypeError(
+                f"WebComPyAppConfig.use_prose_style must be a bool, got {type(self.use_prose_style).__name__}"
+            )
         stripped = self.base_url.strip("/")
         self.base_url = f"/{stripped}/" if stripped else "/"
         if self.theme is not None:

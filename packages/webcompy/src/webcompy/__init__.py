@@ -56,7 +56,7 @@ if TYPE_CHECKING:
         use_event_source,
         use_websocket,
     )
-    from .resources import load_bytes, load_text
+    from .resources import load_bytes, load_text, resolve_static_asset_url
     from .rpc import RpcSubscription, RpcSubscriptionState, RpcWsClient
     from .signal import use_computed, use_reactive_dict, use_reactive_list, use_readonly_signal, use_state
     from .storage import (
@@ -145,6 +145,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "matches_accept": (".files", "matches_accept"),
     "provide": (".di", "provide"),
     "register_realtime_type_handler": (".realtime", "register_realtime_type_handler"),
+    "resolve_static_asset_url": (".resources", "resolve_static_asset_url"),
     "run_worker": (".worker", "run_worker"),
     "use_blob_url": (".files", "use_blob_url"),
     "use_computed": (".signal", "use_computed"),
@@ -232,6 +233,7 @@ __all__ = [
     "reactive_view",
     "realtime",
     "register_realtime_type_handler",
+    "resolve_static_asset_url",
     "resources",
     "router",
     "rpc",

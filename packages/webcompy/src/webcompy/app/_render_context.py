@@ -969,7 +969,37 @@ class BrowserRenderContext(RenderContext):
                 BrowserScrollManager(host_port, _raw_browser.window, router=self._router),
             )
 
+        self._load_static_asset_manifest()
         self._load_hydration_payload()
+
+    def _load_static_asset_manifest(self) -> None:
+        import json
+        from types import MappingProxyType
+
+        from webcompy.di._keys import STATIC_ASSET_MANIFEST_KEY
+        from webcompy.ports._keys import DOM_PORT_KEY
+
+        assert self._di_scope is not None
+        manifest_map: dict[str, str] = {}
+        dom_port = self._di_scope.inject(DOM_PORT_KEY, default=None)
+        if dom_port is not None:
+            try:
+                manifest_el = dom_port.query_selector("#wc-manifest")
+            except ValueError:
+                manifest_el = None
+            if manifest_el is not None:
+                raw_text = str(manifest_el.textContent or "")
+                if raw_text:
+                    try:
+                        parsed = json.loads(raw_text)
+                        static_assets = parsed.get("static_assets") if isinstance(parsed, dict) else None
+                        if isinstance(static_assets, dict):
+                            manifest_map = {
+                                k: v for k, v in static_assets.items() if isinstance(k, str) and isinstance(v, str)
+                            }
+                    except Exception:
+                        manifest_map = {}
+        self._di_scope.provide(STATIC_ASSET_MANIFEST_KEY, MappingProxyType(manifest_map))
 
     def _load_hydration_payload(self) -> None:
         from webcompy.di._keys import (
