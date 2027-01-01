@@ -87,11 +87,35 @@ def test_home_has_no_duplicated_installation_content(docs_app_page, assert_no_co
 
 @pytest.mark.e2e
 def test_home_code_block_vertical_margins_are_symmetric(docs_app_page, assert_no_console_errors):
-    block = docs_app_page.locator("pre.code-block").first
-    expect(block).to_be_visible()
-    margins = block.evaluate("el => [getComputedStyle(el).marginTop, getComputedStyle(el).marginBottom]")
-    assert margins[0] == margins[1], f"code block margins must be symmetric, got {margins}"
-    assert margins[0] != "0px", f"code block margins must be non-zero, got {margins}"
+    blocks = docs_app_page.locator("pre.code-block")
+    expect(blocks.first).to_be_visible()
+    count = blocks.count()
+    assert count >= 3, f"expected at least 3 code blocks on Home, got {count}"
+    for index in range(count):
+        margins = blocks.nth(index).evaluate(
+            "el => [getComputedStyle(el).marginTop, getComputedStyle(el).marginBottom]"
+        )
+        assert margins[0] == margins[1], f"code block margins must be symmetric, got {margins}"
+        assert margins[0] != "0px", f"code block margins must be non-zero, got {margins}"
+
+
+@pytest.mark.e2e
+def test_home_flow_ui_card_and_dual_snippets(docs_app_page, assert_no_console_errors):
+    cards = docs_app_page.locator(".feature-cards .ui-card")
+    expect(cards).to_have_count(6)
+    flow_card = cards.filter(has_text="Flow UI")
+    expect(flow_card).to_be_visible()
+    expect(flow_card).to_contain_text("Flow UI")
+
+    expect(docs_app_page.get_by_text("Try it in a minute")).to_be_visible()
+    expect(docs_app_page.locator("body")).to_contain_text("@define_component()")
+    expect(docs_app_page.locator("body")).to_contain_text("@define_flow_component()")
+
+    docs_app_page.evaluate("window.__home_spa_marker = 1")
+    docs_app_page.get_by_role("link", name="Explore Flow UI →").click()
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/basic/flow-ui/?$"))
+    expect(docs_app_page.get_by_role("heading", name="Flow UI", level=1)).to_be_visible()
+    assert docs_app_page.evaluate("window.__home_spa_marker") == 1
 
 
 @pytest.mark.e2e

@@ -77,7 +77,7 @@ def test_run_e2e_sharding_partitions_docs_documents_disjointly() -> None:
     assert full_proc.returncode == 0, full_proc.stderr
     full_task = _parse_task_line(full_proc.stdout.strip())
     full_files = full_task["files"].split()
-    assert len(full_files) == 43
+    assert len(full_files) == 44
 
     shard1_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=1/2")
     shard2_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=2/2")
@@ -87,7 +87,7 @@ def test_run_e2e_sharding_partitions_docs_documents_disjointly() -> None:
     shard1_files = _parse_task_line(shard1_proc.stdout.strip())["files"].split()
     shard2_files = _parse_task_line(shard2_proc.stdout.strip())["files"].split()
     assert len(shard1_files) == 22
-    assert len(shard2_files) == 21
+    assert len(shard2_files) == 22
     assert set(shard1_files).isdisjoint(set(shard2_files))
     assert set(shard1_files) | set(shard2_files) == set(full_files)
 
