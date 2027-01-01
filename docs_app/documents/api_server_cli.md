@@ -171,7 +171,8 @@ async def generate_html(
     extra_wheel_filenames: list[str] | None = None,
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
-    asset_hashes: dict[str, str] | None = None,
+    ui_css_manifest: Mapping[str, str] | None = None,
+    static_css_manifest: Mapping[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
@@ -204,7 +205,8 @@ Generate the full HTML document for the application.
 - `extra_wheel_filenames`: Additional archive filenames to preload.
 - `app_package_path`: Filesystem path of the app package for template resolution.
 - `pwa_enabled`: Whether to inject PWA manifest link and service worker registration config.
-- `asset_hashes`: Optional mapping of relative asset paths (without leading slash) to short content hashes appended as `?v=<hash>` to matching same-origin `<link href>` and `<script src>` URLs.
+- `ui_css_manifest`: Optional logical-to-hashed manifest mapping framework UI stylesheet names (`"index.css"`, `"prose.css"`) to hashed filenames served under `_webcompy-ui/`.
+- `static_css_manifest`: Optional mapping of `static/`-relative CSS paths to hashed `"_webcompy-static/<path>.<hash>.css"` serving paths, used to rewrite `<link href>` tags and populate `#wc-manifest.static_assets`.
 - `resource_version`: Optional aggregate digest for allow-listed package resources, included in `#wc-manifest` and emitted as `<meta name="webcompy-resource-version">` in non-dev builds.
 - `preloaded_loading_template`: Pre-resolved and pre-validated custom loading template markup used without disk reads when provided.
 - `runtime_asset_files`: Optional relative runtime asset filenames used to emit version-aware `<link rel="modulepreload">` and `<link rel="preload">` hints in `<head>`.
@@ -405,7 +407,7 @@ Filename of the serialized prebuild manifest in a prebuilt directory.
 ### PREBUILD_SCHEMA_VERSION
 
 ```python
-PREBUILD_SCHEMA_VERSION: Final[int] = 2
+PREBUILD_SCHEMA_VERSION: Final[int] = 3
 ```
 
 Key: `webcompy_server._prebuild:PREBUILD_SCHEMA_VERSION` · Exports: `from webcompy_server import PREBUILD_SCHEMA_VERSION`
@@ -436,7 +438,8 @@ class PrebuildManifest:
     resource_version: str | None
     static_files: tuple[str, ...]
     static_routes: tuple[PrebuildStaticRouteMeta, ...]
-    asset_hashes: Mapping[str, str]
+    ui_css_files: Mapping[str, str]
+    static_css_files: Mapping[str, str]
     pwa_enabled: bool
     loading_template_html: str | None
     prerender_mode: Literal['none', 'static', 'all']
@@ -478,9 +481,10 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `lockfile_url`: Explicit Pyodide lockfile URL when applicable, else `None`.
 - `resource_allow_list`: Allow-listed package-relative resource paths.
 - `resource_version`: Aggregate resource hash digest for `<meta>`, or `None`.
-- `static_files`: Relative paths copied from the static files directory.
+- `static_files`: Relative non-CSS paths copied from the static files directory.
 - `static_routes`: Materialized virtual static route descriptors.
-- `asset_hashes`: Content hashes for framework UI stylesheets and static files.
+- `ui_css_files`: Mapping from logical UI CSS bundle names to hashed filenames under `public/_webcompy-ui/`.
+- `static_css_files`: Mapping from `static/`-relative CSS paths to hashed serving paths under `public/_webcompy-static/`.
 - `pwa_enabled`: Whether PWA manifest and Service Worker outputs were enabled.
 - `loading_template_html`: Pre-resolved custom loading template markup, or `None`.
 - `prerender_mode`: Configured prerender depth (`"none"`, `"static"`, or `"all"`).
@@ -515,9 +519,10 @@ Produced by build-time prebuild tooling and consumed by the runtime ASGI loader 
 - `lockfile_url`: Lockfile URL override or `None`.
 - `resource_allow_list`: Tuple of allow-listed relative resource paths.
 - `resource_version`: Deterministic aggregate resource version digest or `None`.
-- `static_files`: Relative static file paths present in `public/`.
+- `static_files`: Relative non-CSS static file paths present in `public/`.
 - `static_routes`: Materialized virtual static route descriptors.
-- `asset_hashes`: Immutable mapping of asset paths to short SHA-256 hashes.
+- `ui_css_files`: Immutable mapping from logical UI CSS bundle names to hashed filenames under `public/_webcompy-ui/`.
+- `static_css_files`: Immutable mapping from `static/`-relative CSS paths to hashed serving paths under `public/_webcompy-static/`.
 - `pwa_enabled`: Whether PWA outputs were generated.
 - `loading_template_html`: Pre-resolved custom loading template HTML or `None`.
 - `prerender_mode`: Build-time prerender depth setting.
@@ -569,7 +574,7 @@ def to_dict(self) -> dict[str, Any]
 
 Serialize the manifest to a JSON-compatible dictionary.
 
-**Returns:** JSON-serializable representation conforming to `schema_version == 2`.
+**Returns:** JSON-serializable representation conforming to `schema_version == 3`.
 
 ### PrebuildStaticRouteMeta
 

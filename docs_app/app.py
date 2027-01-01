@@ -56,10 +56,6 @@ def create_docs_app(*, is_dev: bool | None = None) -> WebComPyApp:
                     "href": "/styles/components.css",
                 },
                 {
-                    "rel": "stylesheet",
-                    "href": "/_webcompy-ui/prose.css",
-                },
-                {
                     "rel": "alternate",
                     "type": "text/markdown",
                     "href": "/llms.txt",

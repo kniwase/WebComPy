@@ -39,10 +39,12 @@ Importing a name from `webcompy.ui` always yields the themed variant. Use `webco
 
 ## Stylesheet delivery and cascade
 
-WebComPy serves the framework UI stylesheets under `/_webcompy-ui/`:
+WebComPy serves the framework UI CSS as two bundled, content-hashed files (SHA-256[:8]) under `/_webcompy-ui/`:
 
-- `/_webcompy-ui/index.css` bundles the reset, design tokens (`tokens.css`), layout defaults, component styles (`components.css`, `primitives.css`, `code-block.css`, `syntax-theme.css`) inside the fixed six-layer order `@layer reset, tokens, layout, components, prose, app`.
-- Themed components assume `/_webcompy-ui/index.css` (included automatically when the framework CSS assets are loaded).
+- `/_webcompy-ui/index.<hash>.css` concatenates `tokens.css`, `reset.css`, `layout.css`, `components.css`, `primitives.css`, `code-block.css`, and `syntax-theme.css` in that order, with the fixed six-layer order `@layer reset, tokens, layout, components, prose, app;` at the top and zero `@import url()` directives.
+- `/_webcompy-ui/prose.<hash>.css` is a separate bundle, enabled by default via `WebComPyAppConfig(use_prose_style=True)` (set `use_prose_style=False` to opt out — no manual head link needed).
+- The unhashed logical bundle names and the individual source CSS files are no longer served or emitted and return 404. Hashed bundles emit `Cache-Control: public, max-age=31536000, immutable` in prod/prebuilt/SSG serving and `no-cache, must-revalidate` in dev mode; in `single_file=True` mode the index bundle (and the prose bundle, when enabled) is inlined instead of linked.
+- Themed components assume the bundled `/_webcompy-ui/index.<hash>.css` stylesheet (included automatically when the framework CSS assets are loaded).
 - Themed defaults live inside `@layer components`, so `webcompy.css` rules in `@layer app` (authored with `css()`, `css.raw()`, `StyleSheet`, `GlobalStyleSheet`, or `keyframes()`) and unlayered user CSS override them without specificity escalation. User CSS placed inside `@layer components` competes by source order — the framework stylesheets load first, so later rules win without `!important`.
 
 ## The headless contract
@@ -73,7 +75,7 @@ Spinner(label="Loading data", cls="my-spinner")
 
 ## The themed layer
 
-Themed components are thin compositions: they forward your `cls` (and every other prop) to the headless component and add default classes styled by rules inside the `@layer components` cascade of `/_webcompy-ui/index.css`. The rules consume design tokens (`--color-*`, `--space-*`, ...), so themed components follow the light/dark theme automatically.
+Themed components are thin compositions: they forward your `cls` (and every other prop) to the headless component and add default classes styled by rules inside the `@layer components` cascade of the bundled `/_webcompy-ui/index.<hash>.css`. The rules consume design tokens (`--color-*`, `--space-*`, ...), so themed components follow the light/dark theme automatically.
 
 ```python
 from webcompy.ui import Spinner

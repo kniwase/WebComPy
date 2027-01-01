@@ -70,13 +70,13 @@ When embedding under a prefix such as `/admin`, `WebComPyAppConfig.base_url` and
 
 | Concern | Effect of `base_url="/admin/"` + `mount("/admin", ...)` |
 |---|---|
-| `<base>` and asset links | Generated HTML emits `<base href="/admin/">` and prefixes wheels, UI CSS (`/_webcompy-ui/...`), runtime assets, and `/_webcompy-resource/...` under `/admin/` |
+| `<base>` and asset links | Generated HTML emits `<base href="/admin/">` and prefixes wheels, the hashed UI CSS bundles (`/_webcompy-ui/index.<hash>.css` and, when `use_prose_style=True`, `/_webcompy-ui/prose.<hash>.css`), hashed user CSS (`/_webcompy-static/...`), runtime assets, and `/_webcompy-resource/...` under `/admin/` |
 | Client router URLs | History-mode `RouterLink` navigation and guard redirects update `window.location` under `/admin/...` |
 | Host API fetches during SSR | Calling `HttpClient.get("/api/items")` inside a component runs in-process against `host` via `httpx.ASGITransport` and embeds the response into `#__webcompy_data__` |
 | Page recursion guard (`blocked_paths`) | Only WebComPy page routes prefixed with `/admin` (for example `/admin/users`) are blocked from self-site SSR fetches; host routes like `/api/items` remain reachable |
 | Standalone host routes | Requests directly to `/api/items` hit the FastAPI/Starlette host unaffected |
 
-If `base_url` and the host mount prefix disagree, emitted script URLs, resource endpoints, or client history updates resolve outside the mount prefix. Always update both together (and see [SSR & SSG](/documents/advanced/ssr-and-ssg#self-site-fetches-and-blocked-paths) for full `blocked_paths` matching details).
+If `base_url` and the host mount prefix disagree, emitted script URLs, resource endpoints, or client history updates resolve outside the mount prefix. Always update both together (and see [SSR & SSG](/documents/advanced/ssr-and-ssg#self-site-fetches-and-blocked-paths) for full `blocked_paths` matching details). The same prefix applies to CSS: user `static/**/*.css` files are normalized (relative `url()` rewritten to `{base_url}...`, relative `@import` edges between static CSS resolved to hashed URLs) and served from `/admin/_webcompy-static/...`, and `app.set_head()` natural paths are rewritten to those hashed URLs under the prefix.
 
 ## Mounting ASGI apps under WebComPy
 
@@ -169,7 +169,7 @@ asgi_app = create_prebuilt_asgi_app(
 
 In this configuration:
 
-- `PREBUILD` embeds the manifest metadata (including `PrebuildStaticRouteMeta` declarations for materialized static routes) and allow-listed text/binary resources (`InMemoryServerResourcePort`, controlled by `--embed-resources` / `--no-embed-resources`), avoiding all filesystem reads.
+- `PREBUILD` embeds the manifest metadata (including `PrebuildStaticRouteMeta` declarations for materialized static routes) and allow-listed text/binary resources (`InMemoryServerResourcePort`, controlled by `--embed-resources` / `--no-embed-resources`), avoiding all filesystem reads. The manifest is `schema_version=3`: its `ui_css_files` and `static_css_files` fields list exactly the hashed framework UI bundles and hashed user static CSS that prebuilt serving may return (unhashed CSS names return 404), emitted with `Cache-Control: public, max-age=31536000, immutable`.
 - `serve_assets=False` skips mounting Pyodide wheels, static files, materialized static route files, and pre-rendered HTML routes in Python so static/edge asset routing handles them before invoking the Worker.
 - Same-origin SSR requests targeting configured `mounts` (or a passed `root_app`) dispatch cleanly in-process via ASGI transport, while external URLs resolve through `httpx.AsyncClient` without touching POSIX threads or `nest_asyncio2` under `IS_EMSCRIPTEN`.
 

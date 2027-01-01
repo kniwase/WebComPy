@@ -967,7 +967,7 @@ Key: `webcompy.ui.components._markdown:Markdown` · Exports: `from webcompy.ui i
 
 Render themed pre-sanitized Markdown strings.
 
-Composes the headless `Markdown` component with the `webcompy-markdown` and `prose` classes placed before any user `cls` value. Content is accepted as a props mapping, a direct string, or a signal or computed following the headless contract, with no prose stylesheet linked automatically. Legacy `class_name`/`class_*` props raise `TypeError`.
+Composes the headless `Markdown` component with the `webcompy-markdown` and `prose` classes placed before any user `cls` value. Content is accepted as a props mapping, a direct string, or a signal or computed following the headless contract. The prose stylesheet is linked automatically by default via `WebComPyAppConfig.use_prose_style`. Legacy `class_name`/`class_*` props raise `TypeError`.
 
 **Args:**
 
@@ -4514,6 +4514,30 @@ Render a LaTeX expression to an element.
 
 ## Theme, Tokens, Composables & Styles
 
+### build_ui_style_bundles
+
+```python
+def build_ui_style_bundles(
+    styles_files: Mapping[str, bytes] | None = None,
+) -> Mapping[str, bytes]
+```
+
+Key: `webcompy.ui._styles:build_ui_style_bundles` · Exports: `from webcompy.ui._styles import build_ui_style_bundles`
+
+Build the bundled framework CSS assets from source stylesheet files.
+
+Expands local `@import url("./...")` directives inside `index.css` in order while preserving the six-layer `@layer` declaration at the top. `prose.css` is kept as an independent bundle so applications may opt out.
+
+**Args:**
+
+- `styles_files`: Optional mapping of source stylesheet filenames to raw bytes. When `None`, reads directly from the package data directory.
+
+**Returns:** Immutable mapping from logical bundle name (`"index.css"` and `"prose.css"`) to bundled UTF-8 CSS bytes.
+
+**Raises:**
+
+- `ValueError`: If `index.css` or `prose.css` is missing, an imported stylesheet is missing, or a circular import is detected.
+
 ### Density
 
 ```python
@@ -4523,6 +4547,30 @@ Density = Literal['comfortable', 'compact']
 Key: `webcompy.ui.theme._theme:Density` · Exports: `from webcompy.ui.theme import Density`
 
 Built-in density mode name.
+
+### get_bundled_index_css
+
+```python
+def get_bundled_index_css() -> bytes
+```
+
+Key: `webcompy.ui._styles:get_bundled_index_css` · Exports: `from webcompy.ui._styles import get_bundled_index_css`
+
+Return the bundled UTF-8 bytes of the default framework UI stylesheet.
+
+**Returns:** Concatenated `index.css` bundle bytes with all imports expanded.
+
+### get_bundled_prose_css
+
+```python
+def get_bundled_prose_css() -> bytes
+```
+
+Key: `webcompy.ui._styles:get_bundled_prose_css` · Exports: `from webcompy.ui._styles import get_bundled_prose_css`
+
+Return the bundled UTF-8 bytes of the framework prose typography stylesheet.
+
+**Returns:** UTF-8 bytes of the `prose.css` bundle.
 
 ### get_styles_dir
 
@@ -4562,6 +4610,18 @@ Return a mapping of relative filename to file content for the framework CSS.
 
 Works both for installed wheels and for source-tree development because `importlib.resources.files` resolves to the package data on disk in either case.
 
+### load_ui_styles_manifest
+
+```python
+def load_ui_styles_manifest() -> Mapping[str, str]
+```
+
+Key: `webcompy.ui._styles:load_ui_styles_manifest` · Exports: `from webcompy.ui._styles import load_ui_styles_manifest`
+
+Return the immutable logical-to-hashed manifest for framework UI CSS bundles.
+
+**Returns:** Immutable mapping from logical bundle filename (`"index.css"`, `"prose.css"`) to its content-hashed serving filename (for example `"index.a1b2c3d4.css"`).
+
 ### read_theme_from_cookie
 
 ```python
@@ -4581,6 +4641,26 @@ Searches the `Cookie` header for the `webcompy-theme` cookie and decodes its val
 - `headers`: Request headers as a mapping or a sequence of `(name, value)` pairs.
 
 **Returns:** The requested theme, or `Theme.SYSTEM` when the cookie is absent, empty, or contains an unrecognized value.
+
+### read_ui_style_file
+
+```python
+def read_ui_style_file(hashed_name: str) -> bytes
+```
+
+Key: `webcompy.ui._styles:read_ui_style_file` · Exports: `from webcompy.ui._styles import read_ui_style_file`
+
+Read bundled bytes of a framework UI CSS asset by its content-hashed name.
+
+**Args:**
+
+- `hashed_name`: Content-hashed serving filename from the UI CSS manifest.
+
+**Returns:** UTF-8 encoded CSS bundle bytes.
+
+**Raises:**
+
+- `KeyError`: If `hashed_name` is not listed in the UI CSS manifest.
 
 ### Theme
 
@@ -4818,6 +4898,45 @@ Container exposing typed CSS design token namespaces.
 - `control`: Control sizing token namespace.
 - `chart`: Chart palette token namespace.
 - `syntax`: Syntax highlighting token namespace.
+
+### ui_style_asset_url
+
+```python
+def ui_style_asset_url(
+    base_url: str,
+    logical_name: str,
+    *,
+    manifest: Mapping[str, str] | None = None,
+) -> str
+```
+
+Key: `webcompy.ui._styles:ui_style_asset_url` · Exports: `from webcompy.ui._styles import ui_style_asset_url`
+
+Build the serving URL for a logical framework UI CSS bundle.
+
+**Args:**
+
+- `base_url`: Application base URL prefix (for example `"/"` or `"/docs/"`).
+- `logical_name`: Logical bundle filename (`"index.css"` or `"prose.css"`).
+- `manifest`: Optional logical-to-hashed manifest override.
+
+**Returns:** URL path pointing to the content-hashed UI CSS bundle.
+
+**Raises:**
+
+- `KeyError`: If `logical_name` is not listed in the UI CSS manifest.
+
+### ui_style_file_names
+
+```python
+def ui_style_file_names() -> tuple[str, ...]
+```
+
+Key: `webcompy.ui._styles:ui_style_file_names` · Exports: `from webcompy.ui._styles import ui_style_file_names`
+
+Return all content-hashed framework UI CSS bundle serving filenames.
+
+**Returns:** Sorted tuple of hashed serving filenames declared in the UI CSS manifest.
 
 ### use_focus_trap
 

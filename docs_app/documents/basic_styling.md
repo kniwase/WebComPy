@@ -149,7 +149,7 @@ Changing the signal updates only the inline custom property. Setting it to `None
 
 ## How the CSS `@layer` cascade works
 
-WebComPy declares an explicit cascade layer order at the top of `/_webcompy-ui/index.css` (and `prose.css`):
+WebComPy declares an explicit cascade layer order at the top of the bundled, content-hashed `/_webcompy-ui/index.<hash>.css` (which concatenates `tokens.css`, `reset.css`, `layout.css`, `components.css`, `primitives.css`, `code-block.css`, and `syntax-theme.css`, with zero `@import url()` directives) and the separate prose bundle:
 
 ```text
 Lowest priority                                                           Highest priority
@@ -163,7 +163,7 @@ reset  -->  tokens  -->  layout  -->  components  -->  prose  -->  app  -->  unl
 | `tokens` | Semantic CSS variables (`--color-*`, `--space-*`, `--radius-*`, `--font-*`) |
 | `layout` | Layout primitives and page structure defaults |
 | `components` | First-party `webcompy.ui` themed component styles and `CodeBlock` styles |
-| `prose` | Opt-in `.prose` typography rules (`/_webcompy-ui/prose.css`) |
+| `prose` | `.prose` typography rules from the separate bundled `/_webcompy-ui/prose.<hash>.css` (enabled by default via `WebComPyAppConfig(use_prose_style=True)`; set `use_prose_style=False` to opt out — no manual head link needed) |
 | `app` | All `webcompy.css` rules (`css()`, `css.raw()`, `StyleSheet`, `GlobalStyleSheet`, `keyframes()`) |
 | Unlayered | Global stylesheets linked after framework styles and `app.append_style(str | Computed[str] | PrePaintStyle)` |
 
@@ -216,6 +216,8 @@ app.append_style(":root { --color-accent: #2563eb; }")
 ```
 
 `str`, `Computed[str]`, and `PrePaintStyle` values emit unlayered `<style data-webcompy-dynamic="{idx}">` elements, while `GlobalStyleSheet` subclasses/instances emit in `@layer app`. Passing any other type raises `TypeError`.
+
+Files under `static/**/*.css` are served under their content hash instead of their natural path. Keep writing natural paths such as `/styles/app.css` in `app.set_head()` — HTML generation normalizes the stylesheet (relative `url()` references rewritten to `{base_url}...` and relative `@import` edges between static CSS files resolved to hashed URLs) and rewrites the link to `{base_url}_webcompy-static/styles/app.<hash>.css` with no `?v=` query string. The unhashed static CSS files are excluded from generated output and return 404. From dynamic or component code, build the serving URL with `resolve_static_asset_url(path)` (backed by DI / `#wc-manifest.static_assets`) instead of hard-coding the natural path. Static HTML files under `static/` can reference the framework bundles with the `__WEBCOMPY_UI_INDEX_CSS__` and `__WEBCOMPY_UI_PROSE_CSS__` placeholders. Hashed `/_webcompy-static/*` CSS (like the hashed `/_webcompy-ui/*` bundles) emits `Cache-Control: public, max-age=31536000, immutable` in prod/prebuilt/SSG serving and `no-cache, must-revalidate` in dev mode.
 
 ## Notes & caveats
 
