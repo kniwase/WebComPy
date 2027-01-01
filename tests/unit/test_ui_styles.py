@@ -529,4 +529,25 @@ def test_primitives_css_qa_visual_rules() -> None:
         r"\.prose\s+\.prose-table-wrapper\s+:is\(th,\s*td\)\s*>\s*code\s*\{([^}]*)\}", prose, re.DOTALL
     )
     assert cell_code is not None
-    assert "overflow-wrap: anywhere" in cell_code.group(1)
+    assert "overflow-wrap: break-word" in cell_code.group(1)
+
+
+def test_layout_css_collapsed_sidebar_toggle_centering() -> None:
+    css = _css_text("layout.css")
+    desktop_blocks = re.findall(r"@media\s*\(min-width:\s*769px\)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", css, re.DOTALL)
+    assert desktop_blocks
+    matched_rules = [
+        match.group(1)
+        for block in desktop_blocks
+        if (
+            match := re.search(
+                r"\.webcompy-sidebar\[data-state='closed'\]:not\(\[data-drawer='true'\]\)\s+\.webcompy-sidebar-toggle\s*\{([^}]*)\}",
+                block,
+                re.DOTALL,
+            )
+        )
+        is not None
+    ]
+    assert len(matched_rules) == 1
+    assert "align-self: center" in matched_rules[0]
+    assert "margin-inline: auto" in matched_rules[0]

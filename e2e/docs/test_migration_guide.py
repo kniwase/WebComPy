@@ -84,6 +84,32 @@ def test_migration_from_streamlit_page_and_demo(page, docs_page_on, assert_no_co
 
     frame = _wait_for_demo_iframe(page, "migration_flow")
     expect(frame.get_by_role("heading", name="Flow UI Explorer", level=1)).to_be_visible()
+    demo_order = page.evaluate(
+        "() => {"
+        "  const liveHeading = document.getElementById('live-demo-imperative-dashboard');"
+        "  const iframe = document.querySelector('iframe.demo-iframe[src*=\"app=migration_flow\"]');"
+        "  const demoContainer = iframe ? iframe.closest('.demo-display-root') : null;"
+        "  const mappingHeading = document.getElementById('streamlit-to-webcompyflow-mapping');"
+        "  if (!liveHeading || !demoContainer || !mappingHeading) {"
+        "    return { ok: false, liveHeading: !!liveHeading, demoContainer: !!demoContainer, mappingHeading: !!mappingHeading };"
+        "  }"
+        "  const liveBeforeDemo = Boolean(liveHeading.compareDocumentPosition(demoContainer) & Node.DOCUMENT_POSITION_FOLLOWING);"
+        "  const demoBeforeMapping = Boolean(demoContainer.compareDocumentPosition(mappingHeading) & Node.DOCUMENT_POSITION_FOLLOWING);"
+        "  return {"
+        "    ok: true,"
+        "    liveBeforeDemo,"
+        "    demoBeforeMapping,"
+        "    liveTop: liveHeading.getBoundingClientRect().top,"
+        "    demoTop: demoContainer.getBoundingClientRect().top,"
+        "    mappingTop: mappingHeading.getBoundingClientRect().top,"
+        "  };"
+        "}"
+    )
+    assert demo_order["ok"], f"Missing expected DOM elements: {demo_order}"
+    assert demo_order["liveBeforeDemo"] and demo_order["demoBeforeMapping"], f"Unexpected DOM order: {demo_order}"
+    assert demo_order["liveTop"] < demo_order["demoTop"] < demo_order["mappingTop"], (
+        f"Unexpected vertical order: {demo_order}"
+    )
     expect(frame.locator("body")).to_contain_text("Hello, Ada! Budget: 50%")
     expect(frame.locator("body")).to_contain_text("Details are visible.")
     expect(frame.locator("body")).to_contain_text("Watchlist")

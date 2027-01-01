@@ -16,5 +16,5 @@ async def MigrationFromStreamlitPage(context: ComponentContext[RouterContext]):
         context.props.path,
         demo_app="migration_flow",
         demo_title="WebComPy Live Demo — Flow UI Explorer",
-        before_heading_id="live-demo-imperative-dashboard",
+        before_heading_id="streamlit-to-webcompyflow-mapping",
     )
