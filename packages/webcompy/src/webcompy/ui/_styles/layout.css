@@ -181,6 +181,13 @@
     outline-offset: 2px;
   }
 
+  @media (min-width: 769px) {
+    .webcompy-sidebar[data-state='closed']:not([data-drawer='true']) .webcompy-sidebar-toggle {
+      align-self: center;
+      margin-inline: auto;
+    }
+  }
+
   .webcompy-sidebar-region {
     flex: 1;
     min-height: 0;

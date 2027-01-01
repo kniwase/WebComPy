@@ -106,7 +106,7 @@
   }
 
   .prose .prose-table-wrapper :is(th, td) > code {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .prose table {
