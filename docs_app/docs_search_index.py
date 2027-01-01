@@ -52,10 +52,17 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": ("The app package", "Configuration: build vs server", "Static files and resources", "The lockfile"),
     },
     "/documents/guides/overview": {
-        "description": "Build a complete six-step ToDo application with WebComPy, covering "
-        "reactive state, components, routing, forms, remote data, and "
-        "static deployment.",
-        "headings": ("Prerequisites", "Tutorial roadmap", "How each step builds on the last"),
+        "description": "Two tutorial tracks in WebComPy — a six-step ToDo web app with "
+        "declarative components, or a four-step Experiment Metrics "
+        "Dashboard data app with Flow UI, covering reactive state, tables, "
+        "charts, forms, and deployment.",
+        "headings": (
+            "Prerequisites",
+            "Track 1 — Web App Tutorial (Declarative)",
+            "Tutorial roadmap",
+            "Track 2 — Data App Tutorial (Flow UI)",
+            "How each step builds on the last",
+        ),
     },
     "/documents/guides/todo-app-shell": {
         "description": "Model tasks in a ReactiveList, track a filter signal with "
@@ -110,6 +117,61 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Guarding runtime views with ErrorBoundary",
             "Building static output with webcompy generate",
             "What pre-rendering bakes vs what fetches at runtime",
+        ),
+    },
+    "/documents/guides/flow-layout-and-metrics": {
+        "description": "Define ExperimentStep1App with "
+        "@define_flow_component(), hoist family and "
+        "min_accuracy signals, derive filtered runs and KPIs "
+        "with use_computed, and lay out select/slider "
+        "filters and stat cards with columns.",
+        "headings": (
+            "Defining the Flow component and hoisting signals",
+            "Deriving filtered runs and KPIs with use_computed()",
+            "Laying out filters with columns and cards",
+        ),
+    },
+    "/documents/guides/flow-tables-and-charts": {
+        "description": "Add ui.tabs([...]) with top-level RunsTableTab and "
+        "ChartsTab flow components receiving hoisted signals "
+        "via ComponentContext props, a selectable DataTable, "
+        "and native SVG line_chart and bar_chart bound to "
+        "Signal data.",
+        "headings": (
+            "Defining top-level tab components",
+            "Switching tabs with ui.tabs([...])",
+            "Normalizing table selection",
+            "Charting Signal data with native SVG charts",
+        ),
+    },
+    "/documents/guides/flow-forms-and-editing": {
+        "description": "Wrap filters and a DataEditor in "
+        'ui.parameter_form(apply_label="Apply Parameters") so '
+        "edits stage until applied, coerce edited numbers "
+        "defensively, warn with ui.when(form.dirty, ...) "
+        "while dirty, and list passing runs with a keyed "
+        "ui.each(...).",
+        "headings": (
+            "Hoisting editable runs",
+            "Staging edits with ui.parameter_form(...)",
+            "Applying staged values defensively",
+            "Warning about unapplied edits with ui.when(...)",
+            "Listing passing runs with ui.each(...)",
+        ),
+    },
+    "/documents/guides/flow-custom-components-and-deploy": {
+        "description": "Mount a declarative @define_component() "
+        "RunHealthBadge with ui.mount() and "
+        "reactive theme-token styling, route the "
+        "Flow app with double-decorator "
+        "@router.page(...) outside "
+        '@define_flow_component(display="block"), '
+        "and build a static offline site with "
+        "webcompy generate.",
+        "headings": (
+            "Mounting a declarative component with ui.mount(...)",
+            "Routing with double decorators",
+            "Building and deploying the static site",
         ),
     },
     "/documents/basic/components": {
