@@ -924,6 +924,199 @@ def test_basic_flow_ui_demo_renders_and_interacts():
             assert chip.textContent == "Active"
 
 
+def test_flow_tutorial_step1_demo_renders_and_filters():
+    with mock_app_run():
+        from static._demos.flow_tutorial.step1.app import ExperimentStep1App as App
+
+        with TestRenderer.render(App) as result:
+
+            def _stats() -> list[str | None]:
+                return [
+                    n.textContent
+                    for n in result.query_selector_all("span")
+                    if "stat-value" in (n.getAttribute("class") or "")
+                ]
+
+            html = result.to_html()
+            assert "Experiment Metrics Dashboard" in html
+            assert "Minimum accuracy: 80%" in html
+            assert _stats() == ["4", "88.8%", "94%"]
+
+            select = result.query_selector_all("select")[0]
+            select.value = "Vision"
+            select.dispatchEvent(VirtualDOMEvent("change"))
+            assert _stats() == ["2", "86.5%", "91%"]
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Minimum accuracy")
+            slider.value = "90"
+            slider.dispatchEvent(VirtualDOMEvent("input"))
+            assert "Minimum accuracy: 90%" in result.to_html()
+            assert _stats() == ["1", "91.0%", "91%"]
+
+
+def test_flow_tutorial_step2_demo_renders_tabs_table_and_charts():
+    with mock_app_run():
+        from static._demos.flow_tutorial.step2.app import ExperimentStep2App as App
+
+        with TestRenderer.render(App) as result:
+            html = result.to_html()
+            assert "Experiment Metrics Dashboard" in html
+            assert "Runs Table" in html
+            assert "Charts" in html
+            assert "Selected run: none" in html
+            assert "Accuracy by run" in html
+            assert "Latency (ms) by run" in html
+            assert len(result.query_selector_all("svg")) >= 2
+
+            row_checkboxes = [
+                n for n in result.query_selector_all("input") if n.getAttribute("aria-label") == "Select row"
+            ]
+            assert len(row_checkboxes) == 4
+
+            charts_tab = next(
+                n
+                for n in result.query_selector_all("button")
+                if (n.textContent or "").strip() == "Charts" and n.getAttribute("role") == "tab"
+            )
+            charts_tab.dispatchEvent(VirtualDOMEvent("click"))
+            assert charts_tab.getAttribute("data-state") == "active"
+
+            row_checkboxes = [
+                n for n in result.query_selector_all("input") if n.getAttribute("aria-label") == "Select row"
+            ]
+            row_checkboxes[1].checked = True
+            row_checkboxes[1].dispatchEvent(VirtualDOMEvent("click"))
+            row_checkboxes[1].dispatchEvent(VirtualDOMEvent("change"))
+            assert "Selected run: run-02" in result.to_html()
+
+            select = result.query_selector_all("select")[0]
+            select.value = "Vision"
+            select.dispatchEvent(VirtualDOMEvent("change"))
+            html = result.to_html()
+            assert "86.5%" in html
+            assert "91%" in html
+            row_checkboxes = [
+                n for n in result.query_selector_all("input") if n.getAttribute("aria-label") == "Select row"
+            ]
+            assert len(row_checkboxes) == 2
+
+
+def test_flow_tutorial_step3_demo_stages_form_and_updates_passing_runs():
+    with mock_app_run():
+        from static._demos.flow_tutorial.step3.app import ExperimentStep3App as App
+
+        with TestRenderer.render(App) as result:
+
+            def _stats() -> list[str | None]:
+                return [
+                    n.textContent
+                    for n in result.query_selector_all("span")
+                    if "stat-value" in (n.getAttribute("class") or "")
+                ]
+
+            html = result.to_html()
+            assert "Experiment Metrics Dashboard" in html
+            assert "No edits applied yet" in html
+            assert "run-01 (Vision): 82%" in html
+            assert "run-03 (Vision): 96%" not in html
+            assert _stats() == ["4", "88.8%", "94%"]
+            assert result.find_by_text("Apply Parameters") is not None
+
+            number_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "number"]
+            assert len(number_inputs) == 12
+            accuracy_input = number_inputs[4]
+            accuracy_input.value = "96"
+            accuracy_input.dispatchEvent(VirtualDOMEvent("input"))
+            accuracy_input.dispatchEvent(VirtualDOMEvent("change"))
+            html = result.to_html()
+            assert "Unapplied parameter edits" in html
+            assert "run-03 (Vision): 96%" not in html
+            assert _stats() == ["4", "88.8%", "94%"]
+
+            apply_btn = result.find_by_text("Apply Parameters")
+            assert apply_btn is not None
+            apply_btn.dispatchEvent(VirtualDOMEvent("click"))
+            html = result.to_html()
+            assert "Unapplied parameter edits" not in html
+            assert "minimum accuracy 80%" in html
+            assert "run-03 (Vision): 96%" in html
+            assert _stats() == ["5", "90.2%", "96%"]
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Minimum accuracy")
+            slider.value = "90"
+            slider.dispatchEvent(VirtualDOMEvent("input"))
+            html = result.to_html()
+            assert "Unapplied parameter edits" in html
+            assert _stats() == ["5", "90.2%", "96%"]
+
+            apply_btn = result.find_by_text("Apply Parameters")
+            assert apply_btn is not None
+            apply_btn.dispatchEvent(VirtualDOMEvent("click"))
+            html = result.to_html()
+            assert "Unapplied parameter edits" not in html
+            assert "minimum accuracy 90%" in html
+            assert "run-01 (Vision): 82%" not in html
+            assert "run-03 (Vision): 96%" in html
+            assert _stats() == ["3", "93.7%", "96%"]
+
+
+def test_flow_tutorial_step4_demo_mounts_declarative_badge_and_interacts():
+    with mock_app_run():
+        from static._demos.flow_tutorial.step4.app import ExperimentStep4App as App
+
+        with TestRenderer.render(App) as result:
+
+            def _stats() -> list[str | None]:
+                return [
+                    n.textContent
+                    for n in result.query_selector_all("span")
+                    if "stat-value" in (n.getAttribute("class") or "")
+                ]
+
+            html = result.to_html()
+            assert "Experiment Metrics Dashboard" in html
+            assert "Runs Table" in html
+            assert "Accuracy by run" in html
+            assert _stats() == ["4", "88.8%", "94%"]
+
+            badge = result.query_selector("run-health-badge")
+            assert badge is not None
+            assert badge.textContent == "Target met"
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Minimum accuracy")
+            slider.value = "95"
+            slider.dispatchEvent(VirtualDOMEvent("input"))
+            assert "Unapplied parameter edits" in result.to_html()
+            badge = result.query_selector("run-health-badge")
+            assert badge is not None
+            assert badge.textContent == "Target met"
+
+            apply_btn = result.find_by_text("Apply Parameters")
+            assert apply_btn is not None
+            apply_btn.dispatchEvent(VirtualDOMEvent("click"))
+            badge = result.query_selector("run-health-badge")
+            assert badge is not None
+            assert badge.textContent == "Below target"
+            assert "--color-warning" in result.to_html()
+            assert _stats() == ["0", "—", "—"]
+            assert "run-01 (Vision): 82%" not in result.to_html()
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Minimum accuracy")
+            slider.value = "80"
+            slider.dispatchEvent(VirtualDOMEvent("input"))
+            apply_btn = result.find_by_text("Apply Parameters")
+            assert apply_btn is not None
+            apply_btn.dispatchEvent(VirtualDOMEvent("click"))
+            badge = result.query_selector("run-health-badge")
+            assert badge is not None
+            assert badge.textContent == "Target met"
+            assert _stats() == ["4", "88.8%", "94%"]
+
+
 @pytest.mark.parametrize("step_name", ["step3", "step4", "step5", "step6"])
 def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
     import importlib
