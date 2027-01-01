@@ -259,7 +259,7 @@ def test_guides_flow_step3_forms_and_editing(page, docs_page_on, docs_console_me
     expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("88.8%")
     expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("94%")
 
-    accuracy_input = frame.locator('input[type="number"]').nth(4)
+    accuracy_input = frame.locator("tr", has_text="run-03").locator('input[type="number"]').first
     accuracy_input.fill("96")
     accuracy_input.blur()
     expect(frame.get_by_role("alert").filter(has_text="Unapplied parameter edits")).to_be_visible()
@@ -324,6 +324,14 @@ def test_guides_flow_step4_custom_components_and_deploy(
     expect(frame.locator(".run-health-badge")).to_be_visible()
     expect(frame.locator(".run-health-badge")).to_have_text("Target met")
 
+    _set_slider(frame, "95")
+    frame.get_by_role("button", name="Apply Parameters").click()
+    expect(frame.locator(".run-health-badge")).to_have_text("Below target")
+
+    _set_slider(frame, "80")
+    frame.get_by_role("button", name="Apply Parameters").click()
+    expect(frame.locator(".run-health-badge")).to_have_text("Target met")
+
     source_block = page.locator(".demo-display-root pre.code-block").first
     expect(source_block).to_be_visible()
     expect(source_block).to_contain_text("ExperimentStep4App")
@@ -334,7 +342,7 @@ def test_guides_flow_step4_custom_components_and_deploy(
         frame,
         "#webcompy-app button, #webcompy-app h1, #webcompy-app h2, #webcompy-app p, #webcompy-app label, "
         "#webcompy-app .webcompy-stat-label, #webcompy-app .webcompy-stat-value, #webcompy-app .run-health-badge",
-        '#webcompy-app input[role="switch"], #webcompy-app input[type="range"], #webcompy-app input[type="checkbox"]',
+        '#webcompy-app input[type="range"], #webcompy-app input[type="checkbox"]',
         required_cls="run-health-badge",
     )
 
