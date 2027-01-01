@@ -7,6 +7,7 @@ imported inside function bodies (CPython-importability invariant).
 from __future__ import annotations
 
 import json
+from typing import Any, cast
 
 
 def test_resolve_static_asset_url_reads_wc_manifest_in_browser(app, dom_root) -> None:
@@ -35,7 +36,7 @@ def test_resolve_static_asset_url_reads_wc_manifest_in_browser(app, dom_root) ->
     )
 
     test_app = WebComPyApp(
-        root_component=lambda _: None,  # type: ignore[arg-type]
+        root_component=cast("Any", lambda _: None),
         config=WebComPyAppConfig(base_url="/app/"),
     )
     ctx = test_app.create_render_context()

@@ -204,9 +204,6 @@ def build_static_css_assets(
         original ``static/``-relative CSS paths to
         ``"_webcompy-static/<hashed_rel>"``.
 
-    Raises:
-        WebComPyCliException: If a circular relative ``@import`` is detected.
-
     """
     if static_files_dir is None or not static_files_dir.is_dir():
         return {}, {}
