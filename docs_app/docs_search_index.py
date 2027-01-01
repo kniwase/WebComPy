@@ -166,6 +166,19 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Decoration-time grammar and constraints",
         ),
     },
+    "/documents/basic/flow-ui": {
+        "description": "Build interactive apps top-to-bottom with webcompy.flow (FlowUI and "
+        "@define_flow_component()), reactive inputs, layouts, staged "
+        "parameter forms, control flow, and component interop.",
+        "headings": (
+            "Defining a Flow component",
+            "Reactive inputs and layout",
+            "Staged submissions with parameter_form",
+            "Explicit control flow",
+            "Mixing declarative and Flow components",
+            "Live demo",
+        ),
+    },
     "/documents/basic/markdown-documents": {
         "description": "Render Markdown strings with render_markdown(), load "
         "frontmatter-backed documents with "
