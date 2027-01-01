@@ -89,7 +89,7 @@ def test_guides_step6_deploy_page(docs_page_on, assert_no_console_errors):
     page = docs_page_on("/documents/guides/todo-deploy")
     _assert_doc_chrome(page, "Step 6 — Deploy")
     expect(page.locator(".docs-pager-prev a")).to_have_text("Step 5: Remote Data")
-    expect(page.locator(".docs-pager-next a")).to_have_text("Components")
+    expect(page.locator(".docs-pager-next a")).to_have_text("Flow Step 1: Layout & Metrics")
     frame = _wait_for_demo_iframe(page, "todo_tutorial/step6")
     expect(frame.locator("li").filter(has_text="Prepare for static deploy")).to_be_visible()
     assert frame.locator("ul.task-list").evaluate("el => getComputedStyle(el).listStyleType") == "none"

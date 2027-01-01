@@ -77,7 +77,7 @@ def test_run_e2e_sharding_partitions_docs_documents_disjointly() -> None:
     assert full_proc.returncode == 0, full_proc.stderr
     full_task = _parse_task_line(full_proc.stdout.strip())
     full_files = full_task["files"].split()
-    assert len(full_files) == 44
+    assert len(full_files) == 45
 
     shard1_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=1/2")
     shard2_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=2/2")
@@ -86,7 +86,7 @@ def test_run_e2e_sharding_partitions_docs_documents_disjointly() -> None:
 
     shard1_files = _parse_task_line(shard1_proc.stdout.strip())["files"].split()
     shard2_files = _parse_task_line(shard2_proc.stdout.strip())["files"].split()
-    assert len(shard1_files) == 22
+    assert len(shard1_files) == 23
     assert len(shard2_files) == 22
     assert set(shard1_files).isdisjoint(set(shard2_files))
     assert set(shard1_files) | set(shard2_files) == set(full_files)
@@ -131,7 +131,7 @@ def test_run_e2e_empty_shard_exits_nonzero_and_zero_padded_shard_works() -> None
     padded_proc = _run_dry_run("docs-documents", "--serving-mode=static", "--shard=01/02")
     assert padded_proc.returncode == 0, padded_proc.stderr
     task = _parse_task_line(padded_proc.stdout.strip())
-    assert len(task["files"].split()) == 22
+    assert len(task["files"].split()) == 23
 
 
 def test_run_e2e_print_failure_summary_includes_short_summary(tmp_path: pathlib.Path) -> None:

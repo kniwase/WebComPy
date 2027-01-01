@@ -369,6 +369,47 @@ class TestManifestContent:
             "/documents/advanced/local-sqlite-and-sync",
         ]
 
+    def test_guides_two_track_groups_and_prev_next_order(self) -> None:
+        guides = next(section for section in DOCS_SECTIONS if section["title"] == "Guides")
+        declarative_paths = [
+            page["path"] for page in guides["pages"] if page.get("group") == "Web App Tutorial (Declarative)"
+        ]
+        assert declarative_paths == [
+            "/documents/guides/todo-app-shell",
+            "/documents/guides/todo-components",
+            "/documents/guides/todo-navigation",
+            "/documents/guides/todo-forms",
+            "/documents/guides/todo-remote-data",
+            "/documents/guides/todo-deploy",
+        ]
+        flow_paths = [page["path"] for page in guides["pages"] if page.get("group") == "Data App Tutorial (Flow UI)"]
+        assert flow_paths == [
+            "/documents/guides/flow-layout-and-metrics",
+            "/documents/guides/flow-tables-and-charts",
+            "/documents/guides/flow-forms-and-editing",
+            "/documents/guides/flow-custom-components-and-deploy",
+        ]
+
+        prev_deploy, next_deploy = prev_next("/documents/guides/todo-deploy")
+        assert prev_deploy is not None and prev_deploy["path"] == "/documents/guides/todo-remote-data"
+        assert next_deploy is not None and next_deploy["path"] == "/documents/guides/flow-layout-and-metrics"
+
+        prev_flow1, next_flow1 = prev_next("/documents/guides/flow-layout-and-metrics")
+        assert prev_flow1 is not None and prev_flow1["path"] == "/documents/guides/todo-deploy"
+        assert next_flow1 is not None and next_flow1["path"] == "/documents/guides/flow-tables-and-charts"
+
+        prev_flow2, next_flow2 = prev_next("/documents/guides/flow-tables-and-charts")
+        assert prev_flow2 is not None and prev_flow2["path"] == "/documents/guides/flow-layout-and-metrics"
+        assert next_flow2 is not None and next_flow2["path"] == "/documents/guides/flow-forms-and-editing"
+
+        prev_flow3, next_flow3 = prev_next("/documents/guides/flow-forms-and-editing")
+        assert prev_flow3 is not None and prev_flow3["path"] == "/documents/guides/flow-tables-and-charts"
+        assert next_flow3 is not None and next_flow3["path"] == "/documents/guides/flow-custom-components-and-deploy"
+
+        prev_flow4, next_flow4 = prev_next("/documents/guides/flow-custom-components-and-deploy")
+        assert prev_flow4 is not None and prev_flow4["path"] == "/documents/guides/flow-forms-and-editing"
+        assert next_flow4 is not None and next_flow4["path"] == "/documents/basic/components"
+
     def test_routes_and_prev_next_ignore_groups(self) -> None:
         children = route_children()
         pages = route_pages()
@@ -403,6 +444,8 @@ class TestManifestContent:
         soup = BeautifulSoup(html_str, "html.parser")
         group_items = soup.select("li.docs-sidebar-group")
         assert [li.get_text(strip=True) for li in group_items] == [
+            "Web App Tutorial (Declarative)",
+            "Data App Tutorial (Flow UI)",
             "Realtime & RPC",
             "Rendering & Performance",
             "Architecture & Integration",
