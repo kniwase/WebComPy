@@ -98,6 +98,7 @@ class WebComPyApp:
         self._render_context_class = _render_context_class
         self._server_fetch_port: Any = None
         self._server_resource_port: Any = None
+        self._server_static_asset_manifest: Mapping[str, str] | None = None
         self._ssg_full_text_resources: dict[str, bytes] | None = None
         self._rpc_registry: ProcedureRegistry | None = None
         self._worker_registry: WorkerRegistry | None = None

@@ -88,14 +88,6 @@ async def generate_static_site(app: WebComPyApp | None = None):
         static_files_dir,
         allow_secret_like_files=static_allow,
     )
-    if not build_config.single_file:
-        copy_static_files(
-            static_files_dir,
-            dist_dir,
-            relative_paths=static_relative_paths,
-            verbose=True,
-            allow_secret_like_files=static_allow,
-        )
 
     serving = create_asgi_app(
         app,
@@ -105,6 +97,17 @@ async def generate_static_site(app: WebComPyApp | None = None):
     )
     artifacts = serving.artifacts
     assert artifacts is not None
+
+    if not build_config.single_file:
+        copy_static_files(
+            static_files_dir,
+            dist_dir,
+            relative_paths=static_relative_paths,
+            verbose=True,
+            allow_secret_like_files=static_allow,
+            base_url=app.config.base_url,
+            ui_css_manifest=artifacts.ui_css_manifest,
+        )
 
     if build_config.single_file:
         has_static_files = bool(static_relative_paths)

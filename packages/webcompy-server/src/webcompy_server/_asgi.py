@@ -24,6 +24,7 @@ from webcompy.di import inject
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.ports._resource import ResourcePort
+from webcompy.ui._styles import UI_STYLES_CACHE_CONTROL, UI_STYLES_MEDIA_TYPE, UI_STYLES_URL_PREFIX
 from webcompy.ui.theme._server import read_theme_from_cookie
 from webcompy_server._context import ServerRenderContext
 from webcompy_server._html import generate_html, get_runtime_asset_prefix
@@ -607,22 +608,48 @@ def _build_prebuilt_asset_routes(
         if base_url_stripped:
             asset_routes.append(Route(f"{base_url_stripped}/{runtime_prefix}/{{filename:path}}", send_runtime_asset))
 
+    allowed_ui_css = frozenset(manifest.ui_css_files.values())
+
     async def send_framework_ui_css(request: Request) -> Response:
         filename = str(request.path_params.get("filename", ""))
-        if not filename or "/" in filename or "\\" in filename or filename.startswith("."):
+        if (
+            not filename
+            or "/" in filename
+            or "\\" in filename
+            or filename.startswith(".")
+            or filename not in allowed_ui_css
+        ):
             raise HTTPException(404)
-        css_path = public_dir / "_webcompy-ui" / filename
-        if not css_path.is_file():
-            raise HTTPException(404)
+        css_path = public_dir / UI_STYLES_URL_PREFIX / filename
         return _file_response(
             css_path,
-            media_type="text/css",
-            headers={"Cache-Control": "public, max-age=0, must-revalidate"},
+            media_type=UI_STYLES_MEDIA_TYPE,
+            headers={"Cache-Control": UI_STYLES_CACHE_CONTROL},
         )
 
-    asset_routes.append(Route("/_webcompy-ui/{filename:path}", send_framework_ui_css))
+    asset_routes.append(Route(f"/{UI_STYLES_URL_PREFIX}/{{filename:path}}", send_framework_ui_css))
     if base_url_stripped:
-        asset_routes.append(Route(f"{base_url_stripped}/_webcompy-ui/{{filename:path}}", send_framework_ui_css))
+        asset_routes.append(
+            Route(f"{base_url_stripped}/{UI_STYLES_URL_PREFIX}/{{filename:path}}", send_framework_ui_css)
+        )
+
+    allowed_static_css = frozenset(manifest.static_css_files.values())
+
+    async def send_static_css(request: Request) -> Response:
+        rel = str(request.path_params.get("path", ""))
+        full_rel = f"_webcompy-static/{rel}"
+        if not rel or "\\" in rel or ".." in rel.split("/") or full_rel not in allowed_static_css:
+            raise HTTPException(404)
+        css_path = public_dir / full_rel
+        return _file_response(
+            css_path,
+            media_type=UI_STYLES_MEDIA_TYPE,
+            headers={"Cache-Control": UI_STYLES_CACHE_CONTROL},
+        )
+
+    asset_routes.append(Route("/_webcompy-static/{path:path}", send_static_css))
+    if base_url_stripped:
+        asset_routes.append(Route(f"{base_url_stripped}/_webcompy-static/{{path:path}}", send_static_css))
 
     if manifest.worker_scripts:
         allowed_workers = frozenset(manifest.worker_scripts.values())
@@ -789,6 +816,7 @@ def _build_prebuilt_serving_components(
 
     resolved_port = _resolve_runtime_resource_port(manifest, resource_port, resources_dir)
     configure_server_context(app, resource_port=resolved_port, root_app=root_app)
+    app._server_static_asset_manifest = dict(manifest.static_css_files)
 
     base_url = app.config.base_url
     base_url_prefix = "/" + base_url.strip("/") if base_url.strip("/") else ""
@@ -854,7 +882,8 @@ def _build_prebuilt_serving_components(
         extra_wheel_filenames=extra_wheel_filenames,
         app_package_path=None,
         pwa_enabled=manifest.pwa_enabled,
-        asset_hashes=dict(manifest.asset_hashes) if manifest.asset_hashes else None,
+        ui_css_manifest=dict(manifest.ui_css_files) if manifest.ui_css_files else None,
+        static_css_manifest=dict(manifest.static_css_files) if manifest.static_css_files else None,
         resource_version=manifest.resource_version,
         preloaded_loading_template=manifest.loading_template_html,
         runtime_asset_files=manifest.runtime_asset_files if manifest.runtime_serving == "local" else None,

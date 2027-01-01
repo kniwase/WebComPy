@@ -24,6 +24,12 @@ from webcompy.app._app import WebComPyApp
 from webcompy.exception import WebComPyException
 from webcompy_cli._argparser import get_params
 from webcompy_cli._build import BuildArtifacts, resolve_build_artifacts
+from webcompy_cli._css_assets import (
+    STATIC_CSS_CACHE_CONTROL,
+    STATIC_CSS_MEDIA_TYPE,
+    STATIC_CSS_URL_PREFIX,
+    substitute_static_html_placeholders,
+)
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._lockfile_sync import resolve_worker_package_layouts
 from webcompy_cli._pwa import (
@@ -267,14 +273,43 @@ def create_asgi_app(
         static_files_dir,
         allow_secret_like_files=static_allow,
     )
+    from webcompy.ui._styles import (
+        UI_STYLES_CACHE_CONTROL,
+        UI_STYLES_MEDIA_TYPE,
+        UI_STYLES_URL_PREFIX,
+        load_ui_styles_manifest,
+        read_ui_style_file,
+    )
+
+    ui_css_manifest = dict(getattr(artifacts, "ui_css_manifest", None) or load_ui_styles_manifest())
+    static_css_files = getattr(artifacts, "static_css_files", None) or {}
+    static_css_manifest = getattr(artifacts, "static_css_manifest", None) or {}
+    app._server_static_asset_manifest = dict(static_css_manifest)
+
     for relative_path in static_relative_paths:
+        if relative_path.lower().endswith(".css"):
+            continue
         static_file = static_files_dir / relative_path
         if (media_type := mimetypes.guess_type(str(static_file))[0]) is None:
             media_type = "application/octet-stream"
+        is_html = relative_path.lower().endswith(".html")
 
-        async def send_file(request: Request, _static_file=static_file, _media_type=media_type):
+        async def send_file(
+            request: Request,
+            _static_file=static_file,
+            _media_type=media_type,
+            _is_html=is_html,
+            _base_url=base_url,
+            _ui_css_manifest=ui_css_manifest,
+        ):
             async with aiofiles.open(_static_file, "rb") as f:
                 content = await f.read()
+            if _is_html:
+                content = substitute_static_html_placeholders(
+                    content,
+                    base_url=_base_url,
+                    ui_css_manifest=_ui_css_manifest,
+                )
             return Response(content, media_type=_media_type)
 
         static_file_routes.append(Route("/" + relative_path, send_file))
@@ -309,30 +344,45 @@ def create_asgi_app(
         if base_url_stripped:
             resource_routes.append(Route("/_webcompy-resource/{path:path}", send_resource))
 
-    from webcompy.ui._styles import get_styles_file
+    allowed_ui_css = frozenset(ui_css_manifest.values())
 
     async def send_framework_ui_css(request: Request):
         filename: str = request.path_params.get("filename", "")
-        if "/" in filename or "\\" in filename or filename.startswith("."):
+        if "/" in filename or "\\" in filename or filename.startswith(".") or filename not in allowed_ui_css:
             raise HTTPException(404)
-        if filename == "index.css" and not artifacts.dev_mode and artifacts.framework_ui_index_css is not None:
-            content: bytes | None = artifacts.framework_ui_index_css
-        else:
-            content = get_styles_file(filename)
-        if content is None:
-            raise HTTPException(404)
+        try:
+            content = read_ui_style_file(filename)
+        except KeyError:
+            raise HTTPException(404) from None
         headers = {
-            "Cache-Control": (
-                "no-cache, must-revalidate" if artifacts.dev_mode else "public, max-age=0, must-revalidate"
-            )
+            "Cache-Control": ("no-cache, must-revalidate" if artifacts.dev_mode else UI_STYLES_CACHE_CONTROL),
         }
-        return Response(content, media_type="text/css", headers=headers)
+        return Response(content, media_type=UI_STYLES_MEDIA_TYPE, headers=headers)
 
     framework_ui_routes: list[Route] = [
-        Route("/_webcompy-ui/{filename:path}", send_framework_ui_css),
+        Route(f"/{UI_STYLES_URL_PREFIX}/{{filename:path}}", send_framework_ui_css),
     ]
     if static_url_prefix:
-        framework_ui_routes.append(Route(f"{static_url_prefix}/_webcompy-ui/{{filename:path}}", send_framework_ui_css))
+        framework_ui_routes.append(
+            Route(f"{static_url_prefix}/{UI_STYLES_URL_PREFIX}/{{filename:path}}", send_framework_ui_css)
+        )
+
+    async def send_static_css(request: Request):
+        rel_path: str = request.path_params.get("path", "")
+        entry = static_css_files.get(rel_path)
+        if entry is None:
+            raise HTTPException(404)
+        content, media_type = entry
+        headers = {
+            "Cache-Control": ("no-cache, must-revalidate" if artifacts.dev_mode else STATIC_CSS_CACHE_CONTROL),
+        }
+        return Response(content, media_type=media_type or STATIC_CSS_MEDIA_TYPE, headers=headers)
+
+    static_css_routes: list[Route] = [
+        Route(f"/{STATIC_CSS_URL_PREFIX}/{{path:path}}", send_static_css),
+    ]
+    if static_url_prefix:
+        static_css_routes.append(Route(f"{static_url_prefix}/{STATIC_CSS_URL_PREFIX}/{{path:path}}", send_static_css))
 
     worker_script_routes: list[Route] = []
     worker_script_files = artifacts.worker_script_files
@@ -411,7 +461,8 @@ def create_asgi_app(
         extra_wheel_filenames=artifacts.extra_wheel_filenames,
         app_package_path=build_config.app_package_path,
         pwa_enabled=pwa_enabled,
-        asset_hashes=None if artifacts.dev_mode else artifacts.asset_hashes,
+        ui_css_manifest=ui_css_manifest,
+        static_css_manifest=static_css_manifest or None,
         resource_version=None if artifacts.dev_mode else artifacts.resource_version,
         runtime_asset_files=tuple(sorted(artifacts.runtime_asset_files)) if artifacts.runtime_asset_files else None,
         worker_scripts=artifacts.worker_script_map,
@@ -462,6 +513,7 @@ def create_asgi_app(
             *wasm_asset_routes,
             *runtime_asset_routes,
             *framework_ui_routes,
+            *static_css_routes,
             *js_runtime_routes,
             *worker_script_routes,
             *resource_routes,

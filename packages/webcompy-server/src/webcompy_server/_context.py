@@ -174,7 +174,11 @@ class ServerRenderContext(RenderContext):
         self._di_scope.provide(INDEXED_DB_PORT_KEY, _make_indexed_db_port)
         self._di_scope.provide(FETCH_MIDDLEWARE_KEY, _make_fetch_middleware)
         self._di_scope.provide(RPC_MIDDLEWARE_KEY, _make_rpc_middleware)
-        _provide_if_absent(self._di_scope, STATIC_ASSET_MANIFEST_KEY, lambda: MappingProxyType({}))
+        server_static_manifest = getattr(self._app, "_server_static_asset_manifest", None)
+        if server_static_manifest is not None:
+            self._di_scope.provide(STATIC_ASSET_MANIFEST_KEY, MappingProxyType(dict(server_static_manifest)))
+        else:
+            _provide_if_absent(self._di_scope, STATIC_ASSET_MANIFEST_KEY, lambda: MappingProxyType({}))
 
     async def render_html(self, **kwargs: Any) -> str:
         """Render the application to an HTML string.

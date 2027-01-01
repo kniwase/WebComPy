@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from webcompy.ui._styles import get_styles_files
+from webcompy.ui._styles import load_ui_styles_manifest, read_ui_style_file
+from webcompy_cli._css_assets import STATIC_CSS_URL_PREFIX, substitute_static_html_placeholders
 from webcompy_cli._pwa import (
     MANIFEST_FILENAME,
     SW_FILENAME,
@@ -34,8 +35,14 @@ def copy_static_files(
     relative_paths: tuple[str, ...] | None = None,
     verbose: bool = False,
     allow_secret_like_files: Sequence[str] = (),
+    base_url: str = "/",
+    ui_css_manifest: Mapping[str, str] | None = None,
 ) -> tuple[str, ...]:
-    """Copy static files from ``static_files_dir`` into ``out_dir``.
+    """Copy non-CSS static files from ``static_files_dir`` into ``out_dir``.
+
+    Excludes ``.css`` files (which are emitted content-hashed under
+    ``_webcompy-static/``) and replaces UI CSS placeholder tokens inside
+    copied ``.html`` files.
 
     Args:
         static_files_dir: Source static files root directory.
@@ -44,9 +51,11 @@ def copy_static_files(
         verbose: Whether to print written file paths to stdout.
         allow_secret_like_files: Optional pinpoint allow-list patterns for the
             CLI secret file guard.
+        base_url: Application base URL prefix used for placeholder resolution.
+        ui_css_manifest: Optional logical-to-hashed UI CSS manifest override.
 
     Returns:
-        Sorted tuple of copied POSIX-relative file paths.
+        Sorted tuple of copied POSIX-relative non-CSS file paths.
 
     """
     resolved_paths = tuple(
@@ -59,15 +68,28 @@ def copy_static_files(
     assert_no_forbidden_secrets(
         scan_paths_for_secrets(resolved_paths, label="static_files_dir", allow_patterns=allow_secret_like_files)
     )
+    copied: list[str] = []
     for relative_path in resolved_paths:
+        if relative_path.lower().endswith(".css"):
+            continue
         src = static_files_dir / relative_path
         dst = out_dir / relative_path
         if not (parent := dst.parent).exists():
             os.makedirs(parent, exist_ok=True)
-        shutil.copy(src, dst)
+        if relative_path.lower().endswith(".html"):
+            raw = src.read_bytes()
+            replaced = substitute_static_html_placeholders(
+                raw,
+                base_url=base_url,
+                ui_css_manifest=ui_css_manifest,
+            )
+            dst.write_bytes(replaced)
+        else:
+            shutil.copy(src, dst)
+        copied.append(relative_path)
         if verbose:
             print(dst)
-    return resolved_paths
+    return tuple(copied)
 
 
 def materialize_build_assets(
@@ -134,12 +156,20 @@ def materialize_build_assets(
 
     framework_ui_dir = out_dir / "_webcompy-ui"
     framework_ui_dir.mkdir(exist_ok=True)
-    for filename, content in sorted(get_styles_files().items()):
-        if filename == "index.css" and artifacts.framework_ui_index_css is not None:
-            content = artifacts.framework_ui_index_css
-        (framework_ui_dir / filename).write_bytes(content)
+    ui_manifest = load_ui_styles_manifest()
+    for _logical_name, hashed_name in sorted(ui_manifest.items()):
+        (framework_ui_dir / hashed_name).write_bytes(read_ui_style_file(hashed_name))
     if verbose:
         print(framework_ui_dir)
+
+    if artifacts.static_css_files:
+        static_css_dir = out_dir / STATIC_CSS_URL_PREFIX
+        for hashed_rel, (content, _media_type) in sorted(artifacts.static_css_files.items()):
+            dst = static_css_dir / hashed_rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(content)
+            if verbose:
+                print(dst)
 
     js_runtime_dir = out_dir / RUNTIME_URL_PREFIX
     js_runtime_dir.mkdir(exist_ok=True)
