@@ -26,6 +26,7 @@ from webcompy.exception import WebComPyException
 from webcompy.ports import COOKIE_PORT_KEY
 from webcompy.router import Router, RouterView
 from webcompy.rpc import Procedure
+from webcompy.ui._styles import load_ui_styles_manifest
 from webcompy_server import (
     PREBUILD_MANIFEST_FILENAME,
     PREBUILD_SCHEMA_VERSION,
@@ -64,7 +65,8 @@ def _make_manifest_dict(**overrides: Any) -> dict[str, Any]:
         "resource_version": None,
         "static_files": [],
         "static_routes": [],
-        "asset_hashes": {"_webcompy-ui/index.css": "a1b2c3d4"},
+        "ui_css_files": dict(load_ui_styles_manifest()),
+        "static_css_files": {"site.css": "_webcompy-static/site.1234abcd.css"},
         "pwa_enabled": False,
         "loading_template_html": None,
         "prerender_mode": "none",
@@ -95,7 +97,13 @@ def _write_prebuilt_tree(
 
     ui_dir = public_dir / "_webcompy-ui"
     ui_dir.mkdir(exist_ok=True)
-    (ui_dir / "index.css").write_bytes(b"body{color:black;}")
+    for hashed_name in data["ui_css_files"].values():
+        (ui_dir / hashed_name).write_bytes(b"body{color:black;}")
+
+    for hashed_rel in data["static_css_files"].values():
+        static_target = public_dir / hashed_rel
+        static_target.parent.mkdir(parents=True, exist_ok=True)
+        static_target.write_bytes(b"body{margin:0;}")
 
     for rel, content in (files or {}).items():
         target = public_dir / rel
@@ -208,8 +216,13 @@ class TestPrebuiltAssetAndStaticRoutes:
             r_missing_whl = await client.get("/_webcompy-app-package/evil.whl")
             r_wasm = await client.get("/sub/_webcompy-assets/packages/numpy-2.0.0-wasm.whl")
             r_runtime = await client.get(f"/sub/{runtime_prefix}/core.js")
-            r_ui = await client.get("/sub/_webcompy-ui/index.css")
+            hashed_index_css = load_ui_styles_manifest()["index.css"]
+            r_ui = await client.get(f"/sub/_webcompy-ui/{hashed_index_css}")
+            r_ui_unhashed = await client.get("/sub/_webcompy-ui/index.css")
+            r_ui_unhashed_root = await client.get("/_webcompy-ui/index.css")
             r_ui_traversal = await client.get("/_webcompy-ui/.hidden.css")
+            r_static_css = await client.get("/sub/_webcompy-static/site.1234abcd.css")
+            r_static_css_unhashed = await client.get("/_webcompy-static/site.css")
             r_res_versioned = await client.get("/sub/_webcompy-resource/data/info.txt?v=abc123")
             r_res_unversioned = await client.get("/_webcompy-resource/data/info.txt")
             r_res_blocked = await client.get("/_webcompy-resource/secret.txt")
@@ -232,8 +245,13 @@ class TestPrebuiltAssetAndStaticRoutes:
 
         assert r_ui.status_code == 200
         assert "text/css" in r_ui.headers["content-type"]
-        assert r_ui.headers["cache-control"] == "public, max-age=0, must-revalidate"
+        assert r_ui.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert r_ui_unhashed.status_code == 404
+        assert r_ui_unhashed_root.status_code == 404
         assert r_ui_traversal.status_code == 404
+        assert r_static_css.status_code == 200
+        assert r_static_css.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert r_static_css_unhashed.status_code == 404
 
         assert r_res_versioned.status_code == 200
         assert r_res_versioned.headers["cache-control"] == "public, max-age=31536000, immutable"

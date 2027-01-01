@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from webcompy.components._generator import define_component
+from webcompy.ui._styles import ui_style_asset_url
 from webcompy_testing import create_test_app, render_app_html
 
 
@@ -29,7 +30,8 @@ def test_framework_ui_css_link_present_default_base_url() -> None:
         wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
         runtime_serving="cdn",
     )
-    assert 'href="/_webcompy-ui/index.css"' in html_str
+    assert f'href="{ui_style_asset_url("/", "index.css")}"' in html_str
+    assert f'href="{ui_style_asset_url("/", "prose.css")}"' in html_str
 
 
 def test_framework_ui_css_link_uses_base_url() -> None:
@@ -42,7 +44,36 @@ def test_framework_ui_css_link_uses_base_url() -> None:
         wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
         runtime_serving="cdn",
     )
-    assert 'href="/myapp/_webcompy-ui/index.css"' in html_str
+    assert f'href="{ui_style_asset_url("/myapp/", "index.css")}"' in html_str
+    assert f'href="{ui_style_asset_url("/myapp/", "prose.css")}"' in html_str
+
+
+def test_framework_ui_prose_css_link_present_by_default() -> None:
+    app = _make_app(base_url="/")
+    html_str = _generate_html(
+        app,
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+        runtime_serving="cdn",
+    )
+    assert f'href="{ui_style_asset_url("/", "index.css")}"' in html_str
+    assert f'href="{ui_style_asset_url("/", "prose.css")}"' in html_str
+
+
+def test_framework_ui_prose_css_link_omitted_when_use_prose_style_false() -> None:
+    app = _make_app(base_url="/", use_prose_style=False)
+    html_str = _generate_html(
+        app,
+        app_package_name="test_pkg",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
+        runtime_serving="cdn",
+    )
+    assert f'href="{ui_style_asset_url("/", "index.css")}"' in html_str
+    assert ui_style_asset_url("/", "prose.css") not in html_str
 
 
 def test_framework_ui_css_link_is_loaded_before_runtime_main() -> None:
@@ -57,7 +88,7 @@ def test_framework_ui_css_link_is_loaded_before_runtime_main() -> None:
         wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
         runtime_serving="cdn",
     )
-    framework_idx = html_str.find("/_webcompy-ui/index.css")
+    framework_idx = html_str.find(ui_style_asset_url("/", "index.css"))
     main_idx = html_str.find(runtime_asset_url("/", "main.js"))
     assert framework_idx != -1
     assert main_idx != -1
@@ -76,7 +107,7 @@ def test_framework_ui_link_is_in_head() -> None:
         runtime_serving="cdn",
     )
     head_end = html_str.find("</head>")
-    link_pos = html_str.find("/_webcompy-ui/index.css")
+    link_pos = html_str.find(ui_style_asset_url("/", "index.css"))
     assert link_pos < head_end, "Framework UI CSS link must be inside <head>"
 
 
@@ -120,7 +151,7 @@ def test_scoped_styles_appear_after_index_css_link() -> None:
         wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
         runtime_serving="cdn",
     )
-    link_pos = html_str.find("/_webcompy-ui/index.css")
+    link_pos = html_str.find(ui_style_asset_url("/", "index.css"))
     critical_pos = html_str.find("<style data-webcompy-css")
     assert link_pos != -1, "Framework UI CSS link must be present"
     assert critical_pos != -1, "Critical CSS style must be present"
@@ -158,7 +189,8 @@ def test_scoped_styles_follow_index_css_link_with_escapable_base_url() -> None:
         wheel_filename="test_pkg-0.0.0-py3-none-any.whl",
         runtime_serving="cdn",
     )
-    link_pos = html_str.find('href="/a&amp;b/_webcompy-ui/index.css"')
+    escaped_index_url = ui_style_asset_url("/a&b/", "index.css").replace("&", "&amp;")
+    link_pos = html_str.find(f'href="{escaped_index_url}"')
     critical_pos = html_str.find("<style data-webcompy-css")
     assert link_pos != -1, "Framework UI CSS link must be present"
     assert critical_pos != -1, "Critical CSS style must be present"

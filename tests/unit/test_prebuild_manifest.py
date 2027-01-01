@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import MappingProxyType
@@ -13,6 +14,7 @@ from webcompy.app import WebComPyApp, WebComPyAppConfig
 from webcompy.components import define_component
 from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
+from webcompy.ui._styles import load_ui_styles_manifest
 from webcompy_server import (
     PREBUILD_MANIFEST_FILENAME,
     PREBUILD_SCHEMA_VERSION,
@@ -27,6 +29,27 @@ from webcompy_server._prebuild import validate_prebuild_manifest
 @define_component()
 def SampleApp(_ctx):
     return html.DIV({}, "sample")
+
+
+_SAMPLE_UI_CSS_FILES: dict[str, str] = dict(load_ui_styles_manifest())
+_SAMPLE_STATIC_CSS_FILES: dict[str, str] = {"site.css": "_webcompy-static/site.1234abcd.css"}
+
+
+def _write_hashed_css_files(
+    public_dir: Path,
+    ui_css_files: Mapping[str, str] | None = None,
+    static_css_files: Mapping[str, str] | None = None,
+) -> None:
+    ui_files = _SAMPLE_UI_CSS_FILES if ui_css_files is None else ui_css_files
+    for hashed_name in ui_files.values():
+        target = public_dir / "_webcompy-ui" / hashed_name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"body{color:black;}")
+    static_files = _SAMPLE_STATIC_CSS_FILES if static_css_files is None else static_css_files
+    for hashed_rel in static_files.values():
+        target = public_dir / hashed_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"body{margin:0;}")
 
 
 def _sample_manifest_dict(**overrides: object) -> dict[str, object]:
@@ -57,7 +80,8 @@ def _sample_manifest_dict(**overrides: object) -> dict[str, object]:
                 "cache_control": "public, max-age=0, must-revalidate",
             }
         ],
-        "asset_hashes": {"_webcompy-ui/index.css": "a1b2c3d4"},
+        "ui_css_files": dict(_SAMPLE_UI_CSS_FILES),
+        "static_css_files": dict(_SAMPLE_STATIC_CSS_FILES),
         "pwa_enabled": False,
         "loading_template_html": None,
         "prerender_mode": "static",
@@ -73,7 +97,9 @@ def test_prebuild_manifest_roundtrip_and_immutability(tmp_path: Path):
     data = _sample_manifest_dict()
     manifest = PrebuildManifest.from_dict(data, prebuilt_dir=tmp_path, embedded_resources={"a.txt": b"hi"})
 
-    assert manifest.schema_version == 2
+    assert manifest.schema_version == 3
+    assert dict(manifest.ui_css_files) == _SAMPLE_UI_CSS_FILES
+    assert dict(manifest.static_css_files) == _SAMPLE_STATIC_CSS_FILES
     assert manifest.static_routes == (
         PrebuildStaticRouteMeta(
             path="llms.txt",
@@ -125,6 +151,14 @@ def test_validate_prebuild_manifest_o1_checks(tmp_path: Path, caplog: pytest.Log
         validate_prebuild_manifest(manifest, app, serve_assets=True)
 
     (pkg_dir / manifest.wheel_filename).write_bytes(b"wheel")
+    with pytest.raises(WebComPyException, match="Prebuilt UI CSS bundle not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    _write_hashed_css_files(tmp_path / "public", ui_css_files=manifest.ui_css_files, static_css_files={})
+    with pytest.raises(WebComPyException, match="Prebuilt static CSS file not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
     bad_pyodide = PrebuildManifest.from_dict(_sample_manifest_dict(pyodide_version="999.0.0"), prebuilt_dir=tmp_path)
@@ -180,6 +214,7 @@ def test_validate_prebuild_manifest_accepts_zip_archives(tmp_path: Path):
         validate_prebuild_manifest(manifest, app, serve_assets=True)
 
     (pkg_dir / fw_zip).write_bytes(b"fw")
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
 
@@ -209,6 +244,7 @@ def test_prebuild_manifest_worker_scripts_roundtrip_and_backward_compat(tmp_path
     worker_file = tmp_path / "public" / "_webcompy-worker" / "math-1234abcd.py"
     worker_file.parent.mkdir(parents=True)
     worker_file.write_text("run_worker(worker)\n", encoding="utf-8")
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(worker_manifest, app, serve_assets=True)
 
 
@@ -260,6 +296,7 @@ def test_prebuild_manifest_worker_packages_and_archives_roundtrip(tmp_path: Path
         validate_prebuild_manifest(manifest, app, serve_assets=True)
 
     (pkg_dir / "worker_chart_deps-0+sha.1234abcd.zip").write_bytes(b"zip")
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
 
@@ -306,6 +343,7 @@ def test_prebuild_manifest_worker_fw_archives_roundtrip_and_missing_check(tmp_pa
         validate_prebuild_manifest(manifest, app, serve_assets=True)
 
     (pkg_dir / "webcompy_worker-0+sha.1234abcd.zip").write_bytes(b"zip")
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
 
@@ -377,12 +415,14 @@ def test_prebuild_manifest_rejects_non_empty_retired_hybrid_fields(field_name: s
 )
 def test_prebuild_manifest_accepts_pyodide_and_omitted_runtime_mode(legacy_fields: dict[str, object]) -> None:
     manifest = PrebuildManifest.from_dict(_sample_manifest_dict(**legacy_fields))
-    assert manifest.schema_version == 2
+    assert manifest.schema_version == 3
+    assert dict(manifest.ui_css_files) == _SAMPLE_UI_CSS_FILES
+    assert dict(manifest.static_css_files) == _SAMPLE_STATIC_CSS_FILES
 
 
 def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp_path: Path) -> None:
     base = PrebuildManifest.from_dict(_sample_manifest_dict())
-    assert base.schema_version == 2
+    assert base.schema_version == 3
     assert isinstance(base.js_runtime_files, MappingProxyType)
     assert dict(base.js_runtime_files) == {}
     assert "js_runtime_files" not in base.to_dict()
@@ -413,6 +453,7 @@ def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp
     rt_dir.mkdir(parents=True)
     for hashed in mapping.values():
         (rt_dir / hashed).write_bytes(b"console.log(1);")
+    _write_hashed_css_files(tmp_path / "public")
     validate_prebuild_manifest(manifest, app, serve_assets=True)
 
 
@@ -430,3 +471,68 @@ def test_prebuild_manifest_js_runtime_files_default_roundtrip_and_validation(tmp
 def test_prebuild_manifest_rejects_invalid_js_runtime_files(bad_js_runtime: object) -> None:
     with pytest.raises(WebComPyException, match=r"JS runtime|js_runtime_files"):
         PrebuildManifest.from_dict(_sample_manifest_dict(js_runtime_files=bad_js_runtime))
+
+
+def test_prebuild_manifest_rejects_schema_v2_with_migration_hint(tmp_path: Path) -> None:
+    legacy_data = _sample_manifest_dict(schema_version=2)
+    expected = r"Unsupported prebuild manifest schema_version=2; expected 3\. Rebuild prebuild artifacts\."
+    with pytest.raises(WebComPyException, match=expected):
+        PrebuildManifest.from_dict(legacy_data)
+
+    manifest_file = tmp_path / PREBUILD_MANIFEST_FILENAME
+    manifest_file.write_text(json.dumps(legacy_data), encoding="utf-8")
+    with pytest.raises(WebComPyException, match=expected):
+        load_prebuild_manifest(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "bad_ui_css_files",
+    [
+        "not-a-dict",
+        {"index.css": "_webcompy-ui/index.css"},
+        {"index.css": "ui/index.1234abcd.css"},
+        {"_webcompy-ui/index.css": "index.1234abcd.css"},
+        {"index.css": "../index.1234abcd.css"},
+        {"index.css": "index.txt"},
+        {"": "index.1234abcd.css"},
+    ],
+)
+def test_prebuild_manifest_rejects_unhashed_ui_css_files(bad_ui_css_files: object) -> None:
+    with pytest.raises(WebComPyException, match=r"UI CSS|ui_css_files"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(ui_css_files=bad_ui_css_files))
+
+
+@pytest.mark.parametrize(
+    "bad_static_css_files",
+    [
+        "not-a-dict",
+        {"site.css": "site.css"},
+        {"site.css": "site.1234abcd.css"},
+        {"site.css": "_webcompy-static/../site.css"},
+        {"site.css": "/_webcompy-static/site.1234abcd.css"},
+        {"/site.css": "_webcompy-static/site.1234abcd.css"},
+        {"../site.css": "_webcompy-static/site.1234abcd.css"},
+        {"": "_webcompy-static/site.1234abcd.css"},
+    ],
+)
+def test_prebuild_manifest_rejects_unhashed_static_css_files(bad_static_css_files: object) -> None:
+    with pytest.raises(WebComPyException, match=r"static CSS|static_css_files"):
+        PrebuildManifest.from_dict(_sample_manifest_dict(static_css_files=bad_static_css_files))
+
+
+def test_validate_prebuild_manifest_missing_hashed_css_files_fail_o1(tmp_path: Path) -> None:
+    manifest = PrebuildManifest.from_dict(_sample_manifest_dict(), prebuilt_dir=tmp_path)
+    pkg_dir = tmp_path / "public" / "_webcompy-app-package"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / manifest.wheel_filename).write_bytes(b"whl")
+    app = WebComPyApp(root_component=SampleApp, config=WebComPyAppConfig())
+
+    with pytest.raises(WebComPyException, match="Prebuilt UI CSS bundle not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    _write_hashed_css_files(tmp_path / "public", ui_css_files=manifest.ui_css_files, static_css_files={})
+    with pytest.raises(WebComPyException, match="Prebuilt static CSS file not found"):
+        validate_prebuild_manifest(manifest, app, serve_assets=True)
+
+    _write_hashed_css_files(tmp_path / "public")
+    validate_prebuild_manifest(manifest, app, serve_assets=True)

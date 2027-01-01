@@ -10,13 +10,13 @@ Verification specification for `ui-design-system-layout`: maps `REQ-UILAYOUT-001
 
 - **Traces**: `REQ-UILAYOUT-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; plain `@import`, internal `@layer layout`, in-process serving/SSG/single-file inlining, `prose.css` opt-in
-- **Pass-Criteria**: SHALL declare six layers with plain `@import url("./layout.css");`, wrap rules in `@layer layout`, serve/copy/inline `/_webcompy-ui/layout.css`, and keep `prose.css` opt-in.
+- **Boundary-Classes**: `contract`; bundled `@layer layout` order, no standalone `layout.css`, single-file inlining, `prose.<hash>.css` default-on/opt-out
+- **Pass-Criteria**: SHALL hold: `index.<hash>.css` places `@layer layout` between `@layer tokens` and `@layer components`; no `/_webcompy-ui/layout.css` emitted; `prose.<hash>.css` toggles via `use_prose_style`.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** the bundled stylesheet, in-process dev/SSG asset outputs, and single-file HTML output are inspected
-- **THEN** `@import` syntax, `@layer layout` placement, `/_webcompy-ui/layout.css` delivery, single-file inlining, and `prose.css` opt-in exclusion SHALL hold
+- **WHEN** bundled CSS, SSG output, and single-file HTML are inspected under `use_prose_style=True` and `False`
+- **THEN** `@layer layout` placement, absence of standalone `/_webcompy-ui/layout.css`, single-file inlining, and separate `prose.<hash>.css` behavior SHALL hold
 
 ### Requirement: AppShell and Sidebar collapsible navigation verification [TEST-UILAYOUT-002]
 

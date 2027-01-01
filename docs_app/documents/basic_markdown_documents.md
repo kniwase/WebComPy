@@ -1,11 +1,11 @@
 ---
 title: Markdown Documents
-description: Render Markdown strings with render_markdown(), load frontmatter-backed documents with load_markdown_document(), extract TOC headings, and apply prose.css.
+description: Render Markdown strings with render_markdown(), load frontmatter-backed documents with load_markdown_document(), extract TOC headings, and apply the bundled prose stylesheet.
 ---
 
 # Markdown Documents
 
-WebComPy includes built-in CommonMark-compatible Markdown rendering and document loading under `webcompy.template`. You can turn inline Markdown strings into reactive `Element` trees or build full multi-page documentation sites with frontmatter metadata, table-of-contents extraction, syntax-highlighted code blocks, and the opt-in `.prose` typography stylesheet.
+WebComPy includes built-in CommonMark-compatible Markdown rendering and document loading under `webcompy.template`. You can turn inline Markdown strings into reactive `Element` trees or build full multi-page documentation sites with frontmatter metadata, table-of-contents extraction, syntax-highlighted code blocks, and the bundled `.prose` typography stylesheet (enabled by default; set `WebComPyAppConfig(use_prose_style=False)` to opt out).
 
 ## At a glance
 
@@ -103,29 +103,27 @@ ul(cls="toc")[
 ]
 ```
 
-## Opt-in typography with `prose.css`
+## Prose typography (enabled by default)
 
-WebComPy ships a typography stylesheet at `/_webcompy-ui/prose.css` (not loaded by default in `index.css`). Register it in your app's head links and wrap rendered Markdown in `class="prose"`:
+WebComPy ships its typography stylesheet as a separate bundled, content-hashed file, `/_webcompy-ui/prose.<hash>.css` (SHA-256[:8]), instead of a manual head link. It is enabled by default via `WebComPyAppConfig(use_prose_style=True)`, so no `app.set_head(...)` entry is needed — wrap rendered Markdown in `class="prose"` and the framework includes the bundle automatically. To opt out, pass `use_prose_style=False` in your app config:
 
 ```python
-app.set_head(
-    {
-        "title": "My Docs",
-        "link": [
-            {"rel": "stylesheet", "href": "/_webcompy-ui/prose.css"},
-        ],
-    }
+app = WebComPyApp(
+    root_component=AppRoot,
+    config=WebComPyAppConfig(use_prose_style=False),
 )
 ```
 
-`prose.css` lives in `@layer prose` and consumes theme tokens (`--color-*`, `--space-*`, `--font-*`), so headings, lists, blockquotes, tables, and `CodeBlock` spacing follow light and dark modes automatically while leaving non-`.prose` elements untouched.
+The unhashed logical bundle name is not served (it returns 404); only the hashed filename resolves.
+
+The bundled prose stylesheet lives in `@layer prose` and consumes theme tokens (`--color-*`, `--space-*`, `--font-*`), so headings, lists, blockquotes, tables, and `CodeBlock` spacing follow light and dark modes automatically while leaving non-`.prose` elements untouched.
 
 ## Authoring docs pages for your own app
 
 Putting these pieces together is how WebComPy's own documentation site works:
 
 1. Place `.md` files under a resource directory (such as `app/documents/`) and include it in your package resources or `static` assets.
-2. Add `<link rel="stylesheet" href="/_webcompy-ui/prose.css">` via `app.set_head(...)`.
+2. Leave the prose bundle at its default (`WebComPyAppConfig(use_prose_style=True)`) so the hashed `/_webcompy-ui/prose.<hash>.css` bundle is included automatically — no manual head link needed (set `use_prose_style=False` only to opt out).
 3. Create thin `async def` page components calling `await load_markdown_document(...)`, calling `context.set_title(doc.metadata["title"])`, and rendering `<article class="prose">` plus `doc.toc`.
 4. Wire those page components into your `Router` (and read [Routing](/documents/basic/routing) to connect links and URL paths).
 

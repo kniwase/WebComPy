@@ -19,6 +19,7 @@ from webcompy.components import define_component
 from webcompy.elements import raw as html
 from webcompy.exception import WebComPyException
 from webcompy.router import Router, RouterView
+from webcompy.ui._styles import load_ui_styles_manifest
 from webcompy_cli._build import _build_output_exclude_prefixes, _detect_resources, get_webcompy_packge_dir
 from webcompy_cli._server import create_asgi_app
 from webcompy_cli._wheel_builder import make_webcompy_app_package
@@ -27,6 +28,20 @@ from webcompy_cli.config import WebComPyBuildConfig
 from webcompy_server import PREBUILD_MANIFEST_FILENAME, PREBUILD_SCHEMA_VERSION
 from webcompy_server import StaticRoute as ServerStaticRoute
 from webcompy_server._html import PYODIDE_VERSION
+
+_UI_CSS_FILES: dict[str, str] = dict(load_ui_styles_manifest())
+_STATIC_CSS_FILES: dict[str, str] = {"site.css": "_webcompy-static/site.1234abcd.css"}
+
+
+def _write_hashed_css_files(public_dir: Path) -> None:
+    for hashed_name in _UI_CSS_FILES.values():
+        target = public_dir / "_webcompy-ui" / hashed_name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"body{}")
+    for hashed_rel in _STATIC_CSS_FILES.values():
+        target = public_dir / hashed_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"body{margin:0;}")
 
 
 def _make_package_module(root: Path, pkg_name: str = "demo_pkg") -> tuple[Path, Any, WebComPyApp]:
@@ -132,7 +147,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         (public_dir / "_webcompy-app-package").mkdir(parents=True)
         (public_dir / "_webcompy-ui").mkdir(parents=True)
         (public_dir / "_webcompy-app-package" / f"{pkg_name}-0.1.0-py3-none-any.whl").write_bytes(b"whl")
-        (public_dir / "_webcompy-ui" / "index.css").write_bytes(b"body{}")
+        _write_hashed_css_files(public_dir)
         (public_dir / "robots.txt").write_text("User-agent: *\n", encoding="utf-8")
         if not ssr_enabled:
             (public_dir / "index.html").write_text("<html><body>STATIC</body></html>", encoding="utf-8")
@@ -157,7 +172,8 @@ class TestCreateAsgiAppPrebuiltDelegation:
             "resource_version": None,
             "static_files": ["robots.txt"],
             "static_routes": [],
-            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "ui_css_files": dict(_UI_CSS_FILES),
+            "static_css_files": dict(_STATIC_CSS_FILES),
             "pwa_enabled": False,
             "loading_template_html": None,
             "prerender_mode": "all" if not ssr_enabled else "none",
@@ -244,7 +260,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         (public_dir / "_webcompy-ui").mkdir(parents=True)
         (public_dir / "_webcompy-worker").mkdir(parents=True)
         (public_dir / "_webcompy-app-package" / "demo_pkg-0.1.0-py3-none-any.whl").write_bytes(b"whl")
-        (public_dir / "_webcompy-ui" / "index.css").write_bytes(b"body{}")
+        _write_hashed_css_files(public_dir)
         (public_dir / "_webcompy-worker" / "math-1234abcd.py").write_bytes(b"run_worker(worker)\n")
         manifest = {
             "schema_version": PREBUILD_SCHEMA_VERSION,
@@ -267,7 +283,8 @@ class TestCreateAsgiAppPrebuiltDelegation:
             "resource_version": None,
             "static_files": [],
             "static_routes": [],
-            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "ui_css_files": dict(_UI_CSS_FILES),
+            "static_css_files": dict(_STATIC_CSS_FILES),
             "pwa_enabled": False,
             "loading_template_html": None,
             "prerender_mode": "none",
@@ -350,7 +367,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         worker_dir.mkdir(parents=True)
         wasm_dir.mkdir(parents=True)
         (public_dir / "_webcompy-ui").mkdir(parents=True)
-        (public_dir / "_webcompy-ui" / "index.css").write_text("", encoding="utf-8")
+        _write_hashed_css_files(public_dir)
 
         app_zip = "sub_app-0+sha.12345678.zip"
         worker_zip = "worker_math_deps-0+sha.deadbeef.zip"
@@ -381,7 +398,8 @@ class TestCreateAsgiAppPrebuiltDelegation:
             "resource_version": None,
             "static_files": [],
             "static_routes": [],
-            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "ui_css_files": dict(_UI_CSS_FILES),
+            "static_css_files": dict(_STATIC_CSS_FILES),
             "pwa_enabled": False,
             "loading_template_html": None,
             "prerender_mode": "none",
@@ -474,7 +492,7 @@ class TestCreateAsgiAppPrebuiltDelegation:
         worker_dir.mkdir(parents=True)
         wasm_dir.mkdir(parents=True)
         (public_dir / "_webcompy-ui").mkdir(parents=True)
-        (public_dir / "_webcompy-ui" / "index.css").write_text("", encoding="utf-8")
+        _write_hashed_css_files(public_dir)
 
         app_whl = "parity_app-0.0.1-py3-none-any.whl"
         numpy_whl = "numpy-2.0.0.whl"
@@ -504,7 +522,8 @@ class TestCreateAsgiAppPrebuiltDelegation:
             "resource_version": None,
             "static_files": [],
             "static_routes": [],
-            "asset_hashes": {"_webcompy-ui/index.css": "12345678"},
+            "ui_css_files": dict(_UI_CSS_FILES),
+            "static_css_files": dict(_STATIC_CSS_FILES),
             "pwa_enabled": False,
             "loading_template_html": None,
             "prerender_mode": "none",

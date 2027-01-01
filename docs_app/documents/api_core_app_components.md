@@ -906,6 +906,7 @@ class WebComPyAppConfig:
     loading: dict | None = None
     compression_threshold: int | None = 1024
     on_error: Callable[[Exception], Any] | None = None
+    use_prose_style: bool = True
 ```
 
 Key: `webcompy.app._config:WebComPyAppConfig` · Exports: `from webcompy import WebComPyAppConfig`, `from webcompy.app import WebComPyAppConfig`
@@ -925,6 +926,7 @@ Configuration of a `WebComPyApp`.
 - `loading`: Boot-time loading screen configuration.
 - `compression_threshold`: Minimum payload size in bytes before the hydration payload is gzip-compressed.
 - `on_error`: Callback invoked when a render operation raises an exception.
+- `use_prose_style`: Whether to include the bundled `prose.css` typography stylesheet automatically (defaults to `True`).
 
 **Attributes:**
 
@@ -939,6 +941,7 @@ Configuration of a `WebComPyApp`.
 - `loading`: Boot-time loading screen configuration.
 - `compression_threshold`: Minimum payload size in bytes before the hydration payload is gzip-compressed.
 - `on_error`: Callback invoked when a render operation raises an exception.
+- `use_prose_style`: Whether to include the bundled `prose.css` typography stylesheet automatically (defaults to `True`).
 
 ## Components & Lifecycle
 

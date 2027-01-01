@@ -214,7 +214,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy_cli/_wheel_builder.py` | `wheel-builder/spec.md` |
 | `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `app-config/spec.md`, `cli/spec.md`, `ts-runtime/spec.md` |
 | `webcompy_cli/_workers.py` | `cli/spec.md`, `web-workers/spec.md`, `ssg-via-ssr/spec.md`, `app-config/spec.md` |
-| `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `app-config/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
+| `webcompy_cli/_prebuild.py`, `webcompy_cli/_output.py`, `webcompy_cli/_css_assets.py` | `prebuild/spec.md`, `cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `app-config/spec.md`, `project-config/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `ts-runtime/spec.md` |
 | `webcompy_testing/`, `webcompy_testing/_worker.py`, `webcompy_testing/_rpc.py` | `testing-module/spec.md`, `testing-module-testing/spec.md`, `web-workers/spec.md`, `async-scheduler/spec.md`, `custom-element-components/spec.md`, `json-rpc/spec.md` |
 | `webcompy/data/` | `webcompy-data-core/spec.md`, `webcompy-data-local-sync/spec.md`, `web-workers/spec.md`, `indexed-db-storage/spec.md`, `package-topology-invariants/spec.md` |
 | `webcompy_server/data/` | `webcompy-data-server-core/spec.md`, `webcompy-data-connectors/spec.md`, `package-topology-invariants/spec.md`, `release-process-invariants/spec.md`, `plugin-system/spec.md`, `json-rpc/spec.md` |

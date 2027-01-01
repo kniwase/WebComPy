@@ -66,12 +66,12 @@ Headless components SHALL be importable from `webcompy.ui.headless`, themed comp
 
 - **Boundary**: `end-user`
 
-Themed primitive styles SHALL ship in a dedicated primitives stylesheet imported by the framework UI stylesheet (`/_webcompy-ui/index.css`) within the existing `@layer` ordering. Unlayered user CSS SHALL override themed defaults without specificity escalation. The stylesheet SHALL be served wherever the framework injects its UI stylesheet.
+Themed primitive styles SHALL be bundled into the hashed framework UI stylesheet (`/_webcompy-ui/index.<hash>.css`) within the existing `@layer` ordering. Unlayered user CSS SHALL override themed defaults without specificity escalation. The hashed stylesheet SHALL be linked wherever the framework injects its UI stylesheet.
 
 #### Scenario: [EndUser] Primitive styles are present in served pages
 
 - **WHEN** an application using themed primitives is served or generated
-- **THEN** the document head SHALL include the framework UI stylesheet containing the primitive rules inside the components layer
+- **THEN** the document head SHALL include the hashed framework UI stylesheet (`/_webcompy-ui/index.<hash>.css`) containing the primitive rules inside the components layer
 
 ### Requirement: Spinner shall be the first headless/themed component pair [REQ-UIPRIM-006]
 

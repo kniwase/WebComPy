@@ -10,6 +10,7 @@ from webcompy.app._config import PluginScript, WebComPyAppConfig
 from webcompy.plugin._manager import PluginManager
 from webcompy.plugin._plugin import WebComPyPlugin, WebComPyPluginException
 from webcompy.router._router import Router
+from webcompy.ui._styles import ui_style_asset_url
 from webcompy_server import configure_server_context
 from webcompy_server._html import generate_html
 
@@ -264,7 +265,7 @@ class TestGenerateHtmlWithPluginScripts:
             pre_pos = head_section.find("window.__pluginPrePaint = true;")
             dyn_pos = head_section.find('data-webcompy-dynamic="0"')
             app_css_pos = head_section.find('href="/styles/app.css"')
-            index_css_pos = head_section.find("_webcompy-ui/index.css")
+            index_css_pos = head_section.find(ui_style_asset_url("/", "index.css").lstrip("/"))
             assert -1 not in (pre_pos, dyn_pos, app_css_pos, index_css_pos)
             assert dyn_pos < pre_pos < app_css_pos < index_css_pos
         finally:

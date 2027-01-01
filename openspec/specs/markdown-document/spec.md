@@ -137,16 +137,17 @@ TOC extraction SHALL traverse the rendered element tree in document order, inclu
 
 - **Boundary**: `end-user`
 
-The framework SHALL provide an opt-in `prose.css` typography preset served at `/_webcompy-ui/prose.css` and copied during SSG, and SHALL NOT import it into the default stylesheet, so it is not linked automatically. Its rules SHALL be scoped under `.prose` in `@layer prose` and SHALL reference theme token variables for colors, spacing, and fonts.
+The framework SHALL ship a separate, content-hashed `prose.<hash>.css` typography preset under `/_webcompy-ui/`, NOT imported inside `index.<hash>.css`. It SHALL be linked automatically when `WebComPyAppConfig.use_prose_style` is `True` (default) and omitted when `False`. All rules SHALL be scoped under `.prose` in `@layer prose` referencing theme token variables.
 
 #### Scenario: [EndUser] Stylesheet served and copied
 
-- **WHEN** the dev server or SSG output is inspected
-- **THEN** `prose.css` SHALL be available at `/_webcompy-ui/prose.css` without being linked automatically
+- **WHEN** the dev server, prod server, or SSG output is inspected with default configuration
+- **THEN** `prose.<hash>.css` SHALL be served/emitted under `/_webcompy-ui/` without being merged into `index.<hash>.css`, and `<head>` SHALL link `{base_url}_webcompy-ui/prose.<hash>.css`
+- **AND** setting `use_prose_style=False` SHALL omit the link from `<head>`
 
 #### Scenario: [EndUser] Scoped and themed rules
 
-- **WHEN** `prose.css` content is inspected
+- **WHEN** `prose.<hash>.css` content is inspected
 - **THEN** every rule selector SHALL be scoped under `.prose`, the rules SHALL live in `@layer prose`, and color and font values SHALL reference theme token variables
 
 #### Scenario: [EndUser] Wide tables and long inline code stay within container
@@ -156,12 +157,12 @@ The framework SHALL provide an opt-in `prose.css` typography preset served at `/
 
 #### Scenario: [EndUser] Code blocks have symmetric vertical spacing
 
-- **WHEN** `prose.css` content is inspected
+- **WHEN** `prose.<hash>.css` content is inspected
 - **THEN** it SHALL contain a `.prose pre` rule setting `margin: var(--space-4) 0`
 
 #### Scenario: [EndUser] Prose layer declared after components
 
-- **WHEN** `prose.css` content is inspected
+- **WHEN** `prose.<hash>.css` content is inspected
 - **THEN** it SHALL declare `@layer reset, tokens, layout, components, prose, app;` before its `@layer prose` rules
 
 #### Scenario: [EndUser] Code block stylesheet participates in the layer system

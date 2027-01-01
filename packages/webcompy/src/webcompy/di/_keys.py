@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from webcompy.di._key import InjectKey
@@ -22,6 +23,8 @@ HYDRATION_SIGNAL_DATA_KEY = InjectKey[dict[str, dict[str, Any]]]("webcompy-hydra
 """Key for the signal value payload transferred from SSR to the hydrated client."""
 RESOURCE_DATA_KEY = InjectKey[dict[str, str]]("webcompy-resource-data")
 """Key for the cached app-package resource payload transferred from SSR to the hydrated client."""
+STATIC_ASSET_MANIFEST_KEY = InjectKey[Mapping[str, str]]("webcompy-static-asset-manifest")
+"""Key for the logical-to-hashed static CSS asset manifest exposed in SSR and browser contexts."""
 _STORAGE_SYNC_REGISTRY_KEY = InjectKey[object]("webcompy-internal-storage-sync-registry")
 _STORAGE_UNAVAILABLE_WARNED_KEY = InjectKey[bool]("webcompy-internal-storage-unavailable-warned")
 _REALTIME_CONNECTION_REGISTRY_KEY = InjectKey[object]("webcompy-internal-realtime-connection-registry")

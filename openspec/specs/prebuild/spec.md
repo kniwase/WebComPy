@@ -15,7 +15,7 @@ Defines WebComPy's build-once prebuild pipeline and lightweight runtime serving 
 #### Scenario: [API] Successful prebuild produces URL-mirrored public tree and gitignore
 
 - **WHEN** `prebuild_app(app, build_config)` runs with `prerender="none"`
-- **THEN** `<prebuilt_dir>/.gitignore` SHALL contain `"*\n"`, `prebuild.json` SHALL sit outside `public/`, and `public/` SHALL mirror URL paths (`_webcompy-app-package/`, `_webcompy-resource/`, rewritten `_webcompy-ui/`, static files, materialized static routes, and pre-rendered HTML when configured)
+- **THEN** `<prebuilt_dir>/.gitignore` SHALL contain `"*\n"`, `prebuild.json` SHALL sit outside `public/`, and `public/` SHALL mirror URL paths (`_webcompy-app-package/`, `_webcompy-resource/`, hashed `_webcompy-ui/`, hashed `_webcompy-static/`, non-CSS static files, materialized static routes, and pre-rendered HTML when configured)
 
 #### Scenario: [API] Dangerous target directory fails fast without deleting files
 
@@ -67,7 +67,7 @@ Build `prerender` depth (`"none"` | `"static"` | `"all"`, default `"none"`) and 
 
 - **WHEN** a manifest with `prerender_mode="static"` and `ssr_enabled=true` is served with `serve_assets=True`
 - **THEN** a pre-rendered path such as `/about` SHALL return `200` from `public/about/index.html` without server rendering, and a non-prerendered path such as `/users/42` SHALL run dynamic SSR including SSR-set headers and cookies
-- **AND** a versioned resource request SHALL return `Cache-Control: public, max-age=31536000, immutable` only with a non-empty `v` query value, and `public, max-age=3600` otherwise
+- **AND** hashed UI/static CSS responses SHALL return `Cache-Control: public, max-age=31536000, immutable` while unlisted/unhashed CSS paths return `404`, and versioned resource requests SHALL return `immutable` only with a non-empty `v` query value (`public, max-age=3600` otherwise)
 
 #### Scenario: [Contract] Pure API mode with serve_assets=False and ssr_enabled=False omits HTML catch-all
 
@@ -129,17 +129,17 @@ Build `prerender` depth (`"none"` | `"static"` | `"all"`, default `"none"`) and 
 
 - **Boundary**: `contract`
 
-`webcompy_server` SHALL expose immutable `PrebuildManifest` (`PREBUILD_SCHEMA_VERSION=2`) recording `pyodide_version`, `js_runtime_files`, and full build metadata, plus `load_prebuild_manifest()`. Loading and validation SHALL consult manifest fields and recorded file presence only, with zero hashing, writes, or network calls, warning without failing on a `webcompy_version` mismatch.
+`webcompy_server` SHALL expose immutable `PrebuildManifest` (`PREBUILD_SCHEMA_VERSION=3`) recording `pyodide_version`, `js_runtime_files`, `ui_css_files`, `static_css_files`, and full build metadata, plus `load_prebuild_manifest()`. Loading and validation SHALL consult manifest fields and recorded file presence only, with zero hashing, writes, or network calls, warning without failing on a `webcompy_version` mismatch.
 
 #### Scenario: [Contract] Manifest v2 captures full build metadata and warns on webcompy_version mismatch
 
-- **WHEN** a v2 manifest is emitted and loaded against a different `webcompy_version`
-- **THEN** the manifest SHALL record `webcompy_version`, `pyodide_version`, `js_runtime_files`, package and wheel filenames, serving modes, `resource_allow_list`, `static_files`, `static_routes` as `PrebuildStaticRouteMeta` entries, `asset_hashes`, `prerendered_routes`, `has_404_html`, and `ssr_enabled`
+- **WHEN** a v3 manifest is emitted and loaded against a different `webcompy_version`
+- **THEN** the manifest SHALL record `webcompy_version`, `pyodide_version`, `js_runtime_files`, `ui_css_files`, `static_css_files`, package and wheel filenames, serving modes, `resource_allow_list`, `static_files` (non-CSS only), `static_routes` as `PrebuildStaticRouteMeta` entries, `prerendered_routes`, `has_404_html`, and `ssr_enabled`
 - **AND** the mismatch SHALL log a warning without failing startup
 
 #### Scenario: [Contract] O(1) startup rejects mismatched pyodide_version, base_url, or missing archives
 
-- **WHEN** validation sees an unsupported `schema_version`, a mismatched `pyodide_version` or `base_url`, or a missing `public/_webcompy-app-package/` archive under `serve_assets=True`
+- **WHEN** validation sees an unsupported `schema_version`, a mismatched `pyodide_version` or `base_url`, or a missing archive or recorded hashed CSS file under `public/` when `serve_assets=True`
 - **THEN** `WebComPyException` SHALL be raised with a rebuild message, decided from manifest fields and file presence with no asset hashing or disk writes
 
 #### Scenario: [Contract] Cold start performs zero filesystem writes and zero asset hashing
@@ -154,7 +154,7 @@ Build `prerender` depth (`"none"` | `"static"` | `"all"`, default `"none"`) and 
 
 #### Scenario: [Contract] Prebuilt serving emits runtime preload hints and #wc-manifest config
 
-- **WHEN** a v2 manifest with `runtime_serving="local"` and `.zip` archives is served
+- **WHEN** a v3 manifest with `runtime_serving="local"` and `.zip` archives is served
 - **THEN** generated HTML SHALL emit `modulepreload` hints matching `js_runtime_files` and configure `#wc-manifest` without `packages`
 
 ### Requirement: Prebuild pipeline v2 persists, validates, and serves per-worker dependencies [REQ-PREBUILD-007]

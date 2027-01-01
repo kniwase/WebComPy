@@ -106,6 +106,7 @@ BENIGN_PRIVATE_TOKENS = {
     "_webcompy",
     "_webcompy-runtime",
     "_webcompy-ui",
+    "_webcompy-static",
     "_webcompy-worker",
     "_webcompy-rpc",
     "_webcompy-resource",

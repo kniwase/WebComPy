@@ -10,12 +10,14 @@
 /_webcompy-worker/*
   Cache-Control: public, max-age=31536000, immutable
 
-/_webcompy-ui/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/_webcompy-runtime/*
+  Cache-Control: public, max-age=31536000, immutable
 
-/_webcompy-ui/index.css
-  ! Cache-Control
-  Cache-Control: public, max-age=300, must-revalidate
+/_webcompy-ui/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/_webcompy-static/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /_demos/*
   Cache-Control: public, max-age=300, must-revalidate

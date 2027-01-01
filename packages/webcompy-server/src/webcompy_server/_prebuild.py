@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger(__name__)
 
-PREBUILD_SCHEMA_VERSION: Final[int] = 2
+PREBUILD_SCHEMA_VERSION: Final[int] = 3
 """Current JSON schema version for serialized ``prebuild.json`` manifests."""
 
 PREBUILD_MANIFEST_FILENAME: Final[str] = "prebuild.json"
@@ -176,6 +176,40 @@ def _is_safe_js_runtime_filename(filename: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.js", filename)) and ".." not in filename
 
 
+def _is_safe_ui_css_filename(filename: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.css", filename)) and ".." not in filename
+
+
+def _is_safe_static_css_rel(path: str) -> bool:
+    if not path or path.startswith("/") or "\\" in path or not path.lower().endswith(".css"):
+        return False
+    parts = path.split("/")
+    return parts[0] == "_webcompy-static" and len(parts) >= 2 and all(seg not in ("", ".", "..") for seg in parts)
+
+
+def _require_ui_css_files(data: Mapping[str, Any]) -> dict[str, str]:
+    raw = _require_str_dict(data, "ui_css_files")
+    for logical, hashed in raw.items():
+        if not _is_safe_ui_css_filename(logical) or not _is_safe_ui_css_filename(hashed):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: UI CSS filename {hashed!r} for {logical!r} must be a safe '.css' filename"
+            )
+    return raw
+
+
+def _require_static_css_files(data: Mapping[str, Any]) -> dict[str, str]:
+    raw = _require_str_dict(data, "static_css_files")
+    for logical, hashed_rel in raw.items():
+        if not logical or logical.startswith("/") or "\\" in logical or ".." in logical.split("/"):
+            raise WebComPyException(f"Invalid prebuild manifest: invalid static CSS logical path {logical!r}")
+        if not _is_safe_static_css_rel(hashed_rel):
+            raise WebComPyException(
+                f"Invalid prebuild manifest: static CSS path {hashed_rel!r} for {logical!r} "
+                "must be a safe path under '_webcompy-static/'"
+            )
+    return raw
+
+
 def _optional_js_runtime_files(data: Mapping[str, Any]) -> dict[str, str]:
     if "js_runtime_files" not in data or data["js_runtime_files"] is None:
         return {}
@@ -278,9 +312,12 @@ class PrebuildManifest:
         lockfile_url: Explicit Pyodide lockfile URL when applicable, else ``None``.
         resource_allow_list: Allow-listed package-relative resource paths.
         resource_version: Aggregate resource hash digest for ``<meta>``, or ``None``.
-        static_files: Relative paths copied from the static files directory.
+        static_files: Relative non-CSS paths copied from the static files directory.
         static_routes: Materialized virtual static route descriptors.
-        asset_hashes: Content hashes for framework UI stylesheets and static files.
+        ui_css_files: Mapping from logical UI CSS bundle names to hashed
+            filenames under ``public/_webcompy-ui/``.
+        static_css_files: Mapping from ``static/``-relative CSS paths to
+            hashed serving paths under ``public/_webcompy-static/``.
         pwa_enabled: Whether PWA manifest and Service Worker outputs were enabled.
         loading_template_html: Pre-resolved custom loading template markup, or ``None``.
         prerender_mode: Configured prerender depth (``"none"``, ``"static"``, or ``"all"``).
@@ -322,9 +359,12 @@ class PrebuildManifest:
         lockfile_url: Lockfile URL override or ``None``.
         resource_allow_list: Tuple of allow-listed relative resource paths.
         resource_version: Deterministic aggregate resource version digest or ``None``.
-        static_files: Relative static file paths present in ``public/``.
+        static_files: Relative non-CSS static file paths present in ``public/``.
         static_routes: Materialized virtual static route descriptors.
-        asset_hashes: Immutable mapping of asset paths to short SHA-256 hashes.
+        ui_css_files: Immutable mapping from logical UI CSS bundle names to
+            hashed filenames under ``public/_webcompy-ui/``.
+        static_css_files: Immutable mapping from ``static/``-relative CSS paths
+            to hashed serving paths under ``public/_webcompy-static/``.
         pwa_enabled: Whether PWA outputs were generated.
         loading_template_html: Pre-resolved custom loading template HTML or ``None``.
         prerender_mode: Build-time prerender depth setting.
@@ -366,7 +406,8 @@ class PrebuildManifest:
     resource_version: str | None
     static_files: tuple[str, ...]
     static_routes: tuple[PrebuildStaticRouteMeta, ...]
-    asset_hashes: Mapping[str, str]
+    ui_css_files: Mapping[str, str]
+    static_css_files: Mapping[str, str]
     pwa_enabled: bool
     loading_template_html: str | None
     prerender_mode: Literal["none", "static", "all"]
@@ -393,7 +434,8 @@ class PrebuildManifest:
         object.__setattr__(self, "resource_allow_list", tuple(self.resource_allow_list))
         object.__setattr__(self, "static_files", tuple(self.static_files))
         object.__setattr__(self, "static_routes", tuple(self.static_routes))
-        object.__setattr__(self, "asset_hashes", MappingProxyType(dict(self.asset_hashes)))
+        object.__setattr__(self, "ui_css_files", MappingProxyType(dict(self.ui_css_files)))
+        object.__setattr__(self, "static_css_files", MappingProxyType(dict(self.static_css_files)))
         object.__setattr__(self, "prerendered_routes", MappingProxyType(dict(self.prerendered_routes)))
         object.__setattr__(self, "worker_scripts", MappingProxyType(dict(self.worker_scripts)))
         object.__setattr__(
@@ -416,7 +458,7 @@ class PrebuildManifest:
         ``js_runtime_files`` when empty.
 
         Returns:
-            JSON-serializable representation conforming to ``schema_version == 2``.
+            JSON-serializable representation conforming to ``schema_version == 3``.
 
         """
         result: dict[str, Any] = {
@@ -442,7 +484,8 @@ class PrebuildManifest:
             "resource_version": self.resource_version,
             "static_files": list(self.static_files),
             "static_routes": [route.to_dict() for route in self.static_routes],
-            "asset_hashes": dict(self.asset_hashes),
+            "ui_css_files": dict(self.ui_css_files),
+            "static_css_files": dict(self.static_css_files),
             "pwa_enabled": self.pwa_enabled,
             "loading_template_html": self.loading_template_html,
             "prerender_mode": self.prerender_mode,
@@ -556,7 +599,8 @@ class PrebuildManifest:
             resource_version=_optional_str(data, "resource_version"),
             static_files=_require_str_tuple(data, "static_files"),
             static_routes=static_routes,
-            asset_hashes=_require_str_dict(data, "asset_hashes"),
+            ui_css_files=_require_ui_css_files(data),
+            static_css_files=_require_static_css_files(data),
             pwa_enabled=_require_bool(data, "pwa_enabled"),
             loading_template_html=_optional_str(data, "loading_template_html"),
             prerender_mode=cast('Literal["none", "static", "all"]', prerender_mode),
@@ -707,6 +751,22 @@ def validate_prebuild_manifest(
             runtime_path = public_dir / "_webcompy-runtime" / hashed_name
             if not runtime_path.is_file():
                 raise WebComPyException(f"Prebuilt JS runtime bundle not found: {runtime_path}")
+        for logical_name, hashed_name in manifest.ui_css_files.items():
+            if not _is_safe_ui_css_filename(logical_name) or not _is_safe_ui_css_filename(hashed_name):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsafe UI CSS filename {hashed_name!r} for {logical_name!r}"
+                )
+            ui_css_path = public_dir / "_webcompy-ui" / hashed_name
+            if not ui_css_path.is_file():
+                raise WebComPyException(f"Prebuilt UI CSS bundle not found: {ui_css_path}")
+        for logical_name, hashed_rel in manifest.static_css_files.items():
+            if not _is_safe_static_css_rel(hashed_rel):
+                raise WebComPyException(
+                    f"Invalid prebuild manifest: unsafe static CSS path {hashed_rel!r} for {logical_name!r}"
+                )
+            static_css_path = public_dir / hashed_rel
+            if not static_css_path.is_file():
+                raise WebComPyException(f"Prebuilt static CSS file not found: {static_css_path}")
 
     if manifest.loading_template_html is not None:
         _validate_loading_template(manifest.loading_template_html)

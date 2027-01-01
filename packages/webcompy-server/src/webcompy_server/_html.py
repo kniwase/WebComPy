@@ -8,12 +8,13 @@ import json
 import re
 from logging import getLogger
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, TypeAlias, cast
-from urllib.parse import parse_qsl
 
 from webcompy.app._config import _LOADING_DEFAULTS, PluginScript
 from webcompy.components._component import Component, _active_app_context, _set_app_instance
 from webcompy.di import inject
+from webcompy.di._keys import STATIC_ASSET_MANIFEST_KEY
 from webcompy.elements._head import _escape_script_text as _escape_js_script
 from webcompy.elements._head import _escape_style_text as _escape_style_content
 from webcompy.elements.typealias import ElementChildren
@@ -21,6 +22,12 @@ from webcompy.elements.types import Element
 from webcompy.elements.types._base import ElementWithChildren
 from webcompy.exception import WebComPyException
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
+from webcompy.ui._styles import (
+    get_bundled_index_css,
+    get_bundled_prose_css,
+    load_ui_styles_manifest,
+    ui_style_asset_url,
+)
 from webcompy_server._runtime_assets import load_runtime_manifest, read_runtime_file, runtime_asset_url
 from webcompy_server._teleport_emission import emit_teleport_blocks
 from webcompy_server.ports._dom import ServerDOMPort
@@ -327,8 +334,8 @@ _LOADING_STAGE_CEILINGS = {
 }
 
 
-_INDEX_CSS_IMPORT_RE = re.compile(r'@import\s+url\(\s*(["\'])\./([^"\'?#)]+)\1\s*\)\s*;')
 _INLINE_INDEX_CSS_MARKER = '<style data-webcompy-index-css="__wc_marker__"></style>'
+_INLINE_PROSE_CSS_MARKER = '<style data-webcompy-prose-css="__wc_marker__"></style>'
 _PRE_PAINT_JSON_OPEN = '<script type="application/json" id="wc-pre-paint">'
 
 
@@ -337,19 +344,11 @@ def _escape_json_script(payload: str) -> str:
 
 
 def _inline_framework_index_css() -> str:
-    from webcompy.ui._styles import get_styles_files
+    return _escape_style_content(get_bundled_index_css().decode("utf-8"))
 
-    styles_files = get_styles_files()
-    raw_index = styles_files.get("index.css", b"").decode("utf-8")
 
-    def _replace_import(match: re.Match[str]) -> str:
-        target = match.group(2)
-        target_bytes = styles_files.get(target)
-        if target_bytes is None:
-            return match.group(0)
-        return target_bytes.decode("utf-8")
-
-    return _escape_style_content(_INDEX_CSS_IMPORT_RE.sub(_replace_import, raw_index))
+def _inline_framework_prose_css() -> str:
+    return _escape_style_content(get_bundled_prose_css().decode("utf-8"))
 
 
 def _extract_archive_bytes(
@@ -385,18 +384,16 @@ _LINK_TAG_RE = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
 _HREF_ATTR_RE = re.compile(r'(\bhref\s*=\s*)(["\'])([^"\']*)\2', re.IGNORECASE)
 
 
-def _append_asset_version(
+def _rewrite_static_css_url(
     url: str,
     base_url: str,
-    asset_hashes: dict[str, str] | None,
+    static_css_manifest: Mapping[str, str] | None,
 ) -> str:
-    if not asset_hashes or not url:
+    if not static_css_manifest or not url:
         return url
     url_no_frag, frag_sep, fragment = url.partition("#")
-    path_part, _qsep, query = url_no_frag.partition("?")
+    path_part, qsep, query = url_no_frag.partition("?")
     if not path_part or path_part.startswith("//") or _SPECIAL_SCHEME_RE.match(path_part):
-        return url
-    if query and any(k == "v" for k, _ in parse_qsl(query, keep_blank_values=True)):
         return url
     stripped_base = base_url.strip("/")
     normalized_base = f"/{stripped_base}/" if stripped_base else "/"
@@ -408,19 +405,18 @@ def _append_asset_version(
         rel = path_part
         while rel.startswith("./"):
             rel = rel[2:]
-    digest = asset_hashes.get(rel)
-    if digest is None:
+    hashed_rel = static_css_manifest.get(rel)
+    if hashed_rel is None:
         return url
-    new_query = f"{query}&v={digest}" if query else f"v={digest}"
-    return f"{path_part}?{new_query}{frag_sep}{fragment}"
+    return f"{normalized_base}{hashed_rel}{qsep}{query}{frag_sep}{fragment}"
 
 
 def _rewrite_head_link_hrefs(
     head_html: str,
     base_url: str,
-    asset_hashes: dict[str, str] | None,
+    static_css_manifest: Mapping[str, str] | None,
 ) -> str:
-    if not asset_hashes or not head_html:
+    if not static_css_manifest or not head_html:
         return head_html
 
     def _rewrite_link_tag(tag_match: re.Match[str]) -> str:
@@ -429,7 +425,7 @@ def _rewrite_head_link_hrefs(
         def _rewrite_href(attr_match: re.Match[str]) -> str:
             prefix, quote, raw_href = attr_match.groups()
             unescaped = html_module.unescape(raw_href)
-            rewritten = _append_asset_version(unescaped, base_url, asset_hashes)
+            rewritten = _rewrite_static_css_url(unescaped, base_url, static_css_manifest)
             if rewritten == unescaped:
                 return attr_match.group(0)
             escaped = html_module.escape(rewritten, quote=True)
@@ -440,33 +436,15 @@ def _rewrite_head_link_hrefs(
     return _LINK_TAG_RE.sub(_rewrite_link_tag, head_html)
 
 
-def _rewrite_script_attrs(
-    attrs: dict[str, str],
-    base_url: str,
-    asset_hashes: dict[str, str] | None,
-) -> dict[str, str]:
-    if not asset_hashes or "src" not in attrs:
-        return attrs
-    src = attrs["src"]
-    rewritten = _append_asset_version(src, base_url, asset_hashes)
-    if rewritten == src:
-        return attrs
-    updated = dict(attrs)
-    updated["src"] = rewritten
-    return updated
-
-
 def _load_scripts(
     scripts: Scripts,
     *,
-    base_url: str = "",
-    asset_hashes: dict[str, str] | None = None,
     escape_js: bool = False,
 ):
     return [
         _HtmlElement(
             "script",
-            _rewrite_script_attrs(attrs, base_url, asset_hashes),
+            attrs,
             _escape_js_script(script) if (escape_js and script is not None) else script,
         )
         for attrs, script in scripts
@@ -476,11 +454,9 @@ def _load_scripts(
 def _render_plugin_script(
     ps: PluginScript,
     *,
-    base_url: str = "",
-    asset_hashes: dict[str, str] | None = None,
     escape_js: bool = False,
 ) -> _HtmlElement:
-    attrs = _rewrite_script_attrs(ps.attrs, base_url, asset_hashes)
+    attrs = ps.attrs
     script_body = _escape_js_script(ps.script) if (escape_js and ps.script) else ps.script
     if ps.condition is None:
         return _HtmlElement("script", attrs, script_body)
@@ -600,7 +576,8 @@ async def generate_html(
     extra_wheel_filenames: list[str] | None = None,
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
-    asset_hashes: dict[str, str] | None = None,
+    ui_css_manifest: Mapping[str, str] | None = None,
+    static_css_manifest: Mapping[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
@@ -628,9 +605,13 @@ async def generate_html(
         extra_wheel_filenames: Additional archive filenames to preload.
         app_package_path: Filesystem path of the app package for template resolution.
         pwa_enabled: Whether to inject PWA manifest link and service worker registration config.
-        asset_hashes: Optional mapping of relative asset paths (without
-            leading slash) to short content hashes appended as ``?v=<hash>``
-            to matching same-origin ``<link href>`` and ``<script src>`` URLs.
+        ui_css_manifest: Optional logical-to-hashed manifest mapping framework
+            UI stylesheet names (``"index.css"``, ``"prose.css"``) to hashed
+            filenames served under ``_webcompy-ui/``.
+        static_css_manifest: Optional mapping of ``static/``-relative CSS paths
+            to hashed ``"_webcompy-static/<path>.<hash>.css"`` serving paths,
+            used to rewrite ``<link href>`` tags and populate
+            ``#wc-manifest.static_assets``.
         resource_version: Optional aggregate digest for allow-listed package
             resources, included in ``#wc-manifest`` and emitted as
             ``<meta name="webcompy-resource-version">`` in non-dev builds.
@@ -664,6 +645,9 @@ async def generate_html(
         Rendered HTML string for the document.
 
     """
+    resolved_ui_manifest = load_ui_styles_manifest() if ui_css_manifest is None else ui_css_manifest
+    if static_css_manifest is not None and ctx.di_scope is not None:
+        ctx.di_scope.provide(STATIC_ASSET_MANIFEST_KEY, MappingProxyType(dict(static_css_manifest)))
     token = _active_app_context.set(ctx)
     _set_app_instance(ctx)
     try:
@@ -680,7 +664,8 @@ async def generate_html(
             extra_wheel_filenames,
             app_package_path,
             pwa_enabled,
-            asset_hashes,
+            resolved_ui_manifest,
+            static_css_manifest,
             resource_version,
             preloaded_loading_template,
             runtime_asset_files,
@@ -700,11 +685,10 @@ async def generate_html(
         head_content_html = _rewrite_head_link_hrefs(
             ctx._root._head_element.get_head_content_html(
                 extra_pre_paint_html=pre_paint_plugin_html,
-                script_attr_rewriter=lambda attrs: _rewrite_script_attrs(attrs, ctx.config.base_url, asset_hashes),
                 pre_paint_script_src=(None if single_file else runtime_asset_url(ctx.config.base_url, "pre-paint.js")),
             ),
             ctx.config.base_url,
-            asset_hashes,
+            static_css_manifest,
         )
         if single_file and runtime_manifest is not None:
             pre_paint_js = read_runtime_file(runtime_manifest["pre-paint.js"]).decode("utf-8")
@@ -713,24 +697,25 @@ async def generate_html(
         html_output = html_output.replace("<head>", f"<head>\n{head_content_html}", 1)
         if layered_styles_html:
             if single_file:
-                index_css_open = "<style data-webcompy-index-css>"
-                open_pos = html_output.find(index_css_open)
+                anchor_open = (
+                    "<style data-webcompy-prose-css>"
+                    if ctx.config.use_prose_style
+                    else "<style data-webcompy-index-css>"
+                )
+                open_pos = html_output.find(anchor_open)
                 assert open_pos != -1
-                close_pos = html_output.find("</style>", open_pos + len(index_css_open))
+                close_pos = html_output.find("</style>", open_pos + len(anchor_open))
                 assert close_pos != -1
                 insert_pos = close_pos + len("</style>")
                 html_output = f"{html_output[:insert_pos]}\n{layered_styles_html}{html_output[insert_pos:]}"
             else:
-                index_css_href = _append_asset_version(
-                    f"{ctx.config.base_url}_webcompy-ui/index.css",
-                    ctx.config.base_url,
-                    asset_hashes,
-                )
-                index_css_link_html = f'<link rel="stylesheet" href="{html_module.escape(index_css_href, quote=True)}">'
-                assert index_css_link_html in html_output
+                anchor_logical = "prose.css" if ctx.config.use_prose_style else "index.css"
+                anchor_href = ui_style_asset_url(ctx.config.base_url, anchor_logical, manifest=resolved_ui_manifest)
+                anchor_link_html = f'<link rel="stylesheet" href="{html_module.escape(anchor_href, quote=True)}">'
+                assert anchor_link_html in html_output
                 html_output = html_output.replace(
-                    index_css_link_html,
-                    f"{index_css_link_html}\n{layered_styles_html}",
+                    anchor_link_html,
+                    f"{anchor_link_html}\n{layered_styles_html}",
                     1,
                 )
         if prerender and ctx._root is not None:
@@ -765,7 +750,8 @@ async def _generate_html_impl(
     extra_wheel_filenames: list[str] | None = None,
     app_package_path: Path | None = None,
     pwa_enabled: bool = False,
-    asset_hashes: dict[str, str] | None = None,
+    ui_css_manifest: Mapping[str, str] | None = None,
+    static_css_manifest: Mapping[str, str] | None = None,
     resource_version: str | None = None,
     preloaded_loading_template: str | None = None,
     runtime_asset_files: Sequence[str] | None = None,
@@ -958,6 +944,8 @@ async def _generate_html_impl(
     }
     if not dev_mode and resource_version:
         wc_manifest["resource_version"] = resource_version
+    if static_css_manifest:
+        wc_manifest["static_assets"] = dict(static_css_manifest)
     if pwa_enabled and not single_file:
         wc_manifest["pwa"] = {"sw_url": f"{base_url}sw.js", "scope": base_url}
     if dev_mode and not single_file:
@@ -985,8 +973,6 @@ async def _generate_html_impl(
     for ps in (*ctx.config.scripts, *app._plugin_manager.scripts):
         rendered_script = _render_plugin_script(
             ps,
-            base_url=base_url,
-            asset_hashes=asset_hashes,
             escape_js=single_file,
         )
         if ps.pre_paint:
@@ -1038,11 +1024,17 @@ async def _generate_html_impl(
     if not single_file:
         head_children.append(_HtmlElement("base", {"href": ctx.config.base_url}))
     head_children.extend(meta_elements)
+    resolved_ui_manifest = load_ui_styles_manifest() if ui_css_manifest is None else ui_css_manifest
     if single_file:
         head_children.append(_HtmlElement("style", {"data-webcompy-index-css": "__wc_marker__"}))
+        if ctx.config.use_prose_style:
+            head_children.append(_HtmlElement("style", {"data-webcompy-prose-css": "__wc_marker__"}))
     else:
-        index_css_href = _append_asset_version(f"{base_url}_webcompy-ui/index.css", base_url, asset_hashes)
+        index_css_href = ui_style_asset_url(base_url, "index.css", manifest=resolved_ui_manifest)
         head_children.append(_HtmlElement("link", {"rel": "stylesheet", "href": index_css_href}))
+        if ctx.config.use_prose_style:
+            prose_css_href = ui_style_asset_url(base_url, "prose.css", manifest=resolved_ui_manifest)
+            head_children.append(_HtmlElement("link", {"rel": "stylesheet", "href": prose_css_href}))
         runtime_preload_links = _build_runtime_preload_links(
             base_url=base_url,
             runtime_serving=runtime_serving,
@@ -1053,9 +1045,7 @@ async def _generate_html_impl(
         )
         head_children.extend(pwa_head_links)
         head_children.extend(runtime_preload_links)
-    head_children.extend(
-        _load_scripts(scripts_head, base_url=base_url, asset_hashes=asset_hashes, escape_js=single_file)
-    )
+    head_children.extend(_load_scripts(scripts_head, escape_js=single_file))
     head_children.extend(plugin_head_scripts)
 
     document = _HtmlElement(
@@ -1071,7 +1061,7 @@ async def _generate_html_impl(
             body_attrs,
             *loading_body,
             app_root,
-            *_load_scripts(scripts_body, base_url=base_url, asset_hashes=asset_hashes, escape_js=single_file),
+            *_load_scripts(scripts_body, escape_js=single_file),
             *plugin_body_scripts,
         ),
     )
@@ -1098,6 +1088,13 @@ async def _generate_html_impl(
             f"<style data-webcompy-index-css>{_inline_framework_index_css()}</style>",
             1,
         )
+        if ctx.config.use_prose_style:
+            assert _INLINE_PROSE_CSS_MARKER in html_output
+            html_output = html_output.replace(
+                _INLINE_PROSE_CSS_MARKER,
+                f"<style data-webcompy-prose-css>{_inline_framework_prose_css()}</style>",
+                1,
+            )
 
     if custom_template is not None:
         if _LOADING_TEMPLATE_MARKER not in html_output:

@@ -27,13 +27,15 @@ Verification specification for `app-config`: each requirement traces exactly one
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: browser-relevant fields verification [TEST-CONFIG-003]
+
 - **Traces**: `REQ-CONFIG-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; browser-only field set, excluded build/worker/secret fields, fresh-interpreter import isolation from server modules
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: field set equals the stated browser fields; `dependencies`, `workers`, and `allow_secret_like_files` are absent; importing `webcompy.app` adds no `webcompy_cli` or `webcompy_server` module.
+- **Boundary-Classes**: `api`; browser-only field set, `use_prose_style` default/TypeError, excluded build fields, server-import isolation
+- **Pass-Criteria**: SHALL hold: field set matches REQ-CONFIG-003 (`use_prose_style=True`); non-bool raises `TypeError`; build/worker/secret fields absent; no server modules imported.
 
 #### Scenario: Traced requirement 003 holds
-- **WHEN** a fresh interpreter imports `WebComPyAppConfig` from `webcompy.app` and inspects the instance
+
+- **WHEN** a fresh interpreter imports `WebComPyAppConfig` from `webcompy.app`, inspects defaults, and passes a non-boolean `use_prose_style`
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 
 ### Requirement: build config defaults verification [TEST-CONFIG-004]

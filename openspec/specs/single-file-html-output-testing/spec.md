@@ -10,13 +10,13 @@ Verification specification for `single-file-html-output`: each requirement trace
 
 - **Traces**: `REQ-SINGLEHTML-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; inline `zip`+`whl`, worker `inline:` scripts/deps, missing archive bytes
-- **Pass-Criteria**: SHALL emit `["index.html"]` with inline `pre-paint.js`/`main.js`/`inline_entry_code`, `<style data-webcompy-index-css>` (no `@import url(`), ordered `<style data-webcompy-css>` when collected, CDN `index_url`, exact `inline:<name>;base64,<payload>`; missing bytes raise `WebComPyException`.
+- **Boundary-Classes**: `api`; inline `zip`+`whl`, worker `inline:` bytes, bundled `index.css` and optional `prose.css`, missing bytes error
+- **Pass-Criteria**: SHALL hold: emits `["index.html"]` with inline JS, `<style data-webcompy-index-css>` (no `@import url(`), `<style data-webcompy-prose-css>` iff `use_prose_style=True`, ordered `<style data-webcompy-css>`, CDN `index_url`; missing bytes raise.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** a fixture app is built with `--single-file` (with zip/whl and worker bytes) and rendered with missing archive/worker bytes
-- **THEN** file lists, HTML markers (including ordered layered styles), manifest fields, decoded bytes, and `WebComPyException` messages SHALL equal expected values exactly
+- **WHEN** a fixture app builds with `--single-file` under `use_prose_style=True`/`False` and renders with missing archive/worker bytes
+- **THEN** file lists, HTML markers, manifest fields, decoded bytes, and `WebComPyException` messages SHALL equal expected values exactly
 
 ### Requirement: Inline Base64 decoding verification [TEST-SINGLEHTML-002]
 

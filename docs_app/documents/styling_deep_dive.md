@@ -9,7 +9,7 @@ Beyond single-declaration utility classes and design tokens, `webcompy.css` prov
 
 ## The full CSS `@layer` cascade model
 
-Framework stylesheets declare an explicit layer order at the top of `/_webcompy-ui/index.css` and `/_webcompy-ui/prose.css`:
+Framework UI CSS ships as two bundled, content-hashed files (SHA-256[:8]). `/_webcompy-ui/index.<hash>.css` concatenates `tokens.css`, `reset.css`, `layout.css`, `components.css`, `primitives.css`, `code-block.css`, and `syntax-theme.css` in that order, with the explicit layer order `@layer reset, tokens, layout, components, prose, app;` at the top and zero `@import url()` directives. `/_webcompy-ui/prose.<hash>.css` is a separate bundle, enabled by default via `WebComPyAppConfig(use_prose_style=True)` (set `use_prose_style=False` to opt out — no manual head link needed). The unhashed logical bundle names and the individual source CSS files (such as `tokens.css` and `layout.css`) are no longer served or emitted and return 404. Together, the framework stylesheets declare the layer order as follows:
 
 ```text
 @layer reset, tokens, layout, components, prose, app;
@@ -29,9 +29,11 @@ Because **unlayered rules always outrank any `@layer` rule in CSS**, `app.append
 
 Ordering guarantees across SSR and the browser:
 
-- **SSR/SSG `<head>` emission**: HTML generation writes `<style data-webcompy-css>` after the framework stylesheet declaring the six-layer order — either the `<link rel="stylesheet" href=".../_webcompy-ui/index.css">` tag (including cache-busted versions) or the inline `<style data-webcompy-index-css>` element in single-file builds. The element is omitted when the render context collected zero `webcompy.css` rules.
-- **Browser default component style**: Even on apps that do not link `index.css`, WebComPy injects `<style id="webcompy-component-defaults">@layer components { [webcompy-component] { display: contents; } }</style>`, and `@define_component(display=...)` emits a zero-specificity `:where(.wc-<hash8>)` rule inside `@layer app` so author `cls` rules always win regardless of order.
+- **SSR/SSG `<head>` emission**: HTML generation writes `<style data-webcompy-css>` after the framework stylesheet declaring the six-layer order — either the `<link rel="stylesheet" href=".../_webcompy-ui/index.<hash>.css">` tag (plus the hashed prose bundle link when `use_prose_style=True`) or, in `single_file=True` builds, the inline `<style data-webcompy-index-css>` element (plus `<style data-webcompy-prose-css>` when prose is enabled). The element is omitted when the render context collected zero `webcompy.css` rules.
+- **Browser default component style**: Even on apps that do not link the bundled index stylesheet, WebComPy injects `<style id="webcompy-component-defaults">@layer components { [webcompy-component] { display: contents; } }</style>`, and `@define_component(display=...)` emits a zero-specificity `:where(.wc-<hash8>)` rule inside `@layer app` so author `cls` rules always win regardless of order.
 - **Hydration adoption and CSR injection**: During hydration, existing `<style data-webcompy-css>` content is adopted and matching rule bodies are not duplicated; client-side renders inject any newly referenced rule IDs once.
+
+User-authored `static/**/*.css` files use the same content-hashed model: they are normalized (relative `url()` references rewritten to `{base_url}...`, and relative `@import` edges between static CSS files resolved to hashed URLs) and emitted as `/_webcompy-static/<orig_dir>/<stem>.<hash>.css`, while the unhashed static CSS files are excluded from generated output and return 404. Keep writing natural paths such as `/styles/components.css` in `app.set_head()` — HTML generation rewrites them to the hashed URL under `{base_url}_webcompy-static/...` with no `?v=` query string — and use `resolve_static_asset_url(path)` from dynamic/component code (backed by DI / `#wc-manifest.static_assets`). Static HTML files under `static/` can reference the framework bundles with the `__WEBCOMPY_UI_INDEX_CSS__` and `__WEBCOMPY_UI_PROSE_CSS__` placeholders. Hashed `/_webcompy-ui/*` and `/_webcompy-static/*` CSS emits `Cache-Control: public, max-age=31536000, immutable` in prod/prebuilt/SSG serving and `no-cache, must-revalidate` in dev mode.
 
 ## Authoring styles with `webcompy.css`
 

@@ -15,7 +15,7 @@ Application configuration provides type-safe, validated settings for WebComPy ap
 #### Scenario: [API] Minimal application configuration defaults
 
 - **WHEN** a developer creates `WebComPyAppConfig()` without arguments
-- **THEN** `base_url` SHALL be `"/"`, `selector` SHALL be `"#webcompy-app"`, `profile` SHALL be `False`, `hydrate` SHALL be `True`, `scroll_restoration` SHALL be `True`, `scripts` SHALL be `[]`, `plugins` SHALL be `[]`, `theme` SHALL be `None`, `loading` SHALL be `None`, `compression_threshold` SHALL be `1024`, and `on_error` SHALL be `None`
+- **THEN** `base_url` SHALL be `"/"`, `selector` SHALL be `"#webcompy-app"`, `profile` SHALL be `False`, `hydrate` SHALL be `True`, `scroll_restoration` SHALL be `True`, `scripts` SHALL be `[]`, `plugins` SHALL be `[]`, `theme` SHALL be `None`, `loading` SHALL be `None`, `compression_threshold` SHALL be `1024`, `on_error` SHALL be `None`, and `use_prose_style` SHALL be `True`
 
 #### Scenario: [API] Build configuration derives app and package path
 
@@ -46,7 +46,7 @@ Application configuration provides type-safe, validated settings for WebComPy ap
 
 - **Boundary**: `api`
 
-`WebComPyAppConfig` SHALL contain only `base_url`, `selector`, `profile`, `hydrate`, `scroll_restoration`, `scripts`, `plugins`, `theme`, `loading`, `compression_threshold`, and `on_error`. It SHALL NOT contain build, dependency, worker, or wheel-packaging fields, and SHALL be importable from `webcompy.app` without importing server-only modules.
+`WebComPyAppConfig` SHALL contain only `base_url`, `selector`, `profile`, `hydrate`, `scroll_restoration`, `scripts`, `plugins`, `theme`, `loading`, `compression_threshold`, `on_error`, and `use_prose_style`. It SHALL reject non-boolean `use_prose_style` values with `TypeError`, exclude build/dependency/worker/wheel fields, and import without server-only modules.
 
 #### Scenario: [API] Minimal WebComPyAppConfig defaults
 
@@ -57,6 +57,11 @@ Application configuration provides type-safe, validated settings for WebComPy ap
 
 - **WHEN** a developer creates `WebComPyAppConfig(selector="#my-widget")`
 - **THEN** `selector` SHALL be `"#my-widget"`
+
+#### Scenario: [API] Non-boolean use_prose_style rejected
+
+- **WHEN** a developer passes `use_prose_style="yes"` to `WebComPyAppConfig`
+- **THEN** `TypeError` SHALL be raised
 
 #### Scenario: [API] Browser-environment import loads no server-only modules
 

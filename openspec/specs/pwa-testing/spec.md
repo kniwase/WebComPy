@@ -48,14 +48,14 @@ Verification specification for PWA generation and serving: each requirement trac
 
 - **Traces**: `REQ-PWA-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; auto fixture set and runtime bundles, none empty or fallback set, CDN five core plus lock URL opt-in, local size warning and CDN warning distinction, none plus runtime rejection
-- **Pass-Criteria**: SHALL hold: `"auto"` fixture equals `{"./", "index.html", "documents/foo/", "documents/foo/index.html", "app.js"}` (+3 runtime bundles dynamic); `"none"` equals `{}` or `{"offline.html"}`.
+- **Boundary-Classes**: `api`; auto set with hashed runtime/UI/static CSS, none fallback, CDN 5 core+lock opt-in, size warnings, none+runtime error
+- **Pass-Criteria**: SHALL hold: `"auto"` includes fixture paths plus hashed `_webcompy-runtime/*.js`, `_webcompy-ui/*.css`, and `_webcompy-static/**/*.css`; `"none"` keeps only fallback.
 
 #### Scenario: Traced requirement 004 holds
 
 - **WHEN** precache lists are built under `"auto"`, `"none"`, local and CDN opt-in
 - **THEN** every stated pass criterion SHALL hold with exact set equality
-- **AND** CDN opt-in equals exactly the 5 core URLs (+distinct lock URL); local warns size, CDN not-guaranteed; `"none"`+runtime raises.
+- **AND** CDN opt-in equals the 5 core URLs (+distinct lock URL); local warns size, CDN not-guaranteed; `"none"`+runtime raises.
 
 ### Requirement: runtime caching rules verification [TEST-PWA-005]
 

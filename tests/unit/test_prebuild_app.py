@@ -16,6 +16,7 @@ from webcompy.di._keys import ERROR_POLICY_KEY
 from webcompy.elements import ErrorBoundary
 from webcompy.elements import raw as html
 from webcompy.router import Router, RouterContext, RouterView
+from webcompy.ui._styles import load_ui_styles_manifest
 from webcompy_cli import prebuild_app
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli.config import ManifestConfig, PWAConfig, StaticRoute, WebComPyBuildConfig
@@ -131,15 +132,19 @@ class TestPrebuildAppLayoutsAndModes:
 
         public = prebuilt / "public"
         assert (public / "_webcompy-app-package").is_dir()
-        assert (public / "_webcompy-ui" / "index.css").is_file()
+        assert (public / "_webcompy-ui" / load_ui_styles_manifest()["index.css"]).is_file()
+        assert not (public / "_webcompy-ui" / "index.css").exists()
         assert (public / "_webcompy-resource" / "assets" / "data.txt").is_file()
-        assert (public / "site.css").read_text(encoding="utf-8") == "body { margin: 0; }"
         assert (public / "llms.txt").read_text(encoding="utf-8") == "# LLMs\n"
         assert not (public / "index.html").exists()
         assert (public / "opt-in" / "index.html").is_file()
         assert not (public / "404.html").exists()
 
         manifest = load_prebuild_manifest(prebuilt)
+        assert manifest.schema_version == 3
+        assert dict(manifest.ui_css_files) == dict(load_ui_styles_manifest())
+        assert (public / manifest.static_css_files["site.css"]).read_text(encoding="utf-8") == "body { margin: 0; }"
+        assert not (public / "site.css").exists()
         assert manifest.ssr_enabled is True
         assert manifest.has_404_html is False
         assert dict(manifest.prerendered_routes) == {"opt-in": "opt-in/index.html"}
@@ -583,7 +588,7 @@ class TestPrebuildWorkers:
         )
         prebuilt = prebuild_app(app, cfg)
         manifest = load_prebuild_manifest(prebuilt)
-        assert manifest.schema_version == 2
+        assert manifest.schema_version == 3
         assert manifest.pyodide_package_names == ()
         assert "calc" in manifest.worker_dep_archives
         archive_name = manifest.worker_dep_archives["calc"]

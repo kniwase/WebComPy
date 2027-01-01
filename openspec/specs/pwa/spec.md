@@ -49,12 +49,12 @@ The framework SHALL embed the effective configuration (precache list, runtime ru
 
 - **Boundary**: `api`
 
-`precache` SHALL be `"auto"` (default) or `"none"`; `"none"` SHALL enumerate no build output but keep a configured fallback. `precache_runtime` SHALL be opt-in, SHALL be rejected with `"none"`, and SHALL warn on size. CDN precaching SHALL use the 5 Pyodide core files of the current version; local precaching SHALL use version-prefixed local assets.
+`precache` SHALL be `"auto"` (default) or `"none"`; `"none"` SHALL enumerate no build output but keep a configured fallback. `precache_runtime` SHALL be opt-in, SHALL be rejected with `"none"`, and SHALL warn on size. Under `precache="auto"`, hashed `_webcompy-runtime/*.js`, `_webcompy-ui/*.css`, and `_webcompy-static/**/*.css` entries SHALL be precached in both SSG and dynamic server modes.
 
 #### Scenario: [API] Auto precache covers build output
 
 - **WHEN** a PWA-enabled static build completes
-- **THEN** the precache list SHALL include generated pages, clean URLs, emitted assets, and the scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles
+- **THEN** the precache list SHALL include generated pages, clean URLs, emitted assets, and scope-relative `_webcompy-runtime/<name>.<hash>.js`, `_webcompy-ui/<name>.<hash>.css`, and `_webcompy-static/<path>.<hash>.css` bundles
 - **AND** it SHALL exclude the heavy Python runtime unless `precache_runtime=True`
 
 #### Scenario: [API] Precache disabled
@@ -79,7 +79,7 @@ The framework SHALL embed the effective configuration (precache list, runtime ru
 
 - **WHEN** generation runs with `precache_runtime=True` in CDN mode, or in dynamic server mode with no output directory
 - **THEN** the precache list SHALL contain the 5 absolute Pyodide CDN core URLs for the current version, plus any distinct lock file URL
-- **AND** under `precache="auto"` it SHALL still contain the 3 scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles
+- **AND** under `precache="auto"` it SHALL still contain the 3 scope-relative `_webcompy-runtime/<name>.<hash>.js` bundles plus hashed `_webcompy-ui/*.css` and `_webcompy-static/**/*.css` entries
 - **AND** no other runtime URLs SHALL appear
 
 ### Requirement: Runtime caching shall follow explicit pattern rules with three strategies [REQ-PWA-005]

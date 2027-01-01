@@ -286,7 +286,10 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
             assert r_rpc.status == 200
             assert json.loads(r_rpc.read().decode("utf-8"))["result"] == "hello:Worker"
 
-        for offloaded_path in ("/", "/_webcompy-ui/index.css"):
+        from webcompy.ui._styles import ui_style_asset_url
+
+        hashed_index_css = ui_style_asset_url("/", "index.css")
+        for offloaded_path in ("/", hashed_index_css, "/_webcompy-ui/index.css"):
             with pytest.raises(urllib.error.HTTPError) as exc_offloaded:
                 urllib.request.urlopen(f"http://127.0.0.1:{port_no_assets}{offloaded_path}", timeout=5)
             assert exc_offloaded.value.code == 404

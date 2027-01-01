@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import pathlib
-import re
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -12,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from webcompy.app._app import WebComPyApp
+from webcompy_cli._css_assets import build_static_css_assets
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._lockfile import (
     LOCKFILE_NAME,
@@ -152,45 +152,6 @@ def _detect_resources(
     return frozenset(found)
 
 
-_CSS_IMPORT_RE = re.compile(r'(@import\s+url\(\s*)(["\'])\./([^"\'?#)]+)(\2\s*\)\s*;)')
-
-
-def _compute_asset_hashes(
-    static_files_dir: pathlib.Path | None,
-    *,
-    allow_secret_like_files: tuple[str, ...] = (),
-) -> tuple[dict[str, str], bytes]:
-    from webcompy.ui._styles import get_styles_files
-    from webcompy_cli._static_files import get_static_files
-
-    hashes: dict[str, str] = {}
-    styles_files = get_styles_files()
-    for name, content in styles_files.items():
-        if name == "index.css":
-            continue
-        hashes[f"_webcompy-ui/{name}"] = hashlib.sha256(content).hexdigest()[:8]
-
-    raw_index = styles_files.get("index.css", b"").decode("utf-8")
-
-    def _rewrite_import(match: re.Match[str]) -> str:
-        prefix, quote, target, suffix = match.groups()
-        digest = hashes.get(f"_webcompy-ui/{target}")
-        if digest is None:
-            return match.group(0)
-        return f"{prefix}{quote}./{target}?v={digest}{suffix}"
-
-    rewritten_index_bytes = _CSS_IMPORT_RE.sub(_rewrite_import, raw_index).encode("utf-8")
-    if "index.css" in styles_files:
-        hashes["_webcompy-ui/index.css"] = hashlib.sha256(rewritten_index_bytes).hexdigest()[:8]
-
-    if static_files_dir is not None and static_files_dir.is_dir():
-        for rel_path in get_static_files(static_files_dir, allow_secret_like_files=allow_secret_like_files):
-            file_bytes = (static_files_dir / rel_path).read_bytes()
-            hashes[rel_path.lstrip("/")] = hashlib.sha256(file_bytes).hexdigest()[:8]
-
-    return hashes, rewritten_index_bytes
-
-
 def _compute_resource_version(
     app_package_path: pathlib.Path,
     resource_allow_list: frozenset[str] | None,
@@ -224,8 +185,9 @@ class BuildArtifacts:
     runtime_asset_files: dict[str, pathlib.Path] | None = None
     resource_allow_list: frozenset[str] | None = None
     resource_version: str | None = None
-    asset_hashes: dict[str, str] | None = None
-    framework_ui_index_css: bytes | None = None
+    ui_css_manifest: dict[str, str] | None = None
+    static_css_files: dict[str, tuple[bytes, str]] | None = None
+    static_css_manifest: dict[str, str] | None = None
     worker_script_files: dict[str, tuple[bytes, str]] | None = None
     worker_script_map: dict[str, str] | None = None
     worker_packages: dict[str, list[str]] | None = None
@@ -736,23 +698,28 @@ def resolve_build_artifacts(
             cdn_temp_dir_obj.cleanup()
             cdn_temp_dir_obj = None
 
-    if not dev_mode:
-        from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+    from webcompy.ui._styles import load_ui_styles_manifest
+    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+    from webcompy_cli._static_files import get_static_files
 
-        static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-        static_allow = adapt_allow_patterns_for_subdir(
-            allow_secret_like_files,
-            build_config.app_package_path,
-            static_files_dir,
-        )
-        asset_hashes, framework_ui_index_css = _compute_asset_hashes(
-            static_files_dir,
-            allow_secret_like_files=static_allow,
-        )
+    static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+    static_allow = adapt_allow_patterns_for_subdir(
+        allow_secret_like_files,
+        build_config.app_package_path,
+        static_files_dir,
+    )
+    static_rel_paths = (
+        get_static_files(static_files_dir, allow_secret_like_files=static_allow) if static_files_dir.is_dir() else ()
+    )
+    ui_css_manifest = dict(load_ui_styles_manifest())
+    static_css_files, static_css_manifest = build_static_css_assets(
+        static_files_dir,
+        base_url=base_url,
+        relative_paths=static_rel_paths,
+    )
+    if not dev_mode:
         resource_version = _compute_resource_version(build_config.app_package_path, resource_allow_list)
     else:
-        asset_hashes = None
-        framework_ui_index_css = None
         resource_version = None
 
     worker_package_dirs = (
@@ -782,8 +749,9 @@ def resolve_build_artifacts(
         runtime_asset_files=runtime_asset_files or None,
         resource_allow_list=resource_allow_list,
         resource_version=resource_version,
-        asset_hashes=asset_hashes,
-        framework_ui_index_css=framework_ui_index_css,
+        ui_css_manifest=ui_css_manifest,
+        static_css_files=static_css_files or None,
+        static_css_manifest=static_css_manifest or None,
         worker_script_files=worker_script_files,
         worker_script_map=worker_script_map,
         worker_packages=worker_packages or None,

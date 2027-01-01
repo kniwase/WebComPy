@@ -479,6 +479,24 @@ Schedule a coroutine and invoke callbacks when it settles.
 - `on_done`: Called with the resolved value when the coroutine succeeds.
 - `on_error`: Called with the exception when the coroutine fails. Defaults to logging the error.
 
+### resolve_static_asset_url
+
+```python
+def resolve_static_asset_url(path: str) -> str
+```
+
+Key: `webcompy.resources:resolve_static_asset_url` · Exports: `from webcompy import resolve_static_asset_url`, `from webcompy.app import resolve_static_asset_url`
+
+Resolve a static asset path to its content-hashed serving URL when available.
+
+Consults the active render context's `base_url` and the DI-provided `STATIC_ASSET_MANIFEST_KEY` mapping (populated during SSR and hydrated from `#wc-manifest` in the browser). External URIs, protocol-relative URLs, `data:` URIs, and fragment-only references are returned unchanged.
+
+**Args:**
+
+- `path`: Logical static asset path (for example `"/styles/site.css"` or `"styles/site.css"`), optionally with query/fragment suffixes.
+
+**Returns:** Resolved URL pointing to the content-hashed asset path when present in the manifest, otherwise normalized relative to `base_url`.
+
 ### Response
 
 ```python

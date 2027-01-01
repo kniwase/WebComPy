@@ -15,6 +15,7 @@ from webcompy.app.styles import (
 )
 from webcompy.plugin._manager import PluginManager
 from webcompy.plugin._plugin import WebComPyPlugin, WebComPyPluginException
+from webcompy.resources import resolve_static_asset_url
 
 __all__ = [
     "PluginManager",
@@ -29,5 +30,6 @@ __all__ = [
     "pre_paint_vars",
     "reactive_block",
     "reactive_style",
+    "resolve_static_asset_url",
     "use_pre_paint_style",
 ]

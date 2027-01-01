@@ -16,6 +16,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from webcompy.exception import WebComPyException
+from webcompy.ui._styles import UI_STYLES_URL_PREFIX, load_ui_styles_manifest
 from webcompy_server._html import PYODIDE_VERSION, get_runtime_asset_prefix
 from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
 
@@ -344,6 +345,7 @@ def build_precache_entries(
     cdn_runtime_urls: list[str] | None = None,
     worker_deferred_sizes: Mapping[str, int] | None = None,
     js_runtime_entries: tuple[str, ...] | None = None,
+    css_asset_entries: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Resolve the precache URL list for a PWA-enabled build or server start.
 
@@ -376,6 +378,10 @@ def build_precache_entries(
         js_runtime_entries: Optional scope-relative host runtime bundle paths
             (``_webcompy-runtime/<name>.<hash>.js``) to include under
             ``precache="auto"`` regardless of ``dist_dir``.
+        css_asset_entries: Optional scope-relative hashed UI and static CSS
+            paths (``_webcompy-ui/<name>.<hash>.css`` and
+            ``_webcompy-static/<path>.<hash>.css``) to include under
+            ``precache="auto"`` regardless of ``dist_dir``.
 
     Returns:
         Sorted precache entries (scope-relative paths and absolute URLs).
@@ -389,6 +395,8 @@ def build_precache_entries(
     entries: set[str] = set()
     if js_runtime_entries:
         entries.update(js_runtime_entries)
+    if css_asset_entries:
+        entries.update(css_asset_entries)
     extra_worker_disk_bytes = 0
 
     if dist_dir is not None:
@@ -486,6 +494,18 @@ def precache_entries_for_artifacts(
         if pwa.precache == "auto"
         else None
     )
+    css_asset_entries: tuple[str, ...] | None = None
+    if pwa.precache == "auto":
+        ui_manifest = getattr(artifacts, "ui_css_manifest", None) or load_ui_styles_manifest()
+        static_manifest = getattr(artifacts, "static_css_manifest", None) or {}
+        css_asset_entries = tuple(
+            sorted(
+                {
+                    *(f"{UI_STYLES_URL_PREFIX}/{hashed}" for hashed in ui_manifest.values()),
+                    *(hashed_rel for hashed_rel in static_manifest.values()),
+                }
+            )
+        )
 
     return build_precache_entries(
         pwa,
@@ -494,6 +514,7 @@ def precache_entries_for_artifacts(
         cdn_runtime_urls=cdn_runtime_urls,
         worker_deferred_sizes=worker_deferred_sizes or None,
         js_runtime_entries=js_runtime_entries,
+        css_asset_entries=css_asset_entries,
     )
 
 

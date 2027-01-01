@@ -6,7 +6,6 @@ The documentation section of the docs_app (`/documents`) presents framework docu
 
 ## Requirements
 
-
 ### Requirement: A manifest shall be the single source of truth for the docs structure [REQ-DOCSSITE-001]
 
 - **Boundary**: `api`
@@ -162,12 +161,12 @@ The root navbar Documents entry SHALL populate its dropdown children from the ma
 
 - **Boundary**: `end-user`
 
-The docs app SHALL add the prose stylesheet to the app head links. Only Markdown content opted in through the prose wrapper class SHALL receive prose styling; other pages SHALL be unaffected.
+The docs app SHALL enable the prose stylesheet declaratively via `WebComPyAppConfig.use_prose_style` (default `True`) rather than hardcoding an unhashed stylesheet link. Only Markdown content opted in through the prose wrapper class SHALL receive prose styling; other pages SHALL be unaffected.
 
 #### Scenario: [EndUser] Stylesheet present in head
 
 - **WHEN** any docs page HTML is inspected
-- **THEN** a stylesheet link to `/_webcompy-ui/prose.css` SHALL be present
+- **THEN** a stylesheet link to `/_webcompy-ui/prose.<hash>.css` SHALL be present
 
 ### Requirement: The docs section shall be responsive [REQ-DOCSSITE-010]
 
@@ -481,13 +480,13 @@ The docs app SHALL provide client-side documentation search from the navbar and 
 
 - **Boundary**: `contract`
 
-Static hosting SHALL declare immutable one-year cache headers for versioned runtime assets, application packages, resource fetches, and worker bootstrap scripts. Revalidation SHALL stay in force for HTML pages, LLM text files, mirrored Markdown endpoints, and unhashed static files, with `/_webcompy-ui/index.css` capped at `max-age=300, must-revalidate`, and `/_demos/*.py` SHALL declare `Content-Type: text/x-python; charset=utf-8`.
+Static hosting SHALL declare immutable one-year cache headers for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, `/_webcompy-worker/*`, `/_webcompy-runtime/*`, `/_webcompy-ui/*`, and `/_webcompy-static/*`, with no unhashed `/_webcompy-ui/index.css` override or `stale-while-revalidate` rule. Revalidation SHALL stay in force for `/_demos/*`, and `/_demos/*.py` SHALL declare `Content-Type: text/x-python; charset=utf-8`.
 
 #### Scenario: [Contract] Generated output carries immutable cache rules
 
 - **WHEN** static generation runs for the docs app
-- **THEN** the generated headers file SHALL configure immutable one-year caching for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, and `/_webcompy-worker/*`
-- **AND** `/_webcompy-ui/index.css` SHALL declare `Cache-Control: public, max-age=300, must-revalidate`
+- **THEN** the generated headers file SHALL configure `Cache-Control: public, max-age=31536000, immutable` for `/_webcompy-assets/*`, `/_webcompy-app-package/*`, `/_webcompy-resource/*`, `/_webcompy-worker/*`, `/_webcompy-runtime/*`, `/_webcompy-ui/*`, and `/_webcompy-static/*`
+- **AND** no `/_webcompy-ui/index.css` override or `stale-while-revalidate` directive SHALL appear
 - **AND** `/_demos/*.py` SHALL declare `Content-Type: text/x-python; charset=utf-8`
 
 ### Requirement: Docs manifest routes SHALL declare Markdown resource paths for link prefetching [REQ-DOCSSITE-031]

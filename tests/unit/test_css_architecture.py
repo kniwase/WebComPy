@@ -9,6 +9,7 @@ from typing import Any, ClassVar, cast
 from webcompy.components import ComponentContext, define_component
 from webcompy.css import GlobalStyleSheet, StyleSheet
 from webcompy.elements import ClassValue, div
+from webcompy.ui._styles import ui_style_asset_url
 from webcompy_testing import create_test_app, render_app_html
 
 STYLES_DIR = (
@@ -100,7 +101,7 @@ def test_webcompy_css_rules_emit_in_app_layer_and_dynamic_styles_unlayered() -> 
     body_style = next(text for text in dynamic_texts if text == "body { color: red; }")
     assert "@layer" not in body_style
 
-    link_pos = html_str.index("/_webcompy-ui/index.css")
+    link_pos = html_str.index(ui_style_asset_url("/", "index.css"))
     critical_pos = html_str.index("<style data-webcompy-css")
     defaults_pos = html_str.index('id="webcompy-component-defaults"')
     assert link_pos < defaults_pos < critical_pos

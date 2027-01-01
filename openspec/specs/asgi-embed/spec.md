@@ -24,7 +24,7 @@ A WebComPy serving app SHALL be mountable in a host ASGI application (for exampl
 
 #### Scenario: [API] Framework endpoints work under the prefix
 
-- **WHEN** a client requests a framework endpoint such as `/admin/_webcompy-ui/index.css` under the mount prefix
+- **WHEN** a client requests a hashed framework endpoint such as `/admin/_webcompy-ui/index.<hash>.css` under the mount prefix
 - **THEN** the endpoint SHALL be served with the same status and body as in standalone mode
 
 #### Scenario: [API] Resource endpoint works under the prefix

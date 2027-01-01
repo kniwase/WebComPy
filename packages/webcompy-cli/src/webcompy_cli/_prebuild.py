@@ -426,7 +426,8 @@ def _emit_python_manifest(
             f"    resource_version={manifest.resource_version!r},",
             f"    static_files={_format_str_tuple(manifest.static_files)},",
             f"    static_routes={_format_static_routes(manifest.static_routes)},",
-            f"    asset_hashes={_format_str_dict(manifest.asset_hashes)},",
+            f"    ui_css_files={_format_str_dict(dict(manifest.ui_css_files))},",
+            f"    static_css_files={_format_str_dict(dict(manifest.static_css_files))},",
             f"    pwa_enabled={manifest.pwa_enabled!r},",
             f"    loading_template_html={manifest.loading_template_html!r},",
             f"    prerender_mode={manifest.prerender_mode!r},",
@@ -504,12 +505,12 @@ def prebuild_app(
     """Resolve build artifacts once and materialize an atomic prebuild directory.
 
     Writes a self-contained directory containing ``.gitignore``, ``public/``
-    (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten
-    framework CSS, generated worker bootstrap scripts, static files,
-    materialized virtual static routes, pre-rendered HTML pages, and optional
-    PWA assets), and ``prebuild.json`` written last inside a staging directory
-    before swapping atomically into place. Rejects dangerous ``output_dir``
-    targets or ``emit_python_path`` values inside ``build_config.app_package_path``
+    (wheels, local WASM/runtime assets, allow-listed resources, content-hashed
+    framework UI CSS, hashed static CSS, generated worker bootstrap scripts,
+    non-CSS static files, materialized virtual static routes, pre-rendered HTML
+    pages, and optional PWA assets), and ``prebuild.json`` written last inside
+    a staging directory before swapping atomically into place. Rejects dangerous
+    ``output_dir`` targets or ``emit_python_path`` values inside ``build_config.app_package_path``
     with ``WebComPyCliException``, and propagates ``WebComPyException`` on
     asset, template, static-route, or prerender errors without corrupting any
     existing prebuild directory.
@@ -582,6 +583,8 @@ def prebuild_app(
             static_files_dir,
             public_dir,
             allow_secret_like_files=static_allow,
+            base_url=app.config.base_url,
+            ui_css_manifest=artifacts.ui_css_manifest,
         )
         materialize_build_assets(artifacts, build_config.app_package_path, public_dir)
 
@@ -631,7 +634,8 @@ def prebuild_app(
             resource_version=artifacts.resource_version,
             static_files=static_files,
             static_routes=static_route_metas,
-            asset_hashes=dict(artifacts.asset_hashes) if artifacts.asset_hashes else {},
+            ui_css_files=dict(artifacts.ui_css_manifest or {}),
+            static_css_files=dict(artifacts.static_css_manifest or {}),
             pwa_enabled=build_config.pwa.enabled,
             loading_template_html=resolved_loading_template,
             prerender_mode=build_config.prerender,
