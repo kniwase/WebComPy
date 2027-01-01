@@ -867,6 +867,63 @@ def test_migration_flow_demo_renders_and_interacts():
             assert "Selected task: 1" in result.to_html()
 
 
+def test_basic_flow_ui_demo_renders_and_interacts():
+    with mock_app_run():
+        from static._demos.basic_flow_ui.app import FlowQuickDemo as App
+
+        with TestRenderer.render(App) as result:
+            html = result.to_html()
+            assert "Flow UI Quick Demo" in html
+            assert "Active" in html
+            assert "Project: Ada (P3)" in html
+            assert "Details are visible." in html
+            assert "Design" in html
+            assert "Build" in html
+            assert "Ship" in html
+            assert "<status-chip" in html.lower()
+            chip = result.query_selector("status-chip")
+            assert chip is not None
+            assert chip.textContent == "Active"
+
+            text_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "text"]
+            assert len(text_inputs) == 1
+            text_inputs[0].value = "Grace"
+            text_inputs[0].dispatchEvent(VirtualDOMEvent("input"))
+            assert "Project: Grace (P3)" in result.to_html()
+
+            range_inputs = [n for n in result.query_selector_all("input") if n.getAttribute("type") == "range"]
+            priority_slider = next(n for n in range_inputs if n.getAttribute("aria-label") == "Priority")
+            priority_slider.value = "5"
+            priority_slider.dispatchEvent(VirtualDOMEvent("input"))
+            assert "Project: Grace (P5)" in result.to_html()
+
+            switch = next(n for n in result.query_selector_all("input") if n.getAttribute("role") == "switch")
+            switch.checked = False
+            switch.dispatchEvent(VirtualDOMEvent("click"))
+            switch.dispatchEvent(VirtualDOMEvent("change"))
+            html = result.to_html()
+            assert "Paused" in html
+            assert "Active" not in html
+            assert "Details are hidden." in html
+            assert "Details are visible." not in html
+            chip = result.query_selector("status-chip")
+            assert chip is not None
+            assert chip.textContent == "Paused"
+
+            switch = next(n for n in result.query_selector_all("input") if n.getAttribute("role") == "switch")
+            switch.checked = True
+            switch.dispatchEvent(VirtualDOMEvent("click"))
+            switch.dispatchEvent(VirtualDOMEvent("change"))
+            html = result.to_html()
+            assert "Active" in html
+            assert "Paused" not in html
+            assert "Details are visible." in html
+            assert "Details are hidden." not in html
+            chip = result.query_selector("status-chip")
+            assert chip is not None
+            assert chip.textContent == "Active"
+
+
 @pytest.mark.parametrize("step_name", ["step3", "step4", "step5", "step6"])
 def test_todo_tutorial_routed_steps_own_task_list_styles(step_name: str):
     import importlib

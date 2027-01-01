@@ -63,34 +63,22 @@ def HomeContent(_: ComponentContext[None]):
                     lambda: "Signals and computed values keep the DOM in sync automatically — no manual refresh calls."
                 )
             ],
-            DocsCard(title="Components & Router")[
+            DocsCard(title="Components, Router & SSR/SSG")[
                 slot(
                     lambda: (
-                        "Function-style components with props, slots, and webcompy.css styling, plus client-side routing in history or hash mode."
+                        "Function-style components with webcompy.elements + reactive_view, "
+                        "plus client routing and built-in SSR/SSG."
                     )
                 )
             ],
-            DocsCard(title="CLI, SSR & SSG")[
-                slot(
-                    lambda: (
-                        "Scaffold projects, run a dev server with live reload, and pre-render pages with server-side rendering or static site generation."
-                    )
-                )
-            ],
-            DocsCard(title="Pyodide runtime")[
-                slot(
-                    lambda: (
-                        "Your Python runs in the browser via Pyodide — reuse the ecosystem you know, including numpy and friends."
-                    )
-                )
-            ],
-            DocsCard(title="Coming from Jinja2 + FastAPI?")[
+            DocsCard(title="Flow UI")[
                 slot(
                     lambda: div[
-                        "Migrate server-rendered FastAPI pages incrementally with ASGI host mounting and live before/after examples. ",
+                        "Top-down imperative UI builder (webcompy.flow / @define_flow_component()) "
+                        "with auto-wired signals and full interop with declarative components. ",
                         DocsLink(
-                            to="/documents/migration/from-jinja2-fastapi",
-                            text="Read the Migration Guide →",
+                            to="/documents/basic/flow-ui",
+                            text="Explore Flow UI →",
                         ),
                     ]
                 )
@@ -98,10 +86,32 @@ def HomeContent(_: ComponentContext[None]):
             DocsCard(title="Accessible UI & Themes")[
                 slot(
                     lambda: div[
-                        "Headless and token-themed dialogs, forms, and disclosures with built-in light and dark modes. ",
+                        "Zero-dependency headless and token-themed components with light and dark modes. ",
                         DocsLink(
                             to="/documents/ui/primitives",
                             text="Explore UI Primitives →",
+                        ),
+                    ]
+                )
+            ],
+            DocsCard(title="Direct Pyodide & Workers")[
+                slot(
+                    lambda: "Python in the browser via Direct Pyodide and background Web Workers (NumPy, SQLite, etc.)."
+                )
+            ],
+            DocsCard(title="Smooth Migration")[
+                slot(
+                    lambda: div[
+                        "Migrate incrementally from Jinja2 + FastAPI or port Streamlit scripts "
+                        "to fine-grained signals. ",
+                        DocsLink(
+                            to="/documents/migration/from-jinja2-fastapi",
+                            text="Jinja2 + FastAPI →",
+                        ),
+                        " · ",
+                        DocsLink(
+                            to="/documents/migration/from-streamlit",
+                            text="From Streamlit →",
                         ),
                     ]
                 )
@@ -137,6 +147,27 @@ def HomeContent(_: ComponentContext[None]):
                             """
                         ),
                     ),
+                    "Or build top-down with Flow UI:",
+                    CodeBlock(
+                        lang="python",
+                        code=_code(
+                            """
+                            from webcompy.flow import FlowUI, define_flow_component
+
+
+                            @define_flow_component()
+                            def GreetingPanel(ui: FlowUI) -> None:
+                                ui.heading("Hello Flow UI!", level=1)
+                                name = ui.text_input(placeholder="Your name")
+                                ui.text(name)
+                            """
+                        ),
+                    ),
+                    DocsLink(
+                        to="/documents/basic/flow-ui",
+                        text="Flow UI Guide →",
+                    ),
+                    br(),
                     DocsLink(
                         to="/documents/getting-started/installation",
                         text="Full setup → Installation",

@@ -142,6 +142,11 @@ DOCS_SECTIONS: list[DocsSection] = [
                 "source": "documents/basic_reactive_view.md",
             },
             {
+                "label": "Flow UI",
+                "path": "/documents/basic/flow-ui",
+                "source": "documents/basic_flow_ui.md",
+            },
+            {
                 "label": "Markdown Documents",
                 "path": "/documents/basic/markdown-documents",
                 "source": "documents/basic_markdown_documents.md",

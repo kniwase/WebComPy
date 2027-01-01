@@ -14,6 +14,7 @@ Choosing a framework is a trade-off. This page states both sides plainly so you 
 - **Pre-rendering built in**: server-side rendering and static site generation come from the same component code — fast first loads without a separate pipeline.
 - **Typed client-server flow**: schema-driven API clients and JSON-RPC (HTTP, streaming, WebSocket) keep the contract between browser and server explicit.
 - **Familiar ecosystem**: the browser runtime is Python via Pyodide, so libraries you already know — including numpy and friends — work where the runtime supports them.
+- **Two styles on one core**: `webcompy.flow` lets non-frontend Python developers build interactive apps top-down without HTML/CSS, while declarative `webcompy.elements` components remain a seamless escape hatch — see [Components](/documents/basic/components) and [Flow UI](/documents/basic/flow-ui).
 
 ## Why not WebComPy
 

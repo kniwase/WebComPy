@@ -13,7 +13,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "description": "Framework positioning, the dual-environment "
         "model, core promises, and the relationship to "
         "FastAPI and Starlette.",
-        "headings": ("The dual-environment model", "Core promises", "Relationship to FastAPI and Starlette"),
+        "headings": (
+            "The dual-environment model",
+            "Core promises",
+            "Two authoring styles, one reactive core",
+            "Relationship to FastAPI and Starlette",
+        ),
     },
     "/documents/getting-started/why-webcompy": {
         "description": "Why you might choose WebComPy — and an honest account of when you should not.",
@@ -33,7 +38,12 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     "/documents/getting-started/quickstart": {
         "description": "Create a WebComPy project, start the dev server, and "
         "render your first component using webcompy.elements.",
-        "headings": ("Create a project", "Start the dev server", "Your first component"),
+        "headings": (
+            "Create a project",
+            "Start the dev server",
+            "Your first component",
+            "Prefer top-down Python? Try Flow UI",
+        ),
     },
     "/documents/getting-started/project-structure": {
         "description": "The layout of a WebComPy app package, build vs "
@@ -164,6 +174,19 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Standalone view helpers (@reactive_view)",
             "Reactive comprehensions",
             "Decoration-time grammar and constraints",
+        ),
+    },
+    "/documents/basic/flow-ui": {
+        "description": "Build interactive apps top-to-bottom with webcompy.flow (FlowUI and "
+        "@define_flow_component()), reactive inputs, layouts, staged "
+        "parameter forms, control flow, and component interop.",
+        "headings": (
+            "Defining a Flow component",
+            "Reactive inputs and layout",
+            "Staged submissions with parameter_form",
+            "Explicit control flow",
+            "Mixing declarative and Flow components",
+            "Live demo",
         ),
     },
     "/documents/basic/markdown-documents": {

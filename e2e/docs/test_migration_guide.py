@@ -3,7 +3,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
 
 pytestmark = pytest.mark.e2e
 
@@ -161,10 +161,21 @@ def test_migration_compatibility_notes_page(docs_page_on, assert_no_console_erro
     expect(page.locator(".docs-pager-next a")).to_have_text("App & Components")
 
 
-def test_home_migration_card_navigates_to_guide(docs_app_page, assert_no_console_errors) -> None:
-    expect(docs_app_page.get_by_text("Coming from Jinja2 + FastAPI?")).to_be_visible()
+def test_home_migration_card_navigates_to_guide(
+    docs_app_page, docs_server_url, docs_console_messages, assert_no_console_errors
+) -> None:
+    expect(docs_app_page.get_by_text("Smooth Migration")).to_be_visible()
     docs_app_page.evaluate("window.__home_spa_marker = 1")
-    docs_app_page.get_by_role("link", name="Read the Migration Guide →").click()
+    docs_app_page.get_by_role("link", name="Jinja2 + FastAPI →").click()
     expect(docs_app_page).to_have_url(re.compile(r"/documents/migration/from-jinja2-fastapi"))
     expect(docs_app_page.get_by_role("heading", name="Migrating from Jinja2 + FastAPI", level=1)).to_be_visible()
+    assert docs_app_page.evaluate("window.__home_spa_marker") == 1
+
+    docs_app_page.goto(docs_server_url)
+    _wait_for_pyscript_init(docs_app_page, docs_console_messages)
+    expect(docs_app_page.get_by_role("heading", name="Build Frontend in Python", level=1)).to_be_visible()
+    docs_app_page.evaluate("window.__home_spa_marker = 1")
+    docs_app_page.get_by_role("link", name="From Streamlit →").click()
+    expect(docs_app_page).to_have_url(re.compile(r"/documents/migration/from-streamlit"))
+    expect(docs_app_page.get_by_role("heading", name="Migrating from Streamlit", level=1)).to_be_visible()
     assert docs_app_page.evaluate("window.__home_spa_marker") == 1

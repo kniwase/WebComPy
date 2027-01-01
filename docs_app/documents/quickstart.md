@@ -49,8 +49,26 @@ The custom element name is derived from the function name (`HomePage` → `<home
 
 Components return an element tree constructed with lowercase `webcompy.elements` factories (`tag(**attrs)[children]` and `tag[children]`). Reactive state comes from `Signal`, `use_state`, and `use_computed`, and scoped `with reactive_view:` blocks turn Python conditionals, comprehensions, and expressions into fine-grained reactive DOM updates.
 
+## Prefer top-down Python? Try Flow UI
+
+If you prefer imperative, script-style authoring over element trees, `@define_flow_component()` builds the same component with sequential `FlowUI` calls and auto-wired signals:
+
+```python
+from webcompy.flow import FlowUI, define_flow_component
+
+
+@define_flow_component()
+def GreetingPanel(ui: FlowUI) -> None:
+    ui.heading("Hello Flow UI!", level=1)
+    name = ui.text_input(placeholder="Your name")
+    ui.text(name)
+```
+
+See the [Flow UI](/documents/basic/flow-ui) guide for widgets, branches, and interop with declarative components.
+
 ## Next steps
 
+- Build top-down interfaces with [Flow UI](/documents/basic/flow-ui).
 - Review the full setup reference in [Installation](/documents/getting-started/installation).
 - Learn attributes, rich `cls`/`style`, events, and `bind=` in [Elements & Events](/documents/basic/elements-and-events).
 - Write reactive conditionals and comprehensions with standard Python syntax in [Reactive View](/documents/basic/reactive-view).

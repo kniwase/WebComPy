@@ -9,6 +9,7 @@
 ### Features
 
 - **Component-based declarative rendering** — Define UI components as pure Python functions with `@define_component()`
+- **Flow UI (imperative builder)** — Top-down `webcompy.flow` / `@define_flow_component()` pages with auto-wired signals, fully interoperable with declarative components
 - **Reactive state management** — `Signal`, `Computed`, `ReactiveList`, `ReactiveDict` with automatic DOM diffing
 - **Built-in router** — History and hash mode routing with path parameters
 - **Dependency Injection** — `provide()` / `inject()` pattern for scoped services
@@ -111,6 +112,7 @@ pip install webcompy-testing
 - [webcompy.net](https://webcompy.net/)
     * [Documentation](https://webcompy.net/documents/)
     * [Data & Local SQLite Guides](https://webcompy.net/documents/advanced/data-contracts-and-cache)
+    * [Flow UI Guide](https://webcompy.net/documents/basic/flow-ui)
     * [Live Examples](https://webcompy.net/documents/examples/todo)
     * [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
     * [Source codes](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
@@ -207,6 +209,19 @@ def TodoApp(_: ComponentContext[None]):
 
 
 app = WebComPyApp(root_component=TodoApp)
+```
+
+Prefer top-down authoring? The same component model also accepts imperative Flow UI builders:
+
+```python
+from webcompy.flow import FlowUI, define_flow_component
+
+
+@define_flow_component()
+def GreetingPanel(ui: FlowUI) -> None:
+    ui.heading("Hello Flow UI!", level=1)
+    name = ui.text_input(placeholder="Your name")
+    ui.text(name)
 ```
 
 ## Contributing
