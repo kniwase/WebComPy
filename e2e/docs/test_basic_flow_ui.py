@@ -159,12 +159,20 @@ def test_basic_flow_ui_page_and_demo(page, docs_page_on, docs_console_messages, 
 
         iframe_samples = frame.evaluate(
             _CONTRAST_SAMPLE_JS,
-            '#webcompy-app button, #webcompy-app input:not([type="hidden"]), #webcompy-app [role="switch"], #webcompy-app .status-chip',
+            '#webcompy-app button, #webcompy-app input[type="text"], #webcompy-app label, '
+            "#webcompy-app h1, #webcompy-app h2, #webcompy-app p, #webcompy-app .status-chip",
         )
         _assert_contrast(iframe_samples, expected_scheme, "iframe")
         assert any("status-chip" in sample["cls"] for sample in iframe_samples), (
             f"StatusChip sample missing in iframe ({expected_scheme}): {iframe_samples}"
         )
+        non_text_schemes = frame.evaluate(
+            '() => [...document.querySelectorAll(\'#webcompy-app input[role="switch"], #webcompy-app input[type="range"]\')]'
+            ".map((el) => ({ cls: String(el.className || ''), colorScheme: getComputedStyle(el).colorScheme }))"
+        )
+        assert len(non_text_schemes) >= 2
+        for ctrl in non_text_schemes:
+            assert expected_scheme in ctrl["colorScheme"], f"iframe control missing {expected_scheme}: {ctrl}"
 
     assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
     assert page.locator(".py-error").count() == 0
