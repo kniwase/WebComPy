@@ -2840,5 +2840,5 @@ Stream chunks into a markdown component and return the text signal.
 ## Next steps
 
 <!-- author:start:see-also -->
-- Concept guides: [From Streamlit](/documents/migration/from-streamlit) and [UI & Theme API](/documents/api/ui).
+- Concept guides: [Flow UI](/documents/basic/flow-ui), [From Streamlit](/documents/migration/from-streamlit), and [UI & Theme API](/documents/api/ui).
 <!-- author:end:see-also -->

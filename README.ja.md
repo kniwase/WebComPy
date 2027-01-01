@@ -11,6 +11,7 @@
 ### 機能
 
 - **コンポーネントベースの宣言的レンダリング** — `@define_component()` で UI コンポーネントを純粋な Python 関数として定義
+- **Flow UI（命令的ビルダー）** — `webcompy.flow` / `@define_flow_component()` によるトップダウン構築。自動配線されるシグナルと宣言的コンポーネントとの相互運用に対応
 - **リアクティブな状態管理** — `Signal`、`Computed`、`ReactiveList`、`ReactiveDict` による自動 DOM 差分更新
 - **ビルトインルーター** — History モード / Hash モード、パスパラメータ対応
 - **依存性注入** — `provide()` / `inject()` パターンによるスコープ付きサービス管理
@@ -114,6 +115,7 @@ pip install webcompy-testing
 - [webcompy.net](https://webcompy.net/)
     * [ドキュメント](https://webcompy.net/documents/)
     * [データ層・ローカル SQLite ガイド](https://webcompy.net/documents/advanced/data-contracts-and-cache)
+    * [Flow UI ガイド](https://webcompy.net/documents/basic/flow-ui)
     * [ライブサンプル](https://webcompy.net/documents/examples/todo)
     * [LLM 向けドキュメント目次 (`llms.txt`)](https://webcompy.net/llms.txt) — インデックスのみ / 単一ファイルバンドル: [軽量バンドル (`llms-small.txt`)](https://webcompy.net/llms-small.txt)・[全文バンドル (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
     * [ソースコード](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
@@ -211,6 +213,19 @@ def TodoApp(_: ComponentContext[None]):
 
 
 app = WebComPyApp(root_component=TodoApp)
+```
+
+トップダウンで書きたい場合は、同じコンポーネントモデルで命令的な Flow UI ビルダーも使えます。
+
+```python
+from webcompy.flow import FlowUI, define_flow_component
+
+
+@define_flow_component()
+def CounterPanel(ui: FlowUI) -> None:
+    ui.heading("Hello Flow UI!", level=1)
+    name = ui.text_input(placeholder="Your name")
+    ui.text(name)
 ```
 
 ## コントリビューション

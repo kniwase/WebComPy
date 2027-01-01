@@ -30,6 +30,15 @@ The framework detects the runtime with `platform.system() == "Emscripten"` and w
 - **CLI and pre-rendering**: scaffold projects, run a dev server with live reload, and ship SSR or fully static output.
 - **Typed data flow**: schema-driven API clients, JSON-RPC with streaming and WebSocket transports, and server-to-browser hydration transfer.
 
+## Two authoring styles, one reactive core
+
+WebComPy offers two peer authoring styles over the same reactive core:
+
+- **Declarative**: build element trees with `webcompy.elements` and `with reactive_view:` blocks (`@define_component()`), for full layout and HTML control — see [Components](/documents/basic/components).
+- **Imperative**: emit UI top-down with `webcompy.flow` (`@define_flow_component()` and the `FlowUI` facade), for rapid data and internal-tool pages — see [Flow UI](/documents/basic/flow-ui).
+
+Both styles compile to the same `Signal`, `ComponentGenerator`, and `Router` core, and they interoperate freely.
+
 ## Relationship to FastAPI and Starlette
 
 WebComPy is not a replacement for your backend framework — it complements it:

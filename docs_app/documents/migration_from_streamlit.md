@@ -5,7 +5,9 @@ description: Side-by-side Streamlit to webcompy.flow mapping, fine-grained signa
 
 # Migrating from Streamlit
 
-Streamlit apps are plain Python scripts that emit UI top to bottom, then rerun from the top on every interaction. [WebComPy Flow](/documents/api/flow) keeps the top-to-bottom authoring style — a `@define_flow_component()` builder receives a `FlowUI` facade (conventionally named `ui`) and emits content in call order — but replaces whole-script reruns with fine-grained reactive signals. The same component pre-renders to HTML on the server (SSR/SSG) and then hydrates into a live Pyodide browser runtime, so migrated pages are real multi-page routes instead of a single rerunning script.
+Streamlit scripts emit UI top-down and rerun on every interaction. WebComPy Flow keeps top-to-bottom authoring but replaces reruns with fine-grained signals, so migrated pages are real multi-page routes with SSR/SSG and Pyodide hydration. This page focuses on the `st.*` mapping and the semantics that differ.
+
+> **New to Flow UI?** Start with [Flow UI](/documents/basic/flow-ui) for core `FlowUI` widgets, signals, and `@define_flow_component()` onboarding, then return here for the Streamlit-specific mapping.
 
 > **Important framing**: there is no `st.rerun()` equivalent and no global `session_state` dict in WebComPy. State lives in typed `Signal`s created with `use_state()` (or passed in explicitly), and only the DOM nodes that read a changed signal update. If your Streamlit script depends on rerunning every line after each widget change, read [Fine-grained reactivity instead of full-script reruns](/documents/migration/from-streamlit#fine-grained-reactivity-instead-of-full-script-reruns) before porting.
 
@@ -224,6 +226,6 @@ Data-centric equivalents:
 
 ## Next steps
 
-- Browse the exact `FlowUI` signatures in the [Flow UI API](/documents/api/flow).
+- New to core FlowUI? Start with [Flow UI](/documents/basic/flow-ui), then browse the exact `FlowUI` signatures in the [Flow UI API](/documents/api/flow).
 - Coming from server templates instead? Read [Migrating from Jinja2 + FastAPI](/documents/migration/from-jinja2-fastapi) and the [Jinja2 Compatibility Notes](/documents/migration/compatibility-notes) for the `render_template` conversion rules.
 - Learn the underlying reactive primitives in [Reactive State](/documents/basic/reactive-state) and the component model in [Components](/documents/basic/components) — Flow builders compile to the same components.

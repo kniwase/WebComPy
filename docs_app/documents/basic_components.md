@@ -7,7 +7,7 @@ description: Define Light DOM components with @define_component(), zero-arg/keyw
 
 Components are the building blocks of a WebComPy user interface. In WebComPy, every component is a Python function decorated with `@define_component()` that returns an element tree and renders in the browser as a **Light DOM custom element** (no Shadow DOM).
 
-Use components whenever you want a reusable piece of UI with its own props, slots, local reactive state, lifecycle hooks, or component-scoped styling with `webcompy.css`.
+Use components whenever you want a reusable piece of UI with its own props, slots, local reactive state, lifecycle hooks, or component-scoped styling with `webcompy.css`. If you prefer imperative top-down authoring over element trees, see [Flow UI](/documents/basic/flow-ui).
 
 ## At a glance
 
@@ -193,6 +193,7 @@ By default, custom element wrappers use `display: contents` (declared in `@layer
 
 ## Next steps
 
+- Prefer imperative top-down authoring? See [Flow UI](/documents/basic/flow-ui).
 - See a minimal runnable component app in the [Hello World](/documents/examples/hello-world) example.
 - Learn reactive conditionals and comprehensions in [Reactive View](/documents/basic/reactive-view).
 - Learn how to write component views with HTML syntax in [HTML Templates](/documents/basic/template-html).
