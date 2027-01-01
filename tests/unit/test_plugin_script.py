@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from webcompy.app._config import PluginScript, WebComPyAppConfig
+from webcompy.ui._styles import ui_style_asset_url
 from webcompy_server._html import generate_html
 from webcompy_testing._utils import run_sync
 
@@ -334,7 +335,6 @@ class TestGenerateHtmlWithPluginScripts:
                 dev_mode=False,
                 prerender=False,
                 wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
-                asset_hashes={"js/normal-head.js": "abcd"},
             )
         finally:
             ctx.dispose()
@@ -343,8 +343,8 @@ class TestGenerateHtmlWithPluginScripts:
         app_pre_pos = html_str.find("window.__appPre = 1;")
         cfg_pre_pos = html_str.find("window.__cfgPre = 1;")
         app_link_pos = html_str.find('href="/styles/app.css"')
-        index_link_pos = html_str.find("_webcompy-ui/index.css")
-        normal_head_pos = html_str.find("/js/normal-head.js?v=abcd")
+        index_link_pos = html_str.find(ui_style_asset_url("/", "index.css").lstrip("/"))
+        normal_head_pos = html_str.find("/js/normal-head.js")
         assert -1 not in (dyn_pos, app_pre_pos, cfg_pre_pos, app_link_pos, index_link_pos, normal_head_pos)
         assert dyn_pos < app_pre_pos < cfg_pre_pos < app_link_pos < index_link_pos < normal_head_pos
 
@@ -368,12 +368,11 @@ class TestGenerateHtmlWithPluginScripts:
                 dev_mode=False,
                 prerender=False,
                 wheel_filename="test_pkg-0+sha.abcdef12-py3-none-any.whl",
-                asset_hashes={"js/early.js": "9999"},
             )
         finally:
             ctx.dispose()
 
         head_section = html_str.split("<body>")[0]
         assert "document.head.appendChild" in head_section
-        assert "/js/early.js?v=9999" in head_section
-        assert head_section.find("/js/early.js?v=9999") < head_section.find('href="/styles/app.css"')
+        assert "/js/early.js" in head_section
+        assert head_section.find("/js/early.js") < head_section.find('href="/styles/app.css"')

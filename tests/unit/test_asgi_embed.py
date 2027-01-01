@@ -10,6 +10,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from webcompy.ui._styles import ui_style_asset_url
 from webcompy_cli._build import BuildArtifacts
 from webcompy_cli.config._build_config import WebComPyBuildConfig
 
@@ -153,7 +154,7 @@ class TestEmbeddedServing:
 
         assert response.status_code == 200
         assert 'base href="/admin/"' in response.text
-        assert "/admin/_webcompy-ui/index.css" in response.text
+        assert ui_style_asset_url("/admin/", "index.css") in response.text
         assert users_response.status_code == 200
 
     @pytest.mark.asyncio

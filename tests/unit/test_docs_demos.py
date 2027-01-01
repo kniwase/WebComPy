@@ -742,7 +742,8 @@ async def test_migration_users_demo_direct_and_rendered():
 
 def test_demo_shell_supports_theme_sync_and_auto_resize():
     shell_html = (DOCS_APP_DIR / "static" / "_demos" / "standard.html").read_text()
-    assert "/_webcompy-ui/index.css" in shell_html
+    assert "__WEBCOMPY_UI_INDEX_CSS__" in shell_html
+    assert "__WEBCOMPY_UI_PROSE_CSS__" in shell_html
     assert "data-webcompy-dynamic" in shell_html
     assert "MutationObserver" in shell_html
     assert "ResizeObserver" in shell_html
@@ -1075,6 +1076,9 @@ def test_docs_immutable_cache_headers_only_target_hashed_paths():
         "/_webcompy-app-package/",
         "/_webcompy-resource/",
         "/_webcompy-worker/",
+        "/_webcompy-runtime/",
+        "/_webcompy-ui/",
+        "/_webcompy-static/",
     )
 
     current_path: str | None = None

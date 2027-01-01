@@ -105,6 +105,7 @@ class TestScopedCssSSGOutput:
 
         from webcompy.app import WebComPyApp, WebComPyAppConfig
         from webcompy.router import Router
+        from webcompy.ui._styles import ui_style_asset_url
         from webcompy_testing import render_app_html
 
         router = Router({"path": "/", "component": HomePage}, mode="history")
@@ -117,7 +118,7 @@ class TestScopedCssSSGOutput:
             prerender=True,
             wheel_filename="test-0+sha.test-py3-none-any.whl",
         )
-        link_pos = html_str.find("/_webcompy-ui/index.css")
+        link_pos = html_str.find(ui_style_asset_url("/", "index.css"))
         default_pos = html_str.find('id="webcompy-component-defaults"')
         assert link_pos != -1
         assert default_pos != -1

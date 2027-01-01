@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from webcompy.ui._styles import load_ui_styles_manifest, ui_style_file_names
 from webcompy_cli._pwa import (
     SW_FILENAME,
     build_precache_entries,
@@ -31,7 +32,7 @@ def _make_dist(tmp_path: Path) -> Path:
         "index.html": "<html></html>",
         "documents/foo/index.html": "<html></html>",
         "_webcompy-app-package/app-0+sha.deadbeef-py3-none-any.whl": "wheel",
-        "_webcompy-ui/index.css": "css",
+        **{f"_webcompy-ui/{hashed}": "css" for hashed in ui_style_file_names()},
         f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.mjs": "runtime",
         f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.wasm": "runtimewasm",
         f"_webcompy-assets/{PYODIDE_VERSION}/pyodide/pyodide.asm.mjs": "runtimeasmmjs",
@@ -75,7 +76,9 @@ class TestBuildPrecacheEntries:
         assert "documents/foo/index.html" in entries
         assert "documents/foo/" in entries
         assert "_webcompy-app-package/app-0+sha.deadbeef-py3-none-any.whl" in entries
-        assert "_webcompy-ui/index.css" in entries
+        for hashed in ui_style_file_names():
+            assert f"_webcompy-ui/{hashed}" in entries
+        assert "_webcompy-ui/index.css" not in entries
 
     def test_pwa_output_files_excluded(self, tmp_path):
         dist = _make_dist(tmp_path)
@@ -173,13 +176,18 @@ class TestPrecacheEntriesForArtifacts:
 
         expected_js = [f"{RUNTIME_URL_PREFIX}/{hashed}" for hashed in sorted(load_runtime_manifest().values())]
         assert len(expected_js) == 3
+        expected_ui = [f"_webcompy-ui/{hashed}" for hashed in sorted(load_ui_styles_manifest().values())]
+        assert len(expected_ui) == 2
+        expected_plain = sorted(expected_js + expected_ui)
 
         artifacts = self._artifacts(runtime_asset_files=None, lockfile_url="https://cdn/lock.json")
         plain = precache_entries_for_artifacts(_pwa(), artifacts)
-        assert plain == expected_js
+        assert plain == expected_plain
         opted = precache_entries_for_artifacts(_pwa(precache_runtime=True), artifacts)
         for js_entry in expected_js:
             assert js_entry in opted
+        for ui_entry in expected_ui:
+            assert ui_entry in opted
         assert "https://cdn/lock.json" in opted
         assert "not guaranteed" in capsys.readouterr().err
 
@@ -421,6 +429,8 @@ class TestServerServiceWorkerServing:
         from webcompy_server._runtime_assets import RUNTIME_URL_PREFIX, load_runtime_manifest
 
         expected_js = [f"{RUNTIME_URL_PREFIX}/{hashed}" for hashed in sorted(load_runtime_manifest().values())]
+        expected_ui = [f"_webcompy-ui/{hashed}" for hashed in ui_style_file_names()]
+        expected_precache = sorted(expected_js + expected_ui)
         app = _make_app()
         build_config = _make_build_config(tmp_path, _pwa())
         serving = _create_serving(app, build_config)
@@ -428,7 +438,7 @@ class TestServerServiceWorkerServing:
             response = await client.get(f"/{SW_FILENAME}")
         config_line = response.text.splitlines()[0]
         config = json.loads(config_line.split(" = ", 1)[1].rstrip(";"))
-        assert config["precache"] == expected_js
+        assert config["precache"] == expected_precache
 
     @pytest.mark.asyncio
     async def test_disabled_returns_404(self, tmp_path):

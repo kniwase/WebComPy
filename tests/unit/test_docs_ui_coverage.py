@@ -184,13 +184,15 @@ def test_redirects_contain_all_six_legacy_301_rules() -> None:
 
 
 def test_headers_define_ui_css_cache_rule() -> None:
-    lines = (DOCS_APP_DIR / "static" / "_headers").read_text(encoding="utf-8").splitlines()
-    path_index = lines.index("/_webcompy-ui/index.css")
-    following = [line.strip() for line in lines[path_index + 1 :] if line.strip()]
-    assert following[:2] == [
-        "! Cache-Control",
-        "Cache-Control: public, max-age=300, must-revalidate",
-    ]
+    headers_text = (DOCS_APP_DIR / "static" / "_headers").read_text(encoding="utf-8")
+    lines = headers_text.splitlines()
+    assert "/_webcompy-ui/index.css" not in headers_text
+    for prefix in ("/_webcompy-ui/*", "/_webcompy-static/*"):
+        path_index = lines.index(prefix)
+        following = [line.strip() for line in lines[path_index + 1 :] if line.strip()]
+        assert following[:1] == [
+            "Cache-Control: public, max-age=31536000, immutable",
+        ]
 
 
 def test_standard_html_registers_new_ui_demos() -> None:

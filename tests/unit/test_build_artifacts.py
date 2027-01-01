@@ -351,11 +351,19 @@ class TestDeterministicArtifactEnumerations:
         out_dir = tmp_path / "out"
         out_dir.mkdir()
         copied = copy_static_files(static_dir, out_dir)
-        assert copied == expected
+        assert copied == ("a.txt", "z.txt")
+        assert not (out_dir / "nested" / "b.css").exists()
+        assert not (out_dir / "nested" / "m.css").exists()
+        assert (out_dir / "a.txt").read_text(encoding="utf-8") == "a"
+        assert (out_dir / "z.txt").read_text(encoding="utf-8") == "z"
 
         out_explicit = tmp_path / "out_explicit"
         out_explicit.mkdir()
-        copied_explicit = copy_static_files(static_dir, out_explicit, relative_paths=("z.txt", "a.txt"))
+        copied_explicit = copy_static_files(
+            static_dir,
+            out_explicit,
+            relative_paths=("z.txt", "nested/m.css", "a.txt", "nested/b.css"),
+        )
         assert copied_explicit == ("a.txt", "z.txt")
 
     def test_resolve_build_artifacts_and_materialize_sorted(self, tmp_path: pathlib.Path, monkeypatch, capsys) -> None:
