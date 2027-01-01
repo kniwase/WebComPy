@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import posixpath
 import re
 from collections.abc import Mapping, Sequence
@@ -33,7 +34,15 @@ _IMPORT_RE = re.compile(
     r"@import\s+(?:url\(\s*(?:\"([^\"]*)\"|'([^']*)'|([^)\s\"']+))\s*\)|\"([^\"]*)\"|'([^']*)')",
     re.IGNORECASE,
 )
-_COMMENT_OR_STRING_RE = re.compile(r"/\*[\s\S]*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+_IDENT_CHAR_RE = re.compile(r"[A-Za-z0-9_-]")
+
+
+def _is_ident_boundary(css_text: str, pos: int) -> bool:
+    return pos == 0 or _IDENT_CHAR_RE.match(css_text[pos - 1]) is None
+
+
+def _is_parent_escape(resolved: str) -> bool:
+    return resolved == ".." or resolved.startswith("../")
 
 
 def _normalize_base_url(base_url: str) -> str:
@@ -57,32 +66,45 @@ def _resolve_relative_posix(css_rel_posix: str, raw_ref: str) -> tuple[str, str]
     return normalized, suffix
 
 
-def _mask_comments(css_text: str) -> tuple[str, list[tuple[int, int, str]]]:
-    """Replace comments with same-length whitespace so offsets stay stable."""
-    comments: list[tuple[int, int, str]] = []
-    parts: list[str] = []
-    last = 0
-    for match in _COMMENT_OR_STRING_RE.finditer(css_text):
-        token = match.group(0)
-        if token.startswith("/*"):
-            parts.append(css_text[last : match.start()])
-            parts.append(" " * len(token))
-            comments.append((match.start(), match.end(), token))
-            last = match.end()
-    parts.append(css_text[last:])
-    return "".join(parts), comments
-
-
 def _extract_import_deps(css_rel_posix: str, css_text: str, css_set: frozenset[str]) -> list[str]:
-    masked, _ = _mask_comments(css_text)
     deps: list[str] = []
-    for match in _IMPORT_RE.finditer(masked):
-        raw_target = next((g for g in match.groups() if g is not None), "")
-        if not _is_relative_css_ref(raw_target):
+    pos = 0
+    length = len(css_text)
+
+    while pos < length:
+        if css_text.startswith("/*", pos):
+            end = css_text.find("*/", pos + 2)
+            if end == -1:
+                break
+            pos = end + 2
             continue
-        resolved, _ = _resolve_relative_posix(css_rel_posix, raw_target)
-        if resolved in css_set and resolved not in deps:
-            deps.append(resolved)
+
+        import_match = _IMPORT_RE.match(css_text, pos) if _is_ident_boundary(css_text, pos) else None
+        if import_match is not None:
+            raw_target = next((g for g in import_match.groups() if g is not None), "")
+            if _is_relative_css_ref(raw_target):
+                resolved, _ = _resolve_relative_posix(css_rel_posix, raw_target)
+                if resolved in css_set and resolved not in deps:
+                    deps.append(resolved)
+            pos = import_match.end()
+            continue
+
+        if css_text[pos] in ('"', "'"):
+            quote = css_text[pos]
+            end = pos + 1
+            while end < length:
+                if css_text[end] == "\\":
+                    end += 2
+                    continue
+                if css_text[end] == quote:
+                    end += 1
+                    break
+                end += 1
+            pos = end
+            continue
+
+        pos += 1
+
     return deps
 
 
@@ -108,11 +130,15 @@ def _rewrite_css_references(
             pos = end + 2
             continue
 
-        import_match = _IMPORT_RE.match(css_text, pos)
+        import_match = _IMPORT_RE.match(css_text, pos) if _is_ident_boundary(css_text, pos) else None
         if import_match is not None:
             raw_target = next((g for g in import_match.groups() if g is not None), "")
             if _is_relative_css_ref(raw_target):
                 resolved, suffix = _resolve_relative_posix(css_rel_posix, raw_target)
+                if resolved not in hashed_map and _is_parent_escape(resolved):
+                    out_parts.append(import_match.group(0))
+                    pos = import_match.end()
+                    continue
                 mapped = hashed_map.get(resolved, resolved)
                 new_target = f"{normalized_base}{mapped}{suffix}"
                 matched_text = import_match.group(0)
@@ -127,12 +153,12 @@ def _rewrite_css_references(
             pos = import_match.end()
             continue
 
-        url_match = _URL_TOKEN_RE.match(css_text, pos)
+        url_match = _URL_TOKEN_RE.match(css_text, pos) if _is_ident_boundary(css_text, pos) else None
         if url_match is not None:
             raw_target = next((g for g in url_match.groups() if g is not None), "")
             if _is_relative_css_ref(raw_target):
                 resolved, suffix = _resolve_relative_posix(css_rel_posix, raw_target)
-                if resolved.startswith(".."):
+                if _is_parent_escape(resolved):
                     out_parts.append(url_match.group(0))
                     pos = url_match.end()
                     continue
@@ -278,10 +304,16 @@ def substitute_static_html_placeholders(
     if b"__WEBCOMPY_UI_" not in content:
         return content
     if UI_INDEX_CSS_PLACEHOLDER in content:
-        index_url = ui_style_asset_url(base_url, "index.css", manifest=ui_css_manifest).encode("utf-8")
+        index_url = html.escape(
+            ui_style_asset_url(base_url, "index.css", manifest=ui_css_manifest),
+            quote=True,
+        ).encode("utf-8")
         content = content.replace(UI_INDEX_CSS_PLACEHOLDER, index_url)
     if UI_PROSE_CSS_PLACEHOLDER in content:
-        prose_url = ui_style_asset_url(base_url, "prose.css", manifest=ui_css_manifest).encode("utf-8")
+        prose_url = html.escape(
+            ui_style_asset_url(base_url, "prose.css", manifest=ui_css_manifest),
+            quote=True,
+        ).encode("utf-8")
         content = content.replace(UI_PROSE_CSS_PLACEHOLDER, prose_url)
     return content
 

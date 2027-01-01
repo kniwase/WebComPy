@@ -181,7 +181,7 @@ def _is_safe_ui_css_filename(filename: str) -> bool:
 
 
 def _is_safe_static_css_rel(path: str) -> bool:
-    if not path or path.startswith("/") or "\\" in path or not path.endswith(".css"):
+    if not path or path.startswith("/") or "\\" in path or not path.lower().endswith(".css"):
         return False
     parts = path.split("/")
     return parts[0] == "_webcompy-static" and len(parts) >= 2 and all(seg not in ("", ".", "..") for seg in parts)

@@ -471,3 +471,43 @@ class TestServingHeadersAnd404:
         finally:
             sys.modules.pop(f"{pkg_name}.app", None)
             sys.modules.pop(pkg_name, None)
+
+    def test_css_parser_edge_cases_and_escaping(self, tmp_path: pathlib.Path) -> None:
+        static_dir = tmp_path / "static"
+        styles_dir = static_dir / "styles"
+        styles_dir.mkdir(parents=True)
+        (styles_dir / "self.css").write_text(
+            ".note::before { content: '@import \"./self.css\";'; }\n"
+            ".keep { --custom-url: data-url(foo.png); }\n"
+            '@import "../../external.css";\n'
+            '.dots { background: url("..logo.png"); }\n',
+            encoding="utf-8",
+        )
+        (styles_dir / "Site.CSS").write_text("body { color: navy; }\n", encoding="utf-8")
+
+        files, manifest = build_static_css_assets(
+            static_dir,
+            base_url="/app/",
+            relative_paths=("styles/self.css", "styles/Site.CSS"),
+        )
+        self_rel = manifest["styles/self.css"].removeprefix("_webcompy-static/")
+        rewritten = files[self_rel][0].decode("utf-8")
+        assert "content: '@import \"./self.css\";'" in rewritten
+        assert "data-url(foo.png)" in rewritten
+        assert '@import "../../external.css";' in rewritten
+        assert 'url("/app/styles/..logo.png")' in rewritten
+        assert manifest["styles/Site.CSS"].startswith("_webcompy-static/styles/Site.")
+        assert manifest["styles/Site.CSS"].endswith(".CSS")
+
+        from webcompy_server._prebuild import _is_safe_static_css_rel
+
+        assert _is_safe_static_css_rel(manifest["styles/Site.CSS"]) is True
+
+        escaped = substitute_static_html_placeholders(
+            b'<link rel="stylesheet" href="__WEBCOMPY_UI_INDEX_CSS__">'
+            b'<link rel="stylesheet" href="__WEBCOMPY_UI_PROSE_CSS__">',
+            base_url="/a&b/",
+            ui_css_manifest={"index.css": "index.11111111.css", "prose.css": "prose.22222222.css"},
+        )
+        assert b'href="/a&amp;b/_webcompy-ui/index.11111111.css"' in escaped
+        assert b'href="/a&amp;b/_webcompy-ui/prose.22222222.css"' in escaped

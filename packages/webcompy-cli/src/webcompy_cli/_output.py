@@ -156,7 +156,7 @@ def materialize_build_assets(
 
     framework_ui_dir = out_dir / "_webcompy-ui"
     framework_ui_dir.mkdir(exist_ok=True)
-    ui_manifest = load_ui_styles_manifest()
+    ui_manifest = artifacts.ui_css_manifest if artifacts.ui_css_manifest is not None else load_ui_styles_manifest()
     for _logical_name, hashed_name in sorted(ui_manifest.items()):
         (framework_ui_dir / hashed_name).write_bytes(read_ui_style_file(hashed_name))
     if verbose:

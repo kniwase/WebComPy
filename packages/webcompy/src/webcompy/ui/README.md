@@ -8,7 +8,7 @@ First-party UI toolkit for WebComPy applications. This package provides the them
 - `webcompy.ui.code_block` — `CodeBlock` component, `highlight()` function, `Lexer` protocol, built-in lexers (Python, Bash, TOML), and a Pygments adapter skeleton.
 - `webcompy.ui.headless` — behavior-only primitives: state management, ARIA roles/attributes, and focus logic with no visual styling.
 - `webcompy.ui.components` — themed primitives composed from the headless layer, styled with the design tokens.
-- `webcompy.ui._styles` — static CSS files (`tokens.css`, `reset.css`, `components.css`, `primitives.css`, `code-block.css`, `syntax-theme.css`, `index.css`). The framework auto-injects `/_webcompy-ui/index.css` into the page head.
+- `webcompy.ui._styles` — static CSS source files (`tokens.css`, `reset.css`, `layout.css`, `components.css`, `primitives.css`, `code-block.css`, `syntax-theme.css`, `prose.css`, `index.css`). The framework bundles them into content-hashed `/_webcompy-ui/index.<hash>.css` and optional `/_webcompy-ui/prose.<hash>.css` (controlled by `WebComPyAppConfig.use_prose_style`, enabled by default) and auto-injects them into the page head.
 
 ## UI primitives: the two-layer model
 
@@ -102,7 +102,7 @@ SSR safety is provided by reading the cookie server-side and passing the value t
 
 ## CSS design tokens
 
-The framework auto-serves `webcompy/ui/_styles/index.css` at `/_webcompy-ui/index.css`. The file declares `@layer reset, tokens, layout, components, prose, app;` and aggregates the individual stylesheets. Components reference tokens via `var(--*)` inside `webcompy.css` `StyleSheet` rules or inline `style={"--custom": ...}` custom properties.
+The framework bundles `webcompy/ui/_styles/index.css` (and separately `prose.css` when `use_prose_style=True`) into content-hashed files served at `/_webcompy-ui/index.<hash>.css` and `/_webcompy-ui/prose.<hash>.css`. The bundle declares `@layer reset, tokens, layout, components, prose, app;` and aggregates the individual stylesheets. Components reference tokens via `var(--*)` inside `webcompy.css` `StyleSheet` rules or inline `style={"--custom": ...}` custom properties.
 
 Key tokens:
 
