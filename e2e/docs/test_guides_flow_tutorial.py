@@ -222,7 +222,7 @@ def test_guides_flow_step2_tables_and_charts(page, docs_page_on, docs_console_me
 
     frame.get_by_role("tab", name="Charts").click()
     expect(frame.locator('svg[aria-label="Accuracy by run"]')).to_be_visible()
-    expect(frame.locator('svg[aria-label="Latency (ms) by run"]')).to_be_visible()
+    expect(frame.locator('svg[aria-label="Latency by run"]')).to_be_visible()
     assert frame.locator("svg").count() >= 2
 
     source_block = page.locator(".demo-display-root pre.code-block").first
