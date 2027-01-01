@@ -355,14 +355,13 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 
 - **Traces**: `REQ-CLI-029`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; prod UI and static asset query hashes, rewritten index.css import hashes, leaf stylesheet edit hash invalidation, SSG rewritten stylesheet output, dev unrewritten CSS no-cache
-- **Pass-Criteria**: SHALL hold: prod `?v=` equals SHA-256[:8] per file; `index.css` imports are rewritten hashed and its own hash covers the rewritten bytes (leaf edit changes both); SSG writes rewritten `dist/_webcompy-ui/index.css`.
+- **Boundary-Classes**: `contract`; bundled hashed UI CSS, hashed static CSS, `url()`/`@import` rewrite, cycle error, prod `immutable` vs dev `no-cache`, unhashed `404`, HTML placeholders, `resolve_static_asset_url`
+- **Pass-Criteria**: SHALL hold: hashes equal SHA-256[:8] with no `?v=`; no `@import url(` in `index`; cycles raise; unhashed CSS returns `404`; headers and URLs match exactly.
 
 #### Scenario: Traced requirement 029 holds
 
-- **WHEN** prod SSR, prod SSG, a leaf stylesheet edit, and dev serving are exercised with fixture stylesheets
-- **THEN** hash values, rewritten CSS bytes, file outputs, and cache headers SHALL match the stated values exactly
-- **AND** Dev has no `?v=` and dev `index.css` is unrewritten with `no-cache, must-revalidate`.
+- **WHEN** prod SSR, prod SSG, dev serving, static CSS `url()`/`@import`/cycle fixtures, HTML placeholders, and `resolve_static_asset_url` are exercised
+- **THEN** emitted paths, rewritten bytes, hashes, `404` responses, and `Cache-Control` headers SHALL match the stated values exactly
 
 ### Requirement: WebComPyBuildConfig shall support programmatic virtual static routes verification [TEST-CLI-030]
 

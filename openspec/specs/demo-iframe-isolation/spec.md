@@ -145,7 +145,7 @@ Each demo or example page SHALL render as a child of the documents route inside 
 
 - **Boundary**: `end-user`
 
-The demo shell SHALL load `/_webcompy-ui/index.css` and mirror the parent theme from `style[data-webcompy-dynamic]` at startup and on parent style changes. Without a parent frame it SHALL fall back to the `webcompy-theme` cookie and OS preference.
+The demo shell template SHALL reference the framework stylesheet via `__WEBCOMPY_UI_INDEX_CSS__` (and `__WEBCOMPY_UI_PROSE_CSS__`) placeholders resolved to hashed `/_webcompy-ui/<name>.<hash>.css` URLs during build and serving, and mirror the parent theme from `style[data-webcompy-dynamic]` at startup and on parent style changes. Without a parent frame it SHALL fall back to the `webcompy-theme` cookie and OS preference.
 
 #### Scenario: [EndUser] Live parent theme toggle updates the mounted demo
 
@@ -156,7 +156,7 @@ The demo shell SHALL load `/_webcompy-ui/index.css` and mirror the parent theme 
 #### Scenario: [EndUser] Standalone shell uses cookie fallback
 
 - **WHEN** the shell is opened without a same-origin parent frame
-- **THEN** it SHALL initialize with `/_webcompy-ui/index.css` plus the `webcompy-theme` cookie or OS preference
+- **THEN** it SHALL initialize with the resolved `/_webcompy-ui/index.<hash>.css` plus the `webcompy-theme` cookie or OS preference
 - **AND** initialization SHALL complete without script errors
 
 ### Requirement: Demo apps SHALL honor design tokens and fix cross-component scoped styling boundaries [REQ-DEMOISO-010]

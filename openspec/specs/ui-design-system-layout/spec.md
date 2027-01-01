@@ -10,12 +10,12 @@ Standard `layout.css` cascade integration and three-namespace headless/themed fo
 
 - **Boundary**: `contract`
 
-The default UI stylesheet bundle (`index.css`) SHALL import `layout.css` (internally wrapped in `@layer layout { ... }`) via plain `@import url("./layout.css");` under the six-layer cascade (`reset, tokens, layout, components, prose, app`), serve it at `/_webcompy-ui/layout.css`, copy it in SSG builds, and inline it in single-file HTML builds, while `prose.css` SHALL remain opt-in at `/_webcompy-ui/prose.css`.
+The bundled UI stylesheet (`/_webcompy-ui/index.<hash>.css`) SHALL inline `layout.css` inside `@layer layout` under the six-layer cascade (`reset, tokens, layout, components, prose, app`) in serving, SSG, and `single_file=True` HTML builds without emitting a separate `/_webcompy-ui/layout.css` file. `prose.<hash>.css` SHALL ship as a separate hashed bundle under `/_webcompy-ui/`, enabled by default via `WebComPyAppConfig.use_prose_style=True` and omitted when `False`.
 
 #### Scenario: [Contract] Bundled stylesheet declares layout layer rules across serving, SSG, and single-file builds
 
-- **WHEN** the default UI stylesheet bundle is assembled, served, copied by SSG, or inlined into a single-file HTML build
-- **THEN** `index.css` SHALL contain `@import url("./layout.css");`, `layout.css` rules SHALL reside inside `@layer layout` after `@layer tokens` and before `@layer components`, `/_webcompy-ui/layout.css` SHALL be served/copied, single-file HTML SHALL inline its rules, and `prose.css` SHALL NOT be auto-imported
+- **WHEN** the UI stylesheet bundle is served, materialized by SSG, or inlined into a single-file HTML build with default and opted-out `use_prose_style`
+- **THEN** `index.<hash>.css` SHALL inline `@layer layout` rules after `@layer tokens` and before `@layer components` with no `@import url(`, no standalone `/_webcompy-ui/layout.css` SHALL be served or emitted, and `prose.<hash>.css` SHALL remain separate (linked or inlined when `use_prose_style=True`, omitted when `False`)
 
 ### Requirement: AppShell and Sidebar SHALL provide a responsive application shell with collapsible navigation [REQ-UILAYOUT-002]
 

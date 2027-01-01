@@ -10,13 +10,13 @@ Verification specification for `prebuild`: each requirement traces exactly one `
 
 - **Traces**: `REQ-PREBUILD-001`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; successful manifest gitignore and record presence, dangerous target pre-write rejection, failed run existing directory byte preservation
-- **Pass-Criteria**: SHALL hold: `.gitignore` content equals `"*\n"`, `prebuild.json` sits outside `public/` with `schema_version==2`, recorded `public/` entries exist, dangerous targets raise before any file change.
+- **Boundary-Classes**: `api`; gitignore, v3 manifest, hashed UI/static CSS output, dangerous target rejection, failed-run preservation
+- **Pass-Criteria**: SHALL hold: `.gitignore` equals `"*\n"`, `prebuild.json` has `schema_version==3`, recorded hashed CSS and non-CSS `public/` entries exist (no unhashed CSS), dangerous targets raise.
 
 #### Scenario: Traced requirement 001 holds
 
-- **WHEN** a controlled fixture app is prebuilt successfully, prebuilt to each dangerous target, and prebuilt again with a forced asset failure
-- **THEN** manifest fields, file lists, bytes, and raised exception types SHALL equal the expected values exactly
+- **WHEN** a fixture app is prebuilt successfully, to each dangerous target, and with a forced failure
+- **THEN** manifest fields, file lists, bytes, and raised exception types SHALL equal expected values
 - **AND** A failed run leaves a pre-existing directory equal in file list and bytes.
 
 ### Requirement: Prerender depth and SSR gating verification [TEST-PREBUILD-002]
@@ -36,14 +36,14 @@ Verification specification for `prebuild`: each requirement traces exactly one `
 
 - **Traces**: `REQ-PREBUILD-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; plugin execution across serving modes, prerendered versus dynamic SSR response rows, resource cache header constants and mounts RPC 404 isolation, Emscripten inline byte responses, missing environment directory construction error
-- **Pass-Criteria**: SHALL hold: `create_prebuilt_asgi_app(..., server_plugins=...)` runs plugins across all modes.
+- **Boundary-Classes**: `contract`; plugins, prerendered vs SSR, immutable hashed CSS headers, unhashed CSS `404`, resource headers, Emscripten inline bytes, missing env error
+- **Pass-Criteria**: SHALL hold: plugins run across all modes; hashed UI/static CSS return `public, max-age=31536000, immutable` and unhashed CSS return `404`.
 
 #### Scenario: Traced requirement 003 holds
 
-- **WHEN** controlled in-process requests cover each serving mode (with `server_plugins`), plus a missing-environment construction
-- **THEN** statuses, bodies, headers, counts, and exceptions SHALL equal the expected values exactly
-- **AND** Pre-rendered bodies equal recorded files with zero rendering invocations, dynamic bodies carry SSR headers, resource cache headers equal the expected constants, mounts and `/_webcompy-rpc` respond while pages and assets return `404`, Emscripten responses are inline bytes, and a missing `WEBCOMPY_PREBUILT_DIR` raises.
+- **WHEN** in-process requests cover each serving mode, hashed/unhashed CSS paths, and a missing env var
+- **THEN** statuses, bodies, headers, counts, and exceptions SHALL equal expected values
+- **AND** Pre-rendered bodies match files, dynamic routes carry SSR headers, resource cache headers match constants, mounts/RPC respond while pages/assets return `404`, Emscripten returns inline bytes, and missing `WEBCOMPY_PREBUILT_DIR` raises.
 
 ### Requirement: Standalone Python manifest emission verification [TEST-PREBUILD-004]
 
@@ -75,14 +75,14 @@ Verification specification for `prebuild`: each requirement traces exactly one `
 
 - **Traces**: `REQ-PREBUILD-006`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; v2 field equality and schema version constant, bad schema pyodide base_url rejection, version mismatch warning only, field and presence-only validation with cold-start snapshot invariance, template and preload value equality
-- **Pass-Criteria**: SHALL hold: loaded fields equal recorded values at `schema_version==2`, bad schema, `pyodide_version`, or `base_url` raises, version mismatch warns only.
+- **Boundary-Classes**: `contract`; v3 `ui_css_files`/`static_css_files`, schema/pyodide/base_url/missing-CSS rejection, version mismatch warning, read-only snapshot invariance
+- **Pass-Criteria**: SHALL hold: loaded fields equal recorded v3 values; bad schema, `pyodide_version`, `base_url`, or missing recorded CSS raises; version mismatch warns only.
 
 #### Scenario: Traced requirement 006 holds
 
-- **WHEN** controlled v2 manifests with mismatches, a missing archive, and a loading template are loaded and served read-only
-- **THEN** fields, warnings, outcomes, snapshots, and bytes SHALL equal the expected values exactly
-- **AND** Validation depends only on fields and presence, cold start leaves snapshots unchanged, and template and preload values equal manifest values.
+- **WHEN** v3 manifests with mismatches, a missing archive, a missing hashed CSS file, and a loading template are loaded and served read-only
+- **THEN** fields, warnings, outcomes, snapshots, and bytes SHALL equal expected values
+- **AND** Validation checks only fields and presence, cold start preserves snapshots, and template/preload values match manifest values.
 
 ### Requirement: Per-worker dependency persistence and serving verification [TEST-PREBUILD-007]
 

@@ -48,14 +48,14 @@ Verification specification for `design-tokens`: each requirement traces exactly 
 
 - **Traces**: `REQ-TOKENS-004`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; standalone token stylesheet byte equality, hashed entry stylesheet link, hashed token import inside entry stylesheet, scheme-free asset href
-- **Pass-Criteria**: SHALL hold: generated output contains `/_webcompy-ui/tokens.css` byte-equal to the bundled stylesheet; HTML links `{base_url}_webcompy-ui/index.css?v={hash}` where `{hash}` is the first 8 hex chars of the SHA-256 of the emitted `index.css`.
+- **Boundary-Classes**: `contract`; bundled `@layer tokens` in hashed `index.<hash>.css`, absent `/_webcompy-ui/tokens.css`, scheme-free href
+- **Pass-Criteria**: SHALL hold: output emits `/_webcompy-ui/index.<hash>.css` with `@layer tokens` (no `tokens.css` or `@import url(`) and links `{base_url}_webcompy-ui/index.<hash>.css`.
 
 #### Scenario: Traced requirement 004 holds
 
-- **WHEN** output is generated in standalone mode and the emitted files and HTML head are inspected
-- **THEN** every stated pass criterion SHALL hold with exact byte, path, and href equality, and emitted `index.css` SHALL import `./tokens.css?v={hash}` with the SHA-256 prefix of `tokens.css` content
-- **AND** No token or index href contains an `http://` or `https://` scheme.
+- **WHEN** output is generated in standalone mode and emitted files and HTML head are inspected
+- **THEN** every stated pass criterion SHALL hold with exact path, hash, and href equality
+- **AND** No index href contains an `http://` or `https://` scheme.
 
 ### Requirement: GitHub palette and WCAG contrast verification [TEST-TOKENS-005]
 
