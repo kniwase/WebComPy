@@ -382,7 +382,7 @@ Key: `webcompy_cli._prebuild:prebuild_app` · Exports: `from webcompy_cli import
 
 Resolve build artifacts once and materialize an atomic prebuild directory.
 
-Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, hash-rewritten framework CSS, generated worker bootstrap scripts, static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
+Writes a self-contained directory containing `.gitignore`, `public/` (wheels, local WASM/runtime assets, allow-listed resources, content-hashed framework UI CSS, hashed static CSS, generated worker bootstrap scripts, non-CSS static files, materialized virtual static routes, pre-rendered HTML pages, and optional PWA assets), and `prebuild.json` written last inside a staging directory before swapping atomically into place. Rejects dangerous `output_dir` targets or `emit_python_path` values inside `build_config.app_package_path` with `WebComPyCliException`, and propagates `WebComPyException` on asset, template, static-route, or prerender errors without corrupting any existing prebuild directory.
 
 **Args:**
 
