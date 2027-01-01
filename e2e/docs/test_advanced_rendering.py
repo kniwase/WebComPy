@@ -43,15 +43,15 @@ def test_advanced_sidebar_shows_group_headers_on_wide_viewport(docs_page_on, ass
     page = docs_page_on("/documents/advanced/ssr-and-ssg")
     page.set_viewport_size({"width": 1280, "height": 900})
     groups = page.locator(".docs-sidebar-group")
-    expect(groups).to_have_count(4)
-    expect(groups.nth(0)).to_be_visible()
-    expect(groups.nth(0)).to_have_text("Realtime & RPC")
-    expect(groups.nth(1)).to_be_visible()
-    expect(groups.nth(1)).to_have_text("Rendering & Performance")
+    expect(groups).to_have_count(6)
     expect(groups.nth(2)).to_be_visible()
-    expect(groups.nth(2)).to_have_text("Architecture & Integration")
+    expect(groups.nth(2)).to_have_text("Realtime & RPC")
     expect(groups.nth(3)).to_be_visible()
-    expect(groups.nth(3)).to_have_text("Data & Databases")
+    expect(groups.nth(3)).to_have_text("Rendering & Performance")
+    expect(groups.nth(4)).to_be_visible()
+    expect(groups.nth(4)).to_have_text("Architecture & Integration")
+    expect(groups.nth(5)).to_be_visible()
+    expect(groups.nth(5)).to_have_text("Data & Databases")
 
 
 @pytest.mark.e2e

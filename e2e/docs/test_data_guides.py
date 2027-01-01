@@ -79,9 +79,9 @@ def test_data_and_databases_sidebar_group_and_pager(docs_page_on, assert_no_cons
     page = docs_page_on("/documents/advanced/data-contracts-and-cache")
     page.set_viewport_size({"width": 1280, "height": 900})
     groups = page.locator(".docs-sidebar-group")
-    expect(groups).to_have_count(4)
-    expect(groups.nth(3)).to_be_visible()
-    expect(groups.nth(3)).to_have_text("Data & Databases")
+    expect(groups).to_have_count(6)
+    expect(groups.nth(5)).to_be_visible()
+    expect(groups.nth(5)).to_have_text("Data & Databases")
 
     expect(page.locator(".docs-pager-prev a")).to_have_text("Internationalization")
     expect(page.locator(".docs-pager-next a")).to_have_text("Local SQLite Worker & Table Sync")
