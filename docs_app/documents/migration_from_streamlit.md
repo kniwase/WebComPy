@@ -106,7 +106,7 @@ Streamlit's execution model is "run the whole script again after every interacti
 >
 > ```python
 > @define_flow_component()
-> def Panel(ui: FlowUI) -> None:
+> def DetailsPanel(ui: FlowUI) -> None:
 >     show = use_state(lambda: True)
 >     budget = use_state(lambda: 50)
 >

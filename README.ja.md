@@ -222,7 +222,7 @@ from webcompy.flow import FlowUI, define_flow_component
 
 
 @define_flow_component()
-def CounterPanel(ui: FlowUI) -> None:
+def GreetingPanel(ui: FlowUI) -> None:
     ui.heading("Hello Flow UI!", level=1)
     name = ui.text_input(placeholder="Your name")
     ui.text(name)

@@ -55,7 +55,7 @@ show_details = use_state(lambda: True)
 with ui.columns(2):
     with ui.card():
         ui.text_input(value=name, placeholder="Project name", aria_label="Project name")
-        priority = ui.slider(min=1, max=5, aria_label="Priority")  # auto-created Signal[int]
+        priority = ui.slider(min=0, max=5, aria_label="Priority")  # auto-created Signal[int], starts at 0
         ui.select(value=mode, options=["Design", "Build", "Ship"], aria_label="Mode")
     with ui.card():
         ui.toggle(value=show_details, label="Show details")
@@ -170,14 +170,14 @@ from webcompy.elements import slot, span
 
 
 @define_flow_component()
-def Panel(ui: FlowUI) -> None:
+def SlotPanel(ui: FlowUI) -> None:
     ui.slot("header")
     ui.slot()
 
 
 @define_component()
-def Host(context: ComponentContext[None]) -> Any:
-    return Panel()[slot("header")[span["Header"]], span["Body text"]]
+def PanelHost(context: ComponentContext[None]) -> Any:
+    return SlotPanel()[slot("header")[span["Header"]], span["Body text"]]
 ```
 
 Conversely, mount a Flow component directly inside a declarative `webcompy.elements` tree — it is an ordinary component generator. Routing: stack `@router.page("/path")` **outside** `@define_flow_component(display="block")`, so the outer decorator registers the route and the inner one owns `display`/`cls`:
