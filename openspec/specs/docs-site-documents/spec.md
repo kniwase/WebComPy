@@ -249,12 +249,12 @@ Every Basic and Advanced Markdown page SHALL carry flat title and description fr
 
 - **Boundary**: `end-user`
 
-Guides SHALL sit between Getting Started and Basic Usage with an overview plus six sequential ToDo step pages. Each step SHALL render a live demo iframe of the complete standalone app and its full source, SHALL add only concepts from Getting Started or earlier steps, and step demos SHALL preserve list, button, and surface styles across component boundaries with WCAG AA contrast in both themes.
+Guides SHALL sit between Getting Started and Basic Usage with a two-track overview followed by two grouped tracks: the six-step Declarative Web App (ToDo) track preserving `/documents/guides/todo-*` routes and the four-step Data App (Flow UI) track. Each step SHALL render a live demo iframe and full source, introduce only concepts from Getting Started or earlier steps in its track, and preserve styles with WCAG AA contrast in both themes.
 
 #### Scenario: [EndUser] Step ordering and progression
 
 - **WHEN** the manifest is validated
-- **THEN** Guides SHALL appear overview-first in step order and Prev/Next SHALL walk the sequence
+- **THEN** Guides SHALL appear overview-first followed by the Declarative ToDo track and the Flow UI Data App track in step order, and Prev/Next SHALL walk the manifest sequence
 
 #### Scenario: [EndUser] Step 5 works without a server
 
@@ -291,12 +291,17 @@ Advanced Usage SHALL contain the Rendering & Performance group in order: ssr-and
 
 - **Boundary**: `end-user`
 
-Advanced pages MAY carry a group label. The sidebar SHALL render a sub-header when consecutive entries change group, while route generation and Prev/Next ordering SHALL ignore groups.
+Category pages in Guides and Advanced Usage MAY carry a group label. The sidebar SHALL render a sub-header when consecutive entries change group, while route generation and Prev/Next ordering SHALL ignore groups.
 
 #### Scenario: [EndUser] Group header renders, ordering unaffected
 
 - **WHEN** entries change group from Realtime & RPC to Rendering & Performance
 - **THEN** the sidebar SHALL show two sub-headers and Prev/Next SHALL walk manifest order ignoring groups
+
+#### Scenario: [EndUser] Guides renders two track sub-headers
+
+- **WHEN** the Guides sidebar renders the Declarative and Flow UI tracks
+- **THEN** the sidebar SHALL show sub-headers for `Web App Tutorial (Declarative)` and `Data App Tutorial (Flow UI)` while Prev/Next walks manifest order ignoring groups
 
 ### Requirement: The Advanced realtime and RPC pages shall be contract-first and uniformly structured [REQ-DOCSSITE-018]
 
@@ -768,7 +773,7 @@ The documentation site SHALL provide `/documents/basic/reactive-view` documentin
 
 - **Boundary**: `end-user`
 
-Every `/_demos/` app and deployment blueprint SHALL build Python views with `webcompy.elements` lowercase factories and zero `webcompy.elements.raw` calls, using `slot()` for projected slots and `with reactive_view:` for conditionals, lists, or derived views. Demos for `render_template`, Basic Usage Flow UI, or `webcompy.flow` migration are exempt.
+Every `/_demos/` app and deployment blueprint SHALL build Python views with `webcompy.elements` lowercase factories and zero `webcompy.elements.raw` calls, using `slot()` for projected slots and `with reactive_view:` for conditionals, lists, or derived views. Demos for `render_template`, Flow UI guide/tutorial, or `webcompy.flow` migration are exempt.
 
 #### Scenario: [EndUser] Loading migrated interactive demos across the documentation site
 
@@ -784,7 +789,7 @@ Every `/_demos/` app and deployment blueprint SHALL build Python views with `web
 
 - **Boundary**: `end-user`
 
-Python element examples in docs, Home, docstrings, and READMEs SHALL use `webcompy.elements` lowercase factories (`slot()`, `RouterLink[...]`, `with reactive_view:`). `webcompy.elements.raw` SHALL stay in `/documents/advanced/programmatic-elements`, `render_template` in template/Jinja2 pages, and `webcompy.flow` in Home, Getting Started, `/documents/basic/flow-ui`, Streamlit-migration, Flow API, and READMEs.
+Python element examples in docs, Home, docstrings, and READMEs SHALL use `webcompy.elements` lowercase factories (`slot()`, `RouterLink[...]`, `with reactive_view:`). `webcompy.elements.raw` SHALL stay in `/documents/advanced/programmatic-elements`, `render_template` in template/Jinja2 pages, and `webcompy.flow` in Home, Getting Started, Flow UI guide/tutorial, Streamlit-migration, Flow API, and READMEs.
 
 #### Scenario: [EndUser] Auditing documentation pages and home showcase for standard notation
 
@@ -863,3 +868,20 @@ The Home feature grid, Home quick-start teaser, Getting Started orientation and 
 
 - **WHEN** a reader inspects `/documents/migration/from-streamlit`
 - **THEN** the page SHALL focus on `st.*` mapping, signal-versus-rerun semantics, routing, and staged forms while linking `/documents/basic/flow-ui` for core Flow UI onboarding
+
+### Requirement: Guides shall include a four-step Flow UI Data App tutorial track with standalone live demos [REQ-DOCSSITE-058]
+
+- **Boundary**: `end-user`
+
+Guides SHALL include a four-step Data App Tutorial track after the six-step ToDo track under `/documents/guides/` (`flow-layout-and-metrics`, `flow-tables-and-charts`, `flow-forms-and-editing`, and `flow-custom-components-and-deploy`). Each step SHALL embed an isolated offline live demo iframe and full source, progressing from layout and metrics through tables and charts, staged forms and `DataEditor`, to `ui.mount()` interop and static deployment.
+
+#### Scenario: [EndUser] Four Flow UI tutorial steps render in order with live demos
+
+- **WHEN** a user navigates through all four `/documents/guides/flow-*` pages in light or dark mode
+- **THEN** each page SHALL render its isolated demo iframe and fetched source with zero uncaught errors, zero failed network requests, and WCAG AA contrast
+- **AND** `Flow Step 4: Custom Components & Deploy` SHALL link Next to `Components`
+
+#### Scenario: [EndUser] Guides Overview lets readers choose between both tracks
+
+- **WHEN** a user opens `/documents/guides/overview`
+- **THEN** the page SHALL present both the Declarative Web App track and the Flow UI Data App track with links to each track's first step
