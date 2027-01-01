@@ -982,6 +982,14 @@ def test_flow_tutorial_step2_demo_renders_tabs_table_and_charts():
             charts_tab.dispatchEvent(VirtualDOMEvent("click"))
             assert charts_tab.getAttribute("data-state") == "active"
 
+            runs_tab = next(
+                n
+                for n in result.query_selector_all("button")
+                if (n.textContent or "").strip() == "Runs Table" and n.getAttribute("role") == "tab"
+            )
+            runs_tab.dispatchEvent(VirtualDOMEvent("click"))
+            assert runs_tab.getAttribute("data-state") == "active"
+
             row_checkboxes = [
                 n for n in result.query_selector_all("input") if n.getAttribute("aria-label") == "Select row"
             ]

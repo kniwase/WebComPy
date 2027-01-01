@@ -220,6 +220,14 @@ def test_guides_flow_step2_tables_and_charts(page, docs_page_on, docs_console_me
     expect(frame.locator("body")).to_contain_text("Selected run: run-01")
     expect(frame.locator("body")).not_to_contain_text("Selected run: none")
 
+    _assert_theme_contrast(
+        page,
+        frame,
+        "#webcompy-app button, #webcompy-app h1, #webcompy-app h2, #webcompy-app p, #webcompy-app label, "
+        "#webcompy-app th, #webcompy-app td, #webcompy-app .webcompy-stat-label, #webcompy-app .webcompy-stat-value",
+        '#webcompy-app input[type="range"], #webcompy-app input[type="checkbox"]',
+    )
+
     frame.get_by_role("tab", name="Charts").click()
     expect(frame.locator('svg[aria-label="Accuracy by run"]')).to_be_visible()
     expect(frame.locator('svg[aria-label="Latency by run"]')).to_be_visible()
@@ -229,6 +237,8 @@ def test_guides_flow_step2_tables_and_charts(page, docs_page_on, docs_console_me
     expect(source_block).to_be_visible()
     expect(source_block).to_contain_text("ExperimentStep2App")
 
+    assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    assert page.locator(".py-error").count() == 0
     assert failed_requests == []
 
 
@@ -244,25 +254,57 @@ def test_guides_flow_step3_forms_and_editing(page, docs_page_on, docs_console_me
 
     frame = _wait_for_demo_iframe(page, "flow_tutorial/step3")
     expect(frame.locator("body")).to_contain_text("No edits applied yet")
+    expect(frame.locator("body")).not_to_contain_text("run-03 (Vision): 96%")
     expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("4")
+    expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("88.8%")
+    expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("94%")
+
+    accuracy_input = frame.locator('input[type="number"]').nth(4)
+    accuracy_input.fill("96")
+    accuracy_input.blur()
+    expect(frame.get_by_role("alert").filter(has_text="Unapplied parameter edits")).to_be_visible()
+    expect(frame.locator("body")).not_to_contain_text("run-03 (Vision): 96%")
+    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("4")
+    expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("88.8%")
+    expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("94%")
+
+    frame.get_by_role("button", name="Apply Parameters").click()
+    expect(frame.locator("body")).to_contain_text("Applied: family=All, minimum accuracy 80%")
+    expect(frame.get_by_role("alert").filter(has_text="Unapplied parameter edits")).not_to_be_visible()
+    expect(frame.locator("body")).to_contain_text("run-03 (Vision): 96%")
+    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("5")
+    expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("90.2%")
+    expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("96%")
 
     _set_slider(frame, "90")
     expect(frame.get_by_role("alert").filter(has_text="Unapplied parameter edits")).to_be_visible()
-    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("4")
+    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("5")
+
+    _assert_theme_contrast(
+        page,
+        frame,
+        "#webcompy-app button, #webcompy-app h1, #webcompy-app h2, #webcompy-app p, #webcompy-app label, "
+        '#webcompy-app input[type="number"], #webcompy-app .webcompy-stat-label, '
+        '#webcompy-app .webcompy-stat-value, #webcompy-app [role="alert"]',
+        '#webcompy-app input[type="range"], #webcompy-app input[type="checkbox"]',
+    )
 
     frame.get_by_role("button", name="Apply Parameters").click()
     expect(frame.locator("body")).to_contain_text("Applied: family=All, minimum accuracy 90%")
     expect(frame.get_by_role("alert").filter(has_text="Unapplied parameter edits")).not_to_be_visible()
-    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("2")
-    expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("92.5%")
-    expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("94%")
+    expect(frame.locator(".webcompy-stat-value").nth(0)).to_have_text("3")
+    expect(frame.locator(".webcompy-stat-value").nth(1)).to_have_text("93.7%")
+    expect(frame.locator(".webcompy-stat-value").nth(2)).to_have_text("96%")
     expect(frame.locator("body")).to_contain_text("run-05 (NLP): 94%")
+    expect(frame.locator("body")).to_contain_text("run-03 (Vision): 96%")
     expect(frame.locator("body")).not_to_contain_text("run-01 (Vision): 82%")
 
     source_block = page.locator(".demo-display-root pre.code-block").first
     expect(source_block).to_be_visible()
     expect(source_block).to_contain_text("ExperimentStep3App")
 
+    assert [m for m in docs_console_messages if "Hydration mismatches detected" in m.text] == []
+    assert page.locator(".py-error").count() == 0
     assert failed_requests == []
 
 
