@@ -30,7 +30,7 @@ from webcompy.signal import use_computed, use_state
 
 
 @define_flow_component()
-def Dashboard(ui: FlowUI) -> None:
+def DashboardPanel(ui: FlowUI) -> None:
     name = use_state(lambda: "Ada")
     budget = use_state(lambda: 50)
     show_details = use_state(lambda: True)
