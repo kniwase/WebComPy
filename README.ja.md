@@ -5,19 +5,19 @@
 
 ## WebComPy とは
 
-[WebComPy](https://github.com/kniwase/WebComPy) は、[Pyodide](https://pyodide.org/) を使ってブラウザ上で完結して動作する、ローカルファースト志向の Python フロントエンドフレームワークです。コンポーネント、ルーティング、状態管理、データ層をすべて Python で記述でき、同じコードベースをインタラクティブな静的サイト、単一 HTML ファイル、または標準 Python による SSR / ASGI アプリとして配信できます。現在は `0.0.x` の開発段階です。
+[WebComPy](https://github.com/kniwase/WebComPy) は、[Pyodide](https://pyodide.org/) を使ってブラウザ上で動作するローカルファースト志向の Python フロントエンドフレームワークです。コンポーネント、ルーティング、状態管理、データ層をすべて Python で記述でき、同じコードベースをインタラクティブな静的サイト、単一 HTML ファイル、または標準 Python による SSR / ASGI アプリとして配信できます。現在は `0.0.x` の開発段階です。
 
 ### 機能
 
 - **同一コア上の 2 つの記述スタイル** — 宣言的 DSL（`@define_component()`、`webcompy.elements`、`with reactive_view:`）と命令的ビルダー（`webcompy.flow`、`@define_flow_component()`、`FlowUI`）が共通のリアクティブコア上で相互運用
 - **細粒度リアクティビティ** — `Signal`、`Computed`、`ReactiveList`、`ReactiveDict` が状態変化に応じて該当する DOM だけを更新
-- **スコープ付き CSS と UI ツールキット** — `webcompy.css.StyleSheet`、ライト / ダーク対応のテーマ・デザイントークン、データテーブル、インラインエディタ、SVG チャート、`Figure` / MathML、パラメータフォーム、チャット UI、`CodeBlock`、オーバーレイ等を備えたファーストパーティ UI ツールキット
+- **スコープ付き CSS と UI ツールキット** — `webcompy.css.StyleSheet`、ライト / ダーク対応のテーマ・デザイントークン、データテーブル、インラインエディタ、SVG チャート、`Figure` / MathML、パラメータフォーム、チャット UI、`CodeBlock`、オーバーレイなどを備えたファーストパーティのコンポーネント群
 - **ビルトインルーター** — `Router` / `SubRouter` による History / Hash モード、パスパラメータ、ナビゲーションガード、遅延ロード
-- **隔離 Web Workers** — `WebWorker`、`WorkerPoolExecutor`、worker 単位の依存パッケージ分離、P2P `MessageChannel` 通信
+- **隔離 Web Workers** — `WebWorker`、`WorkerPoolExecutor`、Worker 単位の依存パッケージ分離、P2P `MessageChannel` 通信
 - **ローカルファーストのデータ層とストレージ** — `webcompy.data`、`SqliteWorkerConnection`、`webcompy.files`、`use_indexed_db`、`QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR キャッシュに加え、`webcompy-server` に CPython 向け `webcompy_server.data` を同梱
 - **柔軟な配信形式** — `generate --single-file` による単一 HTML 出力、静的サイト生成（SSG）、`--standalone` によるローカルアセット同梱（オフライン配信）、SSR / `prebuild` ASGI 統合、PWA
 - **非同期・通信・DI・プラグイン** — `async` ライフサイクルフック、`AsyncResult`、HTTP / SSE / WebSocket / JSON-RPC クライアント、`provide()` / `inject()`、`WebComPyPlugin`
-- **テスト・検査・型情報** — ブラウザ不要の `TestRenderer`（`webcompy-testing`）、ヘッドレス Chromium を使う `inspect` CLI（`webcompy-cli`）、`.pyi` スタブによる型定義
+- **テスト・検査・型情報** — ブラウザ不要の `TestRenderer`（`webcompy-testing`）、ヘッドレス Chromium を使う `inspect` CLI（`webcompy-cli`）、`.pyi` 型スタブ
 
 ## はじめ方
 

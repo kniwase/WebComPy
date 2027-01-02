@@ -202,7 +202,7 @@ def _wait_for_demo_iframe(page: Page, app_name: str):
         elapsed = time.monotonic() - start_time
         if elapsed > PYSCRIPT_INIT_TIMEOUT / 1000:
             pytest.fail(
-                f"Demo iframe '{app_name}' Pyodide runtime did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s"
+                f"Pyodide runtime in demo iframe '{app_name}' did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s"
             )
 
 

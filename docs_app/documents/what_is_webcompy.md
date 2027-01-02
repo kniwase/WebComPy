@@ -5,7 +5,7 @@ description: Framework positioning, the dual-environment model, core promises, a
 
 # What is WebComPy
 
-WebComPy is a local-first Python frontend framework. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive browser app on Pyodide with isolated Web Workers, a pre-rendered SSR/SSG site on standard Python, or a standalone single HTML file.
+WebComPy is a local-first Python frontend framework. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive browser app on Pyodide with isolated Web Workers, a pre-rendered SSR/SSG site on standard Python, or a single self-contained HTML file.
 
 ## The dual-environment model
 
@@ -18,7 +18,7 @@ Every WebComPy app runs in two Python runtimes:
 Python components (webcompy.elements / webcompy.flow)
      |-- browser --> interactive DOM (Pyodide + isolated Web Workers)
      |-- server  --> pre-rendered HTML (SSR / SSG / prebuild)
-     |-- file    --> standalone single HTML (generate --single-file)
+     |-- file    --> self-contained single-file HTML (generate --single-file)
 ```
 
 The framework detects the runtime with `platform.system() == "Emscripten"` and wires up matching port implementations (DOM, fetch, storage, scheduler) through dependency injection. Application code stays the same on both sides.
@@ -29,8 +29,8 @@ The framework detects the runtime with `platform.system() == "Emscripten"` and w
 - **Reactivity**: `Signal`, `Computed`, and reactive collections update only the bound DOM nodes when state changes.
 - **Isolated Web Workers and local-first data**: `WebWorker`, `WorkerPoolExecutor`, and peer-to-peer `MessageChannel` messaging pair with in-browser SQLite (`SqliteWorkerConnection`), IndexedDB (`use_indexed_db`), and the File API (`webcompy.files`).
 - **Routing**: client-side routing with history and hash modes, `SubRouter`, path parameters, navigation hooks, and lazy loading.
-- **CLI and flexible output**: dev server with hot reload, SSR and `prebuild` ASGI serving, SSG, `--standalone` self-hosted assets, and `--single-file` single-HTML export.
-- **Typed data flow**: `QueryContract`, `MutationContract`, and `StreamingQueryContract`, schema-driven HTTP clients, JSON-RPC (HTTP, streaming, WebSocket), and SSR-to-browser hydration transfer.
+- **CLI and flexible output**: dev server with hot reload, SSR and `prebuild` ASGI serving, SSG, `--standalone` self-hosted assets, and `--single-file` single-file HTML export.
+- **Typed data flow**: data contracts (`QueryContract`, `MutationContract`, `StreamingQueryContract`), schema-driven HTTP clients, JSON-RPC (HTTP, streaming, WebSocket), and SSR-to-browser hydration transfer.
 
 ## Two authoring styles, one reactive core
 

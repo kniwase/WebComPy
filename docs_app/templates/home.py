@@ -86,7 +86,7 @@ def HomeContent(_: ComponentContext[None]):
             DocsCard(title="Accessible UI & Themes")[
                 slot(
                     lambda: div[
-                        "First-party headless and themed components — data tables, inline editor, SVG charts, "
+                        "First-party headless and themed components — data tables, an inline editor, SVG charts, "
                         "forms, chat views, and overlays — with light and dark modes. ",
                         DocsLink(
                             to="/documents/ui/primitives",

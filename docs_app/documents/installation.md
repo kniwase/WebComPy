@@ -142,4 +142,4 @@ If you want to try WebComPy in a single HTML file without installing Python or t
 </html>
 ```
 
-Serve the file over HTTP (for example, `python3 -m http.server`) and open it in your browser. This path supports main-thread rendering and reactivity only. Use the WebComPy CLI (`start`, `generate`, or `generate --single-file`) when you need Web Workers, SSR/SSG, hydration, CLI-bundled UI CSS, or self-hosted local assets.
+Serve the file over HTTP (for example, `python3 -m http.server`) and open it in your browser. This path supports main-thread rendering and reactivity only. Use the WebComPy CLI (`start` or `generate`; add `--single-file` for a single-file CDN-backed bundle or `--standalone` for self-hosted offline assets) when you need Web Workers, SSR/SSG, hydration, CLI-bundled UI CSS, or self-hosted local assets.

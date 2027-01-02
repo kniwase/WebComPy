@@ -8,7 +8,7 @@ Invoke via `python -m webcompy <command>`:
 - `lock` — Resolve and synchronize browser dependencies (`webcompy-lock.json`)
 - `start` — Run the development (`--dev`), production, or prebuilt (`--prebuilt`) server
 - `prebuild` — Materialize deployable bundles, wheels, and prerendered HTML once (`PrebuildManifest`)
-- `generate` — Export a complete static site (SSG) with wheels, assets, and optional PWA service worker; pass `--single-file` to emit a standalone single `index.html`, or `--standalone` to bundle local runtime and WASM assets for offline serving
+- `generate` — Export a complete static site (SSG) with wheels, assets, and optional PWA service worker; pass `--single-file` to emit a single self-contained `index.html`, or `--standalone` to bundle local runtime and WASM assets for offline serving
 - `inspect` — Headless Playwright inspection (`serve`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec`) — install with `webcompy-cli[inspect]`
 
 This distribution is versioned in lockstep with `webcompy` and `webcompy-server`.

@@ -5,11 +5,11 @@
 
 ## What is WebComPy
 
-[WebComPy](https://github.com/kniwase/WebComPy) is a local-first Python frontend framework that runs in the browser via [Pyodide](https://pyodide.org/) and on standard Python for SSR, SSG, and single-file HTML output. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive static page, a standalone HTML file, or a server-rendered ASGI app. WebComPy is in active `0.0.x` development.
+[WebComPy](https://github.com/kniwase/WebComPy) is a local-first Python frontend framework that runs in the browser via [Pyodide](https://pyodide.org/) and uses standard Python for SSR, SSG, and single-file HTML builds. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive static site, a single self-contained HTML file, or a server-rendered ASGI app. WebComPy is in active `0.0.x` development.
 
 ### Features
 
-- **Dual authoring on one core** — Choose declarative views (`@define_component()`, `webcompy.elements`, `with reactive_view:`) or top-down imperative pages (`webcompy.flow`, `@define_flow_component()`, `FlowUI`); both share the same reactive core and interoperate directly
+- **Dual authoring on one core** — Choose declarative views (`@define_component()`, `webcompy.elements`, `with reactive_view:`) or imperative top-down UI (`webcompy.flow`, `@define_flow_component()`, `FlowUI`); both share the same reactive core and interoperate directly
 - **Fine-grained reactivity** — `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` update only the affected DOM bindings when state changes
 - **Scoped CSS and UI toolkit** — `webcompy.css.StyleSheet`, light/dark theme tokens, and a first-party UI toolkit covering data tables, an inline editor, SVG charts, `Figure` and MathML, parameter forms, chat views, `CodeBlock`, and overlays
 - **Built-in router** — `Router` and `SubRouter` with history and hash modes, path parameters, navigation guards, and lazy route loading
@@ -42,7 +42,7 @@ uv add webcompy-cli
 uv run python -m webcompy init                   # create project structure
 uv run python -m webcompy start --dev            # launch dev server with hot reload
 uv run python -m webcompy generate               # build static site
-uv run python -m webcompy generate --single-file # emit a standalone single index.html
+uv run python -m webcompy generate --single-file # emit a single self-contained index.html
 ```
 
 **poetry**
@@ -53,7 +53,7 @@ poetry add webcompy-cli
 poetry run python -m webcompy init                   # create project structure
 poetry run python -m webcompy start --dev            # launch dev server with hot reload
 poetry run python -m webcompy generate               # build static site
-poetry run python -m webcompy generate --single-file # emit a standalone single index.html
+poetry run python -m webcompy generate --single-file # emit a single self-contained index.html
 ```
 
 **pip**
@@ -64,7 +64,7 @@ pip install webcompy-cli
 python -m webcompy init                   # create project structure
 python -m webcompy start --dev            # launch dev server with hot reload
 python -m webcompy generate               # build static site
-python -m webcompy generate --single-file # emit a standalone single index.html
+python -m webcompy generate --single-file # emit a single self-contained index.html
 ```
 
 ### Testing
@@ -81,8 +81,8 @@ Want to try main-thread `webcompy` in a standalone HTML file via PyScript withou
   - [Documentation](https://webcompy.net/documents/)
   - [What is WebComPy](https://webcompy.net/documents/getting-started/what-is-webcompy) / [Why WebComPy](https://webcompy.net/documents/getting-started/why-webcompy)
   - [Flow UI Guide](https://webcompy.net/documents/basic/flow-ui)
-  - [Data & Local SQLite Guides](https://webcompy.net/documents/advanced/data-contracts-and-cache) / [Local SQLite & Sync](https://webcompy.net/documents/advanced/local-sqlite-and-sync)
-  - [Live Examples](https://webcompy.net/documents/examples/todo) / [Local SQLite Analytics](https://webcompy.net/documents/examples/local-sqlite-analytics)
+  - [Data Contracts & Cache](https://webcompy.net/documents/advanced/data-contracts-and-cache) / [Local SQLite & Sync](https://webcompy.net/documents/advanced/local-sqlite-and-sync)
+  - [Live Example (ToDo)](https://webcompy.net/documents/examples/todo) / [Local SQLite Analytics](https://webcompy.net/documents/examples/local-sqlite-analytics)
   - [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
   - [Source code](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
 
