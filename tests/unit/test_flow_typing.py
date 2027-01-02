@@ -139,3 +139,102 @@ def test_flowui_control_flow_and_input_typing() -> None:
         assert captured["single"].value is None
         assert captured["multi"].value == []
         assert captured["stream"].value == "ab"
+
+
+class _TypingFigure:
+    """Fake Matplotlib figure recording savefig calls."""
+
+    def __init__(self) -> None:
+        self.savefig_calls: list[dict[str, Any]] = []
+
+    def savefig(
+        self,
+        buf: Any = None,
+        format: str | None = None,
+        dpi: int | None = None,
+        bbox_inches: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record the call and write PNG or SVG bytes to the buffer."""
+        self.savefig_calls.append({"format": format, "dpi": dpi, "bbox_inches": bbox_inches, **kwargs})
+        payload = b"<svg></svg>" if (format or "").lower() == "svg" else b"\x89PNG\r\n\x1a\n\x00typing-figure"
+        if buf is not None and hasattr(buf, "write"):
+            buf.write(payload)
+
+
+def test_flow_typing_file_has_zero_ignore_directives() -> None:
+    from pathlib import Path
+
+    text = Path(__file__).read_text(encoding="utf-8")
+    marker = "ign" + "ore"
+    assert f"# type: {marker}" not in text
+    assert f"# ty: {marker}" not in text
+    assert f"# pyright: {marker}" not in text
+
+
+def test_flowui_figure_dpi_close_figure_typing(monkeypatch: Any) -> None:
+    import sys
+
+    monkeypatch.delitem(sys.modules, "matplotlib.pyplot", raising=False)
+    fig_obj = _TypingFigure()
+
+    @define_flow_component("typing-flow-figure-sci-host")
+    def TypingFigureHost(ui: FlowUI) -> None:
+        ui.figure(fig_obj, dpi=150, close_figure=True)
+
+    with TestRenderer.render(TypingFigureHost) as result:
+        assert "webcompy-figure" in result.to_html()
+        assert len(fig_obj.savefig_calls) == 1
+        assert fig_obj.savefig_calls[0]["dpi"] == 150
+
+
+def test_flowui_data_table_max_rows_typing() -> None:
+    rows: list[dict[str, Any]] = [
+        {"id": 1, "name": "Ada", "x": 0, "v": 10},
+        {"id": 2, "name": "Bob", "x": 1, "v": 20},
+        {"id": 3, "name": "Cid", "x": 2, "v": 30},
+    ]
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("typing-flow-table-sci-host")
+    def TypingTableHost(ui: FlowUI) -> None:
+        unselected: None = ui.data_table(rows, max_rows=2)
+        captured["unselected"] = unselected
+        single_selection = ui.data_table(rows, selection="single", row_key="id", max_rows=2)
+        assert_type(single_selection, Signal[Any | None])
+        captured["single"] = single_selection
+        multi_selection = ui.data_table(rows, selection="multi", max_rows=2)
+        assert_type(multi_selection, Signal[list[Any]])
+        captured["multi"] = multi_selection
+
+    with TestRenderer.render(TypingTableHost) as result:
+        assert captured["unselected"] is None
+        assert captured["single"].value is None
+        assert captured["multi"].value == []
+        assert "Cid" not in result.to_html()
+
+
+def test_flowui_data_editor_and_charts_max_rows_typing() -> None:
+    rows: list[dict[str, Any]] = [
+        {"id": 1, "name": "Ada", "x": 0, "v": 10},
+        {"id": 2, "name": "Bob", "x": 1, "v": 20},
+        {"id": 3, "name": "Cid", "x": 2, "v": 30},
+    ]
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("typing-flow-editor-charts-sci-host")
+    def TypingEditorChartsHost(ui: FlowUI) -> None:
+        captured["editor"] = ui.data_editor(rows, max_rows=2)
+        ui.line_chart(rows, max_rows=2)
+        ui.bar_chart(rows, max_rows=2)
+        ui.area_chart(rows, max_rows=2)
+        ui.scatter_chart(rows, max_rows=2)
+
+    with TestRenderer.render(TypingEditorChartsHost) as result:
+        html_text = result.to_html()
+        assert "webcompy-data-editor" in html_text
+        assert "webcompy-line-chart" in html_text
+        assert "webcompy-bar-chart" in html_text
+        assert "webcompy-area-chart" in html_text
+        assert "webcompy-scatter-chart" in html_text
+        assert isinstance(captured["editor"], Signal)

@@ -2176,3 +2176,385 @@ class TestRound2ReviewRegressions:
             assert draft.value is not committed_list.value
             draft.value.append("b")
             assert committed_list.value == ["a"]
+
+
+_SCI_FLOW_FIGURE_PNG = b"\x89PNG\r\n\x1a\nflow-figure-payload"
+_SCI_FLOW_PIL_PNG = b"\x89PNG\r\n\x1a\nflow-pil-image-payload"
+
+
+class _SciFlowNdarray:
+    """Fake NumPy-like ndarray exposing ndim, shape and tolist."""
+
+    def __init__(self, data: Any, *, ndim: int, shape: tuple[int, ...]) -> None:
+        self._data = data
+        self.ndim = ndim
+        self.shape = shape
+        self.dtype = "float64"
+
+    def tolist(self) -> Any:
+        """Return the nested Python payload."""
+        return self._data
+
+    def __len__(self) -> int:
+        """Return the length of the first axis."""
+        return int(self.shape[0]) if self.shape else 0
+
+    def __iter__(self) -> Any:
+        """Iterate over the first axis."""
+        if self.ndim == 0:
+            return iter(())
+        return iter(self.tolist())
+
+    def __getitem__(self, index: Any) -> Any:
+        """Index into the nested payload."""
+        return self.tolist()[index]
+
+
+class _SciFlowPyArrowTable:
+    """Fake PyArrow Table with to_pylist and column_names."""
+
+    def __init__(self, rows: list[dict[str, Any]], column_names: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.column_names = list(column_names)
+        self.slice_calls: list[tuple[int, int | None]] = []
+
+    def to_pylist(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def slice(self, offset: int = 0, length: int | None = None) -> _SciFlowPyArrowTable:
+        """Record the slice and return a sliced copy."""
+        self.slice_calls.append((offset, length))
+        end = None if length is None else offset + length
+        return _SciFlowPyArrowTable(self._rows[offset:end], self.column_names)
+
+
+class _SciFlowArrowTableBytes:
+    """Fake ArrowTableBytes wrapper with to_pyarrow and bytes data."""
+
+    def __init__(self, table: _SciFlowPyArrowTable) -> None:
+        self.data = b"fake-arrow-ipc-bytes"
+        self._table = table
+
+    def to_pyarrow(self) -> _SciFlowPyArrowTable:
+        """Return the wrapped fake PyArrow table."""
+        return self._table
+
+
+class _SciFlowPolarsFrame:
+    """Fake polars DataFrame with to_dicts, columns and head."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+
+    def to_dicts(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def head(self, n: int = 5) -> _SciFlowPolarsFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciFlowPolarsFrame(self._rows[:n], self.columns)
+
+
+class _SciFlowPandasIloc:
+    """Fake pandas iloc indexer returning sliced frame copies."""
+
+    def __init__(self, parent: _SciFlowPandasFrame) -> None:
+        self._parent = parent
+
+    def __getitem__(self, index: Any) -> _SciFlowPandasFrame:
+        """Record the slice and return a sliced frame copy."""
+        self._parent.iloc_slices.append(index)
+        return _SciFlowPandasFrame(self._parent._rows[index], self._parent.columns)
+
+
+class _SciFlowPandasFrame:
+    """Fake pandas DataFrame with to_dict, columns, iterrows and dtypes."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+        self.iloc_slices: list[Any] = []
+
+    @property
+    def dtypes(self) -> dict[str, str]:
+        """Return a fake dtype mapping."""
+        return {name: "int64" for name in self.columns}
+
+    def iterrows(self) -> Any:
+        """Yield index and row pairs."""
+        for index, row in enumerate(self._rows):
+            yield index, dict(row)
+
+    def to_dict(self, orient: str = "dict") -> Any:
+        """Return records or a columnar mapping depending on orient."""
+        if orient == "records":
+            return [dict(row) for row in self._rows]
+        return {name: [row.get(name) for row in self._rows] for name in self.columns}
+
+    def head(self, n: int = 5) -> _SciFlowPandasFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciFlowPandasFrame(self._rows[:n], self.columns)
+
+    @property
+    def iloc(self) -> _SciFlowPandasIloc:
+        """Return the fake iloc indexer."""
+        return _SciFlowPandasIloc(self)
+
+
+class _SciFlowFigure:
+    """Fake Matplotlib Figure recording every savefig call."""
+
+    def __init__(self, payload: bytes = _SCI_FLOW_FIGURE_PNG) -> None:
+        self._payload = payload
+        self.savefig_calls: list[dict[str, Any]] = []
+
+    def savefig(
+        self,
+        buf: Any = None,
+        format: str | None = None,
+        dpi: int | None = None,
+        bbox_inches: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record the call and write PNG bytes to the buffer."""
+        self.savefig_calls.append({"format": format, "dpi": dpi, "bbox_inches": bbox_inches, **kwargs})
+        if buf is not None and hasattr(buf, "write"):
+            buf.write(self._payload)
+
+
+class _SciFlowAxes:
+    """Fake Matplotlib Axes exposing its owning figure."""
+
+    def __init__(self, figure: _SciFlowFigure) -> None:
+        self.figure = figure
+
+
+class _SciFlowPilImage:
+    """Fake PIL Image recording every save call."""
+
+    def __init__(self, payload: bytes = _SCI_FLOW_PIL_PNG, size: tuple[int, int] = (2, 2), mode: str = "RGB") -> None:
+        self._payload = payload
+        self.size = size
+        self.mode = mode
+        self.save_calls: list[dict[str, Any]] = []
+
+    def save(self, buf: Any = None, format: str | None = None, **kwargs: Any) -> None:
+        """Record the call and write PNG bytes to the buffer."""
+        self.save_calls.append({"format": format, **kwargs})
+        if buf is not None and hasattr(buf, "write"):
+            buf.write(self._payload)
+
+
+def _sci_flow_write_host(tag: str, value: Any) -> Any:
+    @define_flow_component(tag)
+    def Host(ui: FlowUI) -> None:
+        ui.write(value)
+
+    return Host
+
+
+def _sci_flow_headers(body: Any) -> list[str]:
+    return [
+        (node.textContent or "").strip()
+        for node in _find_all(body, lambda n: getattr(n, "nodeName", "").upper() == "TH")
+    ]
+
+
+def _sci_flow_marker_count(body: Any) -> int:
+    return len(
+        _find_all(
+            body,
+            lambda n: getattr(n, "getAttribute", None) is not None and n.getAttribute("tabindex") == "0",
+        )
+    )
+
+
+def _sci_flow_rows() -> list[dict[str, Any]]:
+    return [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}]
+
+
+@pytest.mark.spec("REQ-FLOW-011")
+class TestFlowWriteScientificDispatch:
+    """FlowUI.write dispatches scientific objects by duck type."""
+
+    def test_write_pandas_dataframe_mock_dispatches_data_table(self) -> None:
+        frame = _SciFlowPandasFrame(_sci_flow_rows(), ["id", "name"])
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-pandas-host", frame)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_write_polars_dataframe_mock_dispatches_data_table(self) -> None:
+        frame = _SciFlowPolarsFrame(_sci_flow_rows(), ["id", "name"])
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-polars-host", frame)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_write_pyarrow_table_mock_dispatches_data_table(self) -> None:
+        table = _SciFlowPyArrowTable(_sci_flow_rows(), ["id", "name"])
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-pyarrow-host", table)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_write_arrow_table_bytes_mock_dispatches_data_table(self) -> None:
+        wrapped = _SciFlowArrowTableBytes(_SciFlowPyArrowTable(_sci_flow_rows(), ["id", "name"]))
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-arrow-bytes-host", wrapped)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_write_1d_ndarray_mock_dispatches_data_table_with_value_header(self) -> None:
+        array = _SciFlowNdarray([10, 20, 30], ndim=1, shape=(3,))
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-ndarray-1d-host", array)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert "value" in _sci_flow_headers(result.body_node)
+            assert _editor_rows(result.body_node) == [["10"], ["20"], ["30"]]
+
+    def test_write_2d_ndarray_mock_dispatches_data_table_with_generated_headers(self) -> None:
+        array = _SciFlowNdarray([[1, 2], [3, 4]], ndim=2, shape=(2, 2))
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-ndarray-2d-host", array)) as result:
+            assert "webcompy-data-table" in result.to_html()
+            assert {"col_0", "col_1"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == [["1", "2"], ["3", "4"]]
+
+    def test_write_0d_ndarray_mock_dispatches_text_not_data_table(self) -> None:
+        array = _SciFlowNdarray(5, ndim=0, shape=())
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-ndarray-0d-host", array)) as result:
+            html_text = result.to_html()
+            assert "webcompy-data-table" not in html_text
+            assert "webcompy-text" in html_text
+
+    def test_write_3d_ndarray_mock_dispatches_text_not_data_table(self) -> None:
+        array = _SciFlowNdarray([[[1]]], ndim=3, shape=(1, 1, 1))
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-ndarray-3d-host", array)) as result:
+            html_text = result.to_html()
+            assert "webcompy-data-table" not in html_text
+            assert "webcompy-text" in html_text
+
+    def test_write_columnar_dict_stays_json_viewer(self) -> None:
+        with TestRenderer.render(
+            _sci_flow_write_host("unit-flow-write-sci-columnar-dict-host", {"a": [1, 2], "b": [3, 4]})
+        ) as result:
+            html_text = result.to_html()
+            assert "webcompy-json-viewer" in html_text
+            assert "webcompy-data-table" not in html_text
+
+    def test_write_matplotlib_figure_mock_dispatches_figure(self) -> None:
+        fig = _SciFlowFigure()
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-figure-host", fig)) as result:
+            assert "webcompy-figure" in result.to_html()
+            assert len(fig.savefig_calls) == 1
+
+    def test_write_matplotlib_axes_mock_dispatches_figure(self) -> None:
+        fig = _SciFlowFigure()
+        axes = _SciFlowAxes(fig)
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-axes-host", axes)) as result:
+            assert "webcompy-figure" in result.to_html()
+            assert len(fig.savefig_calls) == 1
+
+    def test_write_pil_image_mock_dispatches_figure(self) -> None:
+        image = _SciFlowPilImage()
+        assert image.size == (2, 2)
+        assert image.mode == "RGB"
+        with TestRenderer.render(_sci_flow_write_host("unit-flow-write-sci-pil-host", image)) as result:
+            assert "webcompy-figure" in result.to_html()
+            assert len(image.save_calls) == 1
+
+
+@pytest.mark.spec("REQ-FLOW-011")
+class TestFlowScientificAdapterForwarding:
+    """FlowUI forwards dpi, close_figure and max_rows to scientific adapters."""
+
+    def test_flowui_figure_forwards_dpi_and_close_figure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import ModuleType
+
+        close_calls: list[Any] = []
+
+        def _close(fig: Any) -> None:
+            close_calls.append(fig)
+
+        fake_pyplot = ModuleType("matplotlib.pyplot")
+        cast("Any", fake_pyplot).close = _close
+        monkeypatch.setitem(sys.modules, "matplotlib.pyplot", fake_pyplot)
+        fig = _SciFlowFigure()
+
+        @define_flow_component("unit-flow-figure-sci-forward-host")
+        def FigureForwardHost(ui: FlowUI) -> None:
+            ui.figure(fig, dpi=150, close_figure=True)
+
+        with TestRenderer.render(FigureForwardHost) as result:
+            assert "webcompy-figure" in result.to_html()
+            assert len(fig.savefig_calls) == 1
+            assert fig.savefig_calls[0]["dpi"] == 150
+            assert fig.savefig_calls[0]["format"] == "png"
+            assert close_calls == [fig]
+
+    def test_flowui_data_table_max_rows_caps_rows(self) -> None:
+        rows = [{"id": i, "name": f"Row {i}"} for i in range(4)]
+
+        @define_flow_component("unit-flow-table-sci-max-rows-host")
+        def TableMaxRowsHost(ui: FlowUI) -> None:
+            ui.data_table(rows, max_rows=2)
+
+        with TestRenderer.render(TableMaxRowsHost) as result:
+            assert _editor_rows(result.body_node) == [["0", "Row 0"], ["1", "Row 1"]]
+            assert "Row 2" not in result.to_html()
+
+    def test_flowui_data_editor_max_rows_caps_rows(self) -> None:
+        rows = [{"id": i, "name": f"Row {i}"} for i in range(4)]
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-editor-sci-max-rows-host")
+        def EditorMaxRowsHost(ui: FlowUI) -> None:
+            captured["ret"] = ui.data_editor(rows, max_rows=2)
+
+        with TestRenderer.render(EditorMaxRowsHost) as result:
+            assert _editor_rows(result.body_node) == [["0", "Row 0"], ["1", "Row 1"]]
+            assert "Row 2" not in result.to_html()
+            assert isinstance(captured["ret"], Signal)
+
+    @pytest.mark.parametrize("method", ["line_chart", "bar_chart", "area_chart", "scatter_chart"])
+    def test_flowui_charts_max_rows_caps_points(self, method: str) -> None:
+        rows = [{"x": i, "v": i * 10} for i in range(4)]
+        tag = f"unit-flow-chart-max-{method.replace('_', '-')}-host"
+
+        @define_flow_component(tag)
+        def ChartMaxRowsHost(ui: FlowUI) -> None:
+            if method == "line_chart":
+                ui.line_chart(rows, x="x", y="v", max_rows=2)
+            elif method == "bar_chart":
+                ui.bar_chart(rows, x="x", y="v", max_rows=2)
+            elif method == "area_chart":
+                ui.area_chart(rows, x="x", y="v", max_rows=2)
+            else:
+                ui.scatter_chart(rows, x="x", y="v", max_rows=2)
+
+        with TestRenderer.render(ChartMaxRowsHost) as result:
+            assert _sci_flow_marker_count(result.body_node) == 2
+
+    def test_flowui_data_editor_empty_pandas_dynamic_add_row_preserves_columns(self) -> None:
+        empty_pandas_df = _SciFlowPandasFrame([], ["id", "name"])
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-editor-empty-pandas-sci-host")
+        def EmptyPandasEditorHost(ui: FlowUI) -> None:
+            captured["ret"] = ui.data_editor(empty_pandas_df, num_rows="dynamic")
+
+        with TestRenderer.render(EmptyPandasEditorHost) as result:
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == []
+            _click_button(result.body_node, "Add row")
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert len(_editor_rows(result.body_node)) == 1
+            ret = captured["ret"]
+            assert isinstance(ret, Signal)
+            assert len(ret.value) == 1
+            assert {"id", "name"} <= set(ret.value[0].keys())
