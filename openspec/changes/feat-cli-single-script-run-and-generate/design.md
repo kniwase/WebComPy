@@ -63,5 +63,5 @@ In `_generate.py`, project mode remains unchanged. In single-script mode:
 ## Trade-offs & Alternatives
 
 - **Direct import from script directory**: Rejected because sibling `.env` files, `pyproject.toml`, and unrelated modules would leak into secret scans, dependency discovery, and archive bundling.
-- **Custom file watcher instead of uvicorn reload**: Rejected to avoid reimplementing reload logic and extra dependencies; scoping `reload_dirs` and `reload_includes` to the single target file keeps reload targeted.
+- **Reloader relying on `reload_dirs`/`reload_includes` or optional `watchfiles`**: Rejected because default `webcompy-cli` installs omit `watchfiles`, causing uvicorn's `StatReload` fallback to ignore `reload_includes` and scan `script_path.parent` recursively (and `reload_includes` globs still risk matching nested same-named files). Subclassing `uvicorn.supervisors.basereload.BaseReload` (`_SingleFileReload`) reuses uvicorn's reloader lifecycle with zero new dependencies while watching only the target file's `(st_mtime_ns, st_size)`.
 - **Public `modules_dir`/`lockfile_path` constructor args on `WebComPyBuildConfig`**: Rejected to avoid expanding the public configuration API for an internal single-script concern.

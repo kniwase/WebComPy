@@ -76,7 +76,7 @@ Pass an optional positional `[target]` (`<script.py>` or `<script.py>:<attr>`) t
 | Flag | Values / type | Description |
 |---|---|---|
 | `--dist` | `str` | Override output directory path (cannot combine with `--out`) |
-| `--out` | `str` | Output HTML file path for single-script `--single-file` mode (relative to CWD) |
+| `--out` | `str` | Output HTML file path for single-script `--single-file` mode (resolved relative to CWD when not absolute) |
 | `--dep` | `str` (repeatable) | Extra browser dependency specifier for single-script mode |
 | `--single-file` | flag | Emit a self-contained single HTML file with inline JS, CSS, manifest, and Base64 archives (requires CDN Pyodide and hash or routerless routing) |
 | `--config` | `str` | Dotted import path to config module (project mode only; cannot combine with `[target]`) |
