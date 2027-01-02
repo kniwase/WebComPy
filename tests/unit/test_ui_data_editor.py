@@ -1884,3 +1884,17 @@ def test_live_query_result_3d_ndarray_clears_to_empty_and_raises_value_error() -
             assert diffs == []
     finally:
         _active_app_context.reset(token)
+
+
+def test_max_rows_zero_dirty_query_result_keeps_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    props: dict[str, Any] = {"value": query_result, "max_rows": 0}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        query_result.data.value = [{"id": "b", "name": "Bob"}]
+        _flush(result)
+        assert _root_state(body) == "empty"

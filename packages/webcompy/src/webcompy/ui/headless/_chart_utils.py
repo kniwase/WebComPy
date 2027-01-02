@@ -168,6 +168,10 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved ``data`` value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
         data_value: ``None``, a duck-typed scientific table, or a non-string
             sequence of rows.

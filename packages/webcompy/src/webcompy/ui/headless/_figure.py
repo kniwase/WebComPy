@@ -192,11 +192,7 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
         dpi=dpi_prop,
         close_figure=close_figure_prop,
     )
-    fixed_mime_type = (
-        explicit_mime
-        if explicit_mime is not None
-        else (coerced_initial[1] if isinstance(coerced_initial, tuple) else "image/png")
-    )
+    fixed_mime_type = coerced_initial[1] if isinstance(coerced_initial, tuple) else (explicit_mime or "image/png")
     zoomable = bool(props.get("zoomable", True))
     if "downloadable" in props and props.get("downloadable") is not None:
         downloadable = bool(props.get("downloadable"))

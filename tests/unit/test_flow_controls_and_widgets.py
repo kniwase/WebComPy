@@ -2558,3 +2558,41 @@ class TestFlowScientificAdapterForwarding:
             assert isinstance(ret, Signal)
             assert len(ret.value) == 1
             assert {"id", "name"} <= set(ret.value[0].keys())
+
+    def test_flowui_data_editor_empty_pandas_inside_parameter_form_preserves_columns(self) -> None:
+        empty_pandas_df = _SciFlowPandasFrame([], ["id", "name"])
+
+        @define_flow_component("unit-flow-editor-empty-pandas-form-host")
+        def EmptyPandasFormHost(ui: FlowUI) -> None:
+            with ui.parameter_form(on_apply=lambda _values: None):
+                ui.data_editor(empty_pandas_df, name="rows", num_rows="dynamic")
+
+        with TestRenderer.render(EmptyPandasFormHost) as result:
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert _editor_rows(result.body_node) == []
+            _click_button(result.body_node, "Add row")
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            assert len(_editor_rows(result.body_node)) == 1
+
+    def test_flowui_data_editor_empty_pandas_reset_token_preserves_columns(self) -> None:
+        empty_pandas_df = _SciFlowPandasFrame([], ["id", "name"])
+        reset = Signal(0)
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-editor-empty-pandas-reset-host")
+        def EmptyPandasResetHost(ui: FlowUI) -> None:
+            captured["ret"] = ui.data_editor(empty_pandas_df, num_rows="dynamic", reset_token=reset)
+
+        with TestRenderer.render(EmptyPandasResetHost) as result:
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            reset.value = 1
+            assert _editor_rows(result.body_node) == []
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+            _click_button(result.body_node, "Add row")
+            assert len(_editor_rows(result.body_node)) == 1
+            ret = captured["ret"]
+            assert isinstance(ret, Signal)
+            ret.value = []
+            reset.value = 2
+            assert _editor_rows(result.body_node) == []
+            assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))

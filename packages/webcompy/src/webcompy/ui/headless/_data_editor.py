@@ -253,6 +253,10 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved data value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
         data_value: ``None``, a duck-typed scientific table, or a sequence of
             supported row shapes.
@@ -627,21 +631,21 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     """Render an editable data grid with inline cell editors.
 
     The grid binds to either a forms-module ``Field`` (``field`` prop)
-    or a ``value`` (plain sequence, reactive signal, reactive query
-    result, or ``None``, plus optional ``on_change``); supplying both
-    ``value`` accepts row sequences, duck-typed scientific tabular
-    objects (``ArrowTableBytes``, PyArrow tables/batches, polars/pandas
-    data frames, non-empty columnar mappings, and 1D/2D arrays) without
-    importing optional libraries, reactive signals, reactive query
-    results, or ``None``. Zero-row schemas retain column headers across
-    empty rendering, dynamic row addition, and static resets. Optional
-    ``max_rows`` caps materialized rows (``None`` means unlimited).
-    Valid cell edits and dynamic row additions and deletions stage
-    locally, write a fresh snapshot back to writable signals only, and
-    report fresh copies (``list[dict[str, Any]]``) through ``on_change``
-    and ``on_diff``. Reactive query results stay read-only, defer data
-    validation while loading or errored, and preserve local drafts
-    across upstream refetches until ``reset_token`` resyncs.
+    or a ``value`` (plain sequence, duck-typed scientific tabular
+    object, reactive signal, reactive query result, or ``None``, plus
+    optional ``on_change``); supplying both is an error. Scientific
+    tabular inputs (``ArrowTableBytes``, PyArrow tables/batches,
+    polars/pandas data frames, non-empty columnar mappings, and 1D/2D
+    arrays) are accepted without importing optional libraries. Zero-row
+    schemas retain column headers across empty rendering, dynamic row
+    addition, and static resets. Optional ``max_rows`` caps materialized
+    rows (``None`` means unlimited). Valid cell edits and dynamic row
+    additions and deletions stage locally, write a fresh snapshot back
+    to writable signals only, and report fresh copies
+    (``list[dict[str, Any]]``) through ``on_change`` and ``on_diff``.
+    Reactive query results stay read-only, defer data validation while
+    loading or errored, and preserve local drafts across upstream
+    refetches until ``reset_token`` resyncs.
 
     Args:
         context: Component context carrying the data editor props plus
@@ -716,7 +720,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         source_signal = field_obj.value
         initial_tabular = normalize_tabular(source_signal.value, max_rows=max_rows_limit)
         initial_rows = initial_tabular.rows
-        initial_columns = initial_tabular.columns
+        initial_columns = initial_tabular.columns if initial_tabular.columns is not None else provided_initial_schema
         initial_keys = _extract_row_keys(initial_rows, row_key_spec)
     elif has_value and _is_query_result(value_raw):
         source_kind = "query"
@@ -1155,7 +1159,9 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             _apply_normalized(_copy_rows(static_rows), fallback_columns=static_columns)
             return
         if source_signal is not None:
-            _apply_normalized(source_signal.value)
+            current_val = source_signal.value
+            fallback = provided_initial_schema if isinstance(current_val, list) and len(current_val) == 0 else None
+            _apply_normalized(current_val, fallback_columns=fallback)
             return
         _apply_baseline([], [])
 
@@ -1183,7 +1189,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             if _is_clean():
                 return "empty" if len(rows_sig.value or []) == 0 else "ready"
             try:
-                probe = normalize_tabular(raw_data, max_rows=1)
+                probe = normalize_tabular(raw_data, max_rows=0 if max_rows_limit == 0 else 1)
             except (TypeError, ValueError, ImportError):
                 return "empty"
             return "empty" if len(probe.rows) == 0 else "ready"

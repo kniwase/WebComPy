@@ -69,6 +69,7 @@ def _is_arrow_table_bytes(value: Any) -> bool:
 def _is_pyarrow_table(value: Any) -> bool:
     return (
         not isinstance(value, type)
+        and not isinstance(value, Mapping)
         and callable(getattr(value, "to_pylist", None))
         and (hasattr(value, "column_names") or hasattr(getattr(value, "schema", None), "names"))
     )

@@ -258,6 +258,10 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved ``data`` value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
         data_value: ``None``, a duck-typed scientific table, or a non-string
             sequence of rows.
@@ -455,7 +459,6 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     """Render tabular data through a filter, sort, paginate pipeline.
 
     ``data`` accepts a plain or signal sequence of mappings, dataclass
-    ``data`` accepts row sequences of mappings, dataclass
     instances, or ``to_dict`` objects, duck-typed scientific tabular
     objects (``ArrowTableBytes``, PyArrow tables/batches, polars/pandas
     data frames, non-empty columnar mappings, and 1D/2D arrays) without
@@ -477,12 +480,11 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     props read once at setup, so toggling them after mount does not add
     or remove the toolbar, sort buttons, ``aria-sort`` attributes,
     selection checkboxes, or footer pagination (the ``page_size`` value
-    itself remains reactive).
-    Selection
-    (keyed by ``row_key``) resets whenever the filter query or page
-    changes; and CSV export writes filtered and sorted rows through the
-    client download helper. Legacy ``class_name``/``class_*`` props and
-    rows with unsupported shapes raise ``TypeError``.
+    itself remains reactive). Selection (keyed by ``row_key``) resets
+    whenever the filter query or page changes; and CSV export writes
+    filtered and sorted rows through the client download helper. Legacy
+    ``class_name``/``class_*`` props and rows with unsupported shapes
+    raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus

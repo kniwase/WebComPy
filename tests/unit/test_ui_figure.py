@@ -1001,3 +1001,28 @@ class TestFigureScientificCoercion:
             _drain(result)
             assert len(fig.savefig_calls) == 1
             assert close_calls == [fig]
+
+    def test_figure_fixed_mime_matches_encoded_png_fallback(self) -> None:
+        from webcompy.ui.headless import Figure
+
+        fig = _FakeMatplotlibFigure()
+        with _render(Figure, {"src": fig, "alt": "Plot", "mime_type": "image/jpeg"}) as result:
+            _drain(result)
+            assert result.download_port is not None
+            _click(_button_by_label(result, "download"))
+            _drain(result)
+            downloads = result.download_port.downloads
+            assert len(downloads) == 1
+            assert downloads[0].mime_type == "image/png"
+            assert downloads[0].filename.endswith(".png")
+
+        pil = _FakePilImage()
+        with _render(Figure, {"src": pil, "alt": "Image", "mime_type": "image/svg+xml"}) as result:
+            _drain(result)
+            assert result.download_port is not None
+            _click(_button_by_label(result, "download"))
+            _drain(result)
+            downloads = result.download_port.downloads
+            assert len(downloads) == 1
+            assert downloads[0].mime_type == "image/png"
+            assert downloads[0].filename.endswith(".png")
