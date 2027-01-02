@@ -95,8 +95,8 @@ Verification specification for application bootstrapping: each requirement trace
 
 - **Traces**: `REQ-APP-008`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `contract`; per-route HTML file emission, pre-rendered content and Direct Pyodide bootstrap markers, loading element, post-SSG inactive DI scope
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: one output file exists per route, each file contains pre-rendered content, Direct Pyodide bootstrap configuration, and a loading element, and no DI scope remains active after generation.
+- **Boundary-Classes**: `contract`; per-route HTML file emission, pre-rendered content and Pyodide bootstrap markers, loading element, post-SSG inactive DI scope
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: one output file exists per route, each file contains pre-rendered content, Pyodide bootstrap configuration, and a loading element, and no DI scope remains active after generation.
 
 #### Scenario: Traced requirement 008 holds
 

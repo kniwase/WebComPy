@@ -13,7 +13,7 @@ context: |
   - `contract` (Boundary C): Cross-package / Port / TS `runtime/` (`__webcompy_host__`, `#wc-manifest`, `#wc-pre-paint`, `controlPort`) / IR internal contracts only (never private single-module helpers)
 
   ## Spec Refresh & Terminology Policy
-  - Direct Pyodide + Minimal TS `runtime/` cutover is complete (`v0.0.20`). When refreshing any spec, replace obsolete PyScript / Hybrid / MicroPython terminology with Direct Pyodide and 3-value `ENVIRONMENT` contracts (the sole exception is the explicit standalone `<script type="py">` fallback requirement in `ts-runtime`)
+  - Pyodide + Minimal TS `runtime/` cutover is complete (`v0.0.20`). When refreshing any spec, replace obsolete PyScript / Hybrid / MicroPython terminology with Pyodide and 3-value `ENVIRONMENT` contracts (the sole exception is the explicit standalone `<script type="py">` fallback requirement in `ts-runtime`)
   - OpenSpec-specific authoring rules live solely in this `openspec/config.yaml`; `AGENTS.md` holds only pointers and commands
 
   ## Known Issues (to be resolved in future changes)
@@ -38,7 +38,7 @@ rules:
     - 'Use RFC 2119 keywords consistently (`SHALL` and `MUST` are treated as equivalent mandatory keywords, with at least one `SHALL`/`MUST`/`MAY` in every Scenario `THEN` clause; `GIVEN` is required only when preconditions or initial state exist)'
     - 'Eliminate vague/subjective/open-ended words (e.g. appropriately, properly, cleanly, gracefully, fast, sensible, reasonable, etc., as needed) from Requirements and Scenarios'
     - 'NEVER reference private `_symbol` internals (including dotted `Obj._method` calls), internal call chains, source file paths, repository test directories (`packages/`, `runtime/`, `e2e/`, `tests/`), or private underscore directories in `{cap}/spec.md` or `{cap}-testing/spec.md` (allowed only in `{cap}-invariants/spec.md` `Scope:` and `Exceptions:` lines; reserved public HTTP namespaces `/_webcompy*`, `/_demos`, HTML targets, and VFS staging directories `/_wc_app`, `/_wc_fw`, `/_wc_worker_deps`, `/_wc_executor` are exempt)'
-    - 'Replace obsolete PyScript / Hybrid / MicroPython references with Direct Pyodide and 3-value `ENVIRONMENT` contracts (except `ts-runtime` standalone `<script type="py">` fallback and narrow requirement-level allowlist entries while code strings remain unedited)'
+    - 'Replace obsolete PyScript / Hybrid / MicroPython references with Pyodide and 3-value `ENVIRONMENT` contracts (except `ts-runtime` standalone `<script type="py">` fallback and narrow requirement-level allowlist entries while code strings remain unedited)'
     - 'Explicitly specify applicable error/edge cases (empty, zero, upper bound, duplicate/idempotency, unauthorized, partial failure) and undefined-input rejection'
     - 'In `{cap}-testing/spec.md`, specify single-ID `Traces`, `Tier` (`tier-1` / `tier-2` / `tier-3`), concrete equivalence/boundary `Boundary-Classes` (never a bare `api` / `contract` / `end-user` label), and environment-independent deterministic `Pass-Criteria` (no wall-clock ms/seconds thresholds, no line-coverage %)'
     - 'When refreshing existing specs without code changes, document only verified current behavior from source code and existing tests (file a GitHub Discussion per `CONTRIBUTING.md` for any bug discovered rather than inventing or silently changing behavior)'

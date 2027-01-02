@@ -1,6 +1,6 @@
 # WebComPy
 
-> WebComPy is a Python frontend framework running entirely in the browser via direct Pyodide/Emscripten (with a prebuilt TypeScript host runtime) alongside SSR and static site generation (SSG) in standard CPython from a single codebase.
+> WebComPy is a Python frontend framework running entirely in the browser via Pyodide/Emscripten (with a prebuilt TypeScript host runtime) alongside SSR, SSG, and single-file HTML builds in standard CPython from a single codebase.
 
 **Core concepts**
 

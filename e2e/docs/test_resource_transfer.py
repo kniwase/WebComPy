@@ -29,7 +29,7 @@ def test_documents_page_serves_sidebar_styles(docs_server_url, page):
     assert page.evaluate(
         "() => Array.from(document.querySelectorAll('style[data-webcompy-css]'))"
         ".some(s => s.textContent.includes('.docs-sidebar-links'))"
-    ), "the sidebar critical CSS must be present in the served document, independent of Direct Pyodide boot"
+    ), "the sidebar critical CSS must be present in the served document, independent of Pyodide boot"
 
 
 @pytest.mark.e2e

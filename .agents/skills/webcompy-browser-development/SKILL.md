@@ -3,7 +3,7 @@ name: webcompy-browser-development
 description: Develop WebComPy browser-side runtime code (components, elements, reactive signals, router, ports). Use when modifying packages/webcompy browser runtime internals.
 ---
 
-You are working on browser-side WebComPy runtime code that runs via Direct Pyodide (Emscripten).
+You are working on browser-side WebComPy runtime code that runs via Pyodide (Emscripten).
 
 ## Core Responsibilities
 
@@ -12,17 +12,17 @@ You are working on browser-side WebComPy runtime code that runs via Direct Pyodi
 - Virtual DOM / element system (DOM creation, patching, hydration)
 - Client-side routing (history/hash modes, path params, navigation)
 - Browser API abstraction layer
-- Application bootstrapping (WebComPyApp, AppConfig) and DI scope management
+- Application bootstrapping (WebComPyApp, WebComPyAppConfig) and DI scope management
 
 ## Key Constraints
 
 - Browser code executes in Pyodide (CPython standard library is available; server-only third-party packages are excluded)
 - Browser APIs are accessed through the `js` module
-- Use `platform.system() == "Emscripten"` to detect browser environment
+- Use `ENVIRONMENT` (`"browser-main" | "browser-worker" | "server"`), `IS_BROWSER_MAIN` / `IS_WORKER` / `IS_SERVER` / `IS_EMSCRIPTEN`, and `is_live_client()` from `webcompy.utils` for runtime detection
 
 ## Runtime Context Detection
 
-`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/ports/_browser/` are browser-accessible. Code entering the browser checks `platform.system() == "Emscripten"`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
+`packages/webcompy/src/webcompy/` and `packages/webcompy/src/webcompy/ports/_browser/` are browser-accessible. Code entering the browser checks `ENVIRONMENT`, `IS_*` flags, or `is_live_client()` from `webcompy.utils`. Imports of `js` indicate browser code paths; `uvicorn`/`starlette`/`aiofiles` imports indicate server-only code (must not appear in browser modules).
 
 ## OpenSpec References
 

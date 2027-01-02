@@ -1,6 +1,6 @@
 """Lazy ``_PyodideBrowserModule`` delegation and live ``window`` globals contract.
 
-Contract codified as observed in direct Pyodide:
+Contract codified as observed in Pyodide:
 
 - ``webcompy.ports._browser._raw.browser`` exposes ``pyodide`` (with
   ``pyodide.ffi``) and live ``js``/``window`` properties via ``__getattr__``

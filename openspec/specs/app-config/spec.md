@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Application configuration provides type-safe, validated settings for WebComPy applications, separated into browser-relevant settings (`WebComPyAppConfig`) and server-only build settings (`WebComPyBuildConfig`, `WebComPyServerConfig`). `WebComPyAppConfig` is importable from `webcompy.app` without importing any server-only modules, enabling standalone library usage in Direct Pyodide. `WebComPyBuildConfig` and `WebComPyServerConfig` are importable from `webcompy_cli.config` and are excluded from browser wheels by residing in the separate CLI package.
+Application configuration provides type-safe, validated settings for WebComPy applications, separated into browser-relevant settings (`WebComPyAppConfig`) and server-only build settings (`WebComPyBuildConfig`, `WebComPyServerConfig`). `WebComPyAppConfig` is importable from `webcompy.app` without importing any server-only modules, enabling standalone library usage in Pyodide. `WebComPyBuildConfig` and `WebComPyServerConfig` are importable from `webcompy_cli.config` and are excluded from browser wheels by residing in the separate CLI package.
 
 ## Requirements
 

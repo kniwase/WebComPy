@@ -1,4 +1,4 @@
-"""End-to-end direct Pyodide Web Worker RPC, binary transfer, streaming, and lifecycle tests.
+"""End-to-end Pyodide Web Worker RPC, binary transfer, streaming, and lifecycle tests.
 
 Top-level imports stay strictly CPython-importable; browser-only modules
 (``js``, ``pyodide``) are imported inside test function bodies.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `ui-overlay`: each requirement traces exactly one `REQ-UIOVERLAY-*` requirement to deterministic pass criteria. TEST-UIOVERLAY-001 to TEST-UIOVERLAY-004 and TEST-UIOVERLAY-006 to TEST-UIOVERLAY-011 are tier-1: CPython tests with a fake DOM, fake document and host ports (fake active element, dispatched document events, synthetic bounding rects), server rendering, and a virtual clock for toast timers; no browser, network, or elapsed-time assertion is required. TEST-UIOVERLAY-005 is tier-2 because the fake document port dispatches to handlers regardless of event phase, so capture-before-target ordering for the sibling-trigger case inherently requires real browser event dispatch in the Direct Pyodide harness.
+Verification specification for `ui-overlay`: each requirement traces exactly one `REQ-UIOVERLAY-*` requirement to deterministic pass criteria. TEST-UIOVERLAY-001 to TEST-UIOVERLAY-004 and TEST-UIOVERLAY-006 to TEST-UIOVERLAY-011 are tier-1: CPython tests with a fake DOM, fake document and host ports (fake active element, dispatched document events, synthetic bounding rects), server rendering, and a virtual clock for toast timers; no browser, network, or elapsed-time assertion is required. TEST-UIOVERLAY-005 is tier-2 because the fake document port dispatches to handlers regardless of event phase, so capture-before-target ordering for the sibling-trigger case inherently requires real browser event dispatch in the Pyodide harness.
 
 ## Requirements
 
@@ -64,7 +64,7 @@ Verification specification for `ui-overlay`: each requirement traces exactly one
 
 #### Scenario: Traced requirement 005 holds
 
-- **WHEN** the Direct Pyodide browser harness dispatches a real outside click, an own-trigger click, and a sibling-trigger click against two rendered Dropdowns
+- **WHEN** the Pyodide browser harness dispatches a real outside click, an own-trigger click, and a sibling-trigger click against two rendered Dropdowns
 - **THEN** open-state counts, per-instance close invocation counts, and final `data-state` values SHALL match expectations exactly for each case
 
 ### Requirement: Toast imperative queue verification [TEST-UIOVERLAY-006]
@@ -175,7 +175,7 @@ Verification specification for `ui-overlay`: each requirement traces exactly one
 
 #### Scenario: Traced capture-phase Popover flow holds
 
-- **WHEN** the Direct Pyodide browser harness dispatches real outside, own-trigger, and sibling-trigger clicks against two rendered `Popover` instances
+- **WHEN** the Pyodide browser harness dispatches real outside, own-trigger, and sibling-trigger clicks against two rendered `Popover` instances
 - **THEN** open-state counts and final `data-state` values SHALL match expectations exactly
 
 ### Requirement: Tooltip and Popover API and three-namespace parity verification [TEST-UIOVERLAY-014]

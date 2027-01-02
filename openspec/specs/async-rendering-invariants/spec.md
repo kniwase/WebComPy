@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent implementation invariants for async rendering in WebComPy: cached DOM node presence is tested by identity at creation, repositioning, adoption, collection, and reconcile-reuse sites, because a present Direct Pyodide wrapper may evaluate falsy. Callback execution ordering needs no invariant extraction: it is fully observable in the DOM and in completion order at signal-setter return, and is pinned by REQ-ASYNCR-010, REQ-ASYNCR-011, and REQ-ASYNCR-018. Private symbols and source paths appear only in Scope lines here.
+Permanent implementation invariants for async rendering in WebComPy: cached DOM node presence is tested by identity at creation, repositioning, adoption, collection, and reconcile-reuse sites, because a present Pyodide wrapper may evaluate falsy. Callback execution ordering needs no invariant extraction: it is fully observable in the DOM and in completion order at signal-setter return, and is pinned by REQ-ASYNCR-010, REQ-ASYNCR-011, and REQ-ASYNCR-018. Private symbols and source paths appear only in Scope lines here.
 
 ## Requirements
 

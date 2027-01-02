@@ -329,7 +329,7 @@ Temporary directories created to extract CDN pure-Python wheels for bundling dur
 - **WHEN** `webcompy generate` or `webcompy start` with `serve_all_deps=True` completes and CDN pure-Python wheels were extracted for bundling
 - **THEN** any temporary directories created for wheel extraction SHALL be removed
 
-### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure Direct Pyodide for local runtime serving [REQ-CLI-018]
+### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure Pyodide for local runtime serving [REQ-CLI-018]
 
 - **Boundary**: `contract`
 
@@ -724,7 +724,7 @@ Static file discovery, build artifact resolution, and output materialization SHA
 - **THEN** returned relative static file paths and collected app package file keys SHALL be in sorted lexicographical order
 - **AND** the prebuild manifest `static_files` SHALL match that deterministic sorted order across builds
 
-### Requirement: Builds without external Pyodide packages shall boot via Direct Pyodide files zip extraction without micropip [REQ-CLI-038]
+### Requirement: Builds without external Pyodide packages shall boot via Pyodide files zip extraction without micropip [REQ-CLI-038]
 
 - **Boundary**: `contract`
 
@@ -916,7 +916,7 @@ Build and serving pipelines SHALL scan the app package, static directory, resour
 - **WHEN** the app package contains both `fixtures/mock_credentials.json` and `prod_key.pem` and `allow_secret_like_files=("fixtures/mock_credentials.json",)` is configured
 - **THEN** `fixtures/mock_credentials.json` SHALL be permitted while `prod_key.pem` SHALL still fail with `WebComPyCliException`
 
-### Requirement: Generated HTML shall include Direct Pyodide bootstrapping [REQ-CLI-048]
+### Requirement: Generated HTML shall include Pyodide bootstrapping [REQ-CLI-048]
 
 - **Boundary**: `contract`
 

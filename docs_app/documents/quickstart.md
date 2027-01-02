@@ -41,7 +41,7 @@ def HomePage(context: ComponentContext[RouterContext]):
 
     return div(cls="home")[
         h1["Hello WebComPy!"],
-        p["Built in Python with Direct Pyodide."],
+        p["Built in Python with Pyodide."],
     ]
 ```
 

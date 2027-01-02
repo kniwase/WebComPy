@@ -106,11 +106,11 @@ The framework SHALL NOT mutate any HTML attribute, including `data-theme`, to si
 
 - **Boundary**: `end-user`
 
-With persistence enabled (the default), generated HTML SHALL resolve `webcompy-theme` synchronously in the pre-paint head slot before stylesheets and Direct Pyodide load, updating the dynamic style for `light`/`dark` (adding active preset/density overrides when non-default) and recording the SSR variant in `data-webcompy-ssr-variant`.
+With persistence enabled (the default), generated HTML SHALL resolve `webcompy-theme` synchronously in the pre-paint head slot before stylesheets and Pyodide load, updating the dynamic style for `light`/`dark` (adding active preset/density overrides when non-default) and recording the SSR variant in `data-webcompy-ssr-variant`.
 
 #### Scenario: [EndUser] First paint applies persisted dark theme before the runtime boots
 
-- **WHEN** a statically exported page is opened with `Cookie: webcompy-theme=dark` before the Direct Pyodide runtime boots
+- **WHEN** a statically exported page is opened with `Cookie: webcompy-theme=dark` before the Pyodide runtime boots
 - **THEN** `<style data-webcompy-dynamic="0">` SHALL already contain `color-scheme: dark` and the dark token overrides before first paint
 - **AND** it SHALL preserve `data-webcompy-ssr-variant="system"` so hydration detects the SSR-baked state
 
@@ -129,7 +129,7 @@ With persistence enabled (the default), generated HTML SHALL resolve `webcompy-t
 
 - **Boundary**: `contract`
 
-On browser startup under Direct Pyodide, the framework SHALL read `webcompy-theme` through the cookie port and SHALL initialize `ThemeManager` from it, falling back to the app-config theme default, else `Theme.SYSTEM`. `set`, `toggle`, and `cycle` SHALL persist through the cookie port when persistence is enabled; `toggle` from `SYSTEM` SHALL resolve against the media-query port.
+On browser startup under Pyodide, the framework SHALL read `webcompy-theme` through the cookie port and SHALL initialize `ThemeManager` from it, falling back to the app-config theme default, else `Theme.SYSTEM`. `set`, `toggle`, and `cycle` SHALL persist through the cookie port when persistence is enabled; `toggle` from `SYSTEM` SHALL resolve against the media-query port.
 
 #### Scenario: [Contract] Client picks up the persisted theme
 

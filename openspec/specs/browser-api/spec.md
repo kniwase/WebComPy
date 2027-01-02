@@ -180,7 +180,7 @@ When reading `window.history.state` during `popstate` handling or window state s
 - **THEN** `IS_EMSCRIPTEN` and `IS_SERVER` SHALL be `True`, `IS_WORKER` SHALL be `False`, `ENVIRONMENT` SHALL be `"server"`, and the lazy browser proxy SHALL be `None`
 - **AND** components and SSR rendering SHALL take server-side code paths rather than browser hydration/DOM paths
 
-### Requirement: Direct Pyodide browser proxy exposes live window APIs lazily [REQ-BAPI-009]
+### Requirement: Pyodide browser proxy exposes live window APIs lazily [REQ-BAPI-009]
 
 - **Boundary**: `contract`
 
@@ -225,7 +225,7 @@ Inside a browser compute Web Worker (`IS_WORKER` true), async scheduling SHALL e
 
 `is_live_client()` SHALL resolve by strict precedence: (1) the explicitly bound live-client context value, (2) `True` when `IS_BROWSER_MAIN` is `True`, (3) the fallback registered by an active undisposed `BrowserRenderContext`, otherwise `False`.
 
-#### Scenario: [API] Main-thread direct Pyodide defaults to live-client mode
+#### Scenario: [API] Main-thread Pyodide defaults to live-client mode
 
 - **WHEN** `is_live_client()` runs on `"browser-main"` (`IS_BROWSER_MAIN` is `True`)
 - **THEN** it SHALL return `True`

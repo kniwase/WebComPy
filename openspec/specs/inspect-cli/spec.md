@@ -245,11 +245,11 @@ When the `playwright` package is not installed, each browser-driving `inspect` s
 - **THEN** an `http.server` subprocess SHALL serve `SITE_DIR`
 - **AND** JSON output SHALL include `"source": "ssg"` for that port
 
-### Requirement: The inspect pyexec command shall evaluate Python code in a Direct Pyodide harness session [REQ-INSPECT-012]
+### Requirement: The inspect pyexec command shall evaluate Python code in a Pyodide harness session [REQ-INSPECT-012]
 
 - **Boundary**: `contract`
 
-`pyexec` SHALL evaluate CODE, `--file`, or `--repl` stdin in a Direct Pyodide harness session (supporting `--wait-for` and `--repl-timeout`, default `300`s, exiting `124` on idle timeout and `130` on `SIGINT`), independent of `inspect` and prod servers, printing JSON (`stdout`, `stderr`, `result_repr`, `console_error_delta`, `exc_type`, `traceback`); invalid sources SHALL exit `2`.
+`pyexec` SHALL evaluate CODE, `--file`, or `--repl` stdin in a Pyodide harness session (supporting `--wait-for` and `--repl-timeout`, default `300`s, exiting `124` on idle timeout and `130` on `SIGINT`), independent of `inspect` and prod servers, printing JSON (`stdout`, `stderr`, `result_repr`, `console_error_delta`, `exc_type`, `traceback`); invalid sources SHALL exit `2`.
 
 #### Scenario: [Contract] Single-shot pyexec returns JSON
 

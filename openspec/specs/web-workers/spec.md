@@ -56,7 +56,7 @@ Define the core `webcompy.worker` runtime for declaring dedicated Python Web Wor
 
 - **Boundary**: `contract`
 
-The worker entrypoint runtime (`run_worker`, `WorkerServer`) SHALL run with a worker-lifetime DI scope, multiplex channels via `attach_channel` / `detach_channel`, and attach directly to the host control port in Direct Pyodide workers. Each call SHALL dispatch in a child DI scope keyed by `(channel_id, req_id)`.
+The worker entrypoint runtime (`run_worker`, `WorkerServer`) SHALL run with a worker-lifetime DI scope, multiplex channels via `attach_channel` / `detach_channel`, and attach directly to the host control port in Pyodide workers. Each call SHALL dispatch in a child DI scope keyed by `(channel_id, req_id)`.
 
 #### Scenario: [Contract] Dispatching single, batch, and notification frames in a worker
 

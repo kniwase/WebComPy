@@ -16,7 +16,7 @@ body:
       label: Environment / 実行環境
       description: Where does the bug occur? / 不具合が発生した環境を選択してください
       options:
-        - Browser (PyScript runtime)
+        - Browser (Pyodide runtime)
         - Server (CLI / dev server / SSG)
         - Both
     validations:
@@ -48,11 +48,11 @@ body:
       placeholder: "e.g., Chrome 131 / Ubuntu 24.04"
 
   - type: input
-    id: pyscript-version
+    id: pyodide-version
     attributes:
-      label: PyScript & Pyodide Version (if browser issue) / PyScript・Pyodide バージョン（ブラウザ環境の場合）
-      description: PyScript / Pyodide version if applicable / ブラウザ環境の場合は PyScript・Pyodide のバージョン
-      placeholder: "e.g., PyScript 2026.7.3, Pyodide 314.0.3"
+      label: Pyodide Version (if browser issue) / Pyodide バージョン（ブラウザ環境の場合）
+      description: Pyodide version if applicable / ブラウザ環境の場合は Pyodide のバージョン
+      placeholder: "e.g., Pyodide 314.0.3"
 
   - type: textarea
     id: steps-to-reproduce

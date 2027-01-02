@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `port-abstraction`: each requirement traces exactly one `REQ-PORT-*` requirement to deterministic pass criteria. Tier-1 tests use CPython with constructed ports, server ports, and fake browser doubles, without a browser or network. Tier-2 tests require the Direct Pyodide browser harness and are TEST-PORT-002, TEST-PORT-017, TEST-PORT-019, TEST-PORT-020, TEST-PORT-021, TEST-PORT-023, TEST-PORT-027, TEST-PORT-028, TEST-PORT-029, TEST-PORT-035, and TEST-PORT-037, because those criteria observe native DOM, history, registry, socket, stream, channel, worker, layout, or download behavior.
+Verification specification for `port-abstraction`: each requirement traces exactly one `REQ-PORT-*` requirement to deterministic pass criteria. Tier-1 tests use CPython with constructed ports, server ports, and fake browser doubles, without a browser or network. Tier-2 tests require the Pyodide browser harness and are TEST-PORT-002, TEST-PORT-017, TEST-PORT-019, TEST-PORT-020, TEST-PORT-021, TEST-PORT-023, TEST-PORT-027, TEST-PORT-028, TEST-PORT-029, TEST-PORT-035, and TEST-PORT-037, because those criteria observe native DOM, history, registry, socket, stream, channel, worker, layout, or download behavior.
 
 ## Requirements
 

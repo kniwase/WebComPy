@@ -183,7 +183,7 @@ Verification specification for `ui-data-editor-and-selection`: maps `REQ-UIEDIT-
 
 #### Scenario: Traced real-browser MenuButton flow holds
 
-- **WHEN** Direct Pyodide dispatches nested `<span>` clicks inside an open `trigger` slot, clicks inside a disabled `menuitem`/menu padding, outside clicks, own-trigger clicks, sibling-trigger clicks, `Escape` (on `document.body` or focused element, incl. unfocused all-disabled menu when open and closed trigger inside an enclosing bubble-phase `document` `Escape` listener), and `Enter`/`Space` events on two `MenuButton` instances
+- **WHEN** Pyodide dispatches nested `<span>` clicks inside an open `trigger` slot, clicks inside a disabled `menuitem`/menu padding, outside clicks, own-trigger clicks, sibling-trigger clicks, `Escape` (on `document.body` or focused element, incl. unfocused all-disabled menu when open and closed trigger inside an enclosing bubble-phase `document` `Escape` listener), and `Enter`/`Space` events on two `MenuButton` instances
 - **THEN** open counts, distinct `aria-controls`/menu `id`s, nested open `trigger` single-toggle (`open -> closed` without close-then-reopen race), disabled `menuitem`/menu padding staying open, handoff state, open enclosing-overlay `Escape` isolation, closed-trigger `Escape` propagation, and single-toggle behavior SHALL match expectations exactly
 
 ### Requirement: DataEditor and selection cls hooks and three-namespace parity verification [TEST-UIEDIT-008]

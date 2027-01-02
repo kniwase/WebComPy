@@ -22,7 +22,7 @@ You are working on server-side WebComPy code (CLI tools, Starlette dev server, s
 
 ## Runtime Context Detection
 
-Code under `packages/webcompy-server/` and `packages/webcompy-cli/` runs only in CPython. Imports of `uvicorn`, `starlette`, `aiofiles` indicate server-only code paths and MUST NOT appear in `packages/webcompy/` modules intended for the browser. The `webcompy.app` module is shared between both runtime contexts; check for `platform.system() == "Emscripten"` guards before assuming browser vs server availability of any symbol.
+Code under `packages/webcompy-server/` and `packages/webcompy-cli/` runs only in CPython. Imports of `uvicorn`, `starlette`, `aiofiles` indicate server-only code paths and MUST NOT appear in `packages/webcompy/` modules intended for the browser. The `webcompy.app` module is shared between both runtime contexts; check `ENVIRONMENT` / `IS_*` / `is_live_client()` guards from `webcompy.utils` before assuming browser vs server availability of any symbol.
 
 ## OpenSpec References
 
@@ -32,7 +32,6 @@ Before modifying server-side code, read the relevant specs to ensure compliance:
 - `openspec/specs/project-config/spec.md` — Single-file project configuration (`webcompy_config.py`)
 - `openspec/specs/app-config/spec.md` — Browser vs server config separation (`WorkerBuildConfig`, secret-file guard)
 - `openspec/specs/inspect-cli/spec.md` — Browser inspection CLI commands
-- `openspec/specs/app-config/spec.md` — AppConfig, ServerConfig, GenerateConfig
 
 ## Patterns
 

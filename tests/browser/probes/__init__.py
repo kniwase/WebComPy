@@ -1,1 +1,1 @@
-"""Environment probe battery: Direct Pyodide-only contracts as ordinary browser-tier tests."""
+"""Environment probe battery: Pyodide-only contracts as ordinary browser-tier tests."""

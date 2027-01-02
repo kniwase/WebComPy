@@ -11,7 +11,7 @@ This framework operates in two distinct runtime contexts:
 - **Server (Standard Python)**: CLI tools, dev server (Starlette+uvicorn), static site generator
 
 When modifying code, always consider which context the code runs in.
-`platform.system() == "Emscripten"` is used to detect the browser environment.
+Use `ENVIRONMENT` (`"browser-main" | "browser-worker" | "server"`), `IS_BROWSER_MAIN` / `IS_WORKER` / `IS_SERVER` / `IS_EMSCRIPTEN`, and ContextVar-scoped `is_live_client()` from `webcompy.utils` for runtime detection.
 Code in `webcompy/` (core), `webcompy_server/`, `webcompy_cli/`, and `webcompy_testing/` is context-sensitive.
 
 ## Project Structure
@@ -19,10 +19,10 @@ Code in `webcompy/` (core), `webcompy_server/`, `webcompy_cli/`, and `webcompy_t
 - `packages/webcompy/` — Core/browser package (`webcompy` import name)
   - `components/` — Component system (base classes, decorators, generators)
   - `elements/` — Virtual DOM / HTML element system
-  - `signal/` — Reactive state management (Reactive, Computed, ReactiveList, ReactiveDict)
+  - `signal/` — Reactive state management (Signal, Computed, ReactiveList, ReactiveDict)
   - `template/` — HTML template engine (`render_template`, `{{ }}` interpolation, void/boolean attrs, reactive attributes via `Computed`)
   - `router/` — Client-side routing (history/hash modes)
-  - `app/` — Core application class (`WebComPyApp`, `AppConfig`, `RenderContext` ABC)
+  - `app/` — Core application class (`WebComPyApp`, `WebComPyAppConfig`, `RenderContext` ABC)
   - `di/` — Dependency injection system (provide/inject, DIScope, InjectKey)
   - `ajax/` — HTTP client (browser fetch)
   - `aio/` — Async utilities (AsyncResult, AsyncWrapper)
@@ -130,7 +130,7 @@ are skipped — only OpenSpec validation and AI review run.
 - Type annotations throughout (package includes `py.typed` marker and `.pyi` stubs)
 - Docstrings are required on all public interfaces under `packages/*/src` (re-exported names and their public members, plus the important-internal allowlist; module summary, Google-style function Args/Returns and class Args/Attributes, re-exported constants via PEP 224 attribute docstrings). New or modified public interfaces in `packages/*/src` MUST carry docstrings; `tests/`, `e2e/`, `docs_app/` are out of scope. No OpenSpec artifact references (spec/change names, `openspec/` paths, task numbers) in docstrings or comments — external standards (RFC, PEP, CommonMark) remain allowed. When modifying any public interface under `packages/*/src`, update its docstring in the same change to keep implementation and documentation in sync.
 - No comments in code unless explicitly requested — docstrings are not comments
-- Component classes use decorators: `@component_template`, `@on_before_rendering`
+- Components are functions decorated with `@define_component()` (or `@define_flow_component()` for Flow UI) and use lifecycle hooks (`@on_before_rendering`, `@on_mounted`, `@on_before_destroy`)
 - Reactive state primitives are specified in `openspec/specs/reactive/spec.md` and `openspec/specs/composables/spec.md`. New transfer-capable state SHOULD be created via `use_state` / `use_reactive_list` / `use_reactive_dict` composables inside component setup so the SSR transfer path works.
 
 ### Naming Conventions
@@ -147,10 +147,10 @@ are skipped — only OpenSpec validation and AI review run.
 - `WebComPyApp` is the central application object:
   - `app.run(selector="#webcompy-app")` — Browser entry point (raises if not in Emscripten)
   - `app.di_scope` — DI scope context manager for server-side rendering
-- Server entry points use `create_asgi_app(app, server_config=None)` and `run_server(app=None)` from `webcompy_cli`
-- SSG uses `generate_static_site(app=None, generate_config=None)` from `webcompy_cli`
-- Configuration: `AppConfig` (base_url, dependencies, assets, app_package)
-- `app.__component__` is deprecated — use forwarded properties: `app.routes`, `app.router_mode`, `app.set_path()`, `app.head`, `app.style`, `app.scripts`, `app.set_title()`, etc.
+- Server entry points use `create_asgi_app(app, build_config, ...)` and `run_server(app=None)` from `webcompy_cli`
+- SSG uses `generate_static_site(app=None)` from `webcompy_cli`
+- Configuration: `WebComPyAppConfig` (browser-visible runtime config) and `WebComPyBuildConfig` / `WebComPyServerConfig` (server/build config in `webcompy_config.py`)
+- Forwarded properties on `WebComPyApp`: `app.routes`, `app.router_mode`, `app.set_path()`, `app.head`, `app.scripts`, `app.set_title()`, etc.
 - Per-app state: Each `WebComPyApp` owns its own `ComponentStore` and `_defer_*` rendering state
 - DI scope is managed via `app.di_scope` context manager — no global `_root_di_scope`
 

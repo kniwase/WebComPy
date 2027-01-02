@@ -1,4 +1,4 @@
-"""Fetch middleware validated under the real Direct Pyodide runtime.
+"""Fetch middleware validated under the real Pyodide runtime.
 
 Top-level imports must stay CPython-importable: browser-only modules are
 imported inside function bodies (CPython-importability invariant).

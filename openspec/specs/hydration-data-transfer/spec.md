@@ -292,7 +292,7 @@ The browser fetch port SHALL store transferred fetch entries as cached responses
 
 - **Boundary**: `contract`
 
-When prerendering produces a rendered app root, HTML generation SHALL collect transfer data, serialize it, and insert `<script type="application/json" id="__webcompy_data__">` at the end of the body, immediately before the Direct Pyodide app-loader scripts. Without prerendering or a rendered root, no data script SHALL be inserted.
+When prerendering produces a rendered app root, HTML generation SHALL collect transfer data, serialize it, and insert `<script type="application/json" id="__webcompy_data__">` at the end of the body, immediately before the Pyodide app-loader scripts. Without prerendering or a rendered root, no data script SHALL be inserted.
 
 #### Scenario: [Contract] SSG output contains the data script tag
 

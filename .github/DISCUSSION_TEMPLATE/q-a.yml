@@ -15,7 +15,7 @@ body:
       label: Environment / 対象環境
       description: Which part of WebComPy does your question relate to? / 質問の対象となる環境を選択してください
       options:
-        - Browser (PyScript runtime)
+        - Browser (Pyodide runtime)
         - Server (CLI / dev server / SSG)
         - Both
         - General / Not environment-specific

@@ -17,7 +17,7 @@ All element render entry points SHALL be awaitable coroutines, and mount operati
 
 #### Scenario: [Contract] Rendering a component in browser-main
 
-- **WHEN** `app.run()` starts the app in a Direct Pyodide browser-main environment
+- **WHEN** `app.run()` starts the app in a Pyodide browser-main environment
 - **THEN** the root async render SHALL be scheduled on the event loop without blocking startup
 - **AND** the component tree SHALL render with the same DOM result as the synchronous pipeline
 
@@ -189,11 +189,11 @@ The context registration methods and standalone decorators for `on_before_render
 
 - **Boundary**: `end-user`
 
-In a Direct Pyodide browser-main environment, `app.run()` SHALL schedule the root async render on the event loop without blocking startup; loading-indicator removal and phase recording SHALL occur inside that pipeline. Outside browser-main it SHALL raise `WebComPyException`.
+In a Pyodide browser-main environment, `app.run()` SHALL schedule the root async render on the event loop without blocking startup; loading-indicator removal and phase recording SHALL occur inside that pipeline. Outside browser-main it SHALL raise `WebComPyException`.
 
 #### Scenario: [EndUser] Running an app in browser-main
 
-- **WHEN** `app.run()` is called in a Direct Pyodide browser-main environment
+- **WHEN** `app.run()` is called in a Pyodide browser-main environment
 - **THEN** the root async render SHALL be scheduled without blocking the event loop
 - **AND** the application SHALL render and mount into the DOM
 
@@ -212,13 +212,13 @@ Dynamic refresh SHALL be an async coroutine awaited on initial render. Construct
 | :--- | :--- |
 | No running loop | Completes before the call returns |
 | Running loop, CPython | Completes before the setter returns |
-| Running loop, Direct Pyodide | Scheduled with logged failures; caller never blocks |
+| Running loop, Pyodide | Scheduled with logged failures; caller never blocks |
 
 #### Scenario: [Contract] RepeatElement refresh triggered by signal update
 
 - **WHEN** the sequence signal of a repeat element changes and its refresh is triggered through the synchronous wrapper
 - **THEN** in CPython server/test the refreshed children SHALL be in the DOM before the signal setter returns
-- **AND** in Direct Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, with failures logged and no stack-switch error raised
+- **AND** in Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, with failures logged and no stack-switch error raised
 - **AND** child rendering and DOM updates SHALL complete fully in both environments
 
 #### Scenario: [Contract] SwitchElement refresh triggered by signal update via construction-time registration
@@ -296,7 +296,7 @@ On the server, the whole initial render SHALL complete through the awaited sibli
 
 - **Boundary**: `contract`
 
-Cached DOM node reuse SHALL test absence by identity: a present node SHALL be reused even when its Direct Pyodide wrapper evaluates falsy, and a new node SHALL be created only when no node is cached. Reuse SHALL NOT create a detached duplicate element.
+Cached DOM node reuse SHALL test absence by identity: a present node SHALL be reused even when its Pyodide wrapper evaluates falsy, and a new node SHALL be created only when no node is cached. Reuse SHALL NOT create a detached duplicate element.
 
 #### Scenario: [Contract] Wrapper evaluates falsy for a valid DOM element
 
@@ -374,7 +374,7 @@ Async signal callbacks SHALL complete by environment per the table. The synchron
 - **WHEN** a signal updates and the registered callback is the synchronous refresh wrapper
 - **THEN** dispatch SHALL call the wrapper directly in every environment
 - **AND** in CPython the DOM update SHALL complete before the setter returns
-- **AND** in Direct Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, avoiding stack-switch errors
+- **AND** in Pyodide the refresh SHALL be scheduled on the event loop instead of blocking, avoiding stack-switch errors
 
 #### Scenario: [Contract] Event loop shuts down after nested async callback execution on Python 3.14+
 

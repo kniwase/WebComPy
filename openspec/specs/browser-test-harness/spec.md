@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WebComPy validates browser-runtime behavior at unit granularity inside a real Direct Pyodide runtime (main thread, real DOM, real browser ports) — a harness server booting the interpreter once per session, an in-page runner executing test functions, and a pytest integration that collects tests/browser/** normally and dispatches each test id to the page, returning JSON results as pytest outcomes.
+WebComPy validates browser-runtime behavior at unit granularity inside a real Pyodide runtime (main thread, real DOM, real browser ports) — a harness server booting the interpreter once per session, an in-page runner executing test functions, and a pytest integration that collects tests/browser/** normally and dispatches each test id to the page, returning JSON results as pytest outcomes.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ The harness SHALL support wheel mode by default and source-mount mode when the s
 
 - **Boundary**: `contract`
 
-The in-page runner SHALL execute inside Direct Pyodide, discover tests by node id, resolve registered fixtures, fail explicitly on unknown fixtures, await async tests, and execute each test in an isolated browser render context on the browser main thread.
+The in-page runner SHALL execute inside Pyodide, discover tests by node id, resolve registered fixtures, fail explicitly on unknown fixtures, await async tests, and execute each test in an isolated browser render context on the browser main thread.
 
 #### Scenario: [Contract] Sync test passes in-page
 
@@ -106,7 +106,7 @@ The driver SHALL capture browser console errors after page load and include a pe
 - **WHEN** the page crashes during a test
 - **THEN** that test SHALL be reported as an error with the console tail and the harness SHALL restart and continue
 
-### Requirement: Harness server shall serve local Direct Pyodide runtime and harness endpoints [REQ-BHARNESS-006]
+### Requirement: Harness server shall serve local Pyodide runtime and harness endpoints [REQ-BHARNESS-006]
 
 - **Boundary**: `contract`
 

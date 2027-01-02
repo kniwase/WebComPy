@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `code-block`: each requirement traces exactly one `REQ-CODEBLK-*` requirement to deterministic pass criteria with exact span and class equality. `TEST-CODEBLK-001` and `TEST-CODEBLK-010` are tier-2 because prerendered-DOM hydration adoption and a real browser clipboard write require the Direct Pyodide browser harness; the remaining checks are tier-1 in-process with fake ports and renderers, without a browser or network access. No pass criterion uses a wall-clock threshold or a coverage percentage.
+Verification specification for `code-block`: each requirement traces exactly one `REQ-CODEBLK-*` requirement to deterministic pass criteria with exact span and class equality. `TEST-CODEBLK-001` and `TEST-CODEBLK-010` are tier-2 because prerendered-DOM hydration adoption and a real browser clipboard write require the Pyodide browser harness; the remaining checks are tier-1 in-process with fake ports and renderers, without a browser or network access. No pass criterion uses a wall-clock threshold or a coverage percentage.
 
 ## Requirements
 

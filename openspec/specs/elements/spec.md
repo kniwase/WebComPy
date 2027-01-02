@@ -256,7 +256,7 @@ Switch, repeat, and other dynamic elements SHALL share one synchronous-refresh h
 
 - **Boundary**: `contract`
 
-In a Direct Pyodide browser, signal-driven refresh dispatched from a DOM event handler SHALL be scheduled on the event loop rather than blocking it, and failures SHALL be logged with a traceback. Outside the browser, refresh SHALL complete synchronously before returning.
+In a Pyodide browser, signal-driven refresh dispatched from a DOM event handler SHALL be scheduled on the event loop rather than blocking it, and failures SHALL be logged with a traceback. Outside the browser, refresh SHALL complete synchronously before returning.
 
 #### Scenario: [Contract] Signal-driven refresh from a DOM event handler completes in Pyodide
 

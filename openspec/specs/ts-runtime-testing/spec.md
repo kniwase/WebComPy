@@ -72,7 +72,7 @@ Verification specification for `ts-runtime`: each requirement traces exactly one
 - **THEN** every stated pass criterion SHALL hold with exact value equality
 - **AND** `mergeWorkerConfig` unions packages and honors `reset_fields` and null clearing; blob URLs revoke on terminate; worker-host cases in `npm -w runtime run test` pass.
 
-### Requirement: Direct Pyodide HTML boot contract and ordered head emission verification [TEST-TSRT-007]
+### Requirement: Pyodide HTML boot contract and ordered head emission verification [TEST-TSRT-007]
 - **Traces**: `REQ-TSRT-007`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `end-user`; #wc-manifest parse and __webcompy_host__ install with runtime_ready, load-error display, Strict CSP ordered head and modulepreload

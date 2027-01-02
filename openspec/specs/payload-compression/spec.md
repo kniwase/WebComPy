@@ -4,7 +4,7 @@
 
 SSR/SSG hydration payloads include `Signal` values alongside `AsyncResult` data and `FetchPort` response caches, which can substantially increase the size of the embedded `<script type="application/json" id="__webcompy_data__">` tag.
 
-This capability adds optional zlib compression (`zlib.compress`, RFC 1950) to the transfer payload. When the serialized JSON exceeds a configurable byte threshold, it SHALL be zlib-compressed, base64-encoded, and marked with a `__webcompy_compressed__` envelope flag. Browser deserialization detects the flag and decompresses using only stdlib modules (`zlib`, `base64`, `json`), ensuring parity across CPython (server) and Direct Pyodide (Emscripten browser) without external dependencies.
+This capability adds optional zlib compression (`zlib.compress`, RFC 1950) to the transfer payload. When the serialized JSON exceeds a configurable byte threshold, it SHALL be zlib-compressed, base64-encoded, and marked with a `__webcompy_compressed__` envelope flag. Browser deserialization detects the flag and decompresses using only stdlib modules (`zlib`, `base64`, `json`), ensuring parity across CPython (server) and Pyodide (Emscripten browser) without external dependencies.
 
 ## Requirements
 
@@ -60,7 +60,7 @@ This capability adds optional zlib compression (`zlib.compress`, RFC 1950) to th
 
 - **Boundary**: `contract`
 
-Compression and decompression SHALL use only stdlib `zlib`, `base64`, and `json`, and SHALL require no third-party compression library. The codec SHALL run in CPython server rendering and Direct Pyodide browser hydration.
+Compression and decompression SHALL use only stdlib `zlib`, `base64`, and `json`, and SHALL require no third-party compression library. The codec SHALL run in CPython server rendering and Pyodide browser hydration.
 
 #### Scenario: [Contract] No third-party compression dependency
 

@@ -38,10 +38,12 @@ def test_markdown_content_rendered_with_ids_and_code(docs_page_on, assert_no_con
     page = docs_page_on("/documents/getting-started/installation")
     expect(page.locator("article.prose h1#installation")).to_be_visible()
     expect(page.locator("article.prose h2#install-with-uv-recommended")).to_be_visible()
-    expect(page.locator("article.prose pre.code-block")).to_have_count(7)
+    expect(page.locator("article.prose h2#standalone-html-with-pyscript-no-cli")).to_be_visible()
+    expect(page.locator("article.prose pre.code-block")).to_have_count(8)
     expect(page.locator("article.prose pre.code-block code.language-bash")).to_have_count(4)
     expect(page.locator("article.prose pre.code-block code.language-python")).to_have_count(2)
     expect(page.locator("article.prose pre.code-block code.language-toml")).to_have_count(1)
+    expect(page.locator("article.prose pre.code-block code.language-html")).to_have_count(1)
     first_block = page.locator("article.prose .code-block-container").first
     margins = first_block.evaluate("el => [getComputedStyle(el).marginTop, getComputedStyle(el).marginBottom]")
     assert margins[0] == margins[1], f"code block margins must be symmetric, got {margins}"

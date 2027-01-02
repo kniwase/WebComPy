@@ -1,4 +1,4 @@
-"""Direct Pyodide browser tests for the HTML expression DSL and unified slots."""
+"""Pyodide browser tests for the HTML expression DSL and unified slots."""
 
 from __future__ import annotations
 

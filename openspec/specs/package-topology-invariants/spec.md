@@ -38,7 +38,7 @@ The core package, including its `webcompy.data` subpackage, SHALL have no runtim
 
 #### Scenario: [Contract] Core imports resolve in the browser
 
-- **WHEN** the Direct Pyodide host loads the core package through the host manifest
+- **WHEN** the Pyodide host loads the core package through the host manifest
 - **THEN** core and `webcompy.data` submodule imports SHALL resolve without server-only dependencies
 
 ### Requirement: Server package depends on core, HTTP client, ASGI, and async bridge [INV-PKGTOP-003]

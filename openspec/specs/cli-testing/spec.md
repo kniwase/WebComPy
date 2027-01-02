@@ -215,7 +215,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **WHEN** `generate` and `start` builds with `serve_all_deps=True` complete against a stubbed CDN fixture
 - **THEN** every recorded temporary extraction path SHALL be absent after completion
 
-### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure Direct Pyodide for local runtime serving verification [TEST-CLI-018]
+### Requirement: Runtime-local HTML shall reference local runtime asset URLs and configure Pyodide for local runtime serving verification [TEST-CLI-018]
 
 - **Traces**: `REQ-CLI-018`
 - **Tier**: `tier-1`
@@ -463,7 +463,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **WHEN** builds run twice against a fixture package whose filesystem iteration order is reversed between runs
 - **THEN** all enumerated orders SHALL be byte-identical and sorted in both runs
 
-### Requirement: Builds without external Pyodide packages shall boot via Direct Pyodide files zip extraction without micropip verification [TEST-CLI-038]
+### Requirement: Builds without external Pyodide packages shall boot via Pyodide files zip extraction without micropip verification [TEST-CLI-038]
 
 - **Traces**: `REQ-CLI-038`
 - **Tier**: `tier-1`
@@ -592,7 +592,7 @@ Verification specification for `cli`: each requirement traces exactly one `REQ-C
 - **THEN** exception types, named paths, output tree contents, and pass/fail outcomes SHALL match the stated values exactly
 - **AND** Pinpointed fixture passes, `prod_key.pem` still raises.
 
-### Requirement: Generated HTML shall include Direct Pyodide bootstrapping verification [TEST-CLI-048]
+### Requirement: Generated HTML shall include Pyodide bootstrapping verification [TEST-CLI-048]
 
 - **Traces**: `REQ-CLI-048`
 - **Tier**: `tier-1`

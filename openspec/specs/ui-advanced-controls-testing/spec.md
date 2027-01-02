@@ -27,7 +27,7 @@ Verification specification for `ui-advanced-controls`: maps `REQ-UIADV-001` thro
 
 #### Scenario: Traced capture-phase Combobox flow holds
 
-- **WHEN** the Direct Pyodide browser harness opens a `Combobox` and dispatches a real outside click
+- **WHEN** the Pyodide browser harness opens a `Combobox` and dispatches a real outside click
 - **THEN** the listbox SHALL close once and `aria-expanded` SHALL transition to `"false"`
 
 ### Requirement: RangeSlider non-crossing clamp verification [TEST-UIADV-002]

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `suspense`: each requirement traces exactly one `REQ-SUSPENSE-*` requirement to deterministic pass criteria. TEST-SUSPENSE-001 to TEST-SUSPENSE-008 are tier-1: CPython tests with fake ports and the fake async scheduler, with the live-client flag set for browser-path cases, and no browser or network. TEST-SUSPENSE-009 is tier-2 because hydration adoption of prerendered DOM requires the Direct Pyodide browser harness. Timeout cases are driven by fake-scheduler completion of the timeout path, with no elapsed-time assertion.
+Verification specification for `suspense`: each requirement traces exactly one `REQ-SUSPENSE-*` requirement to deterministic pass criteria. TEST-SUSPENSE-001 to TEST-SUSPENSE-008 are tier-1: CPython tests with fake ports and the fake async scheduler, with the live-client flag set for browser-path cases, and no browser or network. TEST-SUSPENSE-009 is tier-2 because hydration adoption of prerendered DOM requires the Pyodide browser harness. Timeout cases are driven by fake-scheduler completion of the timeout path, with no elapsed-time assertion.
 
 ## Requirements
 
