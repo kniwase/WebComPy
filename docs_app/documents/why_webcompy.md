@@ -24,8 +24,8 @@ No single category is always better. Choose based on whether your project priori
 |---|---|---|---|---|---|
 | Server-bound / script-rerun Python UI tools | Python server | Yes (stateful server per session) | Top-down script rerun or server-pushed diffs | Not native | Fast prototyping; concurrent session scaling and offline delivery require server infrastructure |
 | Notebook-oriented reactive tools | Server or WASM cell runtime | Depends on deployment | Cell dependency graph execution | Export formats vary | Well suited to exploration and narrative reports; less natural for custom multi-route SPA layouts |
-| Mainstream JS/TS frontend frameworks | Browser (native JS) | Optional | Fine-grained signals or virtual DOM | Native (small bundles) | Fastest cold start and largest ecosystem; adds a second language beside Python data and backend code |
-| **WebComPy** | **Browser (Pyodide + Web Workers) & optional CPython SSR** | **Optional (static / single-file HTML supported)** | **Fine-grained signals (declarative DSL + Flow UI)** | **Native (single-file HTML, offline bundle, PWA)** | **Python-only stack with full SPA routing; heavier Pyodide cold start and younger `0.0.x` ecosystem** |
+| Mainstream JS/TS frontend frameworks | Browser (native JS) | Optional | Fine-grained signals or virtual DOM | Via bundler plugins (small bundles) | Fastest cold start and largest ecosystem; adds a second language beside Python data and backend code |
+| **WebComPy** | **Browser (Pyodide + Web Workers) & optional CPython SSR/SSG** | **Optional (static / single-file HTML supported)** | **Fine-grained signals (declarative DSL + Flow UI)** | **Native (CDN single-file HTML, offline bundle, PWA)** | **Python-only stack with full SPA routing; heavier Pyodide cold start and younger `0.0.x` ecosystem** |
 
 Pick the category whose trade-offs match your constraints; WebComPy primarily targets teams that value Python consistency and optional zero-server delivery over minimal bundle size.
 

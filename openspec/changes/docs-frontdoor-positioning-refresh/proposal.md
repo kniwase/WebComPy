@@ -10,7 +10,7 @@ In the same branch (as a separate commit), remove transitional `"Direct Pyodide"
 
 - Root READMEs still open with obsolete standalone CDN snippets as the primary path instead of live browser demos and the CLI workflow (including `generate --single-file`).
 - Package READMEs, `what-is-webcompy`, `why-webcompy`, and the Home page lag behind current capabilities (`webcompy.flow`, `webcompy.css.StyleSheet`, isolated Web Workers, `webcompy.files`, `use_indexed_db`, `webcompy.data`, `--single-file`, `--standalone`).
-- Standalone `<script type="py">` usage remains a supported main-thread fallback (`[REQ-TSRT-009]`), so it belongs in `docs_app/documents/installation.md` as a final optional section with a one-line pointer from both root READMEs rather than dominating the README front door.
+- Standalone `<script type="py">` usage remains a supported browser-only fallback (`[REQ-TSRT-009]`), so it belongs in `docs_app/documents/installation.md` as a final optional section with a one-line pointer from both root READMEs rather than dominating the README front door.
 - Eighty active files still carry the transitional `"Direct Pyodide"` phrase left over from the earlier runtime cutover.
 
 ## Behavior Boundaries Affected

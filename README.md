@@ -5,19 +5,19 @@
 
 ## What is WebComPy
 
-[WebComPy](https://github.com/kniwase/WebComPy) is a local-first Python frontend framework that runs in the browser via [Pyodide](https://pyodide.org/) and uses standard Python for SSR, SSG, and single-file HTML builds. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive static site, a single self-contained HTML file, or a server-rendered ASGI app. WebComPy is in active `0.0.x` development.
+[WebComPy](https://github.com/kniwase/WebComPy) is a local-first Python frontend framework that runs in the browser via [Pyodide](https://pyodide.org/). You write components, routing, state, and data layers in Python, and use standard Python tooling to ship the same codebase as an interactive static site (SSG), a CDN-backed single-file HTML page, or a server-rendered ASGI app. WebComPy is in active `0.0.x` development.
 
 ### Features
 
 - **Dual authoring on one core** — Choose declarative views (`@define_component()`, `webcompy.elements`, `with reactive_view:`) or imperative top-down UI (`webcompy.flow`, `@define_flow_component()`, `FlowUI`); both share the same reactive core and interoperate directly
 - **Fine-grained reactivity** — `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` update only the affected DOM bindings when state changes
-- **Scoped CSS and UI toolkit** — `webcompy.css.StyleSheet`, light/dark theme tokens, and a first-party UI toolkit covering data tables, an inline editor, SVG charts, `Figure` and MathML, parameter forms, chat views, `CodeBlock`, and overlays
+- **Scoped CSS and UI toolkit** — `webcompy.css.StyleSheet`, light/dark theme tokens, and a first-party component set covering data tables, an inline editor, SVG charts, `Figure` and MathML, parameter forms, chat views, `CodeBlock`, and overlays
 - **Built-in router** — `Router` and `SubRouter` with history and hash modes, path parameters, navigation guards, and lazy route loading
 - **Isolated Web Workers** — `WebWorker`, `WorkerPoolExecutor`, per-worker dependency isolation, and peer-to-peer `MessageChannel` messaging
 - **Local-first data and storage** — `webcompy.data`, `SqliteWorkerConnection`, `webcompy.files`, `use_indexed_db`, `QueryContract` / `MutationContract` / `StreamingQueryContract`, and SWR caching, paired with CPython `webcompy_server.data` in `webcompy-server`
-- **Flexible deployment** — `generate --single-file` for a self-contained HTML file, static site generation (SSG), `--standalone` for self-hosted offline assets, SSR and `prebuild` ASGI serving, and PWA support
-- **Async, HTTP, typed API, DI, and plugins** — `async` lifecycle hooks, `AsyncResult`, HTTP/SSE/WebSocket/JSON-RPC clients, `provide()` / `inject()`, and `WebComPyPlugin`
-- **Testing, inspection, and typing** — Browserless `TestRenderer` (`webcompy-testing`), headless Chromium `inspect` CLI (`webcompy-cli`), and full `.pyi` type stubs
+- **Flexible deployment** — `generate --single-file` for a CDN-backed single-file HTML page, static site generation (SSG), `--standalone` for self-hosted offline assets, SSR and `prebuild` ASGI serving, and PWA support
+- **Async, HTTP, DI, and plugins** — `async` lifecycle hooks, `AsyncResult`, HTTP/SSE/WebSocket/JSON-RPC clients, `provide()` / `inject()`, and `WebComPyPlugin`
+- **Testing, inspection, and typing** — Browserless `TestRenderer` (`webcompy-testing`), headless Chromium `inspect` CLI (`webcompy-cli`), and `.pyi` type stubs
 
 ## Get started
 
@@ -42,7 +42,7 @@ uv add webcompy-cli
 uv run python -m webcompy init                   # create project structure
 uv run python -m webcompy start --dev            # launch dev server with hot reload
 uv run python -m webcompy generate               # build static site
-uv run python -m webcompy generate --single-file # emit a single self-contained index.html
+uv run python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
 ```
 
 **poetry**
@@ -53,7 +53,7 @@ poetry add webcompy-cli
 poetry run python -m webcompy init                   # create project structure
 poetry run python -m webcompy start --dev            # launch dev server with hot reload
 poetry run python -m webcompy generate               # build static site
-poetry run python -m webcompy generate --single-file # emit a single self-contained index.html
+poetry run python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
 ```
 
 **pip**
@@ -64,16 +64,16 @@ pip install webcompy-cli
 python -m webcompy init                   # create project structure
 python -m webcompy start --dev            # launch dev server with hot reload
 python -m webcompy generate               # build static site
-python -m webcompy generate --single-file # emit a single self-contained index.html
+python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
 ```
+
+Because WebComPy runs on Pyodide, you can also load it as a package in PyScript to run `app.run()` in a single HTML file without the CLI — see [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
 
 ### Testing
 
 ```bash
 pip install webcompy-testing
 ```
-
-Because WebComPy runs on Pyodide, you can also load it as a package in PyScript for a single no-CLI HTML page (main-thread `app.run()` only) — see [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
 
 ## Documents and Demos
 

@@ -99,7 +99,7 @@ def HomeContent(_: ComponentContext[None]):
                 slot(
                     lambda: (
                         "Python in the browser via Pyodide and isolated Web Workers, "
-                        "with local SQLite, IndexedDB, and single-file HTML export."
+                        "with local SQLite, IndexedDB, and CDN-backed single-file HTML export."
                     )
                 )
             ],

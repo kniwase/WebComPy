@@ -100,7 +100,7 @@ Note: `webcompy lock --install` uses `uv pip` or `pip`, not `poetry install`. Us
 
 ## Standalone HTML with PyScript (no CLI)
 
-Because WebComPy runs on Pyodide, it also works on PyScript — which uses Pyodide under the hood — simply by listing `webcompy` as a package. To try main-thread rendering and reactivity in a single HTML file without installing Python or the CLI locally, drop it into a plain `<script type="py">` page:
+Because WebComPy runs on Pyodide, it also works on PyScript — which uses Pyodide under the hood — simply by listing `webcompy` as a package. To try component rendering and reactivity in a single HTML file without installing Python or the CLI locally, drop it into a plain `<script type="py">` page:
 
 ```html
 <!DOCTYPE html>
@@ -142,4 +142,4 @@ Because WebComPy runs on Pyodide, it also works on PyScript — which uses Pyodi
 </html>
 ```
 
-Serve the file over HTTP (for example, `python3 -m http.server`) and open it in your browser. This path supports main-thread rendering and reactivity only. Use the WebComPy CLI (`start` or `generate`; add `--single-file` for a single-file CDN-backed bundle or `--standalone` for self-hosted offline assets) when you need Web Workers, SSR/SSG, hydration, CLI-bundled UI CSS, or self-hosted local assets.
+Serve the file over HTTP (for example, `python3 -m http.server`) and open it in your browser. This path covers core client-side rendering and reactivity (`app.run()`) only. Use the WebComPy CLI (`start`, `generate --single-file` for a CDN-backed single-file bundle, or `generate --standalone` for self-hosted offline assets) when you need Web Workers, SSR/SSG, hydration, or CLI-bundled UI CSS.

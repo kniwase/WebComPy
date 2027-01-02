@@ -5,7 +5,7 @@
 
 ## WebComPy とは
 
-[WebComPy](https://github.com/kniwase/WebComPy) は、[Pyodide](https://pyodide.org/) を使ってブラウザ上で動作するローカルファースト志向の Python フロントエンドフレームワークです。コンポーネント、ルーティング、状態管理、データ層をすべて Python で記述でき、同じコードベースをインタラクティブな静的サイト、単一 HTML ファイル、または標準 Python による SSR / ASGI アプリとして配信できます。現在は `0.0.x` の開発段階です。
+[WebComPy](https://github.com/kniwase/WebComPy) は、[Pyodide](https://pyodide.org/) を使ってブラウザ上で動作するローカルファースト志向の Python フロントエンドフレームワークです。コンポーネント、ルーティング、状態管理、データ層をすべて Python で記述でき、標準 Python のツールを使って同じコードベースをインタラクティブな静的サイト（SSG）、CDN 版 Pyodide を使う単一 HTML ファイル、または SSR / ASGI アプリとして配信できます。現在は `0.0.x` の開発段階です。
 
 ### 機能
 
@@ -15,7 +15,7 @@
 - **ビルトインルーター** — `Router` / `SubRouter` による History / Hash モード、パスパラメータ、ナビゲーションガード、遅延ロード
 - **隔離 Web Workers** — `WebWorker`、`WorkerPoolExecutor`、Worker 単位の依存パッケージ分離、P2P `MessageChannel` 通信
 - **ローカルファーストのデータ層とストレージ** — `webcompy.data`、`SqliteWorkerConnection`、`webcompy.files`、`use_indexed_db`、`QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR キャッシュに加え、`webcompy-server` に CPython 向け `webcompy_server.data` を同梱
-- **柔軟な配信形式** — `generate --single-file` による単一 HTML 出力、静的サイト生成（SSG）、`--standalone` によるローカルアセット同梱（オフライン配信）、SSR / `prebuild` ASGI 統合、PWA
+- **柔軟な配信形式** — `generate --single-file` による CDN 版 Pyodide の単一 HTML 出力、静的サイト生成（SSG）、`--standalone` によるローカルアセット同梱（オフライン配信）、SSR / `prebuild` ASGI 統合、PWA
 - **非同期・通信・DI・プラグイン** — `async` ライフサイクルフック、`AsyncResult`、HTTP / SSE / WebSocket / JSON-RPC クライアント、`provide()` / `inject()`、`WebComPyPlugin`
 - **テスト・検査・型情報** — ブラウザ不要の `TestRenderer`（`webcompy-testing`）、ヘッドレス Chromium を使う `inspect` CLI（`webcompy-cli`）、`.pyi` 型スタブ
 
@@ -42,7 +42,7 @@ uv add webcompy-cli
 uv run python -m webcompy init                   # プロジェクト構成を作成
 uv run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
 uv run python -m webcompy generate               # 静的サイトを生成
-uv run python -m webcompy generate --single-file # 単一の index.html を出力
+uv run python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
 ```
 
 **poetry**
@@ -53,7 +53,7 @@ poetry add webcompy-cli
 poetry run python -m webcompy init                   # プロジェクト構成を作成
 poetry run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
 poetry run python -m webcompy generate               # 静的サイトを生成
-poetry run python -m webcompy generate --single-file # 単一の index.html を出力
+poetry run python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
 ```
 
 **pip**
@@ -64,16 +64,16 @@ pip install webcompy-cli
 python -m webcompy init                   # プロジェクト構成を作成
 python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
 python -m webcompy generate               # 静的サイトを生成
-python -m webcompy generate --single-file # 単一の index.html を出力
+python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
 ```
+
+WebComPy は Pyodide 上で動作するため、同じく Pyodide を基盤とする PyScript にパッケージとして追加すれば、CLI なしの単一 HTML でも `app.run()` を試せます（[Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)・英語）。
 
 ### テスト
 
 ```bash
 pip install webcompy-testing
 ```
-
-WebComPy は Pyodide 上で動作するため、同じく Pyodide を基盤とする PyScript にパッケージとして追加すれば、CLI なしの単一 HTML でもメインスレッドの `app.run()` を試せます（[Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)・英語）。
 
 ## ドキュメントとデモ
 
