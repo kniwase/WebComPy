@@ -387,26 +387,34 @@ def create_script_staging(script_path: Path, target_attr: str | None = None) -> 
     Returns:
         Staging metadata describing the created temporary directory layout.
 
+    Raises:
+        BaseException: Re-raised after removing the temporary staging
+            directory if staging setup fails.
+
     """
     staging_root = Path(tempfile.mkdtemp(prefix="webcompy-script-"))
-    package_dir = staging_root / SCRIPT_PACKAGE_NAME
-    package_dir.mkdir(parents=True, exist_ok=True)
-    (package_dir / "static").mkdir(parents=True, exist_ok=True)
-    (package_dir / "__init__.py").write_text("", encoding="utf-8")
-    user_script_path = package_dir / "_user_script.py"
-    user_script_path.write_bytes(script_path.read_bytes())
-    app_wrapper_path = package_dir / "app.py"
-    _write_wrapper(app_wrapper_path, target_attr)
-    return ScriptStaging(
-        script_path=script_path,
-        target_attr=target_attr,
-        staging_root=staging_root,
-        package_dir=package_dir,
-        user_script_path=user_script_path,
-        app_wrapper_path=app_wrapper_path,
-        lockfile_path=staging_root / LOCKFILE_NAME,
-        modules_dir=resolve_script_cache_dir(),
-    )
+    try:
+        package_dir = staging_root / SCRIPT_PACKAGE_NAME
+        package_dir.mkdir(parents=True, exist_ok=True)
+        (package_dir / "static").mkdir(parents=True, exist_ok=True)
+        (package_dir / "__init__.py").write_text("", encoding="utf-8")
+        user_script_path = package_dir / "_user_script.py"
+        user_script_path.write_bytes(script_path.read_bytes())
+        app_wrapper_path = package_dir / "app.py"
+        _write_wrapper(app_wrapper_path, target_attr)
+        return ScriptStaging(
+            script_path=script_path,
+            target_attr=target_attr,
+            staging_root=staging_root,
+            package_dir=package_dir,
+            user_script_path=user_script_path,
+            app_wrapper_path=app_wrapper_path,
+            lockfile_path=staging_root / LOCKFILE_NAME,
+            modules_dir=resolve_script_cache_dir(),
+        )
+    except BaseException:
+        shutil.rmtree(staging_root, ignore_errors=True)
+        raise
 
 
 def refresh_script_staging(staging: ScriptStaging) -> None:
@@ -594,6 +602,7 @@ def load_staged_build_config(
         )
 
     resolved_deps = resolve_script_dependencies(pep723.dependencies, cli_args.get("dep"))
+    normalized_deps = [_parse_dependency_name(dep).lower() for dep in resolved_deps]
     serve_all_deps = bool(_pick_value(cli_args.get("serve_all_deps"), cfg.serve_all_deps, True))
     wasm_serving = _pick_value(cli_args.get("wasm_serving"), cfg.wasm_serving, None)
     runtime_serving = _pick_value(cli_args.get("runtime_serving"), cfg.runtime_serving, None)
@@ -605,7 +614,7 @@ def load_staged_build_config(
 
     build_config = WebComPyBuildConfig(
         app_module=app_mod,
-        dependencies=resolved_deps,
+        dependencies=normalized_deps,
         serve_all_deps=serve_all_deps,
         wasm_serving=wasm_serving,
         runtime_serving=runtime_serving,

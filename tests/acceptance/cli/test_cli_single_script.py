@@ -256,6 +256,7 @@ def test_single_script_isolates_env_and_uses_os_cache_dir(tmp_path: Path) -> Non
 @pytest.mark.spec("TEST-CLI-063")
 def test_run_reload_scoping_and_metadata_reparse(tmp_path: Path) -> None:
     cache_dir = tmp_path / "cache"
+    sibling = _write(tmp_path / "sibling.py", "S = 1\n")
     script = _write(
         tmp_path / "live.py",
         "# /// script\n"
@@ -269,32 +270,70 @@ def test_run_reload_scoping_and_metadata_reparse(tmp_path: Path) -> None:
         "    return p['Live V1']\n",
     )
     fake_pkg = tmp_path / "fake_uvicorn"
+    _write(fake_pkg / "uvicorn" / "__init__.py", "")
+    _write(fake_pkg / "uvicorn" / "supervisors" / "__init__.py", "")
     _write(
-        fake_pkg / "uvicorn.py",
-        "import importlib, json, os\n"
-        "def run(target, **kwargs):\n"
-        "    mod_name, fn_name = target.split(':')\n"
-        "    factory = getattr(importlib.import_module(mod_name), fn_name)\n"
-        "    factory()\n"
-        "    with open(os.environ['SCRIPT_PATH'], 'w', encoding='utf-8') as f:\n"
-        "        f.write(\n"
-        "            '# /// script\\n# [tool.webcompy]\\n# port = 9999\\n# ///\\n'\n"
-        "            'from webcompy.components import ComponentContext, define_component\\n'\n"
-        "            'from webcompy.elements import p\\n'\n"
-        "            \"@define_component('acc-live-demo')\\n\"\n"
-        "            'def AccLiveDemo(context: ComponentContext):\\n'\n"
-        "            \"    return p['Live V2']\\n\"\n"
-        "        )\n"
-        "    factory()\n"
-        "    with open(os.environ['RECORD_PATH'], 'w', encoding='utf-8') as f:\n"
-        "        json.dump({\n"
-        "            'target': target,\n"
-        "            'reload': kwargs.get('reload'),\n"
-        "            'port': kwargs.get('port'),\n"
-        "            'reload_dirs': kwargs.get('reload_dirs'),\n"
-        "            'reload_includes': kwargs.get('reload_includes'),\n"
-        "            'app_dir': kwargs.get('app_dir'),\n"
-        "        }, f)\n",
+        fake_pkg / "uvicorn" / "supervisors" / "basereload.py",
+        "import asyncio, importlib, json, os, httpx\n"
+        "class BaseReload:\n"
+        "    def __init__(self, config, target, sockets):\n"
+        "        self.config = config\n"
+        "        self.target = target\n"
+        "        self.sockets = sockets\n"
+        "    def pause(self):\n"
+        "        return None\n"
+        "    def should_restart(self):\n"
+        "        raise NotImplementedError\n"
+        "    def run(self):\n"
+        "        mod_name, fn_name = self.config.app.split(':')\n"
+        "        factory = getattr(importlib.import_module(mod_name), fn_name)\n"
+        "        async def fetch(asgi):\n"
+        "            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=asgi), base_url='http://test') as c:\n"
+        "                return (await c.get('/')).text\n"
+        "        v1_html = asyncio.run(fetch(factory()))\n"
+        "        assert self.should_restart() is None\n"
+        "        with open(os.environ['SIBLING_PATH'], 'w', encoding='utf-8') as f:\n"
+        "            f.write('S = 22222\\n')\n"
+        "        sibling_changed = self.should_restart()\n"
+        "        with open(os.environ['SCRIPT_PATH'], 'w', encoding='utf-8') as f:\n"
+        "            f.write(\n"
+        "                '# /// script\\n# [tool.webcompy]\\n# port = 9999\\n# wheel_mode = \"split\"\\n# ///\\n'\n"
+        "                'from webcompy.components import ComponentContext, define_component\\n'\n"
+        "                'from webcompy.elements import p\\n'\n"
+        "                \"@define_component('acc-live-demo')\\n\"\n"
+        "                'def AccLiveDemo(context: ComponentContext):\\n'\n"
+        "                \"    return p['Live V2']\\n\"\n"
+        "            )\n"
+        "        target_changed = self.should_restart()\n"
+        "        v2_html = asyncio.run(fetch(factory()))\n"
+        "        with open(os.environ['RECORD_PATH'], 'w', encoding='utf-8') as f:\n"
+        "            json.dump({\n"
+        "                'port': self.config.port,\n"
+        "                'sibling_changed': bool(sibling_changed),\n"
+        "                'target_changed': [str(p) for p in (target_changed or [])],\n"
+        "                'has_v1': 'Live V1' in v1_html,\n"
+        "                'has_v2': 'Live V2' in v2_html,\n"
+        "                'has_split': 'sys_path_prepend' in v2_html,\n"
+        "            }, f)\n",
+    )
+    _write(
+        fake_pkg / "uvicorn" / "__init__.py",
+        "class Config:\n"
+        "    def __init__(self, app, host='127.0.0.1', port=8000, reload=False, factory=False):\n"
+        "        self.app = app\n"
+        "        self.host = host\n"
+        "        self.port = port\n"
+        "        self.reload = reload\n"
+        "        self.factory = factory\n"
+        "    def bind_socket(self):\n"
+        "        return None\n"
+        "class Server:\n"
+        "    def __init__(self, config):\n"
+        "        self.config = config\n"
+        "    def run(self, sockets=None):\n"
+        "        return None\n"
+        "def run(app, **kwargs):\n"
+        "    raise AssertionError('Expected targeted BaseReload supervisor')\n",
     )
     record = tmp_path / "reload_record.json"
     env_extra = {
@@ -302,15 +341,17 @@ def test_run_reload_scoping_and_metadata_reparse(tmp_path: Path) -> None:
         "PYTHONPATH": str(fake_pkg) + (os.pathsep + os.environ["PYTHONPATH"] if "PYTHONPATH" in os.environ else ""),
         "RECORD_PATH": str(record),
         "SCRIPT_PATH": str(script),
+        "SIBLING_PATH": str(sibling),
     }
     proc = _run_cli(["run", str(script), "--port", "9005"], cwd=tmp_path, env_extra=env_extra)
     assert proc.returncode == 0, proc.stderr
     rec = json.loads(record.read_text(encoding="utf-8"))
-    assert rec["reload"] is True
     assert rec["port"] == 9005
-    assert rec["reload_dirs"] == [str(tmp_path.resolve())]
-    assert rec["reload_includes"] == ["live.py"]
-    assert not os.path.exists(rec["app_dir"])
+    assert rec["sibling_changed"] is False
+    assert rec["target_changed"] == [str(script.resolve())]
+    assert rec["has_v1"] is True
+    assert rec["has_v2"] is True
+    assert rec["has_split"] is True
 
 
 @pytest.mark.spec("TEST-SINGLEHTML-008")

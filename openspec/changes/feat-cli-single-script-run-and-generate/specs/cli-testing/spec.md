@@ -91,10 +91,10 @@
 
 - **Traces**: `REQ-CLI-063`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: `api`; `reload_dirs` equals `[script_parent]`, `reload_includes` equals `[script_name]`, script edit triggers re-copy and PEP 723 re-parse, startup `port` remains locked across reload
-- **Pass-Criteria**: SHALL hold: reloader receives exact parent dir and filename filter; editing the script and re-invoking the dev app factory reflects updated markup and non-port metadata while keeping `port` equal to startup value.
+- **Boundary-Classes**: `api`; sibling edit ignored, target edit triggers reload, updated markup and metadata, locked `port`
+- **Pass-Criteria**: SHALL hold: sibling edits trigger no reload; target edits trigger reload serving updated markup and non-port metadata with `port` locked.
 
 #### Scenario: Traced requirement 063 holds
 
-- **WHEN** `webcompy run` launches with reload enabled and the script is modified with new content and `[tool.webcompy]` values before rebuilding the dev app
-- **THEN** reloader watch arguments, rebuilt app output, and locked port SHALL match the stated values exactly
+- **WHEN** `webcompy run` launches with reload enabled, a sibling Python file is modified, and then the target script is modified with new content and `[tool.webcompy]` values
+- **THEN** reloader trigger outcomes, rebuilt ASGI responses, non-port option updates, and locked port SHALL match the stated values exactly

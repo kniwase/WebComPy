@@ -615,7 +615,7 @@ def _create_dev_asgi_app() -> ASGIApp:
             modules_dir=Path(script_target.get("modules_dir") or resolve_script_cache_dir()),
         )
         refresh_script_staging(staging)
-        pep723 = parse_pep723_metadata(staging.script_path.read_text(encoding="utf-8"), staging.script_path)
+        pep723 = parse_pep723_metadata(staging.user_script_path.read_text(encoding="utf-8"), staging.script_path)
         build_config, _ = load_staged_build_config(
             staging,
             pep723=pep723,
@@ -799,6 +799,69 @@ def run_server(app: WebComPyApp | None = None):
             uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
 
 
+def _read_file_stat(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _create_single_file_reloader(
+    config: Any,
+    *,
+    target: Any,
+    sockets: list[Any],
+    watch_file: Path,
+) -> Any:
+    from uvicorn.supervisors.basereload import BaseReload
+
+    class _SingleFileReload(BaseReload):
+        def __init__(self) -> None:
+            super().__init__(config=config, target=target, sockets=sockets)
+            self.reloader_name = "SingleFileReload"
+            self._watch_file = watch_file
+            self._last_stat = _read_file_stat(watch_file)
+
+        def should_restart(self) -> list[Path] | None:
+            self.pause()
+            current_stat = _read_file_stat(self._watch_file)
+            if current_stat is None or current_stat == self._last_stat:
+                return None
+            self._last_stat = current_stat
+            return [self._watch_file]
+
+    return _SingleFileReload()
+
+
+def _run_single_file_reloader(
+    target_import: str,
+    *,
+    host: str,
+    port: int,
+    watch_file: Path,
+) -> None:
+    config = uvicorn.Config(
+        target_import,
+        host=host,
+        port=port,
+        reload=True,
+        factory=True,
+    )
+    server = uvicorn.Server(config=config)
+    sock = config.bind_socket()
+    reloader = _create_single_file_reloader(
+        config,
+        target=server.run,
+        sockets=[sock],
+        watch_file=watch_file,
+    )
+    import contextlib
+
+    with contextlib.suppress(KeyboardInterrupt):
+        reloader.run()
+
+
 def run_script_server() -> None:
     """Run the development server for a single Python script target."""
     from webcompy_cli._script_runner import (
@@ -811,10 +874,10 @@ def run_script_server() -> None:
 
     _, args = get_params()
     script_path, target_attr = parse_script_target(str(args["target"]))
-    pep723 = parse_pep723_metadata(script_path.read_text(encoding="utf-8"), script_path)
     staging = create_script_staging(script_path, target_attr)
     prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
     try:
+        pep723 = parse_pep723_metadata(staging.user_script_path.read_text(encoding="utf-8"), staging.script_path)
         build_config, _ = load_staged_build_config(
             staging,
             pep723=pep723,
@@ -848,15 +911,11 @@ def run_script_server() -> None:
                 "wheel_mode": args.get("wheel_mode"),
             }
             os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
-            uvicorn.run(
+            _run_single_file_reloader(
                 "webcompy_cli._server:_create_dev_asgi_app",
                 host="0.0.0.0",
                 port=locked_port,
-                reload=True,
-                reload_dirs=[str(script_path.parent)],
-                reload_includes=[script_path.name],
-                app_dir=str(staging.staging_root),
-                factory=True,
+                watch_file=script_path,
             )
     finally:
         if prev_env is None:

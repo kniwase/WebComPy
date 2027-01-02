@@ -53,11 +53,11 @@ In `_generate.py`, project mode remains unchanged. In single-script mode:
 
 ## Hot Reload Flow (`webcompy run`)
 
-1. Parse target and PEP 723 metadata, create staging, and eagerly load and validate the entrypoint and build config before starting uvicorn so errors exit immediately with code `1` and clean up staging.
+1. Stage the target script first and parse PEP 723 metadata from `staging.user_script_path` (single snapshot read), then eagerly load and validate the entrypoint and build config before starting uvicorn so errors exit immediately with code `1` and clean up staging.
 2. Lock `port = cli_port or pep723.port or 8080`.
 3. With `--no-reload`, build the ASGI app directly and invoke `uvicorn.run(..., reload=False)`.
-4. With reload enabled (default), serialize `"script_target"` into `_DEV_SERVER_ARGS_ENV` and call `uvicorn.run("webcompy_cli._server:_create_dev_asgi_app", ..., reload=True, reload_dirs=[str(script_path.parent)], reload_includes=[script_path.name], app_dir=str(staging_root), factory=True)`.
-5. On every reload inside `_create_dev_asgi_app()`, re-copy `_user_script.py`, re-parse PEP 723 and `[tool.webcompy]` (preserving `locked_port`), clear `_wc_script_app*` from `sys.modules`, and rebuild the ASGI app.
+4. With reload enabled (default), serialize `"script_target"` into `_DEV_SERVER_ARGS_ENV` and run a dedicated `_SingleFileReload` subclass of `uvicorn.supervisors.basereload.BaseReload` that tracks only the target script's `(st_mtime_ns, st_size)`. This avoids requiring `watchfiles` (not a default `webcompy-cli` dependency), avoids `StatReload`'s recursive directory scan, and prevents glob false matches against sibling or nested files with the same name.
+5. On every reload inside `_create_dev_asgi_app()`, re-copy `_user_script.py`, re-parse PEP 723 and `[tool.webcompy]` from `staging.user_script_path` (preserving `locked_port`), clear `_wc_script_app*` from `sys.modules`, and rebuild the ASGI app.
 6. In `finally`, restore `_DEV_SERVER_ARGS_ENV` and remove `<staging_root>`.
 
 ## Trade-offs & Alternatives

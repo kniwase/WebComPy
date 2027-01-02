@@ -10,12 +10,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from webcompy_cli._argparser import get_params
 from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._generate import generate_static_site
-from webcompy_cli._server import _DEV_SERVER_ARGS_ENV, _create_dev_asgi_app, run_script_server
+from webcompy_cli._server import (
+    _DEV_SERVER_ARGS_ENV,
+    _create_dev_asgi_app,
+    _create_single_file_reloader,
+    run_script_server,
+)
 
 
 def _write(path: Path, text: str) -> Path:
@@ -191,15 +197,25 @@ def test_run_script_server_reload_config_and_cleanup(tmp_path: Path, monkeypatch
 
     captured: dict[str, Any] = {}
 
-    def fake_uvicorn_run(app_or_target: Any, **kwargs: Any) -> None:
-        captured["target"] = app_or_target
-        captured["kwargs"] = kwargs
+    async def _fetch_root(asgi_app: Any) -> str:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=asgi_app), base_url="http://test") as client:
+            resp = await client.get("/")
+            assert resp.status_code == 200
+            return resp.text
+
+    def fake_reloader(target_import: str, *, host: str, port: int, watch_file: Path) -> None:
+        captured["target"] = target_import
+        captured["host"] = host
+        captured["port"] = port
+        captured["watch_file"] = watch_file
         env_raw = os.environ.get(_DEV_SERVER_ARGS_ENV)
         assert env_raw is not None
         captured["env_raw"] = env_raw
         payload = json.loads(env_raw)
         captured["staging_root"] = Path(payload["script_target"]["staging_root"])
-        captured["rebuilt_asgi"] = _create_dev_asgi_app()
+        captured["locked_port"] = payload["script_target"]["locked_port"]
+        rebuilt_asgi = _create_dev_asgi_app()
+        captured["v1_html"] = asyncio.run(_fetch_root(rebuilt_asgi))
 
         _write(
             script,
@@ -214,21 +230,21 @@ def test_run_script_server_reload_config_and_cleanup(tmp_path: Path, monkeypatch
             "def CliRunHello(context: ComponentContext):\n"
             "    return p['Run V2']\n",
         )
-        captured["reloaded_asgi"] = _create_dev_asgi_app()
+        reloaded_asgi = _create_dev_asgi_app()
+        captured["v2_html"] = asyncio.run(_fetch_root(reloaded_asgi))
 
-    monkeypatch.setattr("webcompy_cli._server.uvicorn.run", fake_uvicorn_run)
+    monkeypatch.setattr("webcompy_cli._server._run_single_file_reloader", fake_reloader)
     monkeypatch.setattr(sys, "argv", ["webcompy", "run", str(script), "--port", "9005"])
     prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
     run_script_server()
 
     assert captured["target"] == "webcompy_cli._server:_create_dev_asgi_app"
-    kw = captured["kwargs"]
-    assert kw["reload"] is True
-    assert kw["factory"] is True
-    assert kw["port"] == 9005
-    assert kw["reload_dirs"] == [str(script.parent.resolve())]
-    assert kw["reload_includes"] == [script.name]
-    assert kw["app_dir"] == str(captured["staging_root"])
+    assert captured["port"] == 9005
+    assert captured["locked_port"] == 9005
+    assert captured["watch_file"] == script.resolve()
+    assert "Run V1" in captured["v1_html"]
+    assert "Run V2" in captured["v2_html"]
+    assert "sys_path_prepend" in captured["v2_html"]
     assert not captured["staging_root"].exists()
     assert os.environ.get(_DEV_SERVER_ARGS_ENV) == prev_env
 
@@ -243,6 +259,58 @@ def test_run_script_server_reload_config_and_cleanup(tmp_path: Path, monkeypatch
     run_script_server()
     assert no_reload_captured["kwargs"]["reload"] is False
     assert no_reload_captured["kwargs"]["port"] == 9999
+
+
+def test_single_file_reloader_ignores_sibling_py_and_detects_target_edit(tmp_path: Path) -> None:
+    target = _write(tmp_path / "target.py", "x = 1\n")
+    sibling = _write(tmp_path / "sibling.py", "y = 1\n")
+    reloader = _create_single_file_reloader(
+        config=type("_Cfg", (), {"reload_delay": 0.0})(),
+        target=lambda sockets=None: None,
+        sockets=[],
+        watch_file=target,
+    )
+    reloader.pause = lambda: None
+
+    assert reloader.should_restart() is None
+
+    _write(sibling, "y = 22222\n")
+    assert reloader.should_restart() is None
+
+    _write(target, "x = 22222\n")
+    assert reloader.should_restart() == [target]
+    assert reloader.should_restart() is None
+
+
+def test_generate_rejects_empty_target_and_type_mismatched_outputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.chdir(tmp_path)
+    script = _write(
+        tmp_path / "app.py",
+        "from webcompy.components import ComponentContext, define_component\n"
+        "from webcompy.elements import p\n"
+        "@define_component('cli-out-mismatch')\n"
+        "def CliOutMismatch(context: ComponentContext):\n"
+        "    return p['OK']\n",
+    )
+    existing_dir = tmp_path / "out_dir"
+    existing_dir.mkdir()
+    existing_file = _write(tmp_path / "dist_file", "keep")
+
+    monkeypatch.setattr(sys, "argv", ["webcompy", "generate", ""])
+    with pytest.raises(WebComPyCliException, match="must not be empty"):
+        asyncio.run(generate_static_site())
+
+    monkeypatch.setattr(sys, "argv", ["webcompy", "generate", str(script), "--single-file", "--out", str(existing_dir)])
+    with pytest.raises(WebComPyCliException, match="existing directory"):
+        asyncio.run(generate_static_site())
+
+    monkeypatch.setattr(sys, "argv", ["webcompy", "generate", str(script), "--dist", str(existing_file)])
+    with pytest.raises(WebComPyCliException, match="existing file"):
+        asyncio.run(generate_static_site())
+    assert existing_file.read_text(encoding="utf-8") == "keep"
 
 
 def test_run_script_server_eager_validation_cleans_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

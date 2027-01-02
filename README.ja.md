@@ -42,7 +42,7 @@ uv add webcompy-cli
 uv run webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
 uv run webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
 uv run webcompy init                             # プロジェクト構成を作成
-uv run webcompy start --dev                      # プロジェクトの開発サーバーを起動
+uv run webcompy start --dev                      # ホットリロード付きでプロジェクトの開発サーバーを起動
 uv run webcompy generate                         # 静的サイトを生成
 uv run webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```
@@ -55,7 +55,7 @@ poetry add webcompy-cli
 poetry run webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
 poetry run webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
 poetry run webcompy init                             # プロジェクト構成を作成
-poetry run webcompy start --dev                      # プロジェクトの開発サーバーを起動
+poetry run webcompy start --dev                      # ホットリロード付きでプロジェクトの開発サーバーを起動
 poetry run webcompy generate                         # 静的サイトを生成
 poetry run webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```
@@ -68,7 +68,7 @@ pip install webcompy-cli
 webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
 webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
 webcompy init                             # プロジェクト構成を作成
-webcompy start --dev                      # プロジェクトの開発サーバーを起動
+webcompy start --dev                      # ホットリロード付きでプロジェクトの開発サーバーを起動
 webcompy generate                         # 静的サイトを生成
 webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```

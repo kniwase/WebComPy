@@ -12,6 +12,7 @@ from webcompy.app._app import WebComPyApp
 from webcompy.exception import WebComPyException
 from webcompy.router import LazyComponentGenerator
 from webcompy_cli._argparser import get_params
+from webcompy_cli._exception import WebComPyCliException
 from webcompy_cli._output import copy_static_files, materialize_build_assets, write_pwa_outputs
 from webcompy_cli._script_runner import (
     ResolvedOutputTarget,
@@ -30,20 +31,27 @@ from webcompy_cli.config._build_config import WebComPyBuildConfig
 
 
 async def generate_static_site(app: WebComPyApp | None = None):
-    """Generate static HTML files for the application.
+    """Generate static HTML files for a project or single Python script.
 
     Builds the wheel and assets, copies static and resource files, and
-    fetches each route via the ASGI app to write ``index.html`` files
-    into the distribution directory.
+    fetches each route via the ASGI app to write HTML output. When a
+    single-script target is passed on the CLI, stages the script in an
+    isolated temporary package, parses inline PEP 723 metadata, and writes
+    either a direct HTML file (``./<stem>.html`` by default or ``--out``
+    when ``single_file=True``, without deleting sibling files) or a
+    CWD-relative output directory.
 
     See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
 
     Args:
-        app: Application instance to generate. When ``None``, the
-            configuration is discovered via ``discover_config`` and CLI
-            flags override the build options.
+        app: Application instance to generate. When ``None``, the CLI
+            either stages a single-script target or discovers project
+            configuration via ``discover_config`` and applies CLI flags.
 
     Raises:
+        WebComPyCliException: If a direct ``--out`` file target points to
+            an existing directory or a directory output target points to an
+            existing non-directory file.
         WebComPyException: If fetching a registered virtual static route
             fails with a non-200 HTTP status.
 
@@ -53,10 +61,10 @@ async def generate_static_site(app: WebComPyApp | None = None):
     output_target: ResolvedOutputTarget | None = None
     target_arg = args.get("target")
     try:
-        if app is None and target_arg:
+        if app is None and target_arg is not None:
             script_path, target_attr = parse_script_target(str(target_arg))
-            pep723 = parse_pep723_metadata(script_path.read_text(encoding="utf-8"), script_path)
             staging = create_script_staging(script_path, target_attr)
+            pep723 = parse_pep723_metadata(staging.user_script_path.read_text(encoding="utf-8"), staging.script_path)
             build_config, output_target = load_staged_build_config(
                 staging,
                 pep723=pep723,
@@ -95,11 +103,15 @@ async def generate_static_site(app: WebComPyApp | None = None):
         direct_output_file: pathlib.Path | None = None
         if output_target is not None and output_target.mode == "file":
             direct_output_file = output_target.path
+            if direct_output_file.exists() and direct_output_file.is_dir():
+                raise WebComPyCliException(f"Output file target is an existing directory: {direct_output_file}")
             direct_output_file.parent.mkdir(parents=True, exist_ok=True)
             dist_dir = direct_output_file.parent
         elif output_target is not None:
             dist_dir = output_target.path
             validate_safe_dist_dir(dist_dir)
+            if dist_dir.exists() and not dist_dir.is_dir():
+                raise WebComPyCliException(f"Output directory target is an existing file: {dist_dir}")
             if dist_dir.exists():
                 shutil.rmtree(dist_dir)
             dist_dir.mkdir(parents=True, exist_ok=True)

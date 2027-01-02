@@ -485,3 +485,65 @@ def test_load_staged_build_config_for_server_ignores_single_file_and_out(
         assert "single_file=True applies only to 'webcompy generate'" in captured.err
     finally:
         cleanup_script_staging(staging)
+
+
+def test_load_staged_build_config_normalizes_pep723_deps_for_lockfile_and_classifier(tmp_path: Path) -> None:
+    from webcompy_cli._dependency_resolver import PackageKind, classify_dependencies
+    from webcompy_cli._lockfile import Lockfile, WasmPackageEntry, validate_lockfile
+
+    script = _write(
+        tmp_path / "deps_app.py",
+        "# /// script\n"
+        '# dependencies = ["webcompy", "NumPy>=1.26", "Pandas>=2.0"]\n'
+        "# ///\n"
+        "from webcompy.components import ComponentContext, define_component\n"
+        "from webcompy.elements import p\n"
+        "@define_component('sr-deps-norm')\n"
+        "def SrDepsNorm(context: ComponentContext):\n"
+        "    return p['Deps OK']\n",
+    )
+    meta = parse_pep723_metadata(script.read_text(encoding="utf-8"), script)
+    staging = create_script_staging(script)
+    try:
+        _clear_staged_modules()
+        cfg, _ = load_staged_build_config(staging, pep723=meta, cli_args={})
+        assert cfg.dependencies == ["numpy", "pandas"]
+
+        fake_lock = {
+            "packages": {
+                "numpy": {
+                    "version": "2.0.0",
+                    "file_name": "numpy-2.0.0-cp312-cp312-pyodide_2024_0_wasm32.whl",
+                    "sha256": "aaa",
+                    "package_type": "package",
+                    "imports": ["numpy"],
+                    "depends": [],
+                },
+                "pandas": {
+                    "version": "2.2.0",
+                    "file_name": "pandas-2.2.0-cp312-cp312-pyodide_2024_0_wasm32.whl",
+                    "sha256": "bbb",
+                    "package_type": "package",
+                    "imports": ["pandas"],
+                    "depends": [],
+                },
+            }
+        }
+        classified, errors, _ = classify_dependencies(cfg.dependencies, fake_lock)
+        assert errors == []
+        assert [(c.name, c.kind) for c in classified] == [
+            ("numpy", PackageKind.WASM),
+            ("pandas", PackageKind.WASM),
+        ]
+
+        lockfile = Lockfile(
+            pyodide_version="0.27.0",
+            wasm_packages={
+                "numpy": WasmPackageEntry(version="2.0.0", file_name="numpy-2.0.0.whl", sha256="aaa"),
+                "pandas": WasmPackageEntry(version="2.2.0", file_name="pandas-2.2.0.whl", sha256="bbb"),
+            },
+            pure_python_packages={},
+        )
+        assert validate_lockfile(lockfile, cfg.dependencies) == []
+    finally:
+        cleanup_script_staging(staging)

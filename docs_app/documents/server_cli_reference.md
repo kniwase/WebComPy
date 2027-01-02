@@ -75,7 +75,7 @@ Pass an optional positional `[target]` (`<script.py>` or `<script.py>:<attr>`) t
 
 | Flag | Values / type | Description |
 |---|---|---|
-| `--dist` | `str` | Override output directory path (cannot combine with `--out` in the same source) |
+| `--dist` | `str` | Override output directory path (cannot combine with `--out`) |
 | `--out` | `str` | Output HTML file path for single-script `--single-file` mode (relative to CWD) |
 | `--dep` | `str` (repeatable) | Extra browser dependency specifier for single-script mode |
 | `--single-file` | flag | Emit a self-contained single HTML file with inline JS, CSS, manifest, and Base64 archives (requires CDN Pyodide and hash or routerless routing) |
@@ -88,7 +88,7 @@ Pass an optional positional `[target]` (`<script.py>` or `<script.py>:<attr>`) t
 | `--no-standalone` | flag | Disable standalone mode |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
 
-Single scripts may declare inline PEP 723 metadata using a `# /// script` block with `dependencies` and an optional `[tool.webcompy]` table (`dist`, `out`, `single_file`, `port`, `serve_all_deps`, `wasm_serving`, `runtime_serving`, `standalone`, `wheel_mode`). Host packages (`webcompy`, `webcompy-cli`, `webcompy-server`, `webcompy-testing`) are excluded automatically from browser dependencies. Unknown keys, invalid types, and same-table `out` + `dist` fail with an error. Precedence is CLI flags > `[tool.webcompy]` > single-script defaults (cross-source overrides between `out` and `dist` are allowed).
+Single scripts may declare inline PEP 723 metadata using a `# /// script` block with `dependencies` and an optional `[tool.webcompy]` table (`dist`, `out`, `single_file`, `port`, `serve_all_deps`, `wasm_serving`, `runtime_serving`, `standalone`, `wheel_mode`). Host packages (`webcompy`, `webcompy-cli`, `webcompy-server`, `webcompy-testing`) are excluded automatically from browser dependencies. Unknown keys, invalid types, same-table `out` + `dist`, and resolving `out` when `single_file` is `false` fail with an error. Precedence is CLI flags > `[tool.webcompy]` > single-script defaults (cross-source overrides between `out` and `dist` are allowed).
 
 ```python
 # /// script

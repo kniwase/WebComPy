@@ -88,7 +88,7 @@ Target parsing SHALL split `<script.py>:<attr>` without splitting Windows drive 
 
 - **Boundary**: `api`
 
-Single-script mode SHALL parse `# /// script` TOML blocks, failing on multiple `script` blocks, malformed TOML, or non-string-list `dependencies`. It SHALL merge `dependencies` with `--dep`, deduplicate in order by normalized name, exclude `webcompy`, `webcompy-cli`, `webcompy-server`, and `webcompy-testing`, and set an explicit list (even `[]`).
+Single-script mode SHALL parse `# /// script` TOML blocks, failing on multiple `script` blocks, malformed TOML, or non-string-list `dependencies`. It SHALL merge `dependencies` with `--dep`, deduplicate in order by normalized name, exclude `webcompy`, `webcompy-cli`, `webcompy-server`, and `webcompy-testing`, and pass specifier-stripped lowercase names (even `[]`) to build config.
 
 #### Scenario: [API] Merging, deduplicating, and stripping host packages
 
@@ -137,11 +137,11 @@ Single-script execution and generation SHALL stage a verbatim copy of the script
 
 - **Boundary**: `api`
 
-With reload enabled (default), `webcompy run <target>` SHALL configure the reloader to watch only the target script's parent directory filtered to the target script filename. On each reload, it SHALL re-copy the script into staging, re-parse PEP 723 `dependencies` and `[tool.webcompy]` options, clear and reload the staged package modules, and keep the listening `port` fixed to the startup value.
+With reload enabled (default), `webcompy run <target>` SHALL watch only the target script file without requiring optional file-watcher packages, ignoring edits to sibling or nested files. On each reload, it SHALL re-copy the script into staging, re-parse PEP 723 `dependencies` and `[tool.webcompy]` options from that staged snapshot, rebuild the staged app, and keep the listening `port` fixed to the startup value.
 
 #### Scenario: [API] Reloader targets only the script file and applies updated metadata on reload
 
-- **WHEN** `webcompy run app.py --port 9005` launches with reload enabled
-- **THEN** the reloader configuration SHALL set `reload_dirs` to `[str(script_parent)]` and `reload_includes` to `["app.py"]`
+- **WHEN** `webcompy run app.py --port 9005` launches with reload enabled and a sibling Python file is edited
+- **THEN** no reload SHALL be triggered
 - **WHEN** `app.py` is subsequently updated with new markup and updated PEP 723 `[tool.webcompy]` values (including a different `port`) and the dev app factory executes again
-- **THEN** the rebuilt app SHALL reflect the updated markup and non-port options while keeping the port locked at `9005`
+- **THEN** the reload SHALL trigger, the rebuilt app SHALL serve the updated markup and non-port options, and the listening port SHALL remain locked at `9005`
