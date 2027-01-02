@@ -2139,7 +2139,7 @@ Key: `webcompy.worker._runtime:run_worker` · Exports: `from webcompy import run
 
 Bind `worker` to the active browser Web Worker `MessageChannel` loop.
 
-Must be invoked inside a browser Web Worker runtime (`IS_WORKER == True`). When booted by WebComPy's TypeScript worker host (`globalThis.__webcompy_worker_host__`), attaches directly to its `controlPort` and posts `{"type": "__webcompy_ready__"}`. Otherwise falls back to listening on `polyscript.xworker.onmessage` for legacy `"wc_init"` handshakes.
+Must be invoked inside a browser Web Worker runtime (`IS_WORKER == True`). Attaches directly to `globalThis.__webcompy_worker_host__.controlPort` and posts `{"type": "__webcompy_ready__"}`.
 
 **Args:**
 
@@ -2150,7 +2150,7 @@ Must be invoked inside a browser Web Worker runtime (`IS_WORKER == True`). When 
 
 **Raises:**
 
-- `WebComPyException`: If called outside a browser Web Worker environment.
+- `WebComPyException`: If called outside a browser Web Worker environment, or if `globalThis.__webcompy_worker_host__` or its `controlPort` is missing.
 - `TypeError`: If `parent_scope` is neither `None` nor a `DIScope`.
 
 ### use_worker

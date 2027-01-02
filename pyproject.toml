@@ -113,7 +113,6 @@ allowed-unresolved-imports = [
     "js",
     "pyodide",
     "pyodide.**",
-    "polyscript",
     "babel",
     "babel.**",
     "pygments",

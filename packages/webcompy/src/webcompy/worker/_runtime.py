@@ -5,9 +5,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
-import sys
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from typing import Any, cast
+from typing import Any
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.di._keys import _WORKER_PEER_POOL_KEY
@@ -351,11 +350,8 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
     """Bind ``worker`` to the active browser Web Worker ``MessageChannel`` loop.
 
     Must be invoked inside a browser Web Worker runtime (``IS_WORKER == True``).
-    When booted by WebComPy's TypeScript worker host
-    (``globalThis.__webcompy_worker_host__``), attaches directly to its
-    ``controlPort`` and posts ``{"type": "__webcompy_ready__"}``. Otherwise
-    falls back to listening on ``polyscript.xworker.onmessage`` for legacy
-    ``"wc_init"`` handshakes.
+    Attaches directly to ``globalThis.__webcompy_worker_host__.controlPort``
+    and posts ``{"type": "__webcompy_ready__"}``.
 
     Args:
         worker: :class:`WebWorker` instance declaring bound handlers.
@@ -367,7 +363,9 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
         channels.
 
     Raises:
-        WebComPyException: If called outside a browser Web Worker environment.
+        WebComPyException: If called outside a browser Web Worker environment,
+            or if ``globalThis.__webcompy_worker_host__`` or its
+            ``controlPort`` is missing.
         TypeError: If ``parent_scope`` is neither ``None`` nor a ``DIScope``.
 
     """
@@ -378,6 +376,13 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
 
     import js  # type: ignore[import-not-found]
     from pyodide.ffi import create_proxy, to_js  # type: ignore[import-not-found]
+
+    worker_host = getattr(js, "__webcompy_worker_host__", None)
+    if worker_host is None:
+        raise WebComPyException("globalThis.__webcompy_worker_host__ is required inside a WebComPy Web Worker")
+    control_port = getattr(worker_host, "controlPort", None)
+    if control_port is None:
+        raise WebComPyException("globalThis.__webcompy_worker_host__ is missing controlPort")
 
     active_port: Any = None
     proxies: list[Any] = []
@@ -619,30 +624,6 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
             err_msg = str(getattr(data, "error", "Peer channel error"))
             bridge.on_peer_error(raw_req_id, err_msg)
 
-    def _on_init(event: Any) -> None:
-        nonlocal active_port
-        data = event.data
-        msg_type = getattr(data, "type", None)
-        if msg_type == "wc_peer_attach":
-            _attach_peer_port(event)
-            return
-        if msg_type != "wc_init":
-            return
-        ports = getattr(event, "ports", None)
-        if not ports or int(ports.length) < 1:
-            return
-        active_port = ports[0]
-        port_proxy = create_proxy(_on_port_message)
-        proxies.append(port_proxy)
-        active_port.onmessage = port_proxy
-        active_port.start()
-        active_port.postMessage(
-            to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
-        )
-
-    worker_host = getattr(js, "__webcompy_worker_host__", None)
-    xworker: Any = None
-
     def _teardown() -> None:
         nonlocal active_port
         for peer_key in list(attached_peers):
@@ -655,9 +636,6 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
                 port.onmessageerror = None
             with contextlib.suppress(Exception):
                 port.close()
-        if xworker is not None:
-            with contextlib.suppress(Exception):
-                xworker.onmessage = None
         for proxy in proxies:
             if hasattr(proxy, "destroy"):
                 with contextlib.suppress(Exception):
@@ -668,27 +646,12 @@ def run_worker(worker: WebWorker, *, parent_scope: DIScope | None = None) -> Wor
 
     server._add_close_hook(_teardown)
 
-    if worker_host is not None:
-        control_port = getattr(worker_host, "controlPort", None)
-        if control_port is None:
-            raise WebComPyException("globalThis.__webcompy_worker_host__ is missing controlPort")
-        active_port = control_port
-        port_proxy = create_proxy(_on_port_message)
-        proxies.append(port_proxy)
-        control_port.onmessage = port_proxy
-        control_port.start()
-        control_port.postMessage(
-            to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
-        )
-        return server
-
-    from polyscript import xworker as _legacy_xworker  # type: ignore[import-not-found]
-
-    xworker = _legacy_xworker
-    init_proxy = create_proxy(_on_init)
-    proxies.append(init_proxy)
-    xworker.onmessage = init_proxy
-    main_mod = sys.modules.get("__main__")
-    if main_mod is not None and getattr(main_mod, "xworker", None) is None:
-        cast("Any", main_mod).xworker = xworker
+    active_port = control_port
+    port_proxy = create_proxy(_on_port_message)
+    proxies.append(port_proxy)
+    control_port.onmessage = port_proxy
+    control_port.start()
+    control_port.postMessage(
+        to_js({"type": "__webcompy_ready__"}, dict_converter=js.Object.fromEntries),
+    )
     return server
