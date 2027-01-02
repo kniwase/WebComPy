@@ -2,7 +2,7 @@
 """Check that browser test modules stay CPython-importable at module level.
 
 The browser test tier (``tests/browser/**``) is collected by standard pytest
-import on CPython and later re-imported inside the harness PyScript page.
+import on CPython and later re-imported inside the harness Pyodide page.
 Browser-only modules (``js``, ``pyscript``, ``pyodide``) and testing fakes
 must therefore be imported inside functions or hook bodies, never at module
 top level. This checker enforces that invariant with a helpful message.

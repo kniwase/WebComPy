@@ -13,7 +13,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyodide_init
 from playwright.sync_api import Page, expect
 
 from webcompy.rpc import WCPB_FRAME_MEDIA_TYPE
@@ -179,7 +179,7 @@ def test_data_layer_wcpb_sync_p2p_pinning_and_harness_resets(
             assert "e2e_data.server.arrow_seed" not in ssr_html
 
         page.goto(data_layer_url)
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
 
         if serving_mode == "prod":
             page.click('[data-testid="sync-server-arrow"]')
@@ -205,7 +205,7 @@ def test_data_layer_wcpb_sync_p2p_pinning_and_harness_resets(
 
         # Full page reload verifies IndexedDBPort persistence written by flush()
         page.reload()
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator('[data-testid="row-count"]')).to_have_text("4", timeout=90_000)
         expect(page.locator('[data-testid="total-score"]')).to_have_text("80")
 

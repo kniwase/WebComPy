@@ -1,4 +1,4 @@
-"""Pyodide browser probes for ``BrowserIndexedDBPort`` on main thread and ``PyWorker``."""
+"""Pyodide browser probes for ``BrowserIndexedDBPort`` on main thread and Web Worker."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ async def test_browser_indexed_db_main_thread_binary_crud_and_prefix(app) -> Non
         port.close()
 
 
-async def test_browser_indexed_db_cross_thread_main_and_pyworker(app) -> None:
+async def test_browser_indexed_db_cross_thread_main_and_worker(app) -> None:
     import js
     from pyodide.ffi import to_js
 

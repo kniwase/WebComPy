@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyodide_init
 from e2e.docs.test_examples_web_workers import _assert_iframe_theme_contrast
 
 pytestmark = pytest.mark.e2e
@@ -85,7 +85,7 @@ def test_examples_local_sqlite_analytics_live_workflow(
 
     # Reload page and verify IndexedDBPort persistence survived
     page.reload()
-    _wait_for_pyscript_init(page, [])
+    _wait_for_pyodide_init(page, [])
     frame = _wait_for_demo_iframe(page, "local_sqlite_analytics")
     expect(frame.locator(".lsa-count")).to_have_text("Rows shown: 5", timeout=_WORKER_TIMEOUT)
     expect(frame.locator("ul.sales-list")).to_contain_text("Edge Gateway")

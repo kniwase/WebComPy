@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyodide_init
 
 pytestmark = pytest.mark.e2e
 
@@ -44,4 +44,4 @@ def test_examples_matplotlib_image_rendered(docs_page_on, assert_no_console_erro
 def test_examples_matplotlib_reload_no_error(docs_page_on, docs_console_messages, assert_no_console_errors):
     page = docs_page_on("/documents/examples/matplotlib")
     page.reload()
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)

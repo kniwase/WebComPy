@@ -3,7 +3,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import PYSCRIPT_INIT_TIMEOUT, PYSCRIPT_POLL_INTERVAL
+from e2e.docs.conftest import PYODIDE_INIT_TIMEOUT, PYODIDE_POLL_INTERVAL
 
 pytestmark = pytest.mark.e2e
 
@@ -13,19 +13,19 @@ def _wait_for_peer_iframe(page, title: str):
     selector = f'iframe[title="{title}"]'
     while True:
         try:
-            page.wait_for_selector(selector, timeout=PYSCRIPT_POLL_INTERVAL)
+            page.wait_for_selector(selector, timeout=PYODIDE_POLL_INTERVAL)
             element = page.query_selector(selector)
             if element is None:
                 raise Exception(f"iframe {title!r} not found")
             frame = element.content_frame()
             if frame is None:
                 raise Exception(f"iframe {title!r} has no content frame")
-            frame.locator("#webcompy-loading").wait_for(state="hidden", timeout=PYSCRIPT_POLL_INTERVAL)
-            frame.locator("#webcompy-app:not([hidden])").wait_for(timeout=PYSCRIPT_POLL_INTERVAL)
+            frame.locator("#webcompy-loading").wait_for(state="hidden", timeout=PYODIDE_POLL_INTERVAL)
+            frame.locator("#webcompy-app:not([hidden])").wait_for(timeout=PYODIDE_POLL_INTERVAL)
             return frame
         except Exception:
             pass
-        if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
+        if time.monotonic() - start_time > PYODIDE_INIT_TIMEOUT / 1000:
             pytest.fail(f"Pyodide runtime in peer iframe {title!r} did not initialize cleanly")
 
 

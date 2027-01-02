@@ -2,7 +2,7 @@
 
 Top-level imports stay strictly CPython-importable and avoid browser/test-only
 modules (``js``, ``pyodide``, ``pytest``, ``webcompy_testing``) so the same module
-can be imported both by tests and inside the built-in executor PyWorker.
+can be imported both by tests and inside the built-in executor Web Worker.
 """
 
 from __future__ import annotations

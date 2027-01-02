@@ -14,7 +14,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyodide_init
 from playwright.sync_api import Page, expect
 
 pytestmark = pytest.mark.e2e
@@ -145,7 +145,7 @@ def _verify_worker_page(
     page.on("pageerror", _on_page_error)
     try:
         page.goto(base_url)
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
 
         assert page.evaluate("window.crossOriginIsolated") is False
 
@@ -576,7 +576,7 @@ def _verify_isolated_worker_page(page: Page, base_url: str, console_messages: li
     page.on("request", _on_request)
     try:
         page.goto(base_url)
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator('[data-testid="main-micropip"]')).to_have_text("False", timeout=30_000)
 
         manifest = json.loads(page.locator("#wc-manifest").text_content() or "{}")
@@ -729,7 +729,7 @@ def _verify_standalone_subpath_page(page: Page, origin: str, console_messages: l
     page.on("request", _on_request)
     try:
         page.goto(f"{origin}/sub/")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator('[data-testid="main-micropip"]')).to_have_text("False", timeout=30_000)
         assert not external_requests, f"External requests detected on initial load: {external_requests}"
 
@@ -1068,7 +1068,7 @@ def _verify_external_workspace_page(
     page.on("request", _on_request)
     try:
         page.goto(f"{origin}{base_url}")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator('[data-testid="main-micropip"]')).to_have_text("False", timeout=30_000)
         expect(page.locator('[data-testid="main-has-ext"]')).to_have_text("False", timeout=15_000)
         if standalone:

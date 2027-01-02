@@ -13,7 +13,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from conftest import _QuietHandler, _wait_for_pyscript_init
+from conftest import _QuietHandler, _wait_for_pyodide_init
 from playwright.sync_api import Page, expect
 
 from webcompy_cli._console_types import ConsoleMessage
@@ -245,7 +245,7 @@ def test_single_file_http_boots_with_scoped_css_blob_worker_and_zero_relative_fe
     try:
         base = f"http://127.0.0.1:{port}"
         page.goto(f"{base}/index.html", wait_until="domcontentloaded")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
 
         expect(page.locator("[data-testid='sf-home']")).to_be_visible()
         expect(page.locator("[data-testid='storage-val']")).to_have_text("7")
@@ -294,7 +294,7 @@ def test_single_file_file_origin_falls_back_gracefully(page: Page, built_single_
     page.on("request", lambda req: requested_urls.append(req.url))
 
     page.goto(index_path.as_uri(), wait_until="domcontentloaded")
-    _wait_for_pyscript_init(page, console_messages)
+    _wait_for_pyodide_init(page, console_messages)
 
     expect(page.locator("[data-testid='sf-home']")).to_be_visible()
     assert page.evaluate("() => window.origin") == "null"
@@ -347,7 +347,7 @@ def test_standard_build_remains_strict_csp_compatible_without_blob_workers(
 
     try:
         page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
 
         expect(page.locator("[data-testid='sf-home']")).to_be_visible()
         page.locator("[data-testid='run-worker']").click()

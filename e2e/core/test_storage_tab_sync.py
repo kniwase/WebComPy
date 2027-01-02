@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from e2e.core.conftest import _check_python_errors, _collect_console_messages, _wait_for_pyscript_init
+from e2e.core.conftest import _check_python_errors, _collect_console_messages, _wait_for_pyodide_init
 
 pytestmark = pytest.mark.e2e
 
@@ -10,7 +10,7 @@ SYNC_PATH = "/storage-tab-sync"
 
 def _open_sync_page(target_page, server_url, console):
     target_page.goto(f"{server_url}{SYNC_PATH.lstrip('/')}")
-    _wait_for_pyscript_init(target_page, console)
+    _wait_for_pyodide_init(target_page, console)
     return target_page
 
 

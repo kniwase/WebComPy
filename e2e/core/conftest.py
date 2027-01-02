@@ -25,8 +25,8 @@ PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 E2E_DIR = pathlib.Path(__file__).parent
 PORT = int(os.environ.get("E2E_PORT", "8088"))
 BASE_URL = f"http://localhost:{PORT}/"
-PYSCRIPT_INIT_TIMEOUT = 120_000
-PYSCRIPT_POLL_INTERVAL = 500
+PYODIDE_INIT_TIMEOUT = 120_000
+PYODIDE_POLL_INTERVAL = 500
 SERVER_LOG = pathlib.Path(os.environ.get("E2E_SERVER_LOG", str(pathlib.Path(__file__).parent / ".e2e-server.log")))
 TMP_DIR = pathlib.Path(
     os.environ.get("E2E_TMP_DIR", str(pathlib.Path(__file__).parent.parent.parent / ".tmp" / "e2e-static"))
@@ -237,22 +237,22 @@ def _check_python_errors(messages: list[ConsoleMessage]):
         )
 
 
-def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessage]):
+def _wait_for_pyodide_init(page: Page, console_messages_list: list[ConsoleMessage]):
     start_time = time.monotonic()
     while True:
         _check_asset_errors(console_messages_list)
         _check_python_errors(console_messages_list)
         try:
-            page.wait_for_selector("#webcompy-loading", state="hidden", timeout=PYSCRIPT_POLL_INTERVAL)
+            page.wait_for_selector("#webcompy-loading", state="hidden", timeout=PYODIDE_POLL_INTERVAL)
         except Exception:
             pass
         else:
-            page.wait_for_selector("#webcompy-app:not([hidden])", timeout=PYSCRIPT_POLL_INTERVAL)
+            page.wait_for_selector("#webcompy-app:not([hidden])", timeout=PYODIDE_POLL_INTERVAL)
             return
-        if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
+        if time.monotonic() - start_time > PYODIDE_INIT_TIMEOUT / 1000:
             remaining = console_messages_list[-5:] if console_messages_list else []
             pytest.fail(
-                f"Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
+                f"Pyodide did not initialize within {PYODIDE_INIT_TIMEOUT / 1000:.0f}s\n"
                 + f"Last console messages: {[m.format() for m in remaining]}"
             )
 
@@ -475,7 +475,7 @@ def console_errors(console_messages: list[ConsoleMessage]):
 @pytest.fixture
 def app_page(page: Page, server_url, console_messages):
     page.goto(server_url)
-    _wait_for_pyscript_init(page, console_messages)
+    _wait_for_pyodide_init(page, console_messages)
     return page
 
 
@@ -483,7 +483,7 @@ def app_page(page: Page, server_url, console_messages):
 def page_on(page: Page, server_url, console_messages) -> Callable[[str], Page]:
     def _navigate(path: str) -> Page:
         page.goto(f"{server_url}{path.lstrip('/')}")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         return page
 
     return _navigate

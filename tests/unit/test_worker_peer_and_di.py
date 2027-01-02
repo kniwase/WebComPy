@@ -450,31 +450,6 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
         proxies_created.append(p)
         return p
 
-    fake_js = types.ModuleType("js")
-    cast("Any", fake_js).Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))
-    cast("Any", fake_js).Uint8Array = _FakeUint8Array
-
-    fake_xworker = types.SimpleNamespace(onmessage=None)
-    fake_polyscript = types.ModuleType("polyscript")
-    cast("Any", fake_polyscript).xworker = fake_xworker
-
-    fake_pyodide = types.ModuleType("pyodide")
-    fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
-    cast("Any", fake_pyodide_ffi).create_proxy = _create_proxy
-    cast("Any", fake_pyodide_ffi).to_js = lambda val, dict_converter=None: (
-        dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
-    )
-    cast("Any", fake_pyodide).ffi = fake_pyodide_ffi
-
-    fake_main = types.ModuleType("__main__")
-    monkeypatch.setitem(sys.modules, "js", fake_js)
-    monkeypatch.setitem(sys.modules, "polyscript", fake_polyscript)
-    monkeypatch.setitem(sys.modules, "pyodide", fake_pyodide)
-    monkeypatch.setitem(sys.modules, "pyodide.ffi", fake_pyodide_ffi)
-    monkeypatch.setitem(sys.modules, "__main__", fake_main)
-    monkeypatch.setattr(rt, "IS_WORKER", True)
-    monkeypatch.setattr(rt, "_aio_run_task", lambda coro: asyncio.get_running_loop().create_task(coro))
-
     class _FakePorts(list):
         @property
         def length(self) -> int:
@@ -497,6 +472,27 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
         def postMessage(self, msg: Any, transfer: Any = None) -> None:
             self.posted.append((msg, transfer))
 
+    control_port = _FakePort()
+
+    fake_js = types.ModuleType("js")
+    cast("Any", fake_js).Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))
+    cast("Any", fake_js).Uint8Array = _FakeUint8Array
+    cast("Any", fake_js).__webcompy_worker_host__ = types.SimpleNamespace(controlPort=control_port)
+
+    fake_pyodide = types.ModuleType("pyodide")
+    fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
+    cast("Any", fake_pyodide_ffi).create_proxy = _create_proxy
+    cast("Any", fake_pyodide_ffi).to_js = lambda val, dict_converter=None: (
+        dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
+    )
+    cast("Any", fake_pyodide).ffi = fake_pyodide_ffi
+
+    monkeypatch.setitem(sys.modules, "js", fake_js)
+    monkeypatch.setitem(sys.modules, "pyodide", fake_pyodide)
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", fake_pyodide_ffi)
+    monkeypatch.setattr(rt, "IS_WORKER", True)
+    monkeypatch.setattr(rt, "_aio_run_task", lambda coro: asyncio.get_running_loop().create_task(coro))
+
     caller_worker = WebWorker("caller-js")
     ping_proc = Procedure("peer.ping", _GetParams, bytes)
     ask_proc = Procedure("ask", _PutParams, bytes)
@@ -518,15 +514,10 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
     server = run_worker(caller_worker, parent_scope=parent_scope)
     try:
         assert _get_app_di_scope() is server.di_scope
-
-        control_port = _FakePort()
-        fake_xworker.onmessage(
-            types.SimpleNamespace(data=types.SimpleNamespace(type="wc_init"), ports=_FakePorts([control_port]))
-        )
         assert control_port.started is True
 
         peer_port2 = _FakePort()
-        fake_xworker.onmessage(
+        control_port.onmessage(
             types.SimpleNamespace(
                 data=types.SimpleNamespace(type="wc_peer_attach"),
                 ports=_FakePorts([peer_port2]),
@@ -626,7 +617,7 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
         assert peer_port2.closed is True
 
         peer_port_teardown = _FakePort()
-        fake_xworker.onmessage(
+        control_port.onmessage(
             types.SimpleNamespace(
                 data=types.SimpleNamespace(type="wc_peer_attach"),
                 ports=_FakePorts([peer_port_teardown]),
@@ -664,7 +655,6 @@ async def test_run_worker_p2p_control_bridge_attach_and_teardown(monkeypatch: py
     assert peer_port_teardown.posted[-1][0] == {"type": "wc_error", "error": "Peer worker closed"}
     assert _get_app_di_scope() is prev_app_scope
     assert control_port.closed is True
-    assert fake_xworker.onmessage is None
     assert all(p.destroyed for p in proxies_created)
 
 
