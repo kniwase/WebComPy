@@ -95,8 +95,10 @@ class Axes:
 class Image:
     """Fake PIL ``Image`` recording ``save`` calls."""
 
-    def __init__(self) -> None:
+    def __init__(self, size: tuple[int, int] = (2, 2), mode: str = "RGB") -> None:
         self.saved_formats: list[str] = []
+        self.size = size
+        self.mode = mode
 
     def save(self, fp: Any = None, format: str | None = None, **kwargs: Any) -> None:
         """Record the effective format and write a fake payload."""
@@ -505,7 +507,7 @@ def test_normalize_tabular_pandas_max_rows_uses_slicing() -> None:
     result = normalize_tabular(frame, max_rows=2)
     assert result.rows == [{"a": 0}, {"a": 1}]
     assert result.columns == ["a", "b"]
-    assert frame.head_calls == [2] or frame.iloc_slices == [slice(0, 2)]
+    assert frame.head_calls == [2] or frame.iloc_slices in ([slice(None, 2)], [slice(0, 2)])
 
 
 def test_normalize_tabular_pandas_zero_rows_preserves_columns() -> None:
