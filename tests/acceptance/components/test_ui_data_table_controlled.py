@@ -9,8 +9,8 @@ import pytest
 from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
+from webcompy.elements import div, switch
 from webcompy.flow import FlowUI, define_flow_component
-from webcompy.ports._keys import TRANSITION_PORT_KEY
 from webcompy.signal import Signal, readonly
 from webcompy.ui import DataTable
 from webcompy_testing import TestRenderer, VirtualDOMEvent
@@ -143,6 +143,7 @@ def test_acceptance_data_table_controlled_pagination_sorting_export_and_swr() ->
 @pytest.mark.spec("TEST-UIDATA-011")
 def test_acceptance_data_table_debounced_controlled_filtering() -> None:
     """Verify draft separation, debounce cancel, unmount cancel, echo-back, and validation."""
+    mounted: Signal[bool] = Signal(True)
     ext_filter: Signal[str] = Signal("")
     page: Signal[int] = Signal(2)
     emitted_filters: list[str] = []
@@ -151,30 +152,38 @@ def test_acceptance_data_table_debounced_controlled_filtering() -> None:
 
     @define_component(custom_element_name="accept-dt-debounced-filter")
     def Host(_ctx: ComponentContext[Any]) -> Any:
-        return DataTable(
-            cast(
-                "Any",
+        return div[
+            switch(
                 {
-                    "data": [{"id": 1, "name": "Alice"}],
-                    "row_key": "id",
-                    "manual_filtering": True,
-                    "filterable": True,
-                    "filter_query": ext_filter,
-                    "filter_debounce_ms": 200,
-                    "page": page,
-                    "page_size": 1,
-                    "total_rows": 4,
-                    "selectable": "single",
-                    "on_selection_change": selections.append,
-                    "on_filter_change": emitted_filters.append,
-                    "on_page_change": emitted_pages.append,
-                },
+                    "case": mounted,
+                    "generator": lambda: DataTable(
+                        cast(
+                            "Any",
+                            {
+                                "data": [{"id": 1, "name": "Alice"}],
+                                "row_key": "id",
+                                "manual_filtering": True,
+                                "filterable": True,
+                                "filter_query": ext_filter,
+                                "filter_debounce_ms": 200,
+                                "page": page,
+                                "page_size": 1,
+                                "total_rows": 4,
+                                "selectable": "single",
+                                "on_selection_change": selections.append,
+                                "on_filter_change": emitted_filters.append,
+                                "on_page_change": emitted_pages.append,
+                            },
+                        )
+                    ),
+                }
             )
-        )
+        ]
 
     with TestRenderer.render(Host) as result:
         body = result.body_node
-        port = result._scope.inject(TRANSITION_PORT_KEY)
+        port = result.transition_port
+        assert port is not None
         inp = _filter_input(body)
         inp.value = "a"
         inp.dispatchEvent(VirtualDOMEvent("input", bubbles=True, cancelable=True))
@@ -202,7 +211,7 @@ def test_acceptance_data_table_debounced_controlled_filtering() -> None:
 
         inp.value = "after-unmount"
         inp.dispatchEvent(VirtualDOMEvent("input", bubbles=True, cancelable=True))
-        result._instance._remove_element()
+        mounted.value = False
         port.advance_time(300)
         assert emitted_filters == ["al"]
 
@@ -256,7 +265,8 @@ def test_acceptance_flow_ui_data_table_controlled_mode() -> None:
 
     with TestRenderer.render(Host) as result:
         body = result.body_node
-        port = result._scope.inject(TRANSITION_PORT_KEY)
+        port = result.transition_port
+        assert port is not None
         assert "Updating…" in result.to_html()
         checkboxes = [n for n in _inputs(body) if (n.getAttribute("type") or "").lower() == "checkbox"]
         checkboxes[1].checked = True
