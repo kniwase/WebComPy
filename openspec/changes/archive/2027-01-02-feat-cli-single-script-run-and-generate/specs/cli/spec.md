@@ -59,7 +59,7 @@ CLI flags SHALL override same-named build config fields per invocation. `--dev`:
 - **WHEN** `webcompy generate app.py --dist .`, `webcompy generate app.py --config cfg`, `webcompy generate --out a.html`, `webcompy generate --dep httpx`, or `webcompy generate app.py --single-file --out a.html --dist b` runs
 - **THEN** the CLI SHALL exit non-zero before removing any directory or writing any output file
 
-### Requirement: Single-script targets shall split safely and auto-resolve entrypoints [REQ-CLI-059]
+### Requirement: Single-script targets shall preserve drive letters and auto-resolve entrypoints [REQ-CLI-059]
 
 - **Boundary**: `api`
 

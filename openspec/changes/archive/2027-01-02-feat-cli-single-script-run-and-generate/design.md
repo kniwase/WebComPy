@@ -8,6 +8,7 @@ Single-script execution and generation reuse the existing ASGI dev server, build
 <staging_root>/
   _wc_script_app/
     __init__.py          # empty package marker
+    static/              # empty static dir satisfying static_files_dir lookup
     _user_script.py      # verbatim copy of the user script
     app.py               # pure-webcompy wrapper resolving `app`
 ```
