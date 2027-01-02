@@ -34,13 +34,13 @@ Verification specification for Web Workers: each requirement traces exactly one 
 
 - **Traces**: `REQ-WORKER-003`
 - **Tier**: `tier-1`
-- **Boundary-Classes**: contract — single request, batch array, id-less notification, stream cancel, two channels sharing one `req_id`, channel detach
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: notifications produce no response frame, responses reach only the originating channel sender, stream-cancel stops only the targeted task, and detach stops only that channel's streams.
+- **Boundary-Classes**: contract — single, batch, notify, stream cancel, shared `req_id` across two channels, detach, missing host or `controlPort`
+- **Pass-Criteria**: SHALL hold: notifications emit no frame, replies stay on the caller channel, stream-cancel and detach stop only their targets, and missing host or `controlPort` raises `WebComPyException` with no fallback handler.
 
 #### Scenario: Traced requirement 003 holds
 
-- **WHEN** single, batch, and notification frames are dispatched, streams on two channels share one `req_id`, one stream is cancelled, and one channel detaches
-- **THEN** per-channel frames, surviving streams, and disposed child scopes SHALL match expectations exactly
+- **WHEN** single, batch, and notification frames are dispatched, streams on two channels share one `req_id`, one stream is cancelled, one channel detaches, and `run_worker()` runs without `globalThis.__webcompy_worker_host__` or `controlPort`
+- **THEN** per-channel frames, surviving streams, disposed child scopes, and raised `WebComPyException` errors SHALL match expectations exactly
 
 ### Requirement: use_worker pooling verification [TEST-WORKER-004]
 
