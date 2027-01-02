@@ -16,8 +16,8 @@ from webcompy.aio import AsyncState
 from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
 from webcompy.di._scope import DIScope
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOWNLOAD_PORT_KEY
-from webcompy.signal import Signal
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOWNLOAD_PORT_KEY, TRANSITION_PORT_KEY
+from webcompy.signal import ReadonlySignal, Signal, readonly, use_computed
 from webcompy_server.ports import ServerDownloadPort, VirtualDOMEvent
 from webcompy_testing import TestRenderer, run_sync
 
@@ -1786,3 +1786,512 @@ class TestDataTableScientificAdapters:
             assert _row_cell_texts(body) == [["1", "2"]]
             data_signal.value = _sci_ndarray_2d([[3, 4], [5, 6]])
             assert _row_cell_texts(body) == [["3", "4"], ["5", "6"]]
+
+
+@pytest.mark.spec("REQ-UIDATA-010")
+class TestDataTableControlledPaginationSortingExportSWR:
+    """DataTable manual/controlled pagination, sorting, export, and SWR props."""
+
+    def test_manual_shortcut_and_explicit_override(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        rows = [
+            {"id": 1, "name": "Charlie"},
+            {"id": 2, "name": "Alice"},
+            {"id": 3, "name": "Bob"},
+        ]
+        props = {
+            "data": rows,
+            "row_key": "id",
+            "manual": True,
+            "manual_sorting": False,
+            "page_size": 2,
+            "total_rows": 10,
+            "sortable": True,
+            "filterable": True,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            assert len(_body_rows(body)) == 3
+            assert _page_button_labels(body)[-1] == "5"
+            _click_header(body, "name")
+            assert _row_cell_texts(body) == [["2", "Alice"], ["3", "Bob"], ["1", "Charlie"]]
+            _type_filter(body, "Alice")
+            assert len(_body_rows(body)) == 3
+
+    @pytest.mark.parametrize(
+        "total_rows,page_size,expected_last,expected_disabled",
+        [
+            (0, 2, "1", True),
+            (-5, 2, "1", True),
+            (None, 2, "2", False),
+            (9, 4, "3", False),
+        ],
+        ids=["zero", "negative", "none-fallback", "positive"],
+    )
+    def test_manual_pagination_total_rows_boundaries(
+        self,
+        total_rows: int | None,
+        page_size: int,
+        expected_last: str,
+        expected_disabled: bool,
+    ) -> None:
+        from webcompy.ui.headless import DataTable
+
+        rows = [{"id": i, "name": f"R{i}"} for i in range(3)]
+        props: dict[str, Any] = {
+            "data": rows,
+            "manual_pagination": True,
+            "page_size": page_size,
+            "total_rows": total_rows,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            assert len(_body_rows(body)) == 3
+            assert _page_button_labels(body)[-1] == expected_last
+            assert _is_disabled(_next_button(body)) is expected_disabled
+
+    def test_manual_pagination_total_rows_signal_updates_pages(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        total: Signal[int] = Signal(4)
+        props = {
+            "data": [{"id": 1, "name": "A"}],
+            "manual_pagination": True,
+            "page_size": 2,
+            "total_rows": total,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            assert _page_button_labels(body)[-1] == "2"
+            total.value = 10
+            assert _page_button_labels(body)[-1] == "5"
+
+    def test_manual_pagination_row_key_none_uses_page_local_position(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        page: Signal[int] = Signal(2)
+        selected: list[Any] = []
+        props = {
+            "data": [{"name": "P2-0"}, {"name": "P2-1"}],
+            "manual_pagination": True,
+            "page_size": 2,
+            "total_rows": 6,
+            "page": page,
+            "selectable": "single",
+            "on_selection_change": selected.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _set_row_selected(body, 1, True)
+            assert selected == [[1]]
+
+    def test_controlled_page_delegates_without_prewrite_and_supports_readonly_signal(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        backing: Signal[int] = Signal(1)
+        seen_pages: list[int] = []
+        page_at_callback: list[int] = []
+        selection_events: list[list[Any]] = []
+
+        def _on_page(new_page: int) -> None:
+            page_at_callback.append(backing.value)
+            seen_pages.append(new_page)
+
+        props = {
+            "data": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}],
+            "row_key": "id",
+            "manual_pagination": True,
+            "page_size": 2,
+            "total_rows": 6,
+            "page": backing,
+            "on_page_change": _on_page,
+            "selectable": "single",
+            "on_selection_change": selection_events.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _set_row_selected(body, 0, True)
+            assert selection_events == [[1]]
+            _click(_next_button(body))
+            assert seen_pages == [2]
+            assert page_at_callback == [1]
+            assert backing.value == 1
+            assert len(selection_events) == 1
+            backing.value = 2
+            assert _current_page_label(body) == "2"
+            assert selection_events == [[1], []]
+
+        readonly_source: Signal[int] = Signal(1)
+        ro_page: ReadonlySignal[int] = readonly(readonly_source)
+        ro_calls: list[int] = []
+        ro_props = {
+            "data": [{"id": 1, "name": "A"}],
+            "manual_pagination": True,
+            "page_size": 1,
+            "total_rows": 3,
+            "page": ro_page,
+            "on_page_change": ro_calls.append,
+        }
+        with _render(_element(DataTable, ro_props)) as result:
+            _click(_next_button(result.body_node))
+            assert ro_calls == [2]
+            assert ro_page.value == 1
+
+    def test_controlled_page_with_computed_signal(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        state: Signal[int] = Signal(1)
+        calls: list[int] = []
+
+        @define_component(custom_element_name=_next_page_name("test-computed-page"))
+        def Host(_ctx: ComponentContext[Any]) -> Any:
+            page_comp = use_computed(lambda: state.value)
+            return DataTable(
+                cast(
+                    "Any",
+                    {
+                        "data": [{"id": 1, "name": "A"}],
+                        "manual_pagination": True,
+                        "page_size": 1,
+                        "total_rows": 3,
+                        "page": page_comp,
+                        "on_page_change": calls.append,
+                    },
+                )
+            )
+
+        with TestRenderer.render(Host) as result:
+            _click(_next_button(result.body_node))
+            assert calls == [2]
+            assert state.value == 1
+            state.value = 2
+            assert _current_page_label(result.body_node) == "2"
+
+    def test_manual_and_controlled_sorting_delegates_without_prewrite(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        sort_by: Signal[str | None] = Signal("name")
+        sort_dir: Signal[str] = Signal("ascending")
+        calls: list[tuple[str | None, str]] = []
+
+        def _on_sort(key: str | None, direction: str) -> None:
+            calls.append((key, direction))
+            assert sort_by.value == "name"
+            assert sort_dir.value == "ascending"
+
+        rows = [{"id": 2, "name": "Bob"}, {"id": 1, "name": "Alice"}]
+        props = {
+            "data": rows,
+            "row_key": "id",
+            "manual_sorting": True,
+            "sortable": True,
+            "sort_by": sort_by,
+            "sort_direction": sort_dir,
+            "on_sort_change": _on_sort,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            assert _row_cell_texts(body) == [["2", "Bob"], ["1", "Alice"]]
+            assert _aria_sort(body, "name") == "ascending"
+            _click_header(body, "name")
+            assert calls == [("name", "descending")]
+            assert _aria_sort(body, "name") == "ascending"
+            sort_dir.value = "descending"
+            assert _aria_sort(body, "name") == "descending"
+            _click_header(body, "name")
+            assert calls[-1] == (None, "none")
+            sort_by.value = None
+            sort_dir.value = "none"
+            assert _aria_sort(body, "name") == "none"
+            _click_header(body, "id")
+            assert calls[-1] == ("id", "ascending")
+
+    def test_on_export_overrides_builtin_csv_download(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        exported: list[str] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "exportable": True,
+            "on_export": lambda: exported.append("called"),
+        }
+        with _render(_element(DataTable, props)) as result:
+            _click(_export_button(result.body_node))
+            assert exported == ["called"]
+            assert result.download_port.downloads == []
+
+    def test_explicit_loading_and_fetching_swr_compose_with_query_result(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        loading: Signal[bool] = Signal(False)
+        fetching: Signal[bool] = Signal(True)
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "loading": loading,
+            "fetching": fetching,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            root = _find_all(body, lambda n: "webcompy-headless-data-table" in (n.getAttribute("class") or ""))[0]
+            assert root.getAttribute("data-fetching") == "true"
+            assert root.getAttribute("aria-busy") == "true"
+            assert "Updating…" in result.to_html()
+            assert _row_cell_texts(body) == [["1", "Alice"]]
+            loading.value = True
+            assert _sci_nodes_with_state(body, "loading")
+            loading.value = False
+            fetching.value = False
+            assert root.getAttribute("data-fetching") is None
+            assert root.getAttribute("aria-busy") is None
+
+        qr, _calls = _make_query_result(
+            data=[{"id": 9, "name": "Cached"}],
+            state=AsyncState.SUCCESS,
+            is_fetching=False,
+            is_stale=False,
+        )
+        ext_fetching: Signal[bool] = Signal(True)
+        with _render(_element(DataTable, {"data": qr, "fetching": ext_fetching})) as result:
+            html_text = result.to_html()
+            assert "Updating…" in html_text
+            assert _row_cell_texts(result.body_node) == [["9", "Cached"]]
+
+    def test_themed_data_table_forwards_controlled_props(self) -> None:
+        from webcompy.ui.components import DataTable as ThemedDataTable
+
+        exported: list[int] = []
+        pages: list[int] = []
+        sorts: list[tuple[str | None, str]] = []
+        filters: list[str] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+            "manual": True,
+            "page_size": 2,
+            "total_rows": 6,
+            "filterable": True,
+            "sortable": True,
+            "exportable": True,
+            "on_page_change": pages.append,
+            "on_sort_change": lambda k, d: sorts.append((k, d)),
+            "on_filter_change": filters.append,
+            "on_export": lambda: exported.append(1),
+            "fetching": True,
+        }
+        with _render(_element(ThemedDataTable, props)) as result:
+            body = result.body_node
+            assert "Updating…" in result.to_html()
+            _click(_next_button(body))
+            _click_header(body, "name")
+            _type_filter(body, "bo")
+            _click(_export_button(body))
+            assert pages == [2]
+            assert sorts == [("name", "ascending")]
+            assert filters == ["bo"]
+            assert exported == [1]
+
+
+@pytest.mark.spec("REQ-UIDATA-011")
+class TestDataTableDebouncedControlledFilter:
+    """DataTable draft_filter, virtual-clock debounce, echo-back, and atomic filter."""
+
+    def test_debounce_cancels_rapid_input_and_emits_only_final_value(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        page: Signal[int] = Signal(3)
+        emitted_filters: list[str] = []
+        emitted_pages: list[int] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "manual_filtering": True,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "filter_debounce_ms": 200,
+            "page": page,
+            "page_size": 1,
+            "total_rows": 5,
+            "on_filter_change": emitted_filters.append,
+            "on_page_change": emitted_pages.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            port = result._scope.inject(TRANSITION_PORT_KEY)
+            _type_filter(body, "a")
+            port.advance_time(100)
+            assert emitted_filters == []
+            assert ext_filter.value == ""
+            _type_filter(body, "al")
+            port.advance_time(150)
+            assert emitted_filters == []
+            port.advance_time(50)
+            assert emitted_filters == ["al"]
+            assert emitted_pages == []
+
+    def test_unmount_cancels_pending_debounce_timer(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        emitted: list[str] = []
+        with _render(
+            _element(
+                DataTable,
+                {
+                    "data": [{"id": 1, "name": "Alice"}],
+                    "manual_filtering": True,
+                    "filterable": True,
+                    "filter_debounce_ms": 250,
+                    "on_filter_change": emitted.append,
+                },
+            ),
+        ) as result:
+            port = result._scope.inject(TRANSITION_PORT_KEY)
+            _type_filter(result.body_node, "abc")
+            assert emitted == []
+            result._instance._remove_element()
+            port.advance_time(500)
+            assert emitted == []
+
+    def test_echo_back_suppression_and_programmatic_external_sync(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        selection_events: list[list[Any]] = []
+        emitted: list[str] = []
+
+        def _on_filter(value: str) -> None:
+            emitted.append(value)
+
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "row_key": "id",
+            "manual_filtering": True,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "filter_debounce_ms": 100,
+            "selectable": "single",
+            "on_selection_change": selection_events.append,
+            "on_filter_change": _on_filter,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            port = result._scope.inject(TRANSITION_PORT_KEY)
+            _type_filter(body, "ali")
+            port.advance_time(100)
+            assert emitted == ["ali"]
+            _set_row_selected(body, 0, True)
+            assert len(selection_events) == 1
+            ext_filter.value = "ali"
+            assert len(selection_events) == 1
+            assert _filter_input(body).value == "ali"
+
+            _type_filter(body, "draft-pending")
+            ext_filter.value = "reset-by-parent"
+            assert _filter_input(body).value == "reset-by-parent"
+            port.advance_time(200)
+            assert emitted == ["ali"]
+
+    def test_manual_filtering_with_uncontrolled_page_resets_internal_page_to_one(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        emitted: list[str] = []
+        props = {
+            "data": [{"id": 1, "name": "A"}],
+            "manual_filtering": True,
+            "manual_pagination": True,
+            "page_size": 1,
+            "total_rows": 5,
+            "filterable": True,
+            "on_filter_change": emitted.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _click(_next_button(body))
+            assert _current_page_label(body) == "2"
+            _type_filter(body, "x")
+            assert emitted == ["x"]
+            assert _current_page_label(body) == "1"
+
+    def test_invalid_filter_debounce_ms_raises(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(TypeError), _render(_element(DataTable, {"data": [], "filter_debounce_ms": True})):
+            pass
+        with pytest.raises(TypeError), _render(_element(DataTable, {"data": [], "filter_debounce_ms": 1.5})):
+            pass
+        with pytest.raises(ValueError), _render(_element(DataTable, {"data": [], "filter_debounce_ms": -1})):
+            pass
+
+    def test_non_manual_external_filter_with_callback_resets_writable_page_signal(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        page: Signal[int] = Signal(3)
+        emitted: list[str] = []
+
+        def _on_filter(value: str) -> None:
+            emitted.append(value)
+            ext_filter.value = value
+
+        props = {
+            "data": [{"id": i, "name": f"Row {i}"} for i in range(6)],
+            "manual_filtering": False,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "page": page,
+            "page_size": 2,
+            "on_filter_change": _on_filter,
+        }
+        with _render(_element(DataTable, props)) as result:
+            _type_filter(result.body_node, "Row")
+            assert emitted == ["Row"]
+            assert page.value == 1
+
+    def test_out_of_order_async_echoes_are_suppressed(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        emitted: list[str] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "manual_filtering": True,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "on_filter_change": emitted.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _type_filter(body, "a")
+            _type_filter(body, "ab")
+            assert emitted == ["a", "ab"]
+            ext_filter.value = "a"
+            assert _filter_input(body).value == "ab"
+            ext_filter.value = "ab"
+            assert _filter_input(body).value == "ab"
+
+    def test_unwritable_external_filter_does_not_arm_suppression_or_reset(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        backing: Signal[str] = Signal("")
+        ro_filter: ReadonlySignal[str] = readonly(backing)
+        page: Signal[int] = Signal(2)
+        selection_events: list[list[Any]] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "row_key": "id",
+            "filterable": True,
+            "filter_query": ro_filter,
+            "page": page,
+            "page_size": 1,
+            "selectable": "single",
+            "on_selection_change": selection_events.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _set_row_selected(body, 0, True)
+            assert len(selection_events) == 1
+            _type_filter(body, "ali")
+            assert page.value == 2
+            assert len(selection_events) == 1
+            backing.value = "ali"
+            assert page.value == 1
+            assert len(selection_events) == 2

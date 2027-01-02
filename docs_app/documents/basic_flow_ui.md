@@ -64,6 +64,7 @@ with ui.columns(2):
 - `ui.text_input(...)`, `ui.slider(...)`, and `ui.select(...)` return the bound signal, so `name.value`/`priority.value` hold the current input.
 - `ui.toggle(...)` is the boolean switch widget; `ui.switch(...)` is reserved for control flow below.
 - `ui.write(...)` renders scientific tabular objects (`DataFrame`, PyArrow `Table`/`RecordBatch`, `ArrowTableBytes`, and 1D/2D `ndarray`) with `DataTable` and Matplotlib `Figure`/`Axes` or PIL `Image` objects with `Figure` (while keeping mappings routed to `JsonViewer`). Pass `dpi` or `close_figure` to `ui.figure(...)` and `max_rows` to `ui.data_table(...)`, `ui.data_editor(...)`, or chart wrappers when needed.
+- `ui.data_table(...)` accepts `filter_query` and controlled/manual options (`manual`, `manual_pagination`, `manual_sorting`, `manual_filtering`, `total_rows`, `on_page_change`, `sort_by`, `sort_direction`, `on_sort_change`, `on_filter_change`, `filter_debounce_ms`, `on_export`, `loading`, and `fetching`) across all `selection` modes (`None`, `"single"`, and `"multi"`).
 
 Layout containers are context managers collecting the block's content: `with ui.columns(2):` is a grid, `with ui.card():` a card, and `with ui.expander("Details"):` a collapsible region. Tabs differ: `ui.tabs([...])` is a regular method call taking `key`/`label`/`content` definitions — not a context manager:
 
