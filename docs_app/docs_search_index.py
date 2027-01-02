@@ -948,9 +948,9 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         ),
     },
     "/documents/server/cli-reference": {
-        "description": "Complete command and flag reference for python -m webcompy, "
-        "exit behavior, lockfile workflows, and browser inspection via "
-        "webcompy inspect.",
+        "description": "Complete command and flag reference for webcompy (and python "
+        "-m webcompy), exit behavior, lockfile workflows, and browser "
+        "inspection via webcompy inspect.",
         "headings": (
             "Subcommands at a glance",
             "Server and build commands",
