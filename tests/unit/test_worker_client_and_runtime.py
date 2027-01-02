@@ -381,14 +381,20 @@ def test_run_worker_raises_when_worker_host_or_control_port_missing(monkeypatch:
     import types
 
     import webcompy.worker._runtime as rt
+    from webcompy.di._scope import _get_app_di_scope
 
     worker, _, _ = _make_worker()
+    proxies_created: list[Any] = []
+
+    def _create_proxy(fn: Any) -> Any:
+        proxies_created.append(fn)
+        return fn
 
     fake_js = types.ModuleType("js")
     cast("Any", fake_js).Object = types.SimpleNamespace(fromEntries=lambda d: dict(d))
     fake_pyodide = types.ModuleType("pyodide")
     fake_pyodide_ffi = types.ModuleType("pyodide.ffi")
-    cast("Any", fake_pyodide_ffi).create_proxy = lambda fn: fn
+    cast("Any", fake_pyodide_ffi).create_proxy = _create_proxy
     cast("Any", fake_pyodide_ffi).to_js = lambda val, dict_converter=None: (
         dict_converter(val.items()) if dict_converter and isinstance(val, dict) else val
     )
@@ -399,12 +405,17 @@ def test_run_worker_raises_when_worker_host_or_control_port_missing(monkeypatch:
     monkeypatch.setitem(sys.modules, "pyodide.ffi", fake_pyodide_ffi)
     monkeypatch.setattr(rt, "IS_WORKER", True)
 
+    prev_scope = _get_app_di_scope()
     with pytest.raises(WebComPyException, match="__webcompy_worker_host__"):
         run_worker(worker)
+    assert _get_app_di_scope() is prev_scope
+    assert proxies_created == []
 
     cast("Any", fake_js).__webcompy_worker_host__ = types.SimpleNamespace(controlPort=None)
     with pytest.raises(WebComPyException, match="controlPort"):
         run_worker(worker)
+    assert _get_app_di_scope() is prev_scope
+    assert proxies_created == []
 
 
 @pytest.mark.asyncio

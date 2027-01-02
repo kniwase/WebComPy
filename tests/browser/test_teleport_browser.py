@@ -49,9 +49,9 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
         data_el.setAttribute("id", "__wc_test_data__")
         trailing_text = js.document.createTextNode("\n")
         sentinel_script = js.document.createElement("script")
-        sentinel_script.setAttribute("type", "module")
+        sentinel_script.setAttribute("type", "application/json")
         sentinel_script.setAttribute("data-wc-sentinel", "1")
-        sentinel_script.setAttribute("src", "/_webcompy-runtime/test-sentinel.js")
+        sentinel_script.setAttribute("id", "__wc_test_sentinel__")
 
         for node in (loading, page_host, start0, dd, end0, start1, end1, data_el, trailing_text, sentinel_script):
             node.__webcompy_prerendered_node__ = True
@@ -97,7 +97,7 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
 
         assert bool(sentinel_script.parentNode)
         assert sentinel_script.parentNode == body
-        assert str(sentinel_script.getAttribute("src")) == "/_webcompy-runtime/test-sentinel.js"
+        assert str(sentinel_script.getAttribute("id")) == "__wc_test_sentinel__"
 
         live_modal = dom_port.get_element_by_id("wc-browser-modal")
         live_dd = dom_port.get_element_by_id("wc-browser-dd")
