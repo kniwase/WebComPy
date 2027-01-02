@@ -120,6 +120,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/events/` | `readonly-signal/spec.md` |
 | `webcompy/files/` | `file-io/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md`, `readonly-signal/spec.md` |
 | `webcompy/storage/` | `composables/spec.md`, `indexed-db-storage/spec.md`, `port-abstraction/spec.md`, `port-provisioning/spec.md` |
+| `webcompy/ui/_adapters.py` | `ui-workbench-and-data/spec.md`, `ui-charts-and-media/spec.md`, `ui-data-editor-and-selection/spec.md`, `ui-science-and-rich-views/spec.md`, `flow-ui/spec.md` |
 | `webcompy/ui/_styles/` | `css-architecture-invariants/spec.md`, `component-styling/spec.md`, `design-tokens/spec.md`, `markdown-document/spec.md`, `ui-overlay/spec.md`, `code-block/spec.md`, `ui-design-system-layout/spec.md`, `ui-parameter-controls/spec.md`, `ui-science-and-rich-views/spec.md`, `ui-advanced-controls/spec.md`, `ui-chat-views/spec.md`, `ui-charts-and-media/spec.md`, `ui-data-editor-and-selection/spec.md` |
 | `webcompy/css/` | `component-styling/spec.md`, `component-styling-testing/spec.md`, `css-architecture-invariants/spec.md` |
 | `webcompy/ui/theme/` | `theme-system/spec.md`, `design-tokens/spec.md`, `app-styles/spec.md`, `app-config/spec.md` |

@@ -140,6 +140,7 @@ def area_chart(
     *,
     x: Any = None,
     y: Any = None,
+    max_rows: int | None = None,
     title: str | None = None,
     aria_label: str | None = None,
     legend: bool | None = None,
@@ -154,6 +155,7 @@ Render an area chart and mount it into the collector.
 - `data`: Tabular or series data plotted by the chart.
 - `x`: Field name used for the x-axis.
 - `y`: Field name or sequence of field names used for the y-axis.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
 - `legend`: Whether to display the chart legend.
@@ -250,6 +252,7 @@ def bar_chart(
     *,
     x: Any = None,
     y: Any = None,
+    max_rows: int | None = None,
     title: str | None = None,
     aria_label: str | None = None,
     legend: bool | None = None,
@@ -264,6 +267,7 @@ Render a bar chart and mount it into the collector.
 - `data`: Tabular or series data plotted by the chart.
 - `x`: Field name used for the x-axis.
 - `y`: Field name or sequence of field names used for the y-axis.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
 - `legend`: Whether to display the chart legend.
@@ -727,6 +731,7 @@ def data_editor(
     validators: Sequence[Validator[Any]] | None = None,
     name: str | None = None,
     columns: Sequence[Any] | None = None,
+    max_rows: int | None = None,
     on_change: Callable[[list[dict[str, Any]]], None] | None = None,
     on_diff: Callable[[dict[str, Any]], None] | None = None,
     row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -745,6 +750,7 @@ Render a data editor and return its bound rows signal.
 - `validators`: Optional validators applied to the staged field inside a parameter form.
 - `name`: Optional parameter form registration key.
 - `columns`: Optional column configurations for the editor.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `on_change`: Optional callback invoked with edited rows.
 - `on_diff`: Optional callback invoked with each cell diff.
 - `row_key`: Optional stable row key or key extractor.
@@ -768,6 +774,7 @@ def data_table(
     selection: str | None = None,
     columns: Sequence[Any] | None = None,
     row_key: str | Callable[[Any], Any] | None = None,
+    max_rows: int | None = None,
     filterable: bool | SignalBase[bool] | None = None,
     sortable: bool | SignalBase[bool] | None = None,
     page_size: int | SignalBase[Any] | None = None,
@@ -789,6 +796,7 @@ Render a data table and optionally return its selection signal.
 - `selection`: Selection mode: `None` returns `None`, a single-selection mode returns a signal holding the selected key or `None`, and a multi-selection mode returns a signal holding the selected keys or rows.
 - `columns`: Optional column configurations for the table.
 - `row_key`: Optional stable row key or key extractor.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `filterable`: Optional flag or signal enabling filtering.
 - `sortable`: Optional flag or signal enabling sorting.
 - `page_size`: Optional rows per page.
@@ -1141,6 +1149,8 @@ def figure(
     *,
     alt: str | None = None,
     mime_type: str | None = None,
+    dpi: int | None = None,
+    close_figure: bool | None = None,
     caption: Any = None,
     loading: str | None = None,
     zoomable: bool | None = None,
@@ -1154,9 +1164,11 @@ Render a figure and mount it into the collector.
 
 **Args:**
 
-- `src`: Image source URL, raw bytes, or reactive signal.
+- `src`: Image URL, raw bytes, Matplotlib figure/axes, PIL image, or reactive signal.
 - `alt`: Alternative text describing the image.
-- `mime_type`: MIME type used when `src` provides raw binary bytes.
+- `mime_type`: MIME type used when `src` provides binary bytes or coerced figure output.
+- `dpi`: Optional resolution forwarded to Matplotlib `savefig`.
+- `close_figure`: Whether to close a Matplotlib figure via an already loaded `matplotlib.pyplot` module after rendering.
 - `caption`: Optional caption displayed beneath the image.
 - `loading`: Whether to show a loading overlay while the image is loading.
 - `zoomable`: Whether clicking the image opens a zoomed modal view.
@@ -1502,6 +1514,7 @@ def line_chart(
     *,
     x: Any = None,
     y: Any = None,
+    max_rows: int | None = None,
     title: str | None = None,
     aria_label: str | None = None,
     legend: bool | None = None,
@@ -1516,6 +1529,7 @@ Render a line chart and mount it into the collector.
 - `data`: Tabular or series data plotted by the chart.
 - `x`: Field name used for the x-axis.
 - `y`: Field name or sequence of field names used for the y-axis.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
 - `legend`: Whether to display the chart legend.
@@ -2006,6 +2020,7 @@ def scatter_chart(
     *,
     x: Any = None,
     y: Any = None,
+    max_rows: int | None = None,
     title: str | None = None,
     aria_label: str | None = None,
     legend: bool | None = None,
@@ -2020,6 +2035,7 @@ Render a scatter chart and mount it into the collector.
 - `data`: Tabular or series data plotted by the chart.
 - `x`: Field name used for the x-axis.
 - `y`: Field name or sequence of field names used for the y-axis.
+- `max_rows`: Optional non-negative limit on materialized rows.
 - `title`: Optional chart title.
 - `aria_label`: Optional accessible label.
 - `legend`: Whether to display the chart legend.

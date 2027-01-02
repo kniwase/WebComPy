@@ -11,8 +11,8 @@ Data components from `webcompy.ui` render tabular data, edit rows inline, summar
 
 | Component | Purpose | Key props |
 |---|---|---|
-| `DataTable` | Filterable, sortable, selectable, paginated table | `data`, `columns`, `row_key`, `page_size`, `on_selection_change` |
-| `DataEditor` | Inline editable grid with dynamic rows and diff reporting | `value`, `columns`, `num_rows`, `on_change`, `on_diff` |
+| `DataTable` | Filterable, sortable, selectable, paginated table | `data`, `columns`, `row_key`, `max_rows`, `page_size`, `on_selection_change` |
+| `DataEditor` | Inline editable grid with dynamic rows and diff reporting | `value`, `columns`, `max_rows`, `num_rows`, `on_change`, `on_diff` |
 | `Stat` | KPI card with delta badge and sparkline | `label`, `value`, `delta`, `delta_label`, `inverse`, `sparkline` |
 | `KeyValue` | Definition-list pairs, optionally copyable | `items`, `copyable`, `layout` |
 | `JsonViewer` | Collapsible JSON tree with copy support | `data`, `expand_depth`, `copyable`, `root_name` |
@@ -26,7 +26,8 @@ Interact with the live `DataTable`, `DataEditor`, `Stat`, `KeyValue`, `JsonViewe
 ## Notes & caveats
 
 - `DataTable` structural props (`filterable`, `sortable`, `selectable`, and the presence of `page_size`) are read once at setup; toggling them after mount does not add or remove the toolbar, sort buttons, checkboxes, or footer pagination. Selection resets when the filter query or page changes.
-- `DataEditor` writes staged edits back to a writable bound signal and reports fresh copies through `on_change`; `on_diff` receives an `added`/`edited`/`deleted` payload. Columns use `editor_type` values `text`, `number`, `bool`, and `select` — `select` columns require a non-empty `options` list.
+- `DataTable` and `DataEditor` accept pandas or polars `DataFrame` objects, PyArrow `Table`/`RecordBatch` objects, `ArrowTableBytes`, non-empty columnar mappings, and 1D/2D NumPy `ndarray` objects directly without extra dependencies. Zero-row schemas keep their column headers (including header-only CSV export in `DataTable`, dynamic row addition in `DataEditor`, and static `reset_token` resets), and `max_rows` defaults to `None` (no implicit truncation).
+- `DataEditor` writes staged edits back to a writable bound signal and reports fresh `list[dict[str, Any]]` copies through `on_change`; `on_diff` receives an `added`/`edited`/`deleted` payload. Columns use `editor_type` values `text`, `number`, `bool`, and `select` — `select` columns require a non-empty `options` list.
 - `Stat` colors the delta by polarity and `inverse=True` flips that meaning, which suits metrics where a decrease is good news. A zero delta is neutral.
 - `StatusBox` accepts `state` values `running`, `complete`, and `error`, and auto-expands or collapses on state transitions until the user toggles it manually.
 - `EmptyState` renders its `title`/`description` props as fallbacks; supplied slots override them, and the `action` slot is where a recovery button belongs.
