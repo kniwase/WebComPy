@@ -73,7 +73,7 @@ python -m webcompy generate --single-file # 単一の index.html を出力
 pip install webcompy-testing
 ```
 
-CLI をインストールせず、PyScript 上の単一 HTML ファイルで `webcompy`（メインスレッドの `app.run()`）を試す手順は [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)（英語）を参照してください。
+WebComPy は Pyodide 上で動作するため、同じく Pyodide を基盤とする PyScript にパッケージとして追加すれば、CLI なしの単一 HTML でもメインスレッドの `app.run()` を試せます（[Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)・英語）。
 
 ## ドキュメントとデモ
 

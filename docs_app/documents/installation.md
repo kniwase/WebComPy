@@ -100,7 +100,7 @@ Note: `webcompy lock --install` uses `uv pip` or `pip`, not `poetry install`. Us
 
 ## Standalone HTML with PyScript (no CLI)
 
-If you want to try WebComPy in a single HTML file without installing Python or the CLI locally, the core `webcompy` package still runs on plain `<script type="py">` pages for main-thread rendering and reactivity:
+Because WebComPy runs on Pyodide, it also works on PyScript — which uses Pyodide under the hood — simply by listing `webcompy` as a package. To try main-thread rendering and reactivity in a single HTML file without installing Python or the CLI locally, drop it into a plain `<script type="py">` page:
 
 ```html
 <!DOCTYPE html>

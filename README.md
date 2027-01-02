@@ -73,7 +73,7 @@ python -m webcompy generate --single-file # emit a single self-contained index.h
 pip install webcompy-testing
 ```
 
-Want to try main-thread `webcompy` in a standalone HTML file via PyScript without installing the CLI? See [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
+Because WebComPy runs on Pyodide, you can also load it as a package in PyScript for a single no-CLI HTML page (main-thread `app.run()` only) — see [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
 
 ## Documents and Demos
 
