@@ -27,11 +27,11 @@ _COMPONENT_FILES = (
 )
 
 
-def _scaffold_project(tmp_path: Path) -> Path:
-    project_dir = tmp_path / "scaffolded"
+def _scaffold_project(tmp_path: Path, *, style: str = "reactive-view", boilerplate: str = "showcase") -> Path:
+    project_dir = tmp_path / f"scaffolded_{style}_{boilerplate}"
     project_dir.mkdir()
     result = subprocess.run(
-        [sys.executable, "-m", "webcompy", "init"],
+        [sys.executable, "-m", "webcompy", "init", "--style", style, "--boilerplate", boilerplate, "--yes"],
         cwd=str(project_dir),
         capture_output=True,
         text=True,
@@ -235,3 +235,39 @@ def test_init_starter_interactive_routes_update_reactively(
             assert len(result.query_selector_all("li")) == 13
     finally:
         fb_ctx.dispose()
+
+
+@pytest.mark.spec("TEST-CLI-052")
+@pytest.mark.parametrize("style", ["elements", "flow"])
+def test_init_elements_and_flow_showcase_obey_style_boundaries(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    style: str,
+) -> None:
+    project_dir = _scaffold_project(tmp_path, style=style, boilerplate="showcase")
+    py_files = sorted((project_dir / "app" / "components").rglob("*.py"))
+    assert py_files
+
+    saw_flow_decorator = False
+    for py_file in py_files:
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        assert not _uppercase_ns_attr_calls(tree), f"{py_file} contains raw uppercase calls"
+        assert not _has_import_from(tree, "webcompy.elements.raw"), f"{py_file} imports elements.raw"
+        if style == "elements":
+            assert not _has_import_from(tree, "webcompy.reactive_view"), f"{py_file} imports reactive_view"
+        if style == "flow" and _has_import_from(tree, "webcompy.flow", "define_flow_component"):
+            saw_flow_decorator = True
+
+    if style == "flow":
+        assert saw_flow_decorator, "flow showcase must use define_flow_component"
+
+    app, _ = _load_scaffolded_modules(project_dir, monkeypatch)
+    html = render_app_html(
+        app,
+        "/",
+        app_package_name="app",
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="app-0+sha.00000000.zip",
+    )
+    assert 'id="webcompy-app"' in html

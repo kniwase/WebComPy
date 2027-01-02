@@ -4,6 +4,10 @@ import os
 import pathlib
 import shutil
 import sys
+from typing import Any
+
+from webcompy_cli._init_prompt import PromptBackend
+from webcompy_cli._init_scaffold import InitOptions
 
 
 def _get_files(path: pathlib.Path, suffix: str) -> list[str]:
@@ -16,8 +20,17 @@ def _get_files(path: pathlib.Path, suffix: str) -> list[str]:
     return ret
 
 
-def init_project():
+def init_project(
+    options: InitOptions | None = None,
+    *,
+    force: bool = False,
+    explicit_pyproject: bool = False,
+    backend: PromptBackend | None = None,
+) -> Any:
     import webcompy_cli
+
+    if options is not None or force or explicit_pyproject or backend is not None:
+        raise NotImplementedError("Parameterized init_project is not implemented yet")
 
     template_data_dir = pathlib.Path(webcompy_cli.__file__).parent / "template_data"
     cwd = pathlib.Path().cwd().absolute()
@@ -54,7 +67,7 @@ def init_project():
     (cwd / "__init__.py").touch()
 
 
-def run_init_cli(args: dict[str, object]) -> None:
+def run_init_cli(args: dict[str, Any], *, backend: PromptBackend | None = None) -> None:
     """Temporary CLI entry point delegating to :func:`init_project`."""
-    del args
-    init_project()
+    del args, backend
+    raise NotImplementedError("run_init_cli is not implemented yet")
