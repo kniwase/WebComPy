@@ -16,6 +16,29 @@ version section performs no release.
 
 ## [Unreleased]
 
+## [0.0.23] - 2027-01-02
+
+### Breaking Changes
+
+- Replaced the legacy `scoped_style` / `reactive_scoped_style` / `css_text` / `webcompy-cid-*` styling infrastructure and `class_name` / `class_<part>` UI props with pure-Python `webcompy.css` (`css()`, `css.raw()`, `CssClass`, `StyleSheet`, `GlobalStyleSheet`, `keyframes()`), per-`RenderContext` Critical CSS (`<style data-webcompy-css>`), a fixed 6-layer CSS cascade (`reset, tokens, layout, components, prose, app`), and unified `cls` / `cls_<part>: ClassValue` styling hooks (#396).
+- Removed the legacy `polyscript.xworker` / `"wc_init"` fallback from `webcompy.worker.run_worker()`; browser Web Workers now require `globalThis.__webcompy_worker_host__` and its `controlPort` and fail closed with `WebComPyException` when absent (#415).
+
+### Added
+
+- Added 2nd-generation design tokens, theme presets, `layout.css`, and expanded `webcompy.ui` to 84 headless/themed components spanning foundational controls, interactive parameter inputs (`ClipboardPort`, numeric/range `:bind` fixes), workbench overlays, `SplitPane`, `DataTable`, `Pagination`, `Stat`, `KeyValue`, `EmptyState`, `Chip`, `Figure`, `Math`, `Markdown`, `JsonViewer`, `StatusBox`, advanced navigation/input controls, streaming chat UI, XML namespace propagation with SVG chart components and media players, `DataEditor`, `Pills`, temporal inputs, `Feedback`, `LinkButton`, and `MenuButton` (#398, #399, #400, #402, #403, #404, #405).
+- Added the lazily loaded imperative UI builder `webcompy.flow` via PEP 562 (`@define_flow_component`, flow widgets, layout primitives, and reactive session rerun) (#406).
+- Added bundled, content-hashed UI and static CSS assets with immutable HTTP caching (#411).
+- Added the UI Components documentation showcase covering all 84 components and two live demos, the two-track Guides hub, Basic Usage Flow UI guide, and four-step Flow UI tutorial (#408, #412, #413).
+
+### Changed
+
+- Refreshed front-door READMEs (`README.md`, `README.ja.md`, package READMEs), positioning guides (`What is WebComPy?`, `Why WebComPy?`, `Installation`, `Quickstart`), `llms_preamble.md`, contributor docs, and Pyodide terminology, and cleaned up obsolete PyScript/PyWorker test helpers (#414, #415).
+- Stabilized CI E2E runs with hybrid local/routed Pyodide caching and download retries (#397).
+
+### Fixed
+
+- Resolved UI QA and visual layout issues across form controls, overlays, styles, `ajax.Response`, table wrapping, Streamlit demo ordering, collapsed sidebar toggling, and showcase demos (#407, #409, #410).
+
 ## [0.0.22] - 2026-12-27
 
 ### Breaking Changes
