@@ -26,7 +26,7 @@
 ### 4. Draft Filter Separation, Echo-Back Suppression, and Atomic Notification
 
 - The search `<input>` binds to a local `draft_filter` signal (with a `DomNodeRef` sync for programmatic external resets), keeping keystrokes responsive without mutating `external_filter_signal` before debounce completes.
-- `last_emitted_filter` suppresses the echo-back inside `external_filter_signal.on_after_updating` when the parent writes back the value just emitted by the table.
+- A bounded FIFO queue (`emitted_filters`, capped at 32 entries) suppresses in-order and out-of-order async echo-backs inside `external_filter_signal.on_after_updating` when the parent writes back values recently emitted by the table; genuinely external updates clear the queue, and failed legacy two-way writes roll back their queued entry.
 - Under `manual_filtering=True` with `on_filter_change`, committing a filter emits `on_filter_change(new_query)` only and does not fire `on_page_change(1)` so the parent can update query text and reset to page 1 in a single atomic query. Internal (uncontrolled) page resets to `1` immediately.
 - `filter_debounce_ms` validates strictly at setup: `None` normalizes to `0`, `bool` or non-`int` raises `TypeError`, negative integers raise `ValueError`.
 

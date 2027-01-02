@@ -126,3 +126,14 @@ Outside `parameter_form`, `ui.data_editor` SHALL return `my_field.value` (`field
 
 - **WHEN** `FlowUI.write()` receives a pandas/polars `DataFrame`, PyArrow `Table`, `ArrowTableBytes`, 1D/2D `ndarray`, 0D/3D `ndarray`, columnar `dict`, Matplotlib `Figure`/`Axes`, and PIL `Image`, and `FlowUI.figure()`, `FlowUI.data_table()`, `FlowUI.data_editor()`, and chart methods receive `dpi`, `close_figure`, and `max_rows` (including a 0-row DataFrame in `data_editor(num_rows="dynamic")`)
 - **THEN** tabular scientific objects SHALL render `DataTable`, figure objects SHALL render `Figure`, `dict` SHALL stay routed to `JsonViewer`, 0D/3D `ndarray`s SHALL render `Text`, `dpi`/`close_figure`/`max_rows` SHALL forward (with 0-row DataFrame schemas preserved in `data_editor`), and `ty check` SHALL pass with zero diagnostics and zero ignore directives
+
+### Requirement: FlowUI data_table SHALL expose filter_query and controlled-mode options with zero ignores [REQ-FLOW-012]
+
+- **Boundary**: `api`
+
+`FlowUI.data_table()` SHALL forward `filter_query` and all 14 `DataTable` controlled-mode options across all three `selection` overloads (`None`, `"single"`, `"multi"`), resolving page-local rows when `manual_pagination=True` and `row_key=None`, with zero type-ignore suppressions under `ty check`.
+
+#### Scenario: [API] FlowUI data_table forwards controlled options and resolves page-2 selection
+
+- **WHEN** `FlowUI.data_table()` runs on page 2 with `manual=True`, `row_key=None`, `selection="single"` or `"multi"`, `filter_query`, `total_rows`, `sort_by`/`sort_direction`, callbacks, `filter_debounce_ms`, `loading`/`fetching`, and `ty check` inspects all three overloads
+- **THEN** all props SHALL forward, `"single"`/`"multi"` selection SHALL resolve rows from the current page by page-local index, and `ty check` SHALL pass with zero diagnostics and zero ignore directives

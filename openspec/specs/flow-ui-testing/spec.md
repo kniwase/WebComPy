@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-011` 1-to-1 to deterministic tier-1 tests covering `@define_flow_component`, double-decorator routing, `ui.mount`/`ui.slot`, four control flows, `Signal[T]` returns, `ParameterForm` committed signals, `DataTable` selection overloads, `write`/`write_stream`, `ty check` typing, and outside-`parameter_form` `ui.data_editor`.
+Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-012` 1-to-1 to deterministic tier-1 tests covering `@define_flow_component`, double-decorator routing, `ui.mount`/`ui.slot`, four control flows, `Signal[T]` returns, `ParameterForm` committed signals, `DataTable` selection overloads and controlled mode, `write`/`write_stream`, `ty check` typing, and outside-`parameter_form` `ui.data_editor`.
 
 ## Requirements
 
@@ -137,3 +137,15 @@ Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-
 
 - **WHEN** `FlowUI.write()`, `FlowUI.figure()`, `FlowUI.data_table()`, `FlowUI.data_editor()`, and chart wrappers run with scientific objects and adapter options under unit tests and `ty check`
 - **THEN** component dispatch, option forwarding, 0-row schema preservation, and zero-ignore strict typing SHALL hold
+
+### Requirement: FlowUI data_table controlled-mode and typing verification [TEST-FLOW-012]
+
+- **Traces**: `REQ-FLOW-012`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; 3 selection overloads, `filter_query` and 14 controlled args forwarded, page-2 `manual_pagination=True` + `row_key=None` selection, zero ignores under `ty check`
+- **Pass-Criteria**: SHALL hold: all options forward across all overloads; page-2 selection returns current-page rows; `ty check` passes with zero diagnostics and zero ignore directives.
+
+#### Scenario: Traced requirement 012 holds
+
+- **WHEN** `FlowUI.data_table()` renders controlled page-2 single/multi selection and `ty check` inspects all three overloads
+- **THEN** forwarded props, selected row payloads, and zero-ignore strict typing SHALL match pass criteria
