@@ -148,9 +148,12 @@ def test_init_help_does_not_mark_any_style_recommended(tmp_path: Path, monkeypat
         [sys.executable, "-m", "webcompy", "init", "--help"], capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0
-    style_line = next((line for line in proc.stdout.splitlines() if "--style" in line), "")
-    assert "elements" in style_line
-    assert "reactive-view" in style_line
-    assert "flow" in style_line
-    assert "recommended" not in proc.stdout.lower() or "local" in proc.stdout.lower()
-    assert "recommended" not in style_line.lower()
+    options_text = proc.stdout.split("options:", 1)[1]
+    style_section = options_text.split("--style", 1)[1].split("--boilerplate", 1)[0]
+    assert "elements" in style_section
+    assert "reactive-view" in style_section
+    assert "flow" in style_section
+    assert "recommended" not in style_section.lower()
+    before_pyodide, after_pyodide = options_text.split("--pyodide-serving", 1)
+    without_pyodide = before_pyodide + after_pyodide.split("--router", 1)[1]
+    assert "recommended" not in without_pyodide.lower()

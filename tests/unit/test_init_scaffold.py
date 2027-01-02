@@ -534,3 +534,7 @@ def test_reproduce_command_and_completion_summary_include_local_download_note(tm
     assert "webcompy generate" in summary
     assert "download" in summary.lower()
     assert cmd in summary
+
+    no_pyproject_cmd = format_reproduce_command(InitOptions(pyproject=False))
+    assert "--no-pyproject" in no_pyproject_cmd
+    assert "--pyproject" not in no_pyproject_cmd

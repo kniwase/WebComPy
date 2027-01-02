@@ -68,7 +68,7 @@ Scaffolds a WebComPy project in `[directory]` (default `.`). In an interactive t
 
 | Flag | Values / type | Description |
 |---|---|---|
-| `--style` | `elements`, `reactive-view`, `flow` | Authoring style (default `elements` with `--yes`). None is marked recommended; `elements` uses `repeat()`/`switch()`, `reactive-view` adds `with reactive_view:`, and `flow` uses `@define_flow_component()`/`FlowUI` |
+| `--style` | `elements`, `reactive-view`, `flow` | Authoring style (default `elements` with `--yes`). Three equal authoring styles: `elements` uses `repeat()`/`switch()`, `reactive-view` adds `with reactive_view:`, and `flow` uses `@define_flow_component()`/`FlowUI` |
 | `--boilerplate` | `minimal`, `standard`, `showcase` | Template size (default `standard` with `--yes`) |
 | `--mode` | `ssg`, `ssr`, `single-file` | Deployment mode (default `ssg` with `--yes`). `ssr` writes `prerender="static"`; `single-file` requires `--pyodide-serving cdn`, forbids `--router history` and `--pwa` |
 | `--pyodide-serving` | `local`, `cdn` | Pyodide asset delivery. `local` (recommended for `ssg`/`ssr`) writes `standalone=True` in generated `webcompy_config.py`; `cdn` is required for `single-file` |

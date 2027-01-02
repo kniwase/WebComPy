@@ -30,7 +30,7 @@ AUTHORING_STYLE_OPTIONS: tuple[PromptOption, ...] = (
     PromptOption(
         value="reactive-view",
         label="Reactive View",
-        hint="HTML trees + Python if/for via `with reactive_view:`",
+        hint="HTML trees + Python if & comprehensions via `with reactive_view:`",
         detail=(
             "Build views with webcompy.elements and write reactive conditionals\n"
             "or comprehensions inside `with reactive_view:` blocks."
@@ -329,13 +329,11 @@ def build_scaffold_plan(options: InitOptions, *, base_dir: Path | None = None) -
     files: dict[Path, str] = {}
     directories: list[Path] = [root_dir / "app" / "static"]
 
-    # Layer 1: project configuration and foundation
     files[root_dir / "__init__.py"] = ""
     files[root_dir / "webcompy_config.py"] = _render_webcompy_config(options, project_name)
     if options.pyproject:
         files[root_dir / "pyproject.toml"] = _render_pyproject_toml(project_name)
 
-    # Layer 2: app skeleton and orthogonal features
     files[root_dir / "app" / "__init__.py"] = ""
     files[root_dir / "app" / "app.py"] = _render_app_py(options)
     if options.worker:
@@ -343,7 +341,6 @@ def build_scaffold_plan(options: InitOptions, *, base_dir: Path | None = None) -
         files[root_dir / "app" / "workers" / "__init__.py"] = ""
         files[root_dir / "app" / "workers" / "compute.py"] = _render_worker_compute_py()
 
-    # Layer 3: UI components (style x boilerplate) and optional router
     component_files, router_code = _render_ui_layer(options)
     for rel_path, content in component_files.items():
         files[root_dir / rel_path] = content
@@ -391,6 +388,8 @@ def format_reproduce_command(options: InitOptions) -> str:
         parts.append("--worker")
     if options.pyproject:
         parts.append("--pyproject")
+    else:
+        parts.append("--no-pyproject")
     if options.port != 8080:
         parts.extend(["--port", str(options.port)])
     parts.append("--yes")

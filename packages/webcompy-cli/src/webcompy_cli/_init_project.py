@@ -117,6 +117,8 @@ def init_project(
     Args:
         options: Resolved project options, or ``None`` for the legacy preset.
         force: Whether to overwrite existing files without confirmation.
+            Ignored (treated as ``True``) when ``options`` is ``None`` to keep
+            legacy zero-argument calls non-interactive.
         explicit_pyproject: Whether the caller explicitly requested overwriting
             an existing ``pyproject.toml`` when combined with ``force=True``.
         backend: Optional interactive prompt backend used only for overwrite

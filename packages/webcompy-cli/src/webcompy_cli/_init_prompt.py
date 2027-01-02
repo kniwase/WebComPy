@@ -677,6 +677,8 @@ class _DefaultPromptBackend:
         cursor = _clamp_index(default_index, len(options))
         try:
             final_cursor, _selected = self._run_ansi_loop(prompt, options, cursor, None)
+        except EOFError:
+            return options[cursor].value
         except (ImportError, OSError):
             return _numbered_select(prompt, options, default_index)
         chosen = options[_clamp_index(final_cursor, len(options))]
@@ -703,6 +705,8 @@ class _DefaultPromptBackend:
         selected = {option.value for option in options if option.value in default_values}
         try:
             _cursor, selected = self._run_ansi_loop(prompt, options, 0, selected)
+        except EOFError:
+            return [option.value for option in options if option.value in selected]
         except (ImportError, OSError):
             return _numbered_multiselect(prompt, options, defaults)
         labels = [option.label for option in options if option.value in selected]
