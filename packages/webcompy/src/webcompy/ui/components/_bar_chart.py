@@ -19,6 +19,7 @@ class ThemedBarChartProps(TypedDict, total=False):
     data: Any
     x: str | None
     y: str | Sequence[str] | None
+    max_rows: int | None
     title: str | None
     aria_label: str | None
     legend: bool | None
@@ -31,7 +32,19 @@ class ThemedBarChartProps(TypedDict, total=False):
 BarChartProps = ThemedBarChartProps
 
 _CHART_PREFIX = "webcompy-bar-chart"
-_FORWARDED_KEYS = ("data", "x", "y", "title", "aria_label", "legend", "cls", "cls_svg", "cls_legend", "cls_tooltip")
+_FORWARDED_KEYS = (
+    "data",
+    "x",
+    "y",
+    "max_rows",
+    "title",
+    "aria_label",
+    "legend",
+    "cls",
+    "cls_svg",
+    "cls_legend",
+    "cls_tooltip",
+)
 
 
 @define_component(custom_element_name="webcompy-bar-chart")

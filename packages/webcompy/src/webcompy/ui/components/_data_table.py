@@ -22,6 +22,7 @@ class ThemedDataTableProps(TypedDict, total=False):
     data: Any
     columns: Sequence[ColumnConfig]
     row_key: str | Callable[[Any], Any]
+    max_rows: int | None
     filter_query: str | SignalBase[Any]
     filterable: bool | SignalBase[bool]
     sortable: bool | SignalBase[bool]
@@ -80,6 +81,7 @@ _FORWARDED_PROPS = (
     "data",
     "columns",
     "row_key",
+    "max_rows",
     "filter_query",
     "filterable",
     "sortable",

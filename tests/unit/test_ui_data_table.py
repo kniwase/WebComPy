@@ -1390,7 +1390,7 @@ class TestClsAndThreeNamespaceParity:
             assert selection_calls == [[]]
 
 
-class _SciNAType:
+class NAType:
     """Fake pandas ``NAType`` sentinel."""
 
     def __repr__(self) -> str:
@@ -1398,7 +1398,7 @@ class _SciNAType:
         return "<NA>"
 
 
-class _SciNaTType:
+class NaTType:
     """Fake pandas ``NaTType`` sentinel."""
 
     def __repr__(self) -> str:
@@ -1406,7 +1406,7 @@ class _SciNaTType:
         return "NaT"
 
 
-class _SciTimestamp:
+class Timestamp:
     """Fake pandas ``Timestamp`` carrying a ``to_pydatetime()`` conversion."""
 
     def __init__(self, value: datetime | None = None, *, invalid: bool = False) -> None:
@@ -1686,8 +1686,8 @@ class TestDataTableScientificAdapters:
 
         moment = datetime(2024, 1, 2, 3, 4, 5)
         rows = [
-            {"id": 1, "when": _SciTimestamp(moment), "note": _SciNAType()},
-            {"id": 2, "when": _SciNaTType(), "note": "ok"},
+            {"id": 1, "when": Timestamp(moment), "note": NAType()},
+            {"id": 2, "when": NaTType(), "note": "ok"},
         ]
         data = _sci_pandas_frame(rows, ["id", "when", "note"])
         with _render(_element(DataTable, {"data": data})) as result:
