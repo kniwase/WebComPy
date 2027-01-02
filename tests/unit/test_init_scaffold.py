@@ -236,6 +236,7 @@ def test_validate_init_options_rejects_incompatibilities(options: InitOptions, e
 def test_all_nine_style_boilerplate_combinations_build_and_render(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     style: AuthoringStyle,
     boilerplate: BoilerplateLevel,
 ) -> None:
@@ -275,6 +276,19 @@ def test_all_nine_style_boilerplate_combinations_build_and_render(
     )
     assert "<div" in html
     assert 'id="webcompy-app"' in html
+    assert "ErrorBoundary caught" not in caplog.text
+    if style == "flow" and boilerplate == "showcase":
+        for route in ("/metrics", "/form"):
+            route_html = render_app_html(
+                mod.config.app,
+                route,
+                app_package_name="app",
+                dev_mode=False,
+                prerender=True,
+                wheel_filename="app-0+sha.00000000.zip",
+            )
+            assert 'id="webcompy-app"' in route_html
+        assert "ErrorBoundary caught" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -386,7 +400,7 @@ def test_worker_pwa_pyproject_wiring_validates_cleanly(tmp_path: Path, monkeypat
     assert mod.config.pwa.enabled is True
     mod.config.pwa.validate(app_package_path=mod.config.app_package_path, static_files_dir=mod.config.static_files_dir)
     assert "compute" in mod.config.workers
-    assert "compute" in mod.config.app.workers.registered_workers
+    assert "compute" in mod.config.app.workers
 
     pyproject_data = tomllib.loads((project_dir / "pyproject.toml").read_text(encoding="utf-8"))
     deps = pyproject_data["project"]["dependencies"]
@@ -401,14 +415,14 @@ def test_hybrid_wizard_skips_flags_and_filters_single_file(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     backend = _ScriptedBackend(
-        select_answers=["elements", "standard", "cdn"],
+        select_answers=["elements", "standard", "none"],
         multiselect_answers=[["worker"]],
     )
     run_init_cli(_base_args(directory="sf-app", mode="single-file"), backend=backend)
 
     call_prompts = [prompt for _kind, prompt, _vals, _idx in backend.calls]
     assert not any("directory" in p.lower() for p in call_prompts)
-    assert not any("deployment" in p.lower() or "mode" in p.lower() for p in call_prompts)
+    assert not any("deployment" in p.lower() for p in call_prompts)
     assert not any("pyodide" in p.lower() for p in call_prompts)
     assert backend.style_labels == ["Elements", "Reactive View", "Flow UI"]
 

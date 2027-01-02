@@ -161,7 +161,7 @@ def test_init_three_layer_local_defaults_and_optional_wiring(tmp_path: Path, mon
         app_package_path=fmod.config.app_package_path, static_files_dir=fmod.config.static_files_dir
     )
     assert "compute" in fmod.config.workers
-    assert "compute" in fmod.config.app.workers.registered_workers
+    assert "compute" in fmod.config.app.workers
     pyproject_data = tomllib.loads((featured / "pyproject.toml").read_text(encoding="utf-8"))
     assert any("webcompy-cli" in dep for dep in pyproject_data["project"]["dependencies"])
     assert pyproject_data["project"]["optional-dependencies"]["browser"] == []
