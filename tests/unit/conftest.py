@@ -13,29 +13,6 @@ from webcompy_testing import (
 )
 
 
-class FakePyScriptFfi:
-    def create_proxy(self, func):
-        proxy = MagicMock(side_effect=func)
-        proxy.destroy = MagicMock()
-        return proxy
-
-    def is_none(self, value):
-        return value is None
-
-    def to_js(self, value, **kw):
-        return value
-
-    def assign(self, source, *args):
-        for arg in args:
-            source.update(arg)
-        return source
-
-
-class FakePyScript:
-    def __init__(self):
-        self.ffi = FakePyScriptFfi()
-
-
 class FakeConsole:
     def __init__(self):
         self.log = MagicMock()
@@ -143,7 +120,6 @@ class FakeBrowserModule:
     def __init__(self):
         self.document = FakeDocument()
         self.window = FakeWindow()
-        self.pyscript = FakePyScript()
         self.console = FakeConsole()
         self.fetch = MagicMock()
         self.FormData = FakeFormData
