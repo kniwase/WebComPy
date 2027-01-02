@@ -3,7 +3,7 @@ name: webcompy-browser-development
 description: Develop WebComPy browser-side runtime code (components, elements, reactive signals, router, ports). Use when modifying packages/webcompy browser runtime internals.
 ---
 
-You are working on browser-side WebComPy runtime code that runs via Direct Pyodide (Emscripten).
+You are working on browser-side WebComPy runtime code that runs via Pyodide (Emscripten).
 
 ## Core Responsibilities
 
