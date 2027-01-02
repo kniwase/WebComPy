@@ -21,7 +21,7 @@ Python components (webcompy.elements / webcompy.flow)
      |-- file    --> single-file HTML via CDN Pyodide (generate --single-file)
 ```
 
-The framework detects the runtime with `platform.system() == "Emscripten"` and wires up matching port implementations (DOM, fetch, storage, scheduler) through dependency injection. Application code stays the same on both sides.
+The framework detects the runtime (`ENVIRONMENT` and `is_live_client()` in `webcompy.utils`) and wires up matching port implementations (DOM, fetch, storage, scheduler) through dependency injection. Application code stays the same on both sides.
 
 ## Core promises
 

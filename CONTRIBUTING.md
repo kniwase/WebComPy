@@ -240,7 +240,7 @@ Include a `Co-Authored-By:` trailer for AI-assisted commits using the coding har
 - Python 3.12+ with type annotations throughout
 - Package management with `uv` — use `uv add` and `uv lock`
 - No comments in code unless explicitly requested
-- Component classes use `@component_template`, `@on_before_rendering`
+- Components are functions decorated with `@define_component()` (or `@define_flow_component()` for Flow UI) and use lifecycle hooks (`@on_before_rendering`, `@on_mounted`, `@on_before_destroy`)
 - Reactive state primitives are specified in `openspec/specs/reactive/spec.md` and `openspec/specs/composables/spec.md`
 See [openspec/SPEC_INDEX.md](openspec/SPEC_INDEX.md#framework-invariants) for critical invariants
 (dual-environment architecture, DI scope rules, reactive contracts, etc.).

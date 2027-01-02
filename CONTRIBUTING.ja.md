@@ -238,7 +238,7 @@ AI アシストによるコミットでは、使用したコーディングハ�
 - Python 3.12+、型アノテーション必須
 - `uv` によるパッケージ管理（`uv add` + `uv lock`）
 - コード内コメント禁止（明示的に指示された場合を除く）
-- コンポーネントクラスは `@component_template`、`@on_before_rendering` を使用
+- コンポーネントは `@define_component()`（Flow UI では `@define_flow_component()`）で関数として定義し、`@on_before_rendering`・`@on_mounted`・`@on_before_destroy` などのライフサイクルフックを使用
 - リアクティブ状態のプリミティブは `openspec/specs/reactive/spec.md` と `openspec/specs/composables/spec.md` で規定
 
 重要な不変条件（デュアル環境アーキテクチャ、DI スコープルール、リアクティブ契約など）については
