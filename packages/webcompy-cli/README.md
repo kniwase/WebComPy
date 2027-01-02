@@ -2,9 +2,9 @@
 
 Command-line tooling, development/production ASGI server, build-once prebuild pipeline, static site generator, and browser inspection CLI for [WebComPy](https://github.com/kniwase/WebComPy).
 
-Invoke via `python -m webcompy <command>`:
+Invoke via `webcompy <command>` (or `python -m webcompy <command>`):
 
-- `init` — Scaffold a new WebComPy project
+- `init` — Scaffold a new WebComPy project interactively or with orthogonal flags (`--style`, `--boilerplate`, `--mode`, `--pyodide-serving`, `--router`, `--pwa`, `--worker`, `--pyproject`, `--yes`, `--force`)
 - `lock` — Resolve and synchronize browser dependencies (`webcompy-lock.json`)
 - `start` — Run the development (`--dev`), production, or prebuilt (`--prebuilt`) server
 - `prebuild` — Materialize deployable bundles, wheels, and prerendered HTML once (`PrebuildManifest`)

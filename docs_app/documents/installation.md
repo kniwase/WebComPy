@@ -18,8 +18,10 @@ Create a new project and set up dependencies using `uv`.
 mkdir webcompy-project && cd webcompy-project
 uv init
 uv add webcompy-cli
-uv run python -m webcompy init
+uv run webcompy init
 ```
+
+`webcompy init` launches an interactive wizard for authoring style (`elements`, `reactive-view`, or `flow`), boilerplate size, deployment mode, Pyodide serving, routing, and optional features. Pass `--yes` to accept defaults non-interactively (`python -m webcompy` remains available as an alias).
 
 ## Browser dependencies
 
@@ -34,7 +36,7 @@ This step is optional — skip it if your app needs no third-party packages in t
 
 ## Project configuration
 
-`webcompy init` generates `webcompy_config.py`. The base shape mirrors the scaffold template:
+`webcompy init` generates `webcompy_config.py`. For `ssg` and `ssr` with local Pyodide serving (the default), the generated config sets `standalone=True` so Pyodide assets are downloaded once and self-hosted on first build (pass `--pyodide-serving cdn` to use the CDN instead). The base shape is:
 
 ```python
 # webcompy_config.py
@@ -43,8 +45,9 @@ from webcompy_cli.config import WebComPyBuildConfig, WebComPyServerConfig
 
 config = WebComPyBuildConfig(
     app_module,
-    dependencies=None,  # explicit browser package list (None = resolve from pyproject)
+    dependencies=[],  # explicit browser package list (None = resolve from pyproject)
     dependencies_from=None,  # pyproject group to read browser deps from (e.g. "browser")
+    standalone=True,  # self-hosted Pyodide assets (False for CDN / single-file)
     server=WebComPyServerConfig(port=8080),  # dev server and SSR serving options
 )
 ```

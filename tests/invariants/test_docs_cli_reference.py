@@ -9,7 +9,7 @@ import pytest
 
 CLI_DOC = Path(__file__).parent.parent.parent / "docs_app" / "documents" / "server_cli_reference.md"
 _FLAG_RE = re.compile(r"(?<!-)--[a-z][a-z0-9-]*")
-_TOP_SUBCOMMAND_ROW_RE = re.compile(r"^\|\s*`python -m webcompy ([a-z][a-z0-9-]*)`\s*\|", re.MULTILINE)
+_TOP_SUBCOMMAND_ROW_RE = re.compile(r"^\|\s*`(?:python -m )?webcompy ([a-z][a-z0-9-]*)`\s*\|", re.MULTILINE)
 _INSPECT_SUBCOMMAND_ROW_RE = re.compile(r"^\|\s*`([a-z][a-z0-9-]*)`\s*\|\s*(?:—|`[^|]+`)\s*\|", re.MULTILINE)
 _INSPECT_SUBHEADING_RE = re.compile(r"^### .*`([a-z][a-z0-9-]*)`$", re.MULTILINE)
 _SUBCOMMANDS_RE = re.compile(r"\{([a-z][a-z0-9,-]+)\}")
@@ -75,12 +75,14 @@ def test_documented_flags_match_parsers() -> None:
 
     start_section = text.split("### `start`", 1)[1].split("### `generate`", 1)[0]
     generate_section = text.split("### `generate`", 1)[1].split("### `init`", 1)[0]
+    init_section = text.split("### `init`", 1)[1].split("### `prebuild`", 1)[0]
     prebuild_section = text.split("### `prebuild`", 1)[1].split("### `lock`", 1)[0]
     lock_section = text.split("### `lock`", 1)[1].split("## Inspect subcommands", 1)[0]
     inspect_section = text.split("## Inspect subcommands", 1)[1].split("## Exit codes", 1)[0]
 
     assert (set(_FLAG_RE.findall(start_section)) - {"--help"}) == (main_flags_by_subcommand["start"] - {"--help"})
     assert (set(_FLAG_RE.findall(generate_section)) - {"--help"}) == (main_flags_by_subcommand["generate"] - {"--help"})
+    assert (set(_FLAG_RE.findall(init_section)) - {"--help"}) == (main_flags_by_subcommand["init"] - {"--help"})
     assert (set(_FLAG_RE.findall(prebuild_section)) - {"--help"}) == (main_flags_by_subcommand["prebuild"] - {"--help"})
     assert (set(_FLAG_RE.findall(lock_section)) - {"--help"}) == (main_flags_by_subcommand["lock"] - {"--help"})
 

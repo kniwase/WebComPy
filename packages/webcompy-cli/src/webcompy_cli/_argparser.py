@@ -63,7 +63,7 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
     def _command(subcommand_name: str):
         return lambda: subcommand_name
 
-    maincommand = "python -m webcompy"
+    maincommand = "webcompy"
     parser = ArgumentParser(
         prog=maincommand,
         add_help=True,
@@ -169,7 +169,109 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
     subcommand_name = "init"
     parser_init = subparsers.add_parser(
         subcommand_name,
-        help="Creates new project on current dir.",
+        help=f"Scaffolds a new WebComPy project. See `{maincommand} {subcommand_name} --help` for options.",
+    )
+    parser_init.add_argument(
+        "directory",
+        nargs="?",
+        default=None,
+        help="target directory (defaults to '.' when omitted)",
+    )
+    parser_init.add_argument(
+        "--style",
+        choices=["elements", "reactive-view", "flow"],
+        default=None,
+        help=(
+            "authoring style: 'elements' (explicit repeat()/switch(), default with --yes), "
+            "'reactive-view' (elements + with reactive_view:), or 'flow' (top-down FlowUI builder)"
+        ),
+    )
+    parser_init.add_argument(
+        "--boilerplate",
+        choices=["minimal", "standard", "showcase"],
+        default=None,
+        help="starter template size: 'minimal', 'standard' (default with --yes), or 'showcase'",
+    )
+    parser_init.add_argument(
+        "--mode",
+        choices=["ssg", "ssr", "single-file"],
+        default=None,
+        help="deployment mode: 'ssg' (default with --yes), 'ssr', or 'single-file'",
+    )
+    parser_init.add_argument(
+        "--pyodide-serving",
+        choices=["local", "cdn"],
+        default=None,
+        help=(
+            "Pyodide asset delivery: 'local' (self-hosted, recommended for ssg/ssr) or 'cdn' (required for single-file)"
+        ),
+    )
+    parser_init.add_argument(
+        "--router",
+        choices=["history", "hash", "none"],
+        default=None,
+        help="routing mode: 'history', 'hash', or 'none' ('history' is disallowed for single-file)",
+    )
+    pwa_flags = parser_init.add_mutually_exclusive_group()
+    pwa_flags.add_argument(
+        "--pwa",
+        action="store_true",
+        default=None,
+        dest="pwa",
+        help="include PWAConfig in webcompy_config.py (disallowed for single-file)",
+    )
+    pwa_flags.add_argument(
+        "--no-pwa",
+        action="store_false",
+        dest="pwa",
+        help="omit PWAConfig from webcompy_config.py",
+    )
+    worker_flags = parser_init.add_mutually_exclusive_group()
+    worker_flags.add_argument(
+        "--worker",
+        action="store_true",
+        default=None,
+        dest="worker",
+        help="include a sample Web Worker and register it on the app",
+    )
+    worker_flags.add_argument(
+        "--no-worker",
+        action="store_false",
+        dest="worker",
+        help="omit the sample Web Worker",
+    )
+    pyproject_flags = parser_init.add_mutually_exclusive_group()
+    pyproject_flags.add_argument(
+        "--pyproject",
+        action="store_true",
+        default=None,
+        dest="pyproject",
+        help="generate a minimal pyproject.toml (default when absent)",
+    )
+    pyproject_flags.add_argument(
+        "--no-pyproject",
+        action="store_false",
+        dest="pyproject",
+        help="do not generate pyproject.toml",
+    )
+    parser_init.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="default dev server port written to WebComPyServerConfig (default: 8080)",
+    )
+    parser_init.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        default=False,
+        help="accept defaults for omitted options and skip interactive prompts",
+    )
+    parser_init.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="overwrite existing project files without prompting",
     )
     parser_init.set_defaults(__command_getter__=_command(subcommand_name))
 
