@@ -4,71 +4,33 @@
 [![ja](https://img.shields.io/badge/lang-ja-green.svg)](README.ja.md)
 
 ## What is WebComPy
-[WebComPy](https://github.com/kniwase/WebComPy) is a Python frontend framework for [PyScript](https://github.com/pyscript/pyscript). It brings a reactive component model to the browser — entirely in Python.
+
+[WebComPy](https://github.com/kniwase/WebComPy) is a local-first Python frontend framework that runs in the browser via [Pyodide](https://pyodide.org/) and on standard Python for SSR, SSG, and single-file HTML output. You write components, routing, state, and data layers in Python, and ship the same codebase as an interactive static page, a standalone HTML file, or a server-rendered ASGI app. WebComPy is in active `0.0.x` development.
 
 ### Features
 
-- **Component-based declarative rendering** — Define UI components as pure Python functions with `@define_component()`
-- **Flow UI (imperative builder)** — Top-down `webcompy.flow` / `@define_flow_component()` pages with auto-wired signals, fully interoperable with declarative components
-- **Reactive state management** — `Signal`, `Computed`, `ReactiveList`, `ReactiveDict` with automatic DOM diffing
-- **Built-in router** — History and hash mode routing with path parameters
-- **Dependency Injection** — `provide()` / `inject()` pattern for scoped services
-- **Async rendering pipeline** — `async` lifecycle hooks, `AsyncResult`, composable async data fetching
-- **HTTP Client** — Browser-native fetch wrapper with async/await
-- **Plugin system** — Extend apps via `WebComPyPlugin` base class
-- **UI Toolkit** — Theme system (light/dark), `CodeBlock` component, CSS design tokens
-- **Data Layer & Local-First SQLite** — Declarative `QueryContract`/`MutationContract`/`StreamingQueryContract`, SWR + IndexedDB cache, and browser-resident `SqliteWorkerConnection` (`webcompy.data`, lazy PEP 562 submodule of `webcompy`), plus CPython PEP 249 `DBAPIConnection`, `AsyncClientConnection`, fail-closed `ServerCacheStore`, and `DataServerPlugin` (`webcompy_server.data` in `webcompy-server`)
-- **Testing module** — `TestRenderer` and fake ports for browserless component testing — requires `webcompy-testing`
-- **Inspector CLI** — Screenshot, console log, DOM query, click, and navigation in headless browser
-- **CLI tools** — Project scaffolding (`init`), dev server (`start`), Static Site Generator (`generate`) — requires `webcompy-cli`
-- **Type annotations** — Full type hints with `.pyi` stubs
+- **Dual authoring on one core** — Choose declarative views (`@define_component()`, `webcompy.elements`, `with reactive_view:`) or top-down imperative pages (`webcompy.flow`, `@define_flow_component()`, `FlowUI`); both share the same reactive core and interoperate directly
+- **Fine-grained reactivity** — `Signal`, `Computed`, `ReactiveList`, and `ReactiveDict` update only the affected DOM bindings when state changes
+- **Scoped CSS and UI toolkit** — `webcompy.css.StyleSheet`, light/dark theme tokens, and a first-party UI toolkit covering data tables, an inline editor, SVG charts, `Figure` and MathML, parameter forms, chat views, `CodeBlock`, and overlays
+- **Built-in router** — `Router` and `SubRouter` with history and hash modes, path parameters, navigation guards, and lazy route loading
+- **Isolated Web Workers** — `WebWorker`, `WorkerPoolExecutor`, per-worker dependency isolation, and peer-to-peer `MessageChannel` messaging
+- **Local-first data and storage** — `webcompy.data`, `SqliteWorkerConnection`, `webcompy.files`, `use_indexed_db`, `QueryContract` / `MutationContract` / `StreamingQueryContract`, and SWR caching, paired with CPython `webcompy_server.data` in `webcompy-server`
+- **Flexible deployment** — `generate --single-file` for a self-contained HTML file, static site generation (SSG), `--standalone` for self-hosted offline assets, SSR and `prebuild` ASGI serving, and PWA support
+- **Async, HTTP, typed API, DI, and plugins** — `async` lifecycle hooks, `AsyncResult`, HTTP/SSE/WebSocket/JSON-RPC clients, `provide()` / `inject()`, and `WebComPyPlugin`
+- **Testing, inspection, and typing** — Browserless `TestRenderer` (`webcompy-testing`), headless Chromium `inspect` CLI (`webcompy-cli`), and full `.pyi` type stubs
 
 ## Get started
 
-### Use in PyScript
+### Try live demos in your browser
 
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <script
-    type="module"
-    src="https://pyscript.net/releases/2026.7.3/core.js">
-  </script>
-</head>
-<body>
-  <div id="webcompy-app"></div>
-  <script type="py" config='{"packages": ["webcompy"]}'>
-    from webcompy.app import WebComPyApp, WebComPyAppConfig
-    from webcompy.components import ComponentContext, define_component
-    from webcompy.elements import button, div, p
-    from webcompy.signal import Signal
+Explore WebComPy directly in your browser without installing anything locally:
 
-    @define_component("counter-app")
-    def CounterApp(context: ComponentContext[None]):
-        count = Signal(0)
-
-        def increment(ev):
-            count.value += 1
-
-        return div[
-            p["Count: ", count],
-            button(on_click=increment)["+1"],
-        ]
-
-    app = WebComPyApp(
-        root_component=CounterApp,
-        config=WebComPyAppConfig(hydrate=False),
-    )
-    app.run()
-  </script>
-</body>
-</html>
-```
-
-Serve the file with any HTTP server and open it in a browser.
-No Python installation required on your machine — PyScript runs entirely in the browser.
+- [Local SQLite Analytics](https://webcompy.net/documents/examples/local-sqlite-analytics)
+- [Flow UI Guide & Demo](https://webcompy.net/documents/basic/flow-ui)
+- [Flow UI Tutorial (Metrics Dashboard)](https://webcompy.net/documents/guides/flow-layout-and-metrics)
+- [Data Table & Editor UI](https://webcompy.net/documents/ui/data)
+- [Charts & Science UI](https://webcompy.net/documents/ui/charts-and-science)
+- [ToDo Example (Declarative)](https://webcompy.net/documents/examples/todo)
 
 ### Develop with the CLI
 
@@ -77,9 +39,10 @@ No Python installation required on your machine — PyScript runs entirely in th
 ```bash
 uv init my-project && cd my-project
 uv add webcompy-cli
-uv run python -m webcompy init       # create project structure
-uv run python -m webcompy start --dev # launch dev server with hot-reload
-uv run python -m webcompy generate   # build static site
+uv run python -m webcompy init                   # create project structure
+uv run python -m webcompy start --dev            # launch dev server with hot reload
+uv run python -m webcompy generate               # build static site
+uv run python -m webcompy generate --single-file # emit a standalone single index.html
 ```
 
 **poetry**
@@ -87,9 +50,10 @@ uv run python -m webcompy generate   # build static site
 ```bash
 poetry new my-project && cd my-project
 poetry add webcompy-cli
-poetry run python -m webcompy init   # create project structure
-poetry run python -m webcompy start --dev  # launch dev server with hot-reload
-poetry run python -m webcompy generate     # build static site
+poetry run python -m webcompy init                   # create project structure
+poetry run python -m webcompy start --dev            # launch dev server with hot reload
+poetry run python -m webcompy generate               # build static site
+poetry run python -m webcompy generate --single-file # emit a standalone single index.html
 ```
 
 **pip**
@@ -97,9 +61,10 @@ poetry run python -m webcompy generate     # build static site
 ```bash
 mkdir my-project && cd my-project
 pip install webcompy-cli
-python -m webcompy init              # create project structure
-python -m webcompy start --dev       # launch dev server with hot-reload
-python -m webcompy generate          # build static site
+python -m webcompy init                   # create project structure
+python -m webcompy start --dev            # launch dev server with hot reload
+python -m webcompy generate               # build static site
+python -m webcompy generate --single-file # emit a standalone single index.html
 ```
 
 ### Testing
@@ -108,16 +73,21 @@ python -m webcompy generate          # build static site
 pip install webcompy-testing
 ```
 
+Want to try main-thread `webcompy` in a standalone HTML file via PyScript without installing the CLI? See [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
+
 ## Documents and Demos
+
 - [webcompy.net](https://webcompy.net/)
-    * [Documentation](https://webcompy.net/documents/)
-    * [Data & Local SQLite Guides](https://webcompy.net/documents/advanced/data-contracts-and-cache)
-    * [Flow UI Guide](https://webcompy.net/documents/basic/flow-ui)
-    * [Live Examples](https://webcompy.net/documents/examples/todo)
-    * [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
-    * [Source codes](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
+  - [Documentation](https://webcompy.net/documents/)
+  - [What is WebComPy](https://webcompy.net/documents/getting-started/what-is-webcompy) / [Why WebComPy](https://webcompy.net/documents/getting-started/why-webcompy)
+  - [Flow UI Guide](https://webcompy.net/documents/basic/flow-ui)
+  - [Data & Local SQLite Guides](https://webcompy.net/documents/advanced/data-contracts-and-cache) / [Local SQLite & Sync](https://webcompy.net/documents/advanced/local-sqlite-and-sync)
+  - [Live Examples](https://webcompy.net/documents/examples/todo) / [Local SQLite Analytics](https://webcompy.net/documents/examples/local-sqlite-analytics)
+  - [LLM Documentation Index (`llms.txt`)](https://webcompy.net/llms.txt) — index only; single-file bundles: [compact (`llms-small.txt`)](https://webcompy.net/llms-small.txt) / [full (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
+  - [Source code](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
 
 ## Sample Code
+
 ```python
 import uuid
 
@@ -211,7 +181,7 @@ def TodoApp(_: ComponentContext[None]):
 app = WebComPyApp(root_component=TodoApp)
 ```
 
-Prefer top-down authoring? The same component model also accepts imperative Flow UI builders:
+Prefer top-down code? You can build on the exact same component model with imperative Flow UI builders:
 
 ```python
 from webcompy.flow import FlowUI, define_flow_component
@@ -226,8 +196,9 @@ def GreetingPanel(ui: FlowUI) -> None:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, AI agent usage, and PR process.
-For detailed technical reference (commands, invariants, spec mapping), see [AGENTS.md](AGENTS.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, AI agent usage, and pull request process.
+For detailed technical reference (commands, invariants, and spec mapping), see [AGENTS.md](AGENTS.md).
 
 ## License
-This project is licensed under the MIT License, see the LICENSE.txt file for details.
+
+This project is licensed under the MIT License. See [LICENSE.txt](LICENSE.txt) for details.

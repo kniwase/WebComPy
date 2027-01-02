@@ -5,4 +5,4 @@ Reference blueprint connecting `webcompy_server.data`'s `AsyncClientConnection` 
 ## Layout & Secret Isolation
 
 - `connections.toml.example`, `server.py`, and `d1-proxy-worker/` live outside `edge_app/`.
-- `edge_app/` runs `SqliteWorkerConnection` inside a Web Worker using PyScript's built-in `sqlite3` stdlib and pulls watermark delta updates via `TableSyncSpec(mode="upsert")`.
+- `edge_app/` runs `SqliteWorkerConnection` inside a Web Worker using Pyodide's built-in `sqlite3` stdlib and pulls watermark delta updates via `TableSyncSpec(mode="upsert")`.

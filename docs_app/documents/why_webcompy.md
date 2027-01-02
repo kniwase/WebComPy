@@ -5,33 +5,47 @@ description: Why you might choose WebComPy — and an honest account of when you
 
 # Why WebComPy
 
-Choosing a framework is a trade-off. This page states both sides plainly so you can decide with open eyes.
+Every framework involves trade-offs. This page outlines where WebComPy fits well and where its current limits matter.
 
 ## Why WebComPy
 
-- **One language for the whole frontend**: components, routing, state, and data fetching are all Python. No context-switching between a Python backend and a JavaScript frontend.
-- **Reactivity without ceremony**: `Signal` and `Computed` values refresh the DOM automatically. You describe what the UI should show, not how to update it.
-- **Pre-rendering built in**: server-side rendering and static site generation come from the same component code — fast first loads without a separate pipeline.
-- **Typed client-server flow**: schema-driven API clients and JSON-RPC (HTTP, streaming, WebSocket) keep the contract between browser and server explicit.
-- **Familiar ecosystem**: the browser runtime is Python via Pyodide, so libraries you already know — including numpy and friends — work where the runtime supports them.
-- **Two styles on one core**: `webcompy.flow` lets non-frontend Python developers build interactive apps top-down without HTML/CSS, while declarative `webcompy.elements` components remain a seamless escape hatch — see [Components](/documents/basic/components) and [Flow UI](/documents/basic/flow-ui).
+- **Local-first and zero-server option**: browser-resident data (CSV, SQLite, IndexedDB, local files) runs without a persistent Python server, and apps can ship as static files or a single `--single-file` HTML export.
+- **Isolated background computation**: `WebWorker`, `WorkerPoolExecutor`, per-worker dependency isolation, and peer-to-peer `MessageChannel` keep heavy computation and SQLite I/O off the main thread.
+- **Two authoring styles on one core**: start top-down with `webcompy.flow`, then mix in declarative `webcompy.elements` components and `SubRouter` routes wherever you need fine-grained layout control — see [Components](/documents/basic/components) and [Flow UI](/documents/basic/flow-ui).
+- **One language across browser and server**: components, routing, state, and data layers are all Python, with SSR, SSG, `prebuild`, and ASGI embedding generated from the same codebase.
+- **Typed data contracts**: `QueryContract`, `MutationContract`, `StreamingQueryContract`, schema-driven HTTP clients, and JSON-RPC keep client-server boundaries explicit.
+- **Pyodide scientific ecosystem**: because the browser runs Python on Pyodide, supported packages such as NumPy and Matplotlib work directly on the client.
+
+## How WebComPy compares by architecture
+
+No single category is always better. Choose based on whether your project prioritizes cold-start speed, a Python-only codebase, or zero-server distribution.
+
+| Architecture category | Where app code runs | Persistent backend required? | UI update model | Offline / single-HTML delivery | Trade-offs / ceiling |
+|---|---|---|---|---|---|
+| Server-bound / script-rerun Python UI tools | Python server | Yes (stateful server per session) | Top-down script rerun or server-pushed diffs | Not native | Fast prototyping; concurrent session scaling and offline delivery require server infrastructure |
+| Notebook-oriented reactive tools | Server or WASM cell runtime | Depends on deployment | Cell dependency graph execution | Export formats vary | Well suited to exploration and narrative reports; less natural for custom multi-route SPA layouts |
+| Mainstream JS/TS frontend frameworks | Browser (native JS) | Optional | Fine-grained signals or virtual DOM | Native (small bundles) | Fastest cold start and largest ecosystem; adds a second language beside Python data and backend code |
+| **WebComPy** | **Browser (Pyodide + Web Workers) & optional CPython SSR** | **Optional (static / single-HTML supported)** | **Fine-grained signals (declarative DSL + Flow UI)** | **Native (`--single-file`, `--standalone`, PWA)** | **Python-only stack with full SPA routing; heavier Pyodide cold start and younger `0.0.x` ecosystem** |
+
+Pick the category whose trade-offs match your constraints; WebComPy primarily targets teams that value Python consistency and optional zero-server delivery over minimal bundle size.
 
 ## Why not WebComPy
 
-At the time of writing, the following drawbacks are real. Weigh them before committing:
+Today, these limitations are real and worth weighing before committing:
 
-- **Pyodide payload and cold start**: the browser must load the Python runtime before your app starts. Initial loads are heavier and slower than a hand-tuned JavaScript bundle, especially on slow networks.
-- **Young ecosystem**: fewer third-party components, integrations, and answered questions than mainstream JavaScript frameworks. You will occasionally build what elsewhere you would install.
-- **Performance ceiling**: Python in the browser cannot match compiled JavaScript for hot loops and large-scale DOM churn. Apps with heavy per-frame computation may need to push work to the server or to JavaScript.
-- **Browser-API coverage gaps**: newer or niche web APIs may not yet have a framework wrapper, leaving you to write interop code yourself.
-- **Smaller hiring and community pool**: finding developers and reviewers with WebComPy experience is harder than with established frameworks.
+- **Pyodide payload and cold start**: the browser must download and initialize the Python runtime before your app becomes interactive. Initial loads are heavier and slower than a small JavaScript bundle, especially on slow networks.
+- **Early-stage maturity (`0.0.x`)**: WebComPy is under active development and APIs may still change between releases. It is not recommended for unconditional production adoption today.
+- **Young ecosystem**: fewer third-party components, integrations, and Q&A threads exist than in mainstream JavaScript ecosystems. You will sometimes build features that you could otherwise install.
+- **Performance ceiling**: Python in the browser cannot match compiled JavaScript for tight loops or heavy DOM churn. Compute-intensive per-frame work belongs in a worker, a server endpoint, or JavaScript.
+- **Browser-API coverage gaps**: newer or niche web APIs may lack framework wrappers, requiring small JavaScript interop snippets.
+- **Smaller community and hiring pool**: finding developers experienced with WebComPy is harder than with established frontend stacks.
 
-None of these are permanent — runtime size, coverage, and community all move over time — but they describe the framework as it exists today.
+Runtime size, API coverage, and community mature over time, but these points describe the framework as it stands today.
 
 ## The short version
 
-Choose WebComPy when a Python-only stack, declarative reactivity, and built-in pre-rendering outweigh raw bundle size and ecosystem maturity for your project. If minimal cold-start latency or a vast plugin ecosystem is the top priority, a mainstream JavaScript framework is currently the safer pick.
+WebComPy fits well when a Python-only stack, local-first data workflows, and zero-server static or single-file delivery matter more than raw startup speed. If minimal cold-start latency, a mature plugin ecosystem, or proven production track records come first, a mainstream JavaScript/TypeScript framework is the safer choice right now.
 
 ## Next steps
 
-Continue to the [Installation](/documents/getting-started/installation) guide to set up a project, or skim [What is WebComPy](/documents/getting-started/what-is-webcompy) for the architectural picture.
+Continue to [Installation](/documents/getting-started/installation) to set up a project, or read [What is WebComPy](/documents/getting-started/what-is-webcompy) for the architectural overview.

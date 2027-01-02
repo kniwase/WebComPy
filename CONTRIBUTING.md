@@ -2,7 +2,7 @@
 
 ## Welcome
 
-WebComPy is a Python frontend framework that runs in the browser via Direct Pyodide (Emscripten) with a minimal TypeScript host runtime.
+WebComPy is a Python frontend framework that runs in the browser via Pyodide (Emscripten) with a minimal TypeScript host runtime.
 This project assumes AI-assisted development — all contributors (human and AI agents)
 collaborate through the same workflows.
 

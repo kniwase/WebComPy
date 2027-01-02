@@ -22,7 +22,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
     },
     "/documents/getting-started/why-webcompy": {
         "description": "Why you might choose WebComPy — and an honest account of when you should not.",
-        "headings": ("Why WebComPy", "Why not WebComPy", "The short version"),
+        "headings": ("Why WebComPy", "How WebComPy compares by architecture", "Why not WebComPy", "The short version"),
     },
     "/documents/getting-started/installation": {
         "description": "How to install WebComPy and set up a project with uv or Poetry.",
@@ -33,6 +33,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Project configuration",
             "Lock file & dev server",
             "Install with Poetry",
+            "Standalone HTML with PyScript (no CLI)",
         ),
     },
     "/documents/getting-started/quickstart": {

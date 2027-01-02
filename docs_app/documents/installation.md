@@ -97,3 +97,49 @@ poetry run python -m webcompy start --dev
 ```
 
 Note: `webcompy lock --install` uses `uv pip` or `pip`, not `poetry install`. Use `webcompy lock --sync` to compare versions with `pyproject.toml`.
+
+## Standalone HTML with PyScript (no CLI)
+
+If you want to try WebComPy in a single HTML file without installing Python or the CLI locally, the core `webcompy` package still runs on plain `<script type="py">` pages for main-thread rendering and reactivity:
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script
+    type="module"
+    src="https://pyscript.net/releases/2026.7.3/core.js">
+  </script>
+</head>
+<body>
+  <div id="webcompy-app"></div>
+  <script type="py" config='{"packages": ["webcompy"]}'>
+    from webcompy.app import WebComPyApp, WebComPyAppConfig
+    from webcompy.components import ComponentContext, define_component
+    from webcompy.elements import button, div, p
+    from webcompy.signal import Signal
+
+    @define_component("counter-app")
+    def CounterApp(context: ComponentContext[None]):
+        count = Signal(0)
+
+        def increment(_ev):
+            count.value += 1
+
+        return div[
+            p["Count: ", count],
+            button(on_click=increment)["+1"],
+        ]
+
+    app = WebComPyApp(
+        root_component=CounterApp,
+        config=WebComPyAppConfig(hydrate=False),
+    )
+    app.run()
+  </script>
+</body>
+</html>
+```
+
+Serve the file over HTTP (for example, `python3 -m http.server`) and open it in your browser. This path supports main-thread rendering and reactivity only. Use the WebComPy CLI (`start`, `generate`, or `generate --single-file`) when you need Web Workers, SSR/SSG, hydration, CLI-bundled UI CSS, or self-hosted local assets.

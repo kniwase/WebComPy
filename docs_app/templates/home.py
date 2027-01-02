@@ -42,8 +42,8 @@ def HomeContent(_: ComponentContext[None]):
         section(cls="hero")[
             h1["Build Frontend in Python"],
             p(cls="hero-subtitle")[
-                "Python-native reactive components with routing and SSR/SSG — "
-                "all in Python, running in the browser via Pyodide."
+                "Python-native reactive apps for the browser via Pyodide — "
+                "run local-first as static or single-file HTML, or pair with SSR/SSG."
             ],
             div(cls="hero-actions")[
                 DocsButton(
@@ -86,7 +86,8 @@ def HomeContent(_: ComponentContext[None]):
             DocsCard(title="Accessible UI & Themes")[
                 slot(
                     lambda: div[
-                        "Zero-dependency headless and token-themed components with light and dark modes. ",
+                        "First-party headless and themed components — data tables, inline editor, SVG charts, "
+                        "forms, chat views, and overlays — with light and dark modes. ",
                         DocsLink(
                             to="/documents/ui/primitives",
                             text="Explore UI Primitives →",
@@ -94,9 +95,12 @@ def HomeContent(_: ComponentContext[None]):
                     ]
                 )
             ],
-            DocsCard(title="Direct Pyodide & Workers")[
+            DocsCard(title="Pyodide & Workers")[
                 slot(
-                    lambda: "Python in the browser via Direct Pyodide and background Web Workers (NumPy, SQLite, etc.)."
+                    lambda: (
+                        "Python in the browser via Pyodide and isolated Web Workers, "
+                        "with local SQLite, IndexedDB, and single-file HTML export."
+                    )
                 )
             ],
             DocsCard(title="Smooth Migration")[

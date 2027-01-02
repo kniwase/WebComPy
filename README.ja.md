@@ -5,72 +5,32 @@
 
 ## WebComPy とは
 
-[WebComPy](https://github.com/kniwase/WebComPy) は [PyScript](https://github.com/pyscript/pyscript) 上で動作する Python フロントエンドフレームワークです。
-リアクティブなコンポーネントモデルを、すべて Python だけでブラウザ上に実現します。
+[WebComPy](https://github.com/kniwase/WebComPy) は、[Pyodide](https://pyodide.org/) を使ってブラウザ上で完結して動作する、ローカルファースト志向の Python フロントエンドフレームワークです。コンポーネント、ルーティング、状態管理、データ層をすべて Python で記述でき、同じコードベースをインタラクティブな静的サイト、単一 HTML ファイル、または標準 Python による SSR / ASGI アプリとして配信できます。現在は `0.0.x` の開発段階です。
 
 ### 機能
 
-- **コンポーネントベースの宣言的レンダリング** — `@define_component()` で UI コンポーネントを純粋な Python 関数として定義
-- **Flow UI（命令的ビルダー）** — `webcompy.flow` / `@define_flow_component()` によるトップダウン構築。自動配線されるシグナルと宣言的コンポーネントとの相互運用に対応
-- **リアクティブな状態管理** — `Signal`、`Computed`、`ReactiveList`、`ReactiveDict` による自動 DOM 差分更新
-- **ビルトインルーター** — History モード / Hash モード、パスパラメータ対応
-- **依存性注入** — `provide()` / `inject()` パターンによるスコープ付きサービス管理
-- **非同期レンダリングパイプライン** — `async` ライフサイクルフック、`AsyncResult`、コンポーザブルによる非同期データ取得
-- **HTTP クライアント** — ブラウザネイティブ fetch の async/await ラッパー
-- **プラグインシステム** — `WebComPyPlugin` 基底クラスによる機能拡張
-- **UI ツールキット** — テーマシステム（ライト/ダーク）、`CodeBlock` コンポーネント、CSS デザイントークン
-- **データ層 & ローカル SQLite** — 宣言的 `QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR + IndexedDB キャッシュ、ブラウザ内 `SqliteWorkerConnection`（`webcompy.data`：`webcompy` 同梱・PEP 562 遅延ロード）、および CPython 向け PEP 249 `DBAPIConnection`・`AsyncClientConnection`・`DataServerPlugin`（`webcompy_server.data`：`webcompy-server` 同梱）
-- **テストモジュール** — `TestRenderer` とフェイクポートによる、ブラウザを使わないコンポーネントテスト。`webcompy-testing` パッケージが必要
-- **インスペクタ CLI** — ヘッドレスブラウザでのスクリーンショット、コンソールログ、DOM クエリ、クリック、ナビゲーション
-- **CLI ツール** — プロジェクトのひな形生成（`init`）、開発サーバー（`start`）、静的サイト生成（`generate`）。`webcompy-cli` パッケージが必要
-- **型アノテーション** — `.pyi` スタブによる完全な型ヒント
+- **同一コア上の 2 つの記述スタイル** — 宣言的 DSL（`@define_component()`、`webcompy.elements`、`with reactive_view:`）と命令的ビルダー（`webcompy.flow`、`@define_flow_component()`、`FlowUI`）が共通のリアクティブコア上で相互運用
+- **細粒度リアクティビティ** — `Signal`、`Computed`、`ReactiveList`、`ReactiveDict` が状態変化に応じて該当する DOM だけを更新
+- **スコープ付き CSS と UI ツールキット** — `webcompy.css.StyleSheet`、ライト / ダーク対応のテーマ・デザイントークン、データテーブル、インラインエディタ、SVG チャート、`Figure` / MathML、パラメータフォーム、チャット UI、`CodeBlock`、オーバーレイ等を備えたファーストパーティ UI ツールキット
+- **ビルトインルーター** — `Router` / `SubRouter` による History / Hash モード、パスパラメータ、ナビゲーションガード、遅延ロード
+- **隔離 Web Workers** — `WebWorker`、`WorkerPoolExecutor`、worker 単位の依存パッケージ分離、P2P `MessageChannel` 通信
+- **ローカルファーストのデータ層とストレージ** — `webcompy.data`、`SqliteWorkerConnection`、`webcompy.files`、`use_indexed_db`、`QueryContract` / `MutationContract` / `StreamingQueryContract`、SWR キャッシュに加え、`webcompy-server` に CPython 向け `webcompy_server.data` を同梱
+- **柔軟な配信形式** — `generate --single-file` による単一 HTML 出力、静的サイト生成（SSG）、`--standalone` によるローカルアセット同梱（オフライン配信）、SSR / `prebuild` ASGI 統合、PWA
+- **非同期・通信・DI・プラグイン** — `async` ライフサイクルフック、`AsyncResult`、HTTP / SSE / WebSocket / JSON-RPC クライアント、`provide()` / `inject()`、`WebComPyPlugin`
+- **テスト・検査・型情報** — ブラウザ不要の `TestRenderer`（`webcompy-testing`）、ヘッドレス Chromium を使う `inspect` CLI（`webcompy-cli`）、`.pyi` スタブによる型定義
 
 ## はじめ方
 
-### PyScript で使う
+### ブラウザでライブデモを試す
 
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <script
-    type="module"
-    src="https://pyscript.net/releases/2026.7.3/core.js">
-  </script>
-</head>
-<body>
-  <div id="webcompy-app"></div>
-  <script type="py" config='{"packages": ["webcompy"]}'>
-    from webcompy.app import WebComPyApp, WebComPyAppConfig
-    from webcompy.components import ComponentContext, define_component
-    from webcompy.elements import button, div, p
-    from webcompy.signal import Signal
+ローカルに何もインストールせず、ブラウザ上で動作を試せます。
 
-    @define_component("counter-app")
-    def CounterApp(context: ComponentContext[None]):
-        count = Signal(0)
-
-        def increment(ev):
-            count.value += 1
-
-        return div[
-            p["Count: ", count],
-            button(on_click=increment)["+1"],
-        ]
-
-    app = WebComPyApp(
-        root_component=CounterApp,
-        config=WebComPyAppConfig(hydrate=False),
-    )
-    app.run()
-  </script>
-</body>
-</html>
-```
-
-任意の HTTP サーバーでファイルを配信し、ブラウザで開いてください。
-手元の環境に Python をインストールする必要はありません。PyScript がブラウザ上ですべて実行します。
+- [ローカル SQLite 分析デモ](https://webcompy.net/documents/examples/local-sqlite-analytics)
+- [Flow UI ガイド・デモ](https://webcompy.net/documents/basic/flow-ui)
+- [Flow UI チュートリアル（指標ダッシュボード）](https://webcompy.net/documents/guides/flow-layout-and-metrics)
+- [データテーブル・エディタ UI](https://webcompy.net/documents/ui/data)
+- [チャート・サイエンス UI](https://webcompy.net/documents/ui/charts-and-science)
+- [ToDo サンプル（宣言的 DSL）](https://webcompy.net/documents/examples/todo)
 
 ### CLI で開発する
 
@@ -79,9 +39,10 @@
 ```bash
 uv init my-project && cd my-project
 uv add webcompy-cli
-uv run python -m webcompy init       # プロジェクト構成を作成
-uv run python -m webcompy start --dev # 開発サーバー起動（ホットリロード）
-uv run python -m webcompy generate   # 静的サイトを生成
+uv run python -m webcompy init                   # プロジェクト構成を作成
+uv run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
+uv run python -m webcompy generate               # 静的サイトを生成
+uv run python -m webcompy generate --single-file # 単一の index.html を出力
 ```
 
 **poetry**
@@ -89,9 +50,10 @@ uv run python -m webcompy generate   # 静的サイトを生成
 ```bash
 poetry new my-project && cd my-project
 poetry add webcompy-cli
-poetry run python -m webcompy init   # プロジェクト構成を作成
-poetry run python -m webcompy start --dev  # 開発サーバー起動（ホットリロード）
-poetry run python -m webcompy generate     # 静的サイトを生成
+poetry run python -m webcompy init                   # プロジェクト構成を作成
+poetry run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
+poetry run python -m webcompy generate               # 静的サイトを生成
+poetry run python -m webcompy generate --single-file # 単一の index.html を出力
 ```
 
 **pip**
@@ -99,9 +61,10 @@ poetry run python -m webcompy generate     # 静的サイトを生成
 ```bash
 mkdir my-project && cd my-project
 pip install webcompy-cli
-python -m webcompy init              # プロジェクト構成を作成
-python -m webcompy start --dev       # 開発サーバー起動（ホットリロード）
-python -m webcompy generate          # 静的サイトを生成
+python -m webcompy init                   # プロジェクト構成を作成
+python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
+python -m webcompy generate               # 静的サイトを生成
+python -m webcompy generate --single-file # 単一の index.html を出力
 ```
 
 ### テスト
@@ -110,15 +73,18 @@ python -m webcompy generate          # 静的サイトを生成
 pip install webcompy-testing
 ```
 
+CLI をインストールせず、PyScript 上の単一 HTML ファイルで `webcompy`（メインスレッドの `app.run()`）を試す手順は [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)（英語）を参照してください。
+
 ## ドキュメントとデモ
 
 - [webcompy.net](https://webcompy.net/)
-    * [ドキュメント](https://webcompy.net/documents/)
-    * [データ層・ローカル SQLite ガイド](https://webcompy.net/documents/advanced/data-contracts-and-cache)
-    * [Flow UI ガイド](https://webcompy.net/documents/basic/flow-ui)
-    * [ライブサンプル](https://webcompy.net/documents/examples/todo)
-    * [LLM 向けドキュメント目次 (`llms.txt`)](https://webcompy.net/llms.txt) — インデックスのみ / 単一ファイルバンドル: [軽量バンドル (`llms-small.txt`)](https://webcompy.net/llms-small.txt)・[全文バンドル (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
-    * [ソースコード](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
+  - [ドキュメント](https://webcompy.net/documents/)
+  - [What is WebComPy](https://webcompy.net/documents/getting-started/what-is-webcompy) / [Why WebComPy](https://webcompy.net/documents/getting-started/why-webcompy)
+  - [Flow UI ガイド](https://webcompy.net/documents/basic/flow-ui)
+  - [データ層・キャッシュガイド](https://webcompy.net/documents/advanced/data-contracts-and-cache) / [ローカル SQLite・同期ガイド](https://webcompy.net/documents/advanced/local-sqlite-and-sync)
+  - [ライブサンプル（ToDo）](https://webcompy.net/documents/examples/todo) / [ローカル SQLite 分析デモ](https://webcompy.net/documents/examples/local-sqlite-analytics)
+  - [LLM 向けドキュメント目次 (`llms.txt`)](https://webcompy.net/llms.txt) — インデックスのみ / 単一ファイルバンドル: [軽量バンドル (`llms-small.txt`)](https://webcompy.net/llms-small.txt)・[全文バンドル (`llms-full.txt`)](https://webcompy.net/llms-full.txt)
+  - [ソースコード](https://github.com/kniwase/WebComPy/tree/main/docs_app/)
 
 ## サンプルコード
 
@@ -215,7 +181,7 @@ def TodoApp(_: ComponentContext[None]):
 app = WebComPyApp(root_component=TodoApp)
 ```
 
-トップダウンで書きたい場合は、同じコンポーネントモデルで命令的な Flow UI ビルダーも使えます。
+トップダウンで書きたい場合は、同じコンポーネントモデル上で命令的な Flow UI ビルダーも使えます。
 
 ```python
 from webcompy.flow import FlowUI, define_flow_component
@@ -235,4 +201,4 @@ def GreetingPanel(ui: FlowUI) -> None:
 
 ## ライセンス
 
-このプロジェクトは MIT ライセンスで公開されています。詳細は LICENSE.txt を参照してください。
+このプロジェクトは MIT ライセンスで公開されています。詳細は [LICENSE.txt](LICENSE.txt) を参照してください。
