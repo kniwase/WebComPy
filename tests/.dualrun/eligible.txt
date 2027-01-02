@@ -2,6 +2,7 @@ tests/acceptance/api/test_css_parser.py
 tests/acceptance/api/test_exception.py
 tests/acceptance/api/test_readonly_signal.py
 tests/acceptance/api/test_use_theme_imports.py
+tests/acceptance/components/test_ui_data_table_controlled.py
 tests/acceptance/components/test_ui_scientific_adapters.py
 tests/acceptance/contracts/test_async_scheduler_port.py
 tests/acceptance/contracts/test_codec.py
