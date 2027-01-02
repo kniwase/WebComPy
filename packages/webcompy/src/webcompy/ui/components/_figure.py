@@ -17,9 +17,11 @@ __all__ = ["Figure", "FigureProps", "ThemedFigureProps"]
 class ThemedFigureProps(TypedDict, total=False):
     """Props accepted by the themed ``Figure`` component."""
 
-    src: str | bytes | bytearray | memoryview | SignalBase[Any] | None
+    src: Any
     alt: str | SignalBase[str]
     mime_type: str | None
+    dpi: int | None
+    close_figure: bool
     caption: str | SignalBase[str] | None
     loading: bool | SignalBase[bool]
     zoomable: bool
@@ -75,6 +77,10 @@ def Figure(context: ComponentContext[ThemedFigureProps]) -> Any:
         headless_props["alt"] = props["alt"]
     if "mime_type" in props:
         headless_props["mime_type"] = props["mime_type"]
+    if "dpi" in props:
+        headless_props["dpi"] = props["dpi"]
+    if "close_figure" in props:
+        headless_props["close_figure"] = props["close_figure"]
     if "caption" in props:
         headless_props["caption"] = props["caption"]
     if "loading" in props:

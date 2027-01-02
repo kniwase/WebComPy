@@ -2283,6 +2283,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2300,6 +2301,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2317,6 +2319,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2334,6 +2337,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2351,6 +2355,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2367,6 +2372,7 @@ class FlowUI:
         validators: Sequence[Validator[Any]] | None = None,
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        max_rows: int | None = None,
         on_change: Callable[[list[dict[str, Any]]], None] | None = None,
         on_diff: Callable[[dict[str, Any]], None] | None = None,
         row_key: str | Callable[[dict[str, Any]], Any] | None = None,
@@ -2393,6 +2399,7 @@ class FlowUI:
                 field inside a parameter form.
             name: Optional parameter form registration key.
             columns: Optional column configurations for the editor.
+            max_rows: Optional non-negative limit on materialized rows.
             on_change: Optional callback invoked with edited rows.
             on_diff: Optional callback invoked with each cell diff.
             row_key: Optional stable row key or key extractor.
@@ -2423,17 +2430,32 @@ class FlowUI:
         props: dict[str, Any] = {}
         use_sync_creator = False
         if self._active_form_context is not None:
-            returned = self._prepare_data_editor_inside_form(value=value, field=field, validators=validators, name=name)
+            returned = self._prepare_data_editor_inside_form(
+                value=value,
+                field=field,
+                validators=validators,
+                name=name,
+                max_rows=max_rows,
+            )
             props["field"] = returned[1]
             returned_signal = returned[0]
+            if columns is None and returned[2] is not None:
+                props["_initial_schema_columns"] = returned[2]
             if on_change is not None:
                 props["on_change"] = on_change
         else:
             returned_signal, use_sync_creator = self._prepare_data_editor_outside_form(
-                value=value, field=field, props=props, on_change=on_change
+                value=value,
+                field=field,
+                props=props,
+                on_change=on_change,
+                max_rows=max_rows,
+                explicit_columns=columns,
             )
         if columns is not None:
             props["columns"] = columns
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if on_diff is not None:
             props["on_diff"] = on_diff
         if row_key is not None:
@@ -2592,6 +2614,8 @@ class FlowUI:
         *,
         alt: str | None = None,
         mime_type: str | None = None,
+        dpi: int | None = None,
+        close_figure: bool | None = None,
         caption: Any = None,
         loading: str | None = None,
         zoomable: bool | None = None,
@@ -2602,9 +2626,14 @@ class FlowUI:
         """Render a figure and mount it into the collector.
 
         Args:
-            src: Image source URL, raw bytes, or reactive signal.
+            src: Image URL, raw bytes, Matplotlib figure/axes, PIL image, or
+                reactive signal.
             alt: Alternative text describing the image.
-            mime_type: MIME type used when ``src`` provides raw binary bytes.
+            mime_type: MIME type used when ``src`` provides binary bytes or
+                coerced figure output.
+            dpi: Optional resolution forwarded to Matplotlib ``savefig``.
+            close_figure: Whether to close a Matplotlib figure via an already
+                loaded ``matplotlib.pyplot`` module after rendering.
             caption: Optional caption displayed beneath the image.
             loading: Whether to show a loading overlay while the image is loading.
             zoomable: Whether clicking the image opens a zoomed modal view.
@@ -2622,6 +2651,10 @@ class FlowUI:
             props["alt"] = alt
         if mime_type is not None:
             props["mime_type"] = mime_type
+        if dpi is not None:
+            props["dpi"] = dpi
+        if close_figure is not None:
+            props["close_figure"] = close_figure
         if caption is not None:
             props["caption"] = caption
         if loading is not None:
@@ -5382,6 +5415,7 @@ class FlowUI:
         *,
         x: Any = None,
         y: Any = None,
+        max_rows: int | None = None,
         title: str | None = None,
         aria_label: str | None = None,
         legend: bool | None = None,
@@ -5393,6 +5427,7 @@ class FlowUI:
             data: Tabular or series data plotted by the chart.
             x: Field name used for the x-axis.
             y: Field name or sequence of field names used for the y-axis.
+            max_rows: Optional non-negative limit on materialized rows.
             title: Optional chart title.
             aria_label: Optional accessible label.
             legend: Whether to display the chart legend.
@@ -5408,6 +5443,8 @@ class FlowUI:
             props["x"] = x
         if y is not None:
             props["y"] = y
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if title is not None:
             props["title"] = title
         if aria_label is not None:
@@ -5424,6 +5461,7 @@ class FlowUI:
         *,
         x: Any = None,
         y: Any = None,
+        max_rows: int | None = None,
         title: str | None = None,
         aria_label: str | None = None,
         legend: bool | None = None,
@@ -5435,6 +5473,7 @@ class FlowUI:
             data: Tabular or series data plotted by the chart.
             x: Field name used for the x-axis.
             y: Field name or sequence of field names used for the y-axis.
+            max_rows: Optional non-negative limit on materialized rows.
             title: Optional chart title.
             aria_label: Optional accessible label.
             legend: Whether to display the chart legend.
@@ -5450,6 +5489,8 @@ class FlowUI:
             props["x"] = x
         if y is not None:
             props["y"] = y
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if title is not None:
             props["title"] = title
         if aria_label is not None:
@@ -5466,6 +5507,7 @@ class FlowUI:
         *,
         x: Any = None,
         y: Any = None,
+        max_rows: int | None = None,
         title: str | None = None,
         aria_label: str | None = None,
         legend: bool | None = None,
@@ -5477,6 +5519,7 @@ class FlowUI:
             data: Tabular or series data plotted by the chart.
             x: Field name used for the x-axis.
             y: Field name or sequence of field names used for the y-axis.
+            max_rows: Optional non-negative limit on materialized rows.
             title: Optional chart title.
             aria_label: Optional accessible label.
             legend: Whether to display the chart legend.
@@ -5492,6 +5535,8 @@ class FlowUI:
             props["x"] = x
         if y is not None:
             props["y"] = y
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if title is not None:
             props["title"] = title
         if aria_label is not None:
@@ -5508,6 +5553,7 @@ class FlowUI:
         *,
         x: Any = None,
         y: Any = None,
+        max_rows: int | None = None,
         title: str | None = None,
         aria_label: str | None = None,
         legend: bool | None = None,
@@ -5519,6 +5565,7 @@ class FlowUI:
             data: Tabular or series data plotted by the chart.
             x: Field name used for the x-axis.
             y: Field name or sequence of field names used for the y-axis.
+            max_rows: Optional non-negative limit on materialized rows.
             title: Optional chart title.
             aria_label: Optional accessible label.
             legend: Whether to display the chart legend.
@@ -5534,6 +5581,8 @@ class FlowUI:
             props["x"] = x
         if y is not None:
             props["y"] = y
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if title is not None:
             props["title"] = title
         if aria_label is not None:
@@ -5684,6 +5733,7 @@ class FlowUI:
         selection: None = None,
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
+        max_rows: int | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
@@ -5704,6 +5754,7 @@ class FlowUI:
         selection: Literal["single"],
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
+        max_rows: int | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
@@ -5724,6 +5775,7 @@ class FlowUI:
         selection: Literal["multi"],
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
+        max_rows: int | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
@@ -5743,6 +5795,7 @@ class FlowUI:
         selection: str | None = None,
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
+        max_rows: int | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
@@ -5765,6 +5818,7 @@ class FlowUI:
                 returns a signal holding the selected keys or rows.
             columns: Optional column configurations for the table.
             row_key: Optional stable row key or key extractor.
+            max_rows: Optional non-negative limit on materialized rows.
             filterable: Optional flag or signal enabling filtering.
             sortable: Optional flag or signal enabling sorting.
             page_size: Optional rows per page.
@@ -5789,7 +5843,7 @@ class FlowUI:
         from webcompy.ui import DataTable
 
         def _current_rows() -> list[dict[str, Any]]:
-            from webcompy.ui.headless._data_table import _normalize_rows as _normalize_table_rows
+            from webcompy.ui._adapters import normalize_tabular
 
             resolved: Any = data
             if _is_query_result(resolved):
@@ -5797,7 +5851,7 @@ class FlowUI:
             elif isinstance(resolved, SignalBase):
                 resolved = _peek_signal_value(resolved)
             try:
-                return _normalize_table_rows(resolved)
+                return normalize_tabular(resolved, max_rows=max_rows).rows
             except Exception:
                 return []
 
@@ -5867,6 +5921,8 @@ class FlowUI:
             props["columns"] = columns
         if row_key is not None:
             props["row_key"] = row_key
+        if max_rows is not None:
+            props["max_rows"] = max_rows
         if filterable is not None:
             props["filterable"] = filterable
         if sortable is not None:
@@ -5895,22 +5951,28 @@ class FlowUI:
             *args: Values to render in order.
 
         """
+        from webcompy.ui._adapters import is_figure_object, is_tabular_object
+
         for arg in args:
             if isinstance(arg, ElementAbstract):
                 self.mount(arg)
-            elif isinstance(arg, (bytes, bytearray, memoryview)):
+            elif isinstance(arg, (bytes, bytearray, memoryview)) or is_figure_object(arg):
                 self.figure(arg)
             elif isinstance(arg, str):
                 self.markdown(arg)
-            elif _is_query_result(arg) or (
-                isinstance(arg, Sequence)
-                and not isinstance(arg, (str, bytes, bytearray, memoryview))
-                and len(arg) > 0
-                and all(
-                    isinstance(item, Mapping)
-                    or (dataclasses.is_dataclass(item) and not isinstance(item, type))
-                    or callable(getattr(item, "to_dict", None))
-                    for item in arg
+            elif (
+                _is_query_result(arg)
+                or is_tabular_object(arg)
+                or (
+                    isinstance(arg, Sequence)
+                    and not isinstance(arg, (str, bytes, bytearray, memoryview))
+                    and len(arg) > 0
+                    and all(
+                        isinstance(item, Mapping)
+                        or (dataclasses.is_dataclass(item) and not isinstance(item, type))
+                        or callable(getattr(item, "to_dict", None))
+                        for item in arg
+                    )
                 )
             ):
                 self.data_table(arg)
@@ -6395,7 +6457,8 @@ class FlowUI:
         field: Field[Any] | None,
         validators: Sequence[Validator[Any]] | None,
         name: str | None,
-    ) -> tuple[Any, Field[Any]]:
+        max_rows: int | None = None,
+    ) -> tuple[Any, Field[Any], list[str] | None]:
         """Prepare staged data-editor targets inside a parameter form.
 
         Args:
@@ -6403,10 +6466,11 @@ class FlowUI:
             field: Optional form field binding.
             validators: Optional staged validators.
             name: Optional registration name.
+            max_rows: Optional non-negative limit on materialized rows.
 
         Returns:
-            A pair of the signal to return to the caller and the draft
-            field to render.
+            A triple of the signal to return to the caller, the draft
+            field to render, and any preserved schema column names.
 
         Raises:
             WebComPyException: When a query result, a non-writable or
@@ -6414,7 +6478,7 @@ class FlowUI:
                 are supplied, or when registration fails.
 
         """
-        from webcompy.ui.headless._data_editor import _normalize_rows
+        from webcompy.ui._adapters import normalize_tabular
 
         if _is_query_result(value):
             raise WebComPyException("FlowUI.data_editor does not accept a query result inside a parameter_form")
@@ -6430,7 +6494,7 @@ class FlowUI:
                 name=field.name,
             )
             self._register_form_input(name, field, draft)
-            return field.value, draft
+            return field.value, draft, None
         if isinstance(value, SignalBase):
             if not is_bind_target(value):
                 raise WebComPyException("FlowUI.data_editor signal must be writable")
@@ -6441,13 +6505,14 @@ class FlowUI:
             committed = Field(cast("Signal[Any]", value), validators=list(effective), name=name)
             draft = Field(Signal([dict(row) for row in signal_rows]), validators=list(effective), name=name)
             self._register_form_input(name, committed, draft)
-            return value, draft
-        normalized = _normalize_rows(None if value is _UNSET else value)
+            return value, draft, None
+        tabular = normalize_tabular(None if value is _UNSET else value, max_rows=max_rows)
+        normalized = tabular.rows
         effective = () if validators is None else validators
         committed = Field(Signal([dict(row) for row in normalized]), validators=list(effective), name=name)
         draft = Field(Signal([dict(row) for row in normalized]), validators=list(effective), name=name)
         self._register_form_input(name, committed, draft)
-        return committed.value, draft
+        return committed.value, draft, tabular.columns
 
     def _prepare_data_editor_outside_form(
         self,
@@ -6456,14 +6521,16 @@ class FlowUI:
         field: Field[Any] | None,
         props: dict[str, Any],
         on_change: Callable[[list[dict[str, Any]]], None] | None,
+        max_rows: int | None = None,
+        explicit_columns: Sequence[Any] | None = None,
     ) -> tuple[Any, bool]:
         """Prepare data-editor binding props outside a parameter form.
 
         Non-signal values are normalized into rows; values that cannot
-        be normalized raise ``TypeError`` from the normalization step.
-        Query results seed a mirrored signal synchronously when ready
-        without raising, leaving the editor as the sole error reporter
-        on materialization.
+        be normalized raise ``TypeError`` or ``ValueError`` from the
+        normalization step. Query results seed a mirrored signal
+        synchronously when ready without raising, leaving the editor as
+        the sole error reporter on materialization.
 
         Args:
             value: Static rows, caller signal or query result, or the
@@ -6471,13 +6538,15 @@ class FlowUI:
             field: Optional form field binding.
             props: Props mapping to populate with the binding.
             on_change: Optional caller callback for edited rows.
+            max_rows: Optional non-negative limit on materialized rows.
+            explicit_columns: Explicit column configuration, if supplied.
 
         Returns:
             A pair of the signal to return to the caller and whether
             the synchronized query-result creator must be used.
 
         """
-        from webcompy.ui.headless._data_editor import _normalize_rows
+        from webcompy.ui._adapters import normalize_tabular
 
         if field is not None:
             props["field"] = field
@@ -6490,8 +6559,8 @@ class FlowUI:
                 if _peek_signal_value(value.error) is None and not bool(_peek_signal_value(value.is_loading)):
                     raw_seed = _peek_signal_value(value.data)
                     if raw_seed is not None:
-                        initial_seed = _normalize_rows(raw_seed)
-            except TypeError:
+                        initial_seed = normalize_tabular(raw_seed, max_rows=max_rows).rows
+            except (TypeError, ValueError):
                 initial_seed = []
             mirrored_sig: Signal[list[dict[str, Any]]] = use_state(lambda: initial_seed)
             props["value"] = value
@@ -6503,9 +6572,12 @@ class FlowUI:
             if on_change is not None:
                 props["on_change"] = on_change
             return value, False
-        normalized = _normalize_rows(None if value is _UNSET else value)
+        tabular = normalize_tabular(None if value is _UNSET else value, max_rows=max_rows)
+        normalized = tabular.rows
         created: Signal[list[dict[str, Any]]] = use_state(lambda: [dict(row) for row in normalized])
         props["value"] = created
+        if explicit_columns is None and tabular.columns is not None:
+            props["_initial_schema_columns"] = tabular.columns
         if on_change is not None:
             props["on_change"] = on_change
         return created, False
