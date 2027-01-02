@@ -173,6 +173,8 @@ class WebComPyBuildConfig:
     pwa: PWAConfig = field(default_factory=PWAConfig)
     static_routes: Callable[[], Sequence[StaticRoute]] | None = None
     allow_secret_like_files: Sequence[str] = ()
+    _modules_dir: Path | None = field(default=None, init=False, repr=False)
+    _lockfile_path: Path | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
         if self.resource_transfer not in ("used", "all-text"):
