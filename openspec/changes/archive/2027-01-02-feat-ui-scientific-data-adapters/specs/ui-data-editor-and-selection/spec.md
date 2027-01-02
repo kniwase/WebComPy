@@ -4,7 +4,7 @@
 
 - **Boundary**: `api`
 
-`DataEditor` SHALL accept duck-typed scientific tabular inputs without importing optional libraries (emitting `list[dict[str, Any]]` from `on_change`), preserve zero-row column schemas across headers, dynamic row addition, and static resets, honor optional `max_rows` (`None` unlimited), evaluate non-sequence empty states safely, and clear state before reporting live `TypeError` or `ValueError`.
+`DataEditor` SHALL accept duck-typed scientific tabular inputs without importing optional libraries (emitting `list[dict[str, Any]]` from `on_change`), preserve zero-row column schemas across headers, dynamic row addition, and static resets, honor optional `max_rows` (`None` unlimited), evaluate non-sequence empty states without calling `len()`, and clear state before reporting live `TypeError` or `ValueError`.
 
 #### Scenario: [API] DataEditor edits scientific inputs, empty schemas, max_rows, and fails closed on live ValueError
 
