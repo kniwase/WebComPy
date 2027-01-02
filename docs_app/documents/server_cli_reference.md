@@ -1,24 +1,24 @@
 ---
 title: CLI Reference
-description: Complete command and flag reference for python -m webcompy, exit behavior, lockfile workflows, and browser inspection via webcompy inspect.
+description: Complete command and flag reference for webcompy (and python -m webcompy), exit behavior, lockfile workflows, and browser inspection via webcompy inspect.
 ---
 
 # CLI Reference
 
-WebComPy exposes its development server, static site generator, scaffolding, dependency lockfile manager, and Playwright browser inspector through `python -m webcompy <subcommand>`. Inside a `uv`-managed project, prefix commands with `uv run` (`uv run python -m webcompy ...`).
+WebComPy exposes its development server, static site generator, scaffolding, dependency lockfile manager, and Playwright browser inspector through the `webcompy <subcommand>` console script (`python -m webcompy <subcommand>` remains a full alias). Inside a `uv`-managed project, prefix commands with `uv run` (`uv run webcompy ...`).
 
 ## Subcommands at a glance
 
 | Command | Purpose | Key options |
 |---|---|---|
-| `python -m webcompy start` | Run the dev, production, or prebuilt ASGI server | `--dev`, `--prebuilt`, `--no-serve-assets`, `--port`, `--config`, serving overrides |
-| `python -m webcompy prebuild` | Materialize deployable prebuilt artifacts and optional Python manifest | `--out`, `--prerender`, `--emit-python`, `--embed-resources`, `--config` |
-| `python -m webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--single-file`, `--config`, serving overrides |
-| `python -m webcompy init` | Scaffold a starter app package in the current directory | Interactive prompt if files exist |
-| `python -m webcompy lock` | Resolve, export, verify, or install browser dependencies | `--config`, `--export`, `--sync`, `--install` |
-| `python -m webcompy inspect` | Launch servers and inspect or evaluate pages in Chromium | `serve`, `stop`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec` |
+| `webcompy start` | Run the dev, production, or prebuilt ASGI server | `--dev`, `--prebuilt`, `--no-serve-assets`, `--port`, `--config`, serving overrides |
+| `webcompy prebuild` | Materialize deployable prebuilt artifacts and optional Python manifest | `--out`, `--prerender`, `--emit-python`, `--embed-resources`, `--config` |
+| `webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--single-file`, `--config`, serving overrides |
+| `webcompy init` | Scaffold a project interactively or via flags | `[directory]`, `--style`, `--boilerplate`, `--mode`, `--pyodide-serving`, `--router`, `--yes`, `--force` |
+| `webcompy lock` | Resolve, export, verify, or install browser dependencies | `--config`, `--export`, `--sync`, `--install` |
+| `webcompy inspect` | Launch servers and inspect or evaluate pages in Chromium | `serve`, `stop`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec` |
 
-Running `python -m webcompy` with no subcommand prints top-level help and exits. Passing `--help` on `python -m webcompy`, any subcommand, or any `inspect` sub-subcommand prints usage for that parser.
+Running `webcompy` with no subcommand prints top-level help and exits. Passing `--help` on `webcompy`, any subcommand, or any `inspect` sub-subcommand prints usage for that parser.
 
 ## Server and build commands
 
@@ -64,7 +64,23 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 
 ### `init`
 
-Scaffolds a starter application (`app/`, `webcompy_config.py`, `static/`, and `__init__.py`) in the current working directory. `init` accepts no command-specific flags beyond `--help`. If any target file already exists, it prints the existing paths and prompts interactively to confirm overwriting (`y/N`, defaulting to abort cleanly).
+Scaffolds a WebComPy project in `[directory]` (default `.`). In an interactive terminal without `--yes`, `init` runs a hybrid wizard that prompts only for omitted, compatible options with inline hints and a focused detail pane on ANSI terminals (falling back to numbered prompts when ANSI is unavailable). Pressing `Ctrl+C` restores terminal state and exits with code `130`. In non-TTY environments, pass `--yes` or all required flags; otherwise `init` exits with code `1`.
+
+| Flag | Values / type | Description |
+|---|---|---|
+| `--style` | `elements`, `reactive-view`, `flow` | Authoring style (default `elements` with `--yes`). None is marked recommended; `elements` uses `repeat()`/`switch()`, `reactive-view` adds `with reactive_view:`, and `flow` uses `@define_flow_component()`/`FlowUI` |
+| `--boilerplate` | `minimal`, `standard`, `showcase` | Template size (default `standard` with `--yes`) |
+| `--mode` | `ssg`, `ssr`, `single-file` | Deployment mode (default `ssg` with `--yes`). `ssr` writes `prerender="static"`; `single-file` requires `--pyodide-serving cdn`, forbids `--router history` and `--pwa` |
+| `--pyodide-serving` | `local`, `cdn` | Pyodide asset delivery. `local` (recommended for `ssg`/`ssr`) writes `standalone=True` in generated `webcompy_config.py`; `cdn` is required for `single-file` |
+| `--router` | `history`, `hash`, `none` | Routing mode (default `none` for `minimal`/`single-file`, `hash` for `single-file` + `showcase`, else `history`) |
+| `--pwa` / `--no-pwa` | flag pair | Include or omit `PWAConfig` in `webcompy_config.py` (disallowed for `single-file`) |
+| `--worker` / `--no-worker` | flag pair | Include or omit the sample `app/workers/compute.py` Web Worker and `app.workers.register(...)` wiring |
+| `--pyproject` / `--no-pyproject` | flag pair | Generate or skip a minimal `pyproject.toml` (default on when absent; existing `pyproject.toml` is preserved unless both `--pyproject` and `--force` are passed) |
+| `--port` | `int` | Default port written to `WebComPyServerConfig` (default `8080`) |
+| `-y`, `--yes` | flag | Accept defaults for omitted options and skip interactive prompts |
+| `--force` | flag | Overwrite existing project files without prompting |
+
+`--yes` only accepts prompt defaults, while `--force` permits overwriting existing files. After generation, `init` prints a summary, mode-specific next steps (including a note that the first build downloads Pyodide assets locally when `--pyodide-serving local`), and a one-line command to reproduce the setup non-interactively.
 
 ### `prebuild`
 
@@ -158,7 +174,7 @@ Supported `--expect` expressions for `inspect verify`:
 | `1` | Missing `webcompy-cli` or `playwright`, invalid config/lockfile, server startup or stop error, missing target selector, unknown `--property`, or at least one failed assertion in `inspect verify` |
 | `2` | Invalid argparse invocation or invalid `inspect pyexec` flag combination (`--repl` with `code`/`--file`, both `code` and `--file`, nonexistent `--file`, or missing all three) |
 | `124` | `inspect pyexec --repl` idle timeout exceeded (`--repl-timeout`) |
-| `130` | `inspect pyexec --repl` interrupted by `SIGINT` |
+| `130` | `init` or `inspect pyexec --repl` interrupted by `SIGINT` |
 
 When any unexpected exception occurs during `build` or `generate`, `generate_static_site` propagates it cleanly rather than shipping partial output when static pages fail pre-rendering.
 

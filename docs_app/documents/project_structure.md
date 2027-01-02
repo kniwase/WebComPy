@@ -5,18 +5,19 @@ description: The layout of a WebComPy app package, build vs server configuration
 
 # Project Structure
 
-Running `webcompy init` inside an existing Python project scaffolds an application package with this layout:
+Running `webcompy init` scaffolds an application package with this layout (add `app/workers/` with `--worker`, and `pyproject.toml` is generated when absent unless `--no-pyproject` is passed):
 
 ```text
 webcompy-project/
 ├── app/
 │   ├── __init__.py
 │   ├── app.py              # the WebComPyApp instance
-│   ├── router.py           # route table
+│   ├── router.py           # route table (omitted when --router none)
 │   ├── components/         # your components (home.py, ...)
+│   ├── workers/            # optional Web Worker sample (--worker)
 │   ├── static/             # static files served as-is
 │   └── dist/               # generated output (SSG, created by webcompy generate)
-├── webcompy_config.py      # build + server configuration
+├── webcompy_config.py      # build + server configuration (standalone=True default for ssg/ssr)
 ├── pyproject.toml          # project metadata and browser dependencies
 └── webcompy-lock.json      # locked browser dependency versions
 ```

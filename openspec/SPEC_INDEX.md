@@ -210,6 +210,7 @@ When modifying code, read the relevant specs from `openspec/specs/`:
 | `webcompy/ports/_fetch.py`, `webcompy/ports/_browser/_fetch.py` | `port-abstraction/spec.md` |
 | `webcompy_server/ports/_fetch.py` | `port-abstraction/spec.md`, `server-fetch-asgi/spec.md` |
 | `webcompy_cli/` | `cli/spec.md`, `app-config/spec.md`, `ts-runtime/spec.md`, `wheel-builder/spec.md`, `prebuild/spec.md`, `project-config/spec.md`, `inspect-cli/spec.md`, `ssg-via-ssr/spec.md`, `asgi-embed/spec.md`, `async-scheduler/spec.md`, `error-handling/spec.md`, `json-rpc/spec.md`, `loading-screen/spec.md`, `pwa/spec.md`, `web-workers/spec.md`, `lockfile/spec.md`, `dependency-resolver/spec.md`, `single-file-html-output/spec.md` |
+| `webcompy_cli/_init_project.py`, `webcompy_cli/_init_scaffold.py`, `webcompy_cli/_init_prompt.py` | `cli/spec.md` |
 | `webcompy_cli/_secret_guard.py` | `cli/spec.md`, `wheel-builder/spec.md`, `app-config/spec.md` |
 | `webcompy_cli/_wheel_builder.py` | `wheel-builder/spec.md` |
 | `webcompy_cli/_lockfile_sync.py`, `webcompy_cli/_lock.py` | `lockfile/spec.md`, `dependency-resolver/spec.md`, `app-config/spec.md`, `cli/spec.md`, `ts-runtime/spec.md` |
