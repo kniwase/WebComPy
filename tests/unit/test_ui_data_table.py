@@ -2220,3 +2220,78 @@ class TestDataTableDebouncedControlledFilter:
             pass
         with pytest.raises(ValueError), _render(_element(DataTable, {"data": [], "filter_debounce_ms": -1})):
             pass
+
+    def test_non_manual_external_filter_with_callback_resets_writable_page_signal(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        page: Signal[int] = Signal(3)
+        emitted: list[str] = []
+
+        def _on_filter(value: str) -> None:
+            emitted.append(value)
+            ext_filter.value = value
+
+        props = {
+            "data": [{"id": i, "name": f"Row {i}"} for i in range(6)],
+            "manual_filtering": False,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "page": page,
+            "page_size": 2,
+            "on_filter_change": _on_filter,
+        }
+        with _render(_element(DataTable, props)) as result:
+            _type_filter(result.body_node, "Row")
+            assert emitted == ["Row"]
+            assert page.value == 1
+
+    def test_out_of_order_async_echoes_are_suppressed(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        ext_filter: Signal[str] = Signal("")
+        emitted: list[str] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "manual_filtering": True,
+            "filterable": True,
+            "filter_query": ext_filter,
+            "on_filter_change": emitted.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _type_filter(body, "a")
+            _type_filter(body, "ab")
+            assert emitted == ["a", "ab"]
+            ext_filter.value = "a"
+            assert _filter_input(body).value == "ab"
+            ext_filter.value = "ab"
+            assert _filter_input(body).value == "ab"
+
+    def test_unwritable_external_filter_does_not_arm_suppression_or_reset(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        backing: Signal[str] = Signal("")
+        ro_filter: ReadonlySignal[str] = readonly(backing)
+        page: Signal[int] = Signal(2)
+        selection_events: list[list[Any]] = []
+        props = {
+            "data": [{"id": 1, "name": "Alice"}],
+            "row_key": "id",
+            "filterable": True,
+            "filter_query": ro_filter,
+            "page": page,
+            "page_size": 1,
+            "selectable": "single",
+            "on_selection_change": selection_events.append,
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            _set_row_selected(body, 0, True)
+            assert len(selection_events) == 1
+            _type_filter(body, "ali")
+            assert page.value == 2
+            assert len(selection_events) == 1
+            backing.value = "ali"
+            assert page.value == 1
+            assert len(selection_events) == 2

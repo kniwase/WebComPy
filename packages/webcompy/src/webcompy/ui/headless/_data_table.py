@@ -542,8 +542,10 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     ``manual_sorting``, ``manual_filtering``, ``total_rows``,
     ``on_page_change``, ``sort_by``, ``sort_direction``,
     ``on_sort_change``, ``on_filter_change``, ``filter_debounce_ms``,
-    ``loading``, and ``fetching``. Legacy ``class_name``/``class_*``
-    props and rows with unsupported shapes raise ``TypeError``.
+    ``loading``, and ``fetching``. When ``manual_pagination`` is enabled
+    and ``row_key`` is omitted, rows are keyed by 0-based page-local
+    position. Legacy ``class_name``/``class_*`` props and rows with
+    unsupported shapes raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
@@ -595,7 +597,15 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     filter_input_ref = DomNodeRef()
     pending_debounce_cancel: list[Callable[[], None] | None] = [None]
     destroyed: list[bool] = [False]
-    last_emitted_filter: list[str | None] = [None]
+    emitted_filters: list[str] = []
+    max_emitted_filters = 32
+
+    def _record_emitted_filter(value: str) -> None:
+        """Append ``value`` to the bounded echo-back suppression queue."""
+        emitted_filters.append(value)
+        if len(emitted_filters) > max_emitted_filters:
+            del emitted_filters[:-max_emitted_filters]
+
     internal_page: Any = None
     if external_page_signal is None:
         initial_page = _to_int(props.get("page"), 1)
@@ -799,10 +809,10 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     def _on_external_filter_change() -> None:
         """Sync draft state or suppress echo-backs on external filter updates."""
         current_ext = str(_unwrap(external_filter_signal, "") or "")
-        if last_emitted_filter[0] is not None and current_ext == last_emitted_filter[0]:
-            last_emitted_filter[0] = None
+        if current_ext in emitted_filters:
+            emitted_filters.remove(current_ext)
             return
-        last_emitted_filter[0] = None
+        emitted_filters.clear()
         _cancel_debounce()
         draft_filter.value = current_ext
         with contextlib.suppress(Exception):
@@ -1123,7 +1133,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return
         if _is_manual_filtering() and callable(on_filter_change):
             if external_filter_signal is not None:
-                last_emitted_filter[0] = new_query
+                _record_emitted_filter(new_query)
             else:
                 internal_filter.value = new_query
             if external_page_signal is None and internal_page is not None:
@@ -1132,16 +1142,20 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             on_filter_change(new_query)
             return
         if external_filter_signal is not None and callable(on_filter_change):
-            last_emitted_filter[0] = new_query
-            if external_page_signal is None and internal_page is not None:
-                internal_page.value = 1
+            _record_emitted_filter(new_query)
+            if not page_is_controlled:
+                _set_effective_page(1)
             _reset_selection()
             on_filter_change(new_query)
             return
         if external_filter_signal is not None:
-            last_emitted_filter[0] = new_query
-            with contextlib.suppress(Exception):
+            _record_emitted_filter(new_query)
+            try:
                 external_filter_signal.value = new_query
+            except Exception:
+                if emitted_filters and emitted_filters[-1] == new_query:
+                    emitted_filters.pop()
+                return
             if not page_is_controlled:
                 _set_effective_page(1)
             _reset_selection()
@@ -1160,7 +1174,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return
         draft_filter.value = new_query
         _cancel_debounce()
-        if new_query == _effective_filter_query() and last_emitted_filter[0] is None:
+        if new_query == _effective_filter_query() and not emitted_filters:
             return
         if debounce_ms > 0:
             port: Any = None

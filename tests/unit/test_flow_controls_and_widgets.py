@@ -2633,7 +2633,7 @@ class TestFlowUIDataTableControlledMode:
                 filter_query=ext_filter,
                 filter_debounce_ms=100,
                 sort_by=sort_by,
-                sort_direction=cast("Any", sort_dir),
+                sort_direction=sort_dir,
                 loading=False,
                 fetching=fetching,
                 on_page_change=seen_pages.append,
