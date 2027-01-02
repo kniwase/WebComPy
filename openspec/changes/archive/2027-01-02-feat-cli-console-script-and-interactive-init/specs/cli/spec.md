@@ -101,7 +101,7 @@ Generated `webcompy_config.py` for `ssg`/`ssr` with `local` serving SHALL set `s
 - **THEN** generated `webcompy_config.py` SHALL resolve `standalone=True` while `WebComPyBuildConfig` instantiated without `standalone` SHALL still default to `False`
 - **AND** `--pyodide-serving cdn` or `--mode single-file` SHALL generate `standalone=False`
 
-#### Scenario: [Contract] Optional worker, PWA, and pyproject wiring validate cleanly
+#### Scenario: [Contract] Optional worker, PWA, and pyproject wiring pass validation
 
 - **WHEN** a developer scaffolds with `--worker --pwa --pyproject --yes` in a directory without `pyproject.toml`
 - **THEN** `app/workers/compute.py` SHALL define a `Procedure` and `WebWorker("compute", entrypoint="app.workers.compute:worker")` bound via `@worker.bind` with zero top-level `run_worker()` calls, and `app/app.py` SHALL register it via `app.workers.register(worker)`
