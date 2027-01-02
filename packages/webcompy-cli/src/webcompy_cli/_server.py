@@ -591,6 +591,44 @@ def _create_dev_asgi_app() -> ASGIApp:
     if not raw:
         raise WebComPyException(f"Missing {_DEV_SERVER_ARGS_ENV} environment variable for dev server factory")
     payload: dict[str, Any] = json.loads(raw)
+    script_target = payload.get("script_target")
+    if script_target is not None:
+        from webcompy_cli._script_runner import (
+            SCRIPT_PACKAGE_NAME,
+            ScriptStaging,
+            load_staged_build_config,
+            parse_pep723_metadata,
+            refresh_script_staging,
+            resolve_script_cache_dir,
+        )
+
+        staging_root = Path(script_target["staging_root"])
+        package_dir = staging_root / SCRIPT_PACKAGE_NAME
+        staging = ScriptStaging(
+            script_path=Path(script_target["script_path"]),
+            target_attr=script_target.get("target_attr"),
+            staging_root=staging_root,
+            package_dir=package_dir,
+            user_script_path=package_dir / "_user_script.py",
+            app_wrapper_path=package_dir / "app.py",
+            lockfile_path=Path(script_target["lockfile_path"]),
+            modules_dir=Path(script_target.get("modules_dir") or resolve_script_cache_dir()),
+        )
+        refresh_script_staging(staging)
+        pep723 = parse_pep723_metadata(staging.user_script_path.read_text(encoding="utf-8"), staging.script_path)
+        build_config, _ = load_staged_build_config(
+            staging,
+            pep723=pep723,
+            cli_args=payload,
+            locked_port=script_target["locked_port"],
+            for_server=True,
+        )
+        app = build_config.app
+        assert app is not None
+        serving = create_asgi_app(app, build_config, mode="dev")
+        if app.router_mode != "history":
+            asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
+        return serving.asgi
     app_module_name = payload.get("app_module")
     if app_module_name:
         mod = import_module(app_module_name)
@@ -759,3 +797,129 @@ def run_server(app: WebComPyApp | None = None):
                 asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
 
             uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
+
+
+def _read_file_stat(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _create_single_file_reloader(
+    config: Any,
+    *,
+    target: Any,
+    sockets: list[Any],
+    watch_file: Path,
+) -> Any:
+    from uvicorn.supervisors.basereload import BaseReload
+
+    class _SingleFileReload(BaseReload):
+        def __init__(self) -> None:
+            super().__init__(config=config, target=target, sockets=sockets)
+            self.reloader_name = "SingleFileReload"
+            self._watch_file = watch_file
+            self._last_stat = _read_file_stat(watch_file)
+
+        def should_restart(self) -> list[Path] | None:
+            self.pause()
+            current_stat = _read_file_stat(self._watch_file)
+            if current_stat is None or current_stat == self._last_stat:
+                return None
+            self._last_stat = current_stat
+            return [self._watch_file]
+
+    return _SingleFileReload()
+
+
+def _run_single_file_reloader(
+    target_import: str,
+    *,
+    host: str,
+    port: int,
+    watch_file: Path,
+) -> None:
+    config = uvicorn.Config(
+        target_import,
+        host=host,
+        port=port,
+        reload=True,
+        factory=True,
+    )
+    server = uvicorn.Server(config=config)
+    sock = config.bind_socket()
+    reloader = _create_single_file_reloader(
+        config,
+        target=server.run,
+        sockets=[sock],
+        watch_file=watch_file,
+    )
+    import contextlib
+
+    with contextlib.suppress(KeyboardInterrupt):
+        reloader.run()
+
+
+def run_script_server() -> None:
+    """Run the development server for a single Python script target."""
+    from webcompy_cli._script_runner import (
+        cleanup_script_staging,
+        create_script_staging,
+        load_staged_build_config,
+        parse_pep723_metadata,
+        parse_script_target,
+    )
+
+    _, args = get_params()
+    script_path, target_attr = parse_script_target(str(args["target"]))
+    staging = create_script_staging(script_path, target_attr)
+    prev_env = os.environ.get(_DEV_SERVER_ARGS_ENV)
+    try:
+        pep723 = parse_pep723_metadata(staging.user_script_path.read_text(encoding="utf-8"), staging.script_path)
+        build_config, _ = load_staged_build_config(
+            staging,
+            pep723=pep723,
+            cli_args=args,
+            for_server=True,
+        )
+        locked_port = build_config.server.port
+        app = build_config.app
+        assert app is not None
+        no_reload = bool(args.get("no_reload"))
+        if no_reload:
+            serving = create_asgi_app(app, build_config, mode="dev")
+            if app.router_mode != "history" and getattr(serving, "needs_hash_prerender", True):
+                asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
+            uvicorn.run(serving.asgi, host="0.0.0.0", port=locked_port, reload=False)
+        else:
+            payload = {
+                "script_target": {
+                    "script_path": str(script_path),
+                    "target_attr": target_attr,
+                    "staging_root": str(staging.staging_root),
+                    "lockfile_path": str(staging.lockfile_path),
+                    "modules_dir": str(staging.modules_dir),
+                    "locked_port": locked_port,
+                },
+                "dep": args.get("dep"),
+                "serve_all_deps": args.get("serve_all_deps"),
+                "wasm_serving": args.get("wasm_serving"),
+                "runtime_serving": args.get("runtime_serving"),
+                "standalone": args.get("standalone"),
+                "wheel_mode": args.get("wheel_mode"),
+            }
+            os.environ[_DEV_SERVER_ARGS_ENV] = json.dumps(payload)
+            _run_single_file_reloader(
+                "webcompy_cli._server:_create_dev_asgi_app",
+                host="0.0.0.0",
+                port=locked_port,
+                watch_file=script_path,
+            )
+    finally:
+        if prev_env is None:
+            os.environ.pop(_DEV_SERVER_ARGS_ENV, None)
+        else:
+            os.environ[_DEV_SERVER_ARGS_ENV] = prev_env
+        cleanup_script_staging(staging)

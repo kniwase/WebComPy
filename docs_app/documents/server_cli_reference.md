@@ -11,9 +11,10 @@ WebComPy exposes its development server, static site generator, scaffolding, dep
 
 | Command | Purpose | Key options |
 |---|---|---|
+| `webcompy run` | Run a single Python script in dev mode with hot reload | `--no-reload`, `--port`, `--dep`, serving overrides |
 | `webcompy start` | Run the dev, production, or prebuilt ASGI server | `--dev`, `--prebuilt`, `--no-serve-assets`, `--port`, `--config`, serving overrides |
 | `webcompy prebuild` | Materialize deployable prebuilt artifacts and optional Python manifest | `--out`, `--prerender`, `--emit-python`, `--embed-resources`, `--config` |
-| `webcompy generate` | Pre-render routes and assets into a static output directory | `--dist`, `--single-file`, `--config`, serving overrides |
+| `webcompy generate` | Pre-render routes or build a single script into static output | `[target]`, `--dist`, `--out`, `--dep`, `--single-file`, `--config`, serving overrides |
 | `webcompy init` | Scaffold a project interactively or via flags | `[directory]`, `--style`, `--boilerplate`, `--mode`, `--pyodide-serving`, `--router`, `--yes`, `--force` |
 | `webcompy lock` | Resolve, export, verify, or install browser dependencies | `--config`, `--export`, `--sync`, `--install` |
 | `webcompy inspect` | Launch servers and inspect or evaluate pages in Chromium | `serve`, `stop`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec` |
@@ -21,6 +22,27 @@ WebComPy exposes its development server, static site generator, scaffolding, dep
 Running `webcompy` with no subcommand prints top-level help and exits. Passing `--help` on `webcompy`, any subcommand, or any `inspect` sub-subcommand prints usage for that parser.
 
 ## Server and build commands
+
+### `run`
+
+Runs a single Python script (`<script.py>` or `<script.py>:<attr>`) in development mode with hot reload enabled by default, without requiring `webcompy_config.py` or `pyproject.toml`. If `:attr` is omitted, `app` (`WebComPyApp`) takes priority; otherwise a single script-defined `@define_component()` or `@define_flow_component()` component is wrapped into a `WebComPyApp` automatically (imported components are ignored).
+
+The script runs from an isolated temporary staging package, with cached wheels and runtime assets stored in the OS user cache directory (`~/.cache/webcompy/script-cache` or `$XDG_CACHE_HOME/webcompy/script-cache` on Linux, `~/Library/Caches/webcompy/script-cache` on macOS, `%LOCALAPPDATA%\webcompy\script-cache` on Windows) and the lockfile isolated inside staging.
+
+| Flag | Values / type | Description |
+|---|---|---|
+| `--no-reload` | flag | Disable hot-reload file watching |
+| `--port` | `int` | Server port (`1`–`65535`; overrides `[tool.webcompy].port` and default `8080`) |
+| `--dep` | `str` (repeatable) | Extra browser dependency specifier merged with PEP 723 `dependencies` |
+| `--serve-all-deps` | flag | Bundle all pure-Python dependencies into the app wheel (default) |
+| `--no-serve-all-deps` | flag | Load CDN-available pure-Python dependencies from Pyodide CDN |
+| `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
+| `--runtime-serving` | `cdn` or `local` | Override where Pyodide runtime files load from |
+| `--standalone` | flag | Enable standalone local asset serving (`serve_all_deps=True` plus local defaults) |
+| `--no-standalone` | flag | Disable standalone mode (CDN defaults) |
+| `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
+
+Hot reload watches only the target script file. On each reload, PEP 723 `dependencies` and `[tool.webcompy]` options are re-parsed while the listening port remains fixed to the startup value. If `[tool.webcompy]` sets `single_file = true`, `run` prints a warning and continues in standard dev-server mode.
 
 ### `start`
 
@@ -49,11 +71,15 @@ When the app registers Web Workers with `entrypoint=`, `start` (without `--prebu
 
 Runs static site generation (`generate_static_site`) through an in-process `httpx.ASGITransport` client, writing pre-rendered HTML, framework stylesheets, package wheels, allowed resources, copied `static/` files, local runtime/WASM assets (when configured), generated Web Worker bootstrap scripts under `_webcompy-worker/` (when entrypoint workers are registered), per-worker dependency archives such as `_webcompy-app-package/worker_{slug}_deps-0+sha.<hash8>.zip` (when `WebComPyBuildConfig.workers` declares dependencies or an external package), and optional PWA files into the output directory (`dist` by default).
 
+Pass an optional positional `[target]` (`<script.py>` or `<script.py>:<attr>`) to build a single Python script without `webcompy_config.py` or `pyproject.toml`. In single-script mode, `--single-file` emits `./<stem>.html` relative to the current working directory without creating `dist/` or deleting sibling files, `--out <file.html>` writes to an explicit file path (creating parent directories without removing sibling files), and `--dist <dir>` writes to `./<dir>/` (or `./<dir>/index.html` with `--single-file`). Project mode (no `[target]`) is unchanged and rejects `--out` and `--dep`.
+
 | Flag | Values / type | Description |
 |---|---|---|
-| `--dist` | `str` | Override `WebComPyBuildConfig.dist` output directory path |
-| `--single-file` | flag | Emit a self-contained single `index.html` with inline JS, CSS, manifest, and Base64 archives (requires CDN Pyodide and hash or routerless routing) |
-| `--config` | `str` | Dotted import path to config module |
+| `--dist` | `str` | Override output directory path (cannot combine with `--out`) |
+| `--out` | `str` | Output HTML file path for single-script `--single-file` mode (resolved relative to CWD when not absolute) |
+| `--dep` | `str` (repeatable) | Extra browser dependency specifier for single-script mode |
+| `--single-file` | flag | Emit a self-contained single HTML file with inline JS, CSS, manifest, and Base64 archives (requires CDN Pyodide and hash or routerless routing) |
+| `--config` | `str` | Dotted import path to config module (project mode only; cannot combine with `[target]`) |
 | `--serve-all-deps` | flag | Bundle all pure-Python dependencies into the app wheel (default) |
 | `--no-serve-all-deps` | flag | Load CDN-available pure-Python dependencies from Pyodide CDN |
 | `--wasm-serving` | `cdn` or `local` | Override where WASM wheels load from |
@@ -61,6 +87,30 @@ Runs static site generation (`generate_static_site`) through an in-process `http
 | `--standalone` | flag | Enable standalone local asset serving |
 | `--no-standalone` | flag | Disable standalone mode |
 | `--wheel-mode` | `bundled` or `split` | Package core framework together with app or as a separate wheel |
+
+Single scripts may declare inline PEP 723 metadata using a `# /// script` block with `dependencies` and an optional `[tool.webcompy]` table (`dist`, `out`, `single_file`, `port`, `serve_all_deps`, `wasm_serving`, `runtime_serving`, `standalone`, `wheel_mode`). Host packages (`webcompy`, `webcompy-cli`, `webcompy-server`, `webcompy-testing`) are excluded automatically from browser dependencies. Unknown keys, invalid types, same-table `out` + `dist`, and resolving `out` when `single_file` is `false` fail with an error. Precedence is CLI flags > `[tool.webcompy]` > single-script defaults (cross-source overrides between `out` and `dist` are allowed).
+
+```python
+# /// script
+# dependencies = ["webcompy", "numpy"]
+#
+# [tool.webcompy]
+# single_file = true
+# out = "report.html"
+# port = 8000
+# ///
+```
+
+| Mode | Command / config | Output path |
+|---|---|---|
+| Project (unchanged) | `webcompy generate` | `<app_package_path>/dist/` |
+| Project (unchanged) | `webcompy generate --single-file` | `<app_package_path>/dist/index.html` |
+| Project (unchanged) | `webcompy generate --single-file --dist public` | `./public/index.html` |
+| Single script (`single_file=True`) | `webcompy generate app.py --single-file` | `./app.html` |
+| Single script (`single_file=True`) | `webcompy generate app.py --single-file --out reports/out.html` | `./reports/out.html` |
+| Single script (`single_file=True`) | `webcompy generate app.py --single-file --dist public` | `./public/index.html` |
+| Single script (SSG) | `webcompy generate app.py` | `./dist/` |
+| Single script (SSG) | `webcompy generate app.py --dist public` | `./public/` |
 
 ### `init`
 

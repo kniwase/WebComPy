@@ -39,10 +39,12 @@ Explore WebComPy directly in your browser without installing anything locally:
 ```bash
 uv init my-project && cd my-project
 uv add webcompy-cli
-uv run python -m webcompy init                   # create project structure
-uv run python -m webcompy start --dev            # launch dev server with hot reload
-uv run python -m webcompy generate               # build static site
-uv run python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
+uv run webcompy run app.py                       # run a single script with hot reload
+uv run webcompy generate app.py --single-file    # emit ./app.html (CDN-backed single file)
+uv run webcompy init                             # create a full project structure
+uv run webcompy start --dev                      # launch project dev server with hot reload
+uv run webcompy generate                         # build static site
+uv run webcompy generate --single-file           # emit a CDN-backed single-file index.html
 ```
 
 **poetry**
@@ -50,10 +52,12 @@ uv run python -m webcompy generate --single-file # emit a CDN-backed single-file
 ```bash
 poetry new my-project && cd my-project
 poetry add webcompy-cli
-poetry run python -m webcompy init                   # create project structure
-poetry run python -m webcompy start --dev            # launch dev server with hot reload
-poetry run python -m webcompy generate               # build static site
-poetry run python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
+poetry run webcompy run app.py                       # run a single script with hot reload
+poetry run webcompy generate app.py --single-file    # emit ./app.html (CDN-backed single file)
+poetry run webcompy init                             # create a full project structure
+poetry run webcompy start --dev                      # launch project dev server with hot reload
+poetry run webcompy generate                         # build static site
+poetry run webcompy generate --single-file           # emit a CDN-backed single-file index.html
 ```
 
 **pip**
@@ -61,11 +65,15 @@ poetry run python -m webcompy generate --single-file # emit a CDN-backed single-
 ```bash
 mkdir my-project && cd my-project
 pip install webcompy-cli
-python -m webcompy init                   # create project structure
-python -m webcompy start --dev            # launch dev server with hot reload
-python -m webcompy generate               # build static site
-python -m webcompy generate --single-file # emit a CDN-backed single-file index.html
+webcompy run app.py                       # run a single script with hot reload
+webcompy generate app.py --single-file    # emit ./app.html (CDN-backed single file)
+webcompy init                             # create a full project structure
+webcompy start --dev                      # launch project dev server with hot reload
+webcompy generate                         # build static site
+webcompy generate --single-file           # emit a CDN-backed single-file index.html
 ```
+
+Single scripts also support inline PEP 723 `# /// script` headers for browser `dependencies` and `[tool.webcompy]` options; `python -m webcompy` remains available as an alias.
 
 Because WebComPy runs on Pyodide, you can also load it as a package in PyScript to run `app.run()` in a single HTML file without the CLI — see [Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli).
 

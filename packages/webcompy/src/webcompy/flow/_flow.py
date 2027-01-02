@@ -6640,6 +6640,7 @@ def define_flow_component(
 
             _async_setup.__name__ = builder_name
             _async_setup.__qualname__ = getattr(builder, "__qualname__", builder_name)
+            _async_setup.__module__ = getattr(builder, "__module__", _async_setup.__module__)
             return component_decorator(_async_setup)
 
         def _sync_setup(context: ComponentContext[Any]) -> ElementAbstract:
@@ -6657,6 +6658,7 @@ def define_flow_component(
 
         _sync_setup.__name__ = builder_name
         _sync_setup.__qualname__ = getattr(builder, "__qualname__", builder_name)
+        _sync_setup.__module__ = getattr(builder, "__module__", _sync_setup.__module__)
         return component_decorator(_sync_setup)
 
     return cast("_FlowComponentDecorator", _decorator)

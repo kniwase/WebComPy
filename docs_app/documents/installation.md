@@ -23,6 +23,8 @@ uv run webcompy init
 
 `webcompy init` launches an interactive wizard for authoring style (`elements`, `reactive-view`, or `flow`), boilerplate size, deployment mode, Pyodide serving, routing, and optional features. Pass `--yes` to accept defaults non-interactively (`python -m webcompy` remains available as an alias).
 
+To try a single Python script without scaffolding a project or `pyproject.toml`, run `uv run webcompy run app.py` (dev server with hot reload) or `uv run webcompy generate app.py --single-file` (emits `./app.html`). Inline PEP 723 `# /// script` blocks can declare `dependencies` and `[tool.webcompy]` options; see the [CLI Reference](/documents/server/cli-reference).
+
 ## Browser dependencies
 
 Browser dependencies are third-party packages loaded by Pyodide in the browser (for example `numpy` or `matplotlib` for demos). Declare them as an optional dependency group named `browser` in `pyproject.toml` so the CLI can resolve and lock them for the Pyodide runtime:

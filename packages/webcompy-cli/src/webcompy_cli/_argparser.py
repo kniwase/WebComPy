@@ -5,12 +5,7 @@ from argparse import ArgumentParser
 from typing import Any, Literal
 
 
-def _add_shared_build_args(parser: ArgumentParser) -> None:
-    parser.add_argument(
-        "--config",
-        type=str,
-        help="Python import path for config module (e.g., my_project.webcompy_config)",
-    )
+def _add_build_override_args(parser: ArgumentParser) -> None:
     serve_all_deps_flags = parser.add_mutually_exclusive_group()
     serve_all_deps_flags.add_argument(
         "--serve-all-deps",
@@ -59,7 +54,16 @@ def _add_shared_build_args(parser: ArgumentParser) -> None:
     )
 
 
-def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock", "inspect"], dict[str, Any]]:
+def _add_shared_build_args(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--config",
+        type=str,
+        help="Python import path for config module (e.g., my_project.webcompy_config)",
+    )
+    _add_build_override_args(parser)
+
+
+def get_params() -> tuple[Literal["run", "start", "generate", "prebuild", "init", "lock", "inspect"], dict[str, Any]]:
     def _command(subcommand_name: str):
         return lambda: subcommand_name
 
@@ -70,6 +74,38 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
         epilog="Documentation: https://webcompy.net/documents/ | LLM docs: https://webcompy.net/llms.txt",
     )
     subparsers = parser.add_subparsers()
+
+    # run
+    subcommand_name = "run"
+    parser_run = subparsers.add_parser(
+        subcommand_name,
+        help=f"Runs a single Python script with dev reload. See `{maincommand} {subcommand_name} --help` for options.",
+    )
+    parser_run.add_argument(
+        "target",
+        type=str,
+        help="script target formatted as <script.py> or <script.py>:<attr>",
+    )
+    parser_run.add_argument(
+        "--no-reload",
+        action="store_true",
+        default=False,
+        help="disable hot reload file watching",
+    )
+    parser_run.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="server port (1-65535; overrides [tool.webcompy].port and default 8080)",
+    )
+    parser_run.add_argument(
+        "--dep",
+        action="append",
+        default=None,
+        help="extra browser dependency specifier (repeatable)",
+    )
+    _add_build_override_args(parser_run)
+    parser_run.set_defaults(__command_getter__=_command(subcommand_name))
 
     # start
     subcommand_name = "start"
@@ -110,16 +146,35 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
         help=f"Generates static html files. See `{maincommand} {subcommand_name} --help` for options.",
     )
     parser_generate.add_argument(
+        "target",
+        nargs="?",
+        default=None,
+        help="optional single-script target (<script.py> or <script.py>:<attr>)",
+    )
+    parser_generate.add_argument(
         "--dist",
         type=str,
+        default=None,
         help="dist dir",
+    )
+    parser_generate.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="output HTML file path for single-script --single-file mode",
+    )
+    parser_generate.add_argument(
+        "--dep",
+        action="append",
+        default=None,
+        help="extra browser dependency specifier for single-script mode (repeatable)",
     )
     parser_generate.add_argument(
         "--single-file",
         action="store_true",
         default=None,
         dest="single_file",
-        help="emit a self-contained single index.html with inline assets",
+        help="emit a self-contained single HTML file with inline assets",
     )
     _add_shared_build_args(parser_generate)
     parser_generate.set_defaults(__command_getter__=_command(subcommand_name))
@@ -317,6 +372,20 @@ def get_params() -> tuple[Literal["start", "generate", "prebuild", "init", "lock
     if hasattr(args, "__command_getter__"):
         subcommand_name = args.__command_getter__()
         args_dict = {n: getattr(args, n) for n in dir(args) if not n.startswith("_")}
+        if subcommand_name == "run" and args_dict.get("port") is not None:
+            port_val = args_dict["port"]
+            if not (1 <= port_val <= 65535):
+                parser.error("--port must be between 1 and 65535")
+        if subcommand_name == "generate":
+            has_target = args_dict.get("target") is not None
+            if has_target and args_dict.get("config") is not None:
+                parser.error("Cannot combine a single-script target with --config")
+            if not has_target and args_dict.get("out") is not None:
+                parser.error("--out is only supported with a single-script target")
+            if not has_target and args_dict.get("dep") is not None:
+                parser.error("--dep is only supported with a single-script target")
+            if args_dict.get("out") is not None and args_dict.get("dist") is not None:
+                parser.error("Cannot combine --out and --dist")
         if (
             subcommand_name == "prebuild"
             and args_dict.get("embed_resources") is not None

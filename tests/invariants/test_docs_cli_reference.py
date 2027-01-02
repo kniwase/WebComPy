@@ -73,6 +73,7 @@ def test_documented_flags_match_parsers() -> None:
     assert doc_flags <= all_parser_flags | {"--help"}
     assert (all_parser_flags - {"--help"}) <= doc_flags
 
+    run_section = text.split("### `run`", 1)[1].split("### `start`", 1)[0]
     start_section = text.split("### `start`", 1)[1].split("### `generate`", 1)[0]
     generate_section = text.split("### `generate`", 1)[1].split("### `init`", 1)[0]
     init_section = text.split("### `init`", 1)[1].split("### `prebuild`", 1)[0]
@@ -80,6 +81,7 @@ def test_documented_flags_match_parsers() -> None:
     lock_section = text.split("### `lock`", 1)[1].split("## Inspect subcommands", 1)[0]
     inspect_section = text.split("## Inspect subcommands", 1)[1].split("## Exit codes", 1)[0]
 
+    assert (set(_FLAG_RE.findall(run_section)) - {"--help"}) == (main_flags_by_subcommand["run"] - {"--help"})
     assert (set(_FLAG_RE.findall(start_section)) - {"--help"}) == (main_flags_by_subcommand["start"] - {"--help"})
     assert (set(_FLAG_RE.findall(generate_section)) - {"--help"}) == (main_flags_by_subcommand["generate"] - {"--help"})
     assert (set(_FLAG_RE.findall(init_section)) - {"--help"}) == (main_flags_by_subcommand["init"] - {"--help"})

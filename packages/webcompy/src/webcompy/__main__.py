@@ -16,7 +16,7 @@ def main():
         from webcompy_cli._inspect import run_inspect
         from webcompy_cli._lock import lock_command
         from webcompy_cli._prebuild import run_prebuild
-        from webcompy_cli._server import run_server
+        from webcompy_cli._server import run_script_server, run_server
     except ImportError:
         print(
             "webcompy-cli is not installed. Install with: pip install webcompy[cli]",
@@ -31,7 +31,9 @@ def main():
     import asyncio
 
     command, args = get_params()
-    if command == "start":
+    if command == "run":
+        run_script_server()
+    elif command == "start":
         run_server()
     elif command == "generate":
         asyncio.run(generate_static_site())

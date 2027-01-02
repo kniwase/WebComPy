@@ -229,18 +229,19 @@ async def generate_static_site(app: WebComPyApp | None = None)
 
 Key: `webcompy_cli._generate:generate_static_site` · Exports: `from webcompy_cli import generate_static_site`
 
-Generate static HTML files for the application.
+Generate static HTML files for a project or single Python script.
 
-Builds the wheel and assets, copies static and resource files, and fetches each route via the ASGI app to write `index.html` files into the distribution directory.
+Builds the wheel and assets, copies static and resource files, and fetches each route via the ASGI app to write HTML output. When a single-script target is passed on the CLI, stages the script in an isolated temporary package, parses inline PEP 723 metadata, and writes either a direct HTML file (`./<stem>.html` by default or `--out` when `single_file=True`, without deleting sibling files) or a CWD-relative output directory.
 
 See https://webcompy.net/llms.txt for LLM-readable SSG CLI docs.
 
 **Args:**
 
-- `app`: Application instance to generate. When `None`, the configuration is discovered via `discover_config` and CLI flags override the build options.
+- `app`: Application instance to generate. When `None`, the CLI either stages a single-script target or discovers project configuration via `discover_config` and applies CLI flags.
 
 **Raises:**
 
+- `WebComPyCliException`: If a direct `--out` file target points to an existing directory or a directory output target points to an existing non-directory file.
 - `WebComPyException`: If fetching a registered virtual static route fails with a non-200 HTTP status.
 
 ### load_prebuild_manifest
