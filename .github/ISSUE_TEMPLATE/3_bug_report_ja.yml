@@ -14,7 +14,7 @@ body:
       label: 環境 (Environment)
       description: 不具合が発生した環境を選択してください
       options:
-        - ブラウザ (Pyodide ランタイム)
+        - ブラウザ (Browser / Pyodide)
         - サーバー (Server / CLI / SSG)
         - 両方 (Both)
     validations:
@@ -46,7 +46,7 @@ body:
   - type: input
     id: pyodide-version
     attributes:
-      label: Pyodide バージョン（該当する場合）
+      label: Pyodide バージョン (該当する場合)
       placeholder: "例: Pyodide 314.0.3"
 
   - type: textarea

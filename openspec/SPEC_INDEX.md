@@ -291,7 +291,7 @@ Always start with `openspec/specs/architecture-invariants/spec.md`.
 | `app-testing` | Verification specification tracing every requirement in `app` to deterministic tier-1 pass criteria |
 | `app-lifecycle` | App start/run/shutdown across browser and server entry points |
 | `app-lifecycle-testing` | Verification specification tracing every requirement in `app-lifecycle` to deterministic tier-1 pass criteria |
-| `app-config` | AppConfig, ServerConfig, GenerateConfig dataclasses |
+| `app-config` | `WebComPyAppConfig`, `WebComPyBuildConfig`, `WebComPyServerConfig`, and `WorkerBuildConfig` dataclasses (browser vs server config separation) |
 | `app-config-testing` | Verification specification tracing every requirement in `app-config` to deterministic tier-1 pass criteria |
 | `project-config` | Single-file project configuration (`webcompy_config.py` with `WebComPyBuildConfig` and app module) |
 | `project-config-testing` | Verification specification tracing every requirement in `project-config` to deterministic tier-1 pass criteria |
