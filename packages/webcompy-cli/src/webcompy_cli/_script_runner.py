@@ -391,6 +391,7 @@ def create_script_staging(script_path: Path, target_attr: str | None = None) -> 
     staging_root = Path(tempfile.mkdtemp(prefix="webcompy-script-"))
     package_dir = staging_root / SCRIPT_PACKAGE_NAME
     package_dir.mkdir(parents=True, exist_ok=True)
+    (package_dir / "static").mkdir(parents=True, exist_ok=True)
     (package_dir / "__init__.py").write_text("", encoding="utf-8")
     user_script_path = package_dir / "_user_script.py"
     user_script_path.write_bytes(script_path.read_bytes())

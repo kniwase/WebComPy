@@ -277,7 +277,8 @@ def resolve_build_artifacts(
         flush=True,
     )
 
-    modules_dir = build_config.app_package_path / ".webcompy_modules"
+    modules_dir = build_config._modules_dir or (build_config.app_package_path / ".webcompy_modules")
+    lockfile_path = build_config._lockfile_path or (build_config.app_package_path / LOCKFILE_NAME)
     ensure_webcompy_modules_dir(modules_dir)
     resolve_dependencies(build_config)
     assert build_config.dependencies is not None
@@ -308,7 +309,7 @@ def resolve_build_artifacts(
     lockfile, lockfile_errors, lockfile_warnings = resolve_lockfile(
         build_config.dependencies,
         PYODIDE_VERSION,
-        build_config.app_package_path / LOCKFILE_NAME,
+        lockfile_path,
         modules_dir,
         **lockfile_kwargs,
     )
@@ -367,7 +368,7 @@ def resolve_build_artifacts(
                 verify_and_update_runtime_assets(
                     runtime_results,
                     lockfile,
-                    build_config.app_package_path / LOCKFILE_NAME,
+                    lockfile_path,
                 )
             for rel_path, (asset_path, _sha256) in runtime_results.items():
                 runtime_asset_files[rel_path] = asset_path

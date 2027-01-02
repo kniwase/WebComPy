@@ -13,6 +13,16 @@ from webcompy.exception import WebComPyException
 from webcompy.router import LazyComponentGenerator
 from webcompy_cli._argparser import get_params
 from webcompy_cli._output import copy_static_files, materialize_build_assets, write_pwa_outputs
+from webcompy_cli._script_runner import (
+    ResolvedOutputTarget,
+    ScriptStaging,
+    cleanup_script_staging,
+    create_script_staging,
+    load_staged_build_config,
+    parse_pep723_metadata,
+    parse_script_target,
+    validate_safe_dist_dir,
+)
 from webcompy_cli._server import _apply_cli_overrides, create_asgi_app
 from webcompy_cli._static_files import get_static_files
 from webcompy_cli._utils import discover_config
@@ -39,163 +49,192 @@ async def generate_static_site(app: WebComPyApp | None = None):
 
     """
     _, args = get_params()
-    if app is None:
-        build_config = discover_config(args.get("config"))
-        app = build_config.app
-    else:
-        import types as _types
-
-        app_module = None
-        for mod in sys.modules.values():
-            if isinstance(mod, _types.ModuleType) and mod.__name__ == app.__class__.__module__:
-                continue
-            if isinstance(mod, _types.ModuleType) and hasattr(mod, "app") and mod.app is app:
-                app_module = mod
-                break
-        if app_module is None:
-            from pathlib import Path as _Path
-
-            app_module = _types.ModuleType("_webcompy_app")
-            app_module.__file__ = str(_Path.cwd())
-            cast("Any", app_module).app = app
-        build_config = WebComPyBuildConfig(app_module)
-
-    _apply_cli_overrides(build_config, args)
-
-    assert app is not None
-
-    from webcompy.di._keys import ERROR_POLICY_KEY
-
-    app.provide(ERROR_POLICY_KEY, "ssg")
-
-    if args.get("dist") is not None:
-        dist_dir = pathlib.Path(args["dist"]).absolute()
-    else:
-        dist_dir = (build_config.app_package_path / build_config.dist).absolute()
-    if dist_dir.exists():
-        shutil.rmtree(dist_dir)
-    os.mkdir(dist_dir)
-
-    from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
-
-    static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
-    static_allow = adapt_allow_patterns_for_subdir(
-        build_config.allow_secret_like_files,
-        build_config.app_package_path,
-        static_files_dir,
-    )
-    static_relative_paths = get_static_files(
-        static_files_dir,
-        allow_secret_like_files=static_allow,
-    )
-
-    serving = create_asgi_app(
-        app,
-        build_config,
-        mode="prod",
-        single_file=build_config.single_file,
-    )
-    artifacts = serving.artifacts
-    assert artifacts is not None
-
-    if not build_config.single_file:
-        copy_static_files(
-            static_files_dir,
-            dist_dir,
-            relative_paths=static_relative_paths,
-            verbose=True,
-            allow_secret_like_files=static_allow,
-            base_url=app.config.base_url,
-            ui_css_manifest=artifacts.ui_css_manifest,
-        )
-
-    if build_config.single_file:
-        has_static_files = bool(static_relative_paths)
-        has_relative_resources = bool(artifacts.resource_allow_list) or any(
-            isinstance(entry, str) and entry.strip() and not entry.startswith(("http://", "https://"))
-            for entry in (build_config.resources or ())
-        )
-        if has_static_files or has_relative_resources:
-            print(
-                f"Warning: single_file=True does not inline files under '{build_config.static_files_dir}/' "
-                "or relative-URL entries in 'resources'; those assets will not resolve when opening "
-                "dist/index.html standalone (e.g. over file://).",
-                file=sys.stderr,
-                flush=True,
-            )
-        if getattr(serving, "static_route_paths", ()):
-            print(
-                "Warning: single_file=True skips virtual static_routes; only dist/index.html is emitted.",
-                file=sys.stderr,
-                flush=True,
-            )
-
-    app._ssg_full_text_resources = _collect_full_text_resources(app, build_config, artifacts)
-
-    if not build_config.single_file:
-        materialize_build_assets(artifacts, build_config.app_package_path, dist_dir, verbose=True)
-
-    base_url_path = app.config.base_url.strip("/")
-    url_prefix = f"/{base_url_path}" if base_url_path else ""
-
+    staging: ScriptStaging | None = None
+    output_target: ResolvedOutputTarget | None = None
+    target_arg = args.get("target")
     try:
-        if app.router_mode == "history" and app.routes:
-            router = app.router
-            if router is not None and getattr(router, "preload_lazy_routes", None) is not None:
-                router.preload_lazy_routes(force=True)
-            else:
-                for _, _, _, _, page in app.routes:
-                    component = page["component"]
-                    if isinstance(component, LazyComponentGenerator):
-                        component._preload()
+        if app is None and target_arg:
+            script_path, target_attr = parse_script_target(str(target_arg))
+            pep723 = parse_pep723_metadata(script_path.read_text(encoding="utf-8"), script_path)
+            staging = create_script_staging(script_path, target_attr)
+            build_config, output_target = load_staged_build_config(
+                staging,
+                pep723=pep723,
+                cli_args=args,
+            )
+            app = build_config.app
+        elif app is None:
+            build_config = discover_config(args.get("config"))
+            app = build_config.app
+            _apply_cli_overrides(build_config, args)
+        else:
+            import types as _types
 
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=serving.asgi),
-            base_url="http://test",
-        ) as client:
-            if not build_config.single_file and app.router_mode == "history" and app.routes:
-                route_variants = app.router.__route_variants__ if app.router is not None else None
-                for i, (p, _, _, _, _) in enumerate(app.routes):
-                    variants = route_variants[i] if route_variants is not None else None
-                    paths = {p} if variants is None else {p.format(**params) for params in variants}
-                    for path in paths:
-                        response = await client.get(f"{url_prefix}/{path}")
-                        if not (path_dir := dist_dir / path).exists():
-                            os.makedirs(path_dir)
-                        html_path = path_dir / "index.html"
-                        html_path.open("w", encoding="utf8").write(response.text)
-                        print(html_path)
-                response = await client.get(
-                    f"{url_prefix}/_webcompy_404",
-                    headers={"Accept": "text/html"},
+            app_module = None
+            for mod in sys.modules.values():
+                if isinstance(mod, _types.ModuleType) and mod.__name__ == app.__class__.__module__:
+                    continue
+                if isinstance(mod, _types.ModuleType) and hasattr(mod, "app") and mod.app is app:
+                    app_module = mod
+                    break
+            if app_module is None:
+                from pathlib import Path as _Path
+
+                app_module = _types.ModuleType("_webcompy_app")
+                app_module.__file__ = str(_Path.cwd())
+                cast("Any", app_module).app = app
+            build_config = WebComPyBuildConfig(app_module)
+            _apply_cli_overrides(build_config, args)
+
+        assert app is not None
+
+        from webcompy.di._keys import ERROR_POLICY_KEY
+
+        app.provide(ERROR_POLICY_KEY, "ssg")
+
+        direct_output_file: pathlib.Path | None = None
+        if output_target is not None and output_target.mode == "file":
+            direct_output_file = output_target.path
+            direct_output_file.parent.mkdir(parents=True, exist_ok=True)
+            dist_dir = direct_output_file.parent
+        elif output_target is not None:
+            dist_dir = output_target.path
+            validate_safe_dist_dir(dist_dir)
+            if dist_dir.exists():
+                shutil.rmtree(dist_dir)
+            dist_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            if args.get("dist") is not None:
+                dist_dir = pathlib.Path(args["dist"]).absolute()
+            else:
+                dist_dir = (build_config.app_package_path / build_config.dist).absolute()
+            if dist_dir.exists():
+                shutil.rmtree(dist_dir)
+            os.mkdir(dist_dir)
+
+        from webcompy_cli._secret_guard import adapt_allow_patterns_for_subdir
+
+        static_files_dir = (build_config.app_package_path / build_config.static_files_dir).absolute()
+        static_allow = adapt_allow_patterns_for_subdir(
+            build_config.allow_secret_like_files,
+            build_config.app_package_path,
+            static_files_dir,
+        )
+        static_relative_paths = get_static_files(
+            static_files_dir,
+            allow_secret_like_files=static_allow,
+        )
+
+        serving = create_asgi_app(
+            app,
+            build_config,
+            mode="prod",
+            single_file=build_config.single_file,
+        )
+        artifacts = serving.artifacts
+        assert artifacts is not None
+
+        if not build_config.single_file:
+            copy_static_files(
+                static_files_dir,
+                dist_dir,
+                relative_paths=static_relative_paths,
+                verbose=True,
+                allow_secret_like_files=static_allow,
+                base_url=app.config.base_url,
+                ui_css_manifest=artifacts.ui_css_manifest,
+            )
+
+        if build_config.single_file:
+            has_static_files = bool(static_relative_paths)
+            has_relative_resources = bool(artifacts.resource_allow_list) or any(
+                isinstance(entry, str) and entry.strip() and not entry.startswith(("http://", "https://"))
+                for entry in (build_config.resources or ())
+            )
+            if has_static_files or has_relative_resources:
+                print(
+                    f"Warning: single_file=True does not inline files under '{build_config.static_files_dir}/' "
+                    "or relative-URL entries in 'resources'; those assets will not resolve when opening "
+                    "dist/index.html standalone (e.g. over file://).",
+                    file=sys.stderr,
+                    flush=True,
                 )
-                html_path = dist_dir / "404.html"
-                html_path.open("w", encoding="utf8").write(response.text)
-                print(html_path)
-            else:
-                response = await client.get(f"{url_prefix}/")
-                html_path = dist_dir / "index.html"
-                html_path.open("w", encoding="utf8").write(response.text)
-                print(html_path)
+            if getattr(serving, "static_route_paths", ()):
+                print(
+                    "Warning: single_file=True skips virtual static_routes; only dist/index.html is emitted.",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
-            if not build_config.single_file:
-                for rel_path in getattr(serving, "static_route_paths", ()):
-                    response = await client.get(f"{url_prefix}/{rel_path}")
-                    if response.status_code != 200:
-                        raise WebComPyException(
-                            f"Failed to export virtual static route '/{rel_path}': HTTP {response.status_code}"
-                        )
-                    dst = dist_dir / rel_path
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    dst.write_bytes(response.content)
-                    print(dst)
+        app._ssg_full_text_resources = _collect_full_text_resources(app, build_config, artifacts)
+
+        if not build_config.single_file:
+            materialize_build_assets(artifacts, build_config.app_package_path, dist_dir, verbose=True)
+
+        base_url_path = app.config.base_url.strip("/")
+        url_prefix = f"/{base_url_path}" if base_url_path else ""
+
+        try:
+            if app.router_mode == "history" and app.routes:
+                router = app.router
+                if router is not None and getattr(router, "preload_lazy_routes", None) is not None:
+                    router.preload_lazy_routes(force=True)
+                else:
+                    for _, _, _, _, page in app.routes:
+                        component = page["component"]
+                        if isinstance(component, LazyComponentGenerator):
+                            component._preload()
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=serving.asgi),
+                base_url="http://test",
+            ) as client:
+                if not build_config.single_file and app.router_mode == "history" and app.routes:
+                    route_variants = app.router.__route_variants__ if app.router is not None else None
+                    for i, (p, _, _, _, _) in enumerate(app.routes):
+                        variants = route_variants[i] if route_variants is not None else None
+                        paths = {p} if variants is None else {p.format(**params) for params in variants}
+                        for path in paths:
+                            response = await client.get(f"{url_prefix}/{path}")
+                            if not (path_dir := dist_dir / path).exists():
+                                os.makedirs(path_dir)
+                            html_path = path_dir / "index.html"
+                            html_path.open("w", encoding="utf8").write(response.text)
+                            print(html_path)
+                    response = await client.get(
+                        f"{url_prefix}/_webcompy_404",
+                        headers={"Accept": "text/html"},
+                    )
+                    html_path = dist_dir / "404.html"
+                    html_path.open("w", encoding="utf8").write(response.text)
+                    print(html_path)
+                else:
+                    response = await client.get(f"{url_prefix}/")
+                    html_path = direct_output_file if direct_output_file is not None else dist_dir / "index.html"
+                    html_path.write_text(response.text, encoding="utf8")
+                    print(html_path)
+
+                if not build_config.single_file:
+                    for rel_path in getattr(serving, "static_route_paths", ()):
+                        response = await client.get(f"{url_prefix}/{rel_path}")
+                        if response.status_code != 200:
+                            raise WebComPyException(
+                                f"Failed to export virtual static route '/{rel_path}': HTTP {response.status_code}"
+                            )
+                        dst = dist_dir / rel_path
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        dst.write_bytes(response.content)
+                        print(dst)
+        finally:
+            app._ssg_full_text_resources = None
+
+        if build_config.pwa.enabled and not build_config.single_file:
+            write_pwa_outputs(build_config, app, artifacts, dist_dir, precache_dir=dist_dir, verbose=True)
+
+        print("done")
     finally:
-        app._ssg_full_text_resources = None
-
-    if build_config.pwa.enabled and not build_config.single_file:
-        write_pwa_outputs(build_config, app, artifacts, dist_dir, precache_dir=dist_dir, verbose=True)
-
-    print("done")
+        if staging is not None:
+            cleanup_script_staging(staging)
 
 
 _TEXT_RESOURCE_EXTENSIONS: frozenset[str] = frozenset(
