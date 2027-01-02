@@ -14,7 +14,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 
 import pytest
-from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyscript_init
+from conftest import _maybe_local_runtime_args, _QuietHandler, _wait_for_pyodide_init
 from playwright.sync_api import Page, expect
 
 pytestmark = pytest.mark.e2e
@@ -173,7 +173,7 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
         thread.start()
         try:
             page.goto(f"http://127.0.0.1:{port}/")
-            _wait_for_pyscript_init(page, console_messages)
+            _wait_for_pyodide_init(page, console_messages)
             expect(page.locator("[data-testid='home-page'] h1")).to_have_text("Prebuild Home")
             expect(page.locator("[data-testid='count']")).to_have_text("0")
             page.click("[data-testid='inc-btn']")
@@ -200,7 +200,7 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     )
     try:
         page.goto(f"http://127.0.0.1:{port_none}/")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator("[data-testid='home-page'] h1")).to_have_text("Prebuild Home")
         page.click("[data-testid='inc-btn']")
         expect(page.locator("[data-testid='count']")).to_have_text("1")
@@ -219,11 +219,11 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     )
     try:
         page.goto(f"http://127.0.0.1:{port_static}/")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator("[data-testid='count']")).to_have_text("0")
 
         page.goto(f"http://127.0.0.1:{port_static}/dynamic")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator("[data-testid='dyn-page'] h1")).to_have_text("Dynamic Page")
         expect(page.locator("[data-testid='dyn-resource']")).to_have_text("dynamic-resource-ok")
         page.click("[data-testid='dyn-inc-btn']")
@@ -242,7 +242,7 @@ def test_prebuild_e2e_modes(serving_mode: str, prebuilt_dirs: dict[str, pathlib.
     )
     try:
         page.goto(f"http://127.0.0.1:{port_all}/")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator("[data-testid='home-page'] h1")).to_have_text("Prebuild Home")
         page.click("[data-testid='inc-btn']")
         expect(page.locator("[data-testid='count']")).to_have_text("1")

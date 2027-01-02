@@ -48,12 +48,12 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
         data_el = js.document.createElement("script")
         data_el.setAttribute("id", "__wc_test_data__")
         trailing_text = js.document.createTextNode("\n")
-        py_script = js.document.createElement("script")
-        py_script.setAttribute("type", "py")
-        py_script.setAttribute("data-wc-sentinel", "1")
-        py_script.setAttribute("config", "/_webcompy/test-pyscript.json")
+        sentinel_script = js.document.createElement("script")
+        sentinel_script.setAttribute("type", "module")
+        sentinel_script.setAttribute("data-wc-sentinel", "1")
+        sentinel_script.setAttribute("src", "/_webcompy-runtime/test-sentinel.js")
 
-        for node in (loading, page_host, start0, dd, end0, start1, end1, data_el, trailing_text, py_script):
+        for node in (loading, page_host, start0, dd, end0, start1, end1, data_el, trailing_text, sentinel_script):
             node.__webcompy_prerendered_node__ = True
             body.appendChild(node)
             created_nodes.append(node)
@@ -95,9 +95,9 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
         modal_open.value = True
         await scheduler.await_pending()
 
-        assert bool(py_script.parentNode)
-        assert py_script.parentNode == body
-        assert str(py_script.getAttribute("config")) == "/_webcompy/test-pyscript.json"
+        assert bool(sentinel_script.parentNode)
+        assert sentinel_script.parentNode == body
+        assert str(sentinel_script.getAttribute("src")) == "/_webcompy-runtime/test-sentinel.js"
 
         live_modal = dom_port.get_element_by_id("wc-browser-modal")
         live_dd = dom_port.get_element_by_id("wc-browser-dd")
@@ -106,7 +106,7 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
         idx_dd = next(i for i, n in enumerate(children) if n == live_dd)
         idx_modal = next(i for i, n in enumerate(children) if n == live_modal)
         idx_text = next(i for i, n in enumerate(children) if n == trailing_text)
-        idx_script = next(i for i, n in enumerate(children) if n == py_script)
+        idx_script = next(i for i, n in enumerate(children) if n == sentinel_script)
         assert idx_dd < idx_modal < idx_text < idx_script
 
         modal_open.value = False
@@ -116,7 +116,7 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
                 break
             await asyncio.sleep(0.01)
         assert dom_port.get_element_by_id("wc-browser-modal") is None
-        assert py_script.parentNode == body
+        assert sentinel_script.parentNode == body
 
         modal_open.value = True
         await scheduler.await_pending()
@@ -125,7 +125,7 @@ async def test_teleport_shared_target_proxy_identity_and_order(app, dom_root):
                 break
             await asyncio.sleep(0.01)
         assert dom_port.get_element_by_id("wc-browser-modal") is not None
-        assert py_script.parentNode == body
+        assert sentinel_script.parentNode == body
     finally:
         from typing import Any, cast
 

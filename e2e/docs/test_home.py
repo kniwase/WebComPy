@@ -4,7 +4,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyodide_init
 
 
 @pytest.mark.e2e
@@ -39,7 +39,7 @@ def test_navbar_dropdown_items_have_no_layout_shift_before_hydration(
         assert d["anchors"] == 1
         assert d["li"] == heights["home"]
         assert d["trigger"] is not None and d["li"] == d["trigger"]
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)
 
 
 @pytest.mark.e2e
@@ -159,7 +159,7 @@ def test_home_spa_navigation_back_from_helloworld(docs_page_on, assert_no_consol
 @pytest.mark.e2e
 def test_home_reload_no_error(docs_app_page, docs_console_messages, assert_no_console_errors):
     docs_app_page.reload()
-    _wait_for_pyscript_init(docs_app_page, docs_console_messages)
+    _wait_for_pyodide_init(docs_app_page, docs_console_messages)
 
 
 @pytest.mark.e2e
@@ -278,7 +278,7 @@ def test_navbar_dropdown_links_crawlable_in_initial_html(
     assert "/documents/examples/teleport/" in content
     dropdown_links = page.locator("body > ul[role='menu'] a").count()
     assert dropdown_links > 0
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)
     leftover = page.evaluate(
         "() => [...document.body.childNodes].filter("
         "n => n.nodeType === 8 && n.data.startsWith('wc-teleport-block')).length"

@@ -4,7 +4,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_pyodide_init
 
 
 @pytest.mark.e2e
@@ -45,7 +45,7 @@ def test_documents_page_title(docs_page_on, assert_no_console_errors):
 def test_documents_reload_no_error(docs_page_on, docs_console_messages, assert_no_console_errors):
     page = docs_page_on("/documents")
     page.reload()
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)
 
 
 def _contrast_from_rgb_lists(fg: list[float], bg: list[float]) -> float:
@@ -188,7 +188,7 @@ def test_theme_cookie_reload_has_zero_hydration_mismatches(
     )
 
     page.reload()
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)
 
     page.wait_for_function(
         "() => (document.querySelector('style[data-webcompy-dynamic=\"0\"]')?.textContent || '').includes('color-scheme: dark;')"
@@ -465,7 +465,7 @@ def test_docs_navigation_has_zero_blank_frames(docs_page_on, docs_console_messag
 
 @pytest.mark.e2e
 @pytest.mark.parametrize(("os_scheme", "cookie_theme"), [("light", "dark"), ("dark", "light")])
-def test_pre_paint_cookie_theme_applies_before_pyscript_loads(page, docs_server_url, os_scheme, cookie_theme):
+def test_pre_paint_cookie_theme_applies_before_pyodide_loads(page, docs_server_url, os_scheme, cookie_theme):
     page.emulate_media(color_scheme=os_scheme)
     page.context.clear_cookies()
     page.context.add_cookies([{"name": "webcompy-theme", "value": cookie_theme, "url": docs_server_url}])

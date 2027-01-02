@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from e2e.core.conftest import _wait_for_pyscript_init
+from e2e.core.conftest import _wait_for_pyodide_init
 
 pytestmark = pytest.mark.e2e
 
@@ -15,7 +15,7 @@ def test_local_storage_persists_across_reload(page_on, console_messages):
     assert page.evaluate("window.localStorage.getItem('e2e-theme')") == '"dark"'
 
     page.reload()
-    _wait_for_pyscript_init(page, console_messages)
+    _wait_for_pyodide_init(page, console_messages)
     expect(page.locator("[data-testid='theme']")).to_have_text("dark")
 
 
@@ -36,7 +36,7 @@ def test_session_storage_persists_across_reload(page_on, console_messages):
     expect(page.locator("[data-testid='draft']")).to_have_text("hello")
 
     page.reload()
-    _wait_for_pyscript_init(page, console_messages)
+    _wait_for_pyodide_init(page, console_messages)
     expect(page.locator("[data-testid='draft']")).to_have_text("hello")
 
 
@@ -69,7 +69,7 @@ def test_pre_paint_local_storage_applies_before_first_paint_and_hydrates(
 
     try:
         page.goto(f"{server_url}/storage")
-        _wait_for_pyscript_init(page, console_messages)
+        _wait_for_pyodide_init(page, console_messages)
         expect(page.locator("[data-testid='accent-value']")).to_have_text("amber")
         assert page.locator("[data-testid='accent-select']").input_value() == "amber"
         assert (

@@ -3,7 +3,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyodide_init
 
 pytestmark = pytest.mark.e2e
 
@@ -172,7 +172,7 @@ def test_home_migration_card_navigates_to_guide(
     assert docs_app_page.evaluate("window.__home_spa_marker") == 1
 
     docs_app_page.goto(docs_server_url)
-    _wait_for_pyscript_init(docs_app_page, docs_console_messages)
+    _wait_for_pyodide_init(docs_app_page, docs_console_messages)
     expect(docs_app_page.get_by_role("heading", name="Build Frontend in Python", level=1)).to_be_visible()
     docs_app_page.evaluate("window.__home_spa_marker = 1")
     docs_app_page.get_by_role("link", name="From Streamlit →").click()

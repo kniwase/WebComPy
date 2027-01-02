@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyscript_init
+from e2e.docs.conftest import _wait_for_demo_iframe, _wait_for_pyodide_init
 
 
 @pytest.mark.e2e
@@ -22,4 +22,4 @@ def test_examples_hello_world_renders(docs_page_on, assert_no_console_errors):
 def test_examples_hello_world_reload_no_error(docs_page_on, docs_console_messages, assert_no_console_errors):
     page = docs_page_on("/documents/examples/hello-world")
     page.reload()
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)

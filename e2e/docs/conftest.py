@@ -25,8 +25,8 @@ PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent
 DOCS_APP_DIR = PROJECT_ROOT / "docs_app"
 PORT = int(os.environ.get("DOCS_E2E_PORT", "8081"))
 BASE_URL = f"http://localhost:{PORT}/"
-PYSCRIPT_INIT_TIMEOUT = 300_000
-PYSCRIPT_POLL_INTERVAL = 500
+PYODIDE_INIT_TIMEOUT = 300_000
+PYODIDE_POLL_INTERVAL = 500
 SERVER_LOG = pathlib.Path(
     os.environ.get("DOCS_E2E_SERVER_LOG", str(pathlib.Path(__file__).parent / ".e2e-docs-server.log"))
 )
@@ -164,20 +164,20 @@ def _check_asset_errors(messages: list[ConsoleMessage]):
         )
 
 
-def _wait_for_pyscript_init(page: Page, console_messages_list: list[ConsoleMessage]):
+def _wait_for_pyodide_init(page: Page, console_messages_list: list[ConsoleMessage]):
     start_time = time.monotonic()
     while True:
         _check_asset_errors(console_messages_list)
         try:
-            page.wait_for_selector("#webcompy-loading", state="hidden", timeout=PYSCRIPT_POLL_INTERVAL)
-            page.wait_for_selector("#webcompy-app:not([hidden])", timeout=PYSCRIPT_POLL_INTERVAL)
+            page.wait_for_selector("#webcompy-loading", state="hidden", timeout=PYODIDE_POLL_INTERVAL)
+            page.wait_for_selector("#webcompy-app:not([hidden])", timeout=PYODIDE_POLL_INTERVAL)
             return
         except Exception:
             pass
-        if time.monotonic() - start_time > PYSCRIPT_INIT_TIMEOUT / 1000:
+        if time.monotonic() - start_time > PYODIDE_INIT_TIMEOUT / 1000:
             remaining = console_messages_list[-5:] if console_messages_list else []
             pytest.fail(
-                f"Pyodide did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s\n"
+                f"Pyodide did not initialize within {PYODIDE_INIT_TIMEOUT / 1000:.0f}s\n"
                 + f"Last console messages: {[m.format() for m in remaining]}"
             )
 
@@ -187,22 +187,22 @@ def _wait_for_demo_iframe(page: Page, app_name: str):
     frame_selector = f'iframe[src*="{app_name}"]'
     while True:
         try:
-            page.wait_for_selector(frame_selector, timeout=PYSCRIPT_POLL_INTERVAL)
+            page.wait_for_selector(frame_selector, timeout=PYODIDE_POLL_INTERVAL)
             iframe_element = page.query_selector(frame_selector)
             if iframe_element is None:
                 raise Exception("iframe not found")
             frame = iframe_element.content_frame()
             if frame is None:
                 raise Exception("iframe has no content frame")
-            frame.locator("#webcompy-loading").wait_for(state="hidden", timeout=PYSCRIPT_POLL_INTERVAL)
-            frame.locator("#webcompy-app:not([hidden])").wait_for(timeout=PYSCRIPT_POLL_INTERVAL)
+            frame.locator("#webcompy-loading").wait_for(state="hidden", timeout=PYODIDE_POLL_INTERVAL)
+            frame.locator("#webcompy-app:not([hidden])").wait_for(timeout=PYODIDE_POLL_INTERVAL)
             return frame
         except Exception:
             pass
         elapsed = time.monotonic() - start_time
-        if elapsed > PYSCRIPT_INIT_TIMEOUT / 1000:
+        if elapsed > PYODIDE_INIT_TIMEOUT / 1000:
             pytest.fail(
-                f"Pyodide runtime in demo iframe '{app_name}' did not initialize within {PYSCRIPT_INIT_TIMEOUT / 1000:.0f}s"
+                f"Pyodide runtime in demo iframe '{app_name}' did not initialize within {PYODIDE_INIT_TIMEOUT / 1000:.0f}s"
             )
 
 
@@ -359,7 +359,7 @@ def docs_console_errors(docs_console_messages: list[ConsoleMessage]):
 @pytest.fixture
 def docs_app_page(page: Page, docs_server_url, docs_console_messages):
     page.goto(docs_server_url)
-    _wait_for_pyscript_init(page, docs_console_messages)
+    _wait_for_pyodide_init(page, docs_console_messages)
     return page
 
 
@@ -367,7 +367,7 @@ def docs_app_page(page: Page, docs_server_url, docs_console_messages):
 def docs_page_on(page: Page, docs_server_url, docs_console_messages) -> Callable[[str], Page]:
     def _navigate(path: str) -> Page:
         page.goto(f"{docs_server_url}{path.lstrip('/')}")
-        _wait_for_pyscript_init(page, docs_console_messages)
+        _wait_for_pyodide_init(page, docs_console_messages)
         return page
 
     return _navigate
