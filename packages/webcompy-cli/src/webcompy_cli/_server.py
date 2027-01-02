@@ -759,3 +759,8 @@ def run_server(app: WebComPyApp | None = None):
                 asyncio.run(_pre_render_hash_mode_html(app, serving.html_generator, serving.hash_cache))
 
             uvicorn.run(serving.asgi, host="0.0.0.0", port=port, reload=False)
+
+
+def run_script_server() -> None:
+    """Run the development server for a single Python script target."""
+    raise NotImplementedError
