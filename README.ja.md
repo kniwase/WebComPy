@@ -39,10 +39,12 @@
 ```bash
 uv init my-project && cd my-project
 uv add webcompy-cli
-uv run python -m webcompy init                   # プロジェクト構成を作成
-uv run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
-uv run python -m webcompy generate               # 静的サイトを生成
-uv run python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
+uv run webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
+uv run webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
+uv run webcompy init                             # プロジェクト構成を作成
+uv run webcompy start --dev                      # プロジェクトの開発サーバーを起動
+uv run webcompy generate                         # 静的サイトを生成
+uv run webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```
 
 **poetry**
@@ -50,10 +52,12 @@ uv run python -m webcompy generate --single-file # CDN 版 Pyodide を使う単�
 ```bash
 poetry new my-project && cd my-project
 poetry add webcompy-cli
-poetry run python -m webcompy init                   # プロジェクト構成を作成
-poetry run python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
-poetry run python -m webcompy generate               # 静的サイトを生成
-poetry run python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
+poetry run webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
+poetry run webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
+poetry run webcompy init                             # プロジェクト構成を作成
+poetry run webcompy start --dev                      # プロジェクトの開発サーバーを起動
+poetry run webcompy generate                         # 静的サイトを生成
+poetry run webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```
 
 **pip**
@@ -61,11 +65,15 @@ poetry run python -m webcompy generate --single-file # CDN 版 Pyodide を使う
 ```bash
 mkdir my-project && cd my-project
 pip install webcompy-cli
-python -m webcompy init                   # プロジェクト構成を作成
-python -m webcompy start --dev            # ホットリロード付き開発サーバーを起動
-python -m webcompy generate               # 静的サイトを生成
-python -m webcompy generate --single-file # CDN 版 Pyodide を使う単一の index.html を出力
+webcompy run app.py                       # 単一スクリプトをホットリロード付きで起動
+webcompy generate app.py --single-file    # 単一の ./app.html（CDN 版 Pyodide）を出力
+webcompy init                             # プロジェクト構成を作成
+webcompy start --dev                      # プロジェクトの開発サーバーを起動
+webcompy generate                         # 静的サイトを生成
+webcompy generate --single-file           # CDN 版 Pyodide を使う単一の index.html を出力
 ```
+
+単一スクリプトでは PEP 723 の `# /// script` ブロックによる `dependencies` や `[tool.webcompy]` 設定も利用できます。`python -m webcompy` も同じコマンドのエイリアスとして引き続き利用可能です。
 
 WebComPy は Pyodide 上で動作するため、同じく Pyodide を基盤とする PyScript にパッケージとして追加すれば、CLI なしの単一 HTML でも `app.run()` を試せます（[Standalone HTML with PyScript (no CLI)](https://webcompy.net/documents/getting-started/installation#standalone-html-with-pyscript-no-cli)・英語）。
 

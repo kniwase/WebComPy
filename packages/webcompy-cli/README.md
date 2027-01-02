@@ -4,11 +4,12 @@ Command-line tooling, development/production ASGI server, build-once prebuild pi
 
 Invoke via `webcompy <command>` (or `python -m webcompy <command>`):
 
+- `run` — Run a single Python script (`<script.py>` or `<script.py>:<attr>`) with zero config and hot reload (supports PEP 723 `# /// script` and `[tool.webcompy]`)
 - `init` — Scaffold a new WebComPy project interactively or with orthogonal flags (`--style`, `--boilerplate`, `--mode`, `--pyodide-serving`, `--router`, `--pwa`, `--worker`, `--pyproject`, `--yes`, `--force`)
 - `lock` — Resolve and synchronize browser dependencies (`webcompy-lock.json`)
 - `start` — Run the development (`--dev`), production, or prebuilt (`--prebuilt`) server
 - `prebuild` — Materialize deployable bundles, wheels, and prerendered HTML once (`PrebuildManifest`)
-- `generate` — Export a complete static site (SSG) with wheels, assets, and optional PWA service worker; pass `--single-file` to emit a CDN-backed single-file `index.html`, or `--standalone` to bundle local runtime and WASM assets for offline serving
+- `generate` — Export a static site (SSG) or build a single script (`generate app.py --single-file` emits `./app.html`; `--out` overrides file path, `--dist` overrides output directory)
 - `inspect` — Headless Playwright inspection (`serve`, `screenshot`, `console`, `query`, `click`, `navigate`, `verify`, `pyexec`) — install with `webcompy-cli[inspect]`
 
 This distribution is versioned in lockstep with `webcompy` and `webcompy-server`.

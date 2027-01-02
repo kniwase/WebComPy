@@ -198,6 +198,15 @@ def DashboardPage(ui: FlowUI) -> None:
 
 Try the embedded demo below: type a project name, drag the priority slider, and flip the **Show details** toggle to watch the summary, the declarative `StatusChip` mounted with `ui.mount(...)`, and the `ui.when(...)` branch update in place — no builder rerun, no reload. It also renders a keyed `ui.each(...)` checklist.
 
+## Run a single Flow UI script
+
+For quick tools and dashboards, a file defining a single `@define_flow_component()` component can run directly without `webcompy_config.py`:
+
+```bash
+uv run webcompy run dashboard.py
+uv run webcompy generate dashboard.py --single-file  # emits ./dashboard.html
+```
+
 ## Next steps
 
 - Exact signatures in the [Flow UI API](/documents/api/flow).

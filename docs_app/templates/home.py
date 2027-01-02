@@ -124,15 +124,14 @@ def HomeContent(_: ComponentContext[None]):
         DocsSection(heading="Try it in a minute")[
             slot(
                 lambda: div[
-                    "Scaffold a project with the recommended uv setup:",
+                    "Run a single script with zero config, or scaffold a full project with uv:",
                     CodeBlock(
                         lang="bash",
                         code=_code(
                             """
-                            mkdir webcompy-project && cd webcompy-project
-                            uv init
-                            uv add webcompy-cli
-                            uv run python -m webcompy init
+                            uv run webcompy run app.py                       # hot-reload dev server
+                            uv run webcompy generate app.py --single-file    # emit ./app.html
+                            uv run webcompy init                             # or scaffold a project
                             """
                         ),
                     ),

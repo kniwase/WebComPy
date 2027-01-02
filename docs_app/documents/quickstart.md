@@ -5,12 +5,28 @@ description: Create a WebComPy project, start the dev server, and render your fi
 
 # Quickstart
 
+## Try a single script (zero config)
+
+Want to experiment without creating a project layout? Save a single file (`app.py`) with a `@define_component()` or `@define_flow_component()` component (or a `WebComPyApp` named `app`) and run it directly:
+
+```bash
+uv run webcompy run app.py
+```
+
+Export a self-contained single HTML file (`./app.html`) backed by CDN Pyodide with:
+
+```bash
+uv run webcompy generate app.py --single-file
+```
+
+Add an optional PEP 723 `# /// script` header for third-party browser dependencies or `[tool.webcompy]` defaults (see the [CLI Reference](/documents/server/cli-reference)).
+
 ## Create a project
 
 After installing WebComPy, scaffold a new project inside an existing Python project:
 
 ```bash
-uv run python -m webcompy init
+uv run webcompy init
 ```
 
 The command generates the application entry point, a router, and a set of example components under your project. It also creates `webcompy_config.py` so the CLI knows how to build and serve your app.
@@ -20,7 +36,7 @@ The command generates the application entry point, a router, and a set of exampl
 Start the development server with live reload:
 
 ```bash
-uv run python -m webcompy start --dev
+uv run webcompy start --dev
 ```
 
 The server prints the URL of your app (default: `http://localhost:8080`). Open it in a browser to see the template page running in Pyodide.

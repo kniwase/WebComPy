@@ -40,6 +40,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "description": "Create a WebComPy project, start the dev server, and "
         "render your first component using webcompy.elements.",
         "headings": (
+            "Try a single script (zero config)",
             "Create a project",
             "Start the dev server",
             "Your first component",
@@ -250,6 +251,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
             "Explicit control flow",
             "Mixing declarative and Flow components",
             "Live demo",
+            "Run a single Flow UI script",
         ),
     },
     "/documents/basic/markdown-documents": {
@@ -954,6 +956,7 @@ DOCS_SEARCH_METADATA: dict[str, DocsSearchMetadata] = {
         "headings": (
             "Subcommands at a glance",
             "Server and build commands",
+            "run",
             "start",
             "generate",
             "init",
