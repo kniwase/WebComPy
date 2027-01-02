@@ -105,9 +105,9 @@ Verification specification for `ui-disclosure`: each requirement traces exactly 
 - **Traces**: `REQ-UIDISC-002`
 - **Tier**: `tier-2`
 - **Boundary-Classes**: `end-user`; real-browser `ArrowRight`/`ArrowLeft`/`Home`/`End` wrapping, panel visibility, DOM `activeElement` movement
-- **Pass-Criteria**: SHALL hold in Direct Pyodide: arrow/Home/End keys update `aria-selected`, `tabindex`, panel `hidden`, and `document.activeElement` identically with wrapping.
+- **Pass-Criteria**: SHALL hold in Pyodide: arrow/Home/End keys update `aria-selected`, `tabindex`, panel `hidden`, and `document.activeElement` identically with wrapping.
 
 #### Scenario: Traced real-browser Tabs keyboard flow holds
 
-- **WHEN** the Direct Pyodide browser harness renders `Tabs` and dispatches `ArrowRight`, `ArrowLeft`, `Home`, and `End` from the focused active tab
+- **WHEN** the Pyodide browser harness renders `Tabs` and dispatches `ArrowRight`, `ArrowLeft`, `Home`, and `End` from the focused active tab
 - **THEN** `aria-selected`, `tabindex`, panel visibility, and `document.activeElement` SHALL move to the expected tab on every key press

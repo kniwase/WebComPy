@@ -22,11 +22,11 @@ The system SHALL provide `DOMPort`, `HostPort`, `FFIPort`, `FetchPort`, `CookieP
 - **WHEN** a developer attempts to instantiate any core port ABC directly
 - **THEN** `TypeError` SHALL be raised due to abstract methods
 
-### Requirement: Direct Pyodide browser port implementations satisfy core port ABCs [REQ-PORT-002]
+### Requirement: Pyodide browser port implementations satisfy core port ABCs [REQ-PORT-002]
 
 - **Boundary**: `contract`
 
-The system SHALL provide Direct Pyodide browser implementations for core ports in `"browser-main"`, with network ports also available in `"browser-worker"`. `BrowserDOMPort` SHALL return native nodes satisfying `DOMNode`, `BrowserFFIPort` SHALL use Pyodide FFI, and `BrowserHistoryPort` SHALL unregister its `popstate` listener and proxy on teardown.
+The system SHALL provide Pyodide browser implementations for core ports in `"browser-main"`, with network ports also available in `"browser-worker"`. `BrowserDOMPort` SHALL return native nodes satisfying `DOMNode`, `BrowserFFIPort` SHALL use Pyodide FFI, and `BrowserHistoryPort` SHALL unregister its `popstate` listener and proxy on teardown.
 
 #### Scenario: [Contract] BrowserDOMPort creates real DOM elements
 

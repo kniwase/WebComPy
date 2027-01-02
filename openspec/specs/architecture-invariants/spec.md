@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Permanent architectural invariants for WebComPy's dual-environment structure: one codebase executes in the browser via Direct Pyodide and on the server via CPython, with environment-specific concerns confined to separated packages, per-app state isolation, lazy top-level imports, and single-underscore naming for framework-internal cross-class methods.
+Permanent architectural invariants for WebComPy's dual-environment structure: one codebase executes in the browser via Pyodide and on the server via CPython, with environment-specific concerns confined to separated packages, per-app state isolation, lazy top-level imports, and single-underscore naming for framework-internal cross-class methods.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ Permanent architectural invariants for WebComPy's dual-environment structure: on
 - **Boundary**: `contract`
 - **Scope**: `packages/webcompy/src/webcompy/app/_render_context.py`, `packages/webcompy-server/src/webcompy_server/_context.py`
 
-The core source SHALL execute in the browser via Direct Pyodide with a browser render context and on the server via CPython or server-side Pyodide with a fresh server render context per request or route. Server-only packages SHALL remain separate from the browser-facing core.
+The core source SHALL execute in the browser via Pyodide with a browser render context and on the server via CPython or server-side Pyodide with a fresh server render context per request or route. Server-only packages SHALL remain separate from the browser-facing core.
 
 #### Scenario: [Contract] Browser rendering creates real DOM nodes
 
@@ -126,7 +126,7 @@ The framework CLI SHALL provide a start command for live development with hot re
 
 - **Boundary**: `contract`
 
-Only the browser-facing core, application code, and browser dependencies SHALL be packaged for the browser, with no user JavaScript build step. Pure-Python archives SHALL be delivered through the host manifest file list, and wheel packages SHALL be loaded through the Direct Pyodide package loader in bundled and split modes.
+Only the browser-facing core, application code, and browser dependencies SHALL be packaged for the browser, with no user JavaScript build step. Pure-Python archives SHALL be delivered through the host manifest file list, and wheel packages SHALL be loaded through the Pyodide package loader in bundled and split modes.
 
 #### Scenario: [Contract] Wheel application loads without server packages
 
@@ -150,7 +150,7 @@ When the browser loads pre-rendered HTML, the framework SHALL reuse existing DOM
 
 - **WHEN** a user navigates to an application page with pre-rendered HTML
 - **THEN** the pre-rendered HTML SHALL be visible immediately
-- **AND** Direct Pyodide SHALL hydrate existing DOM nodes with reactive bindings
+- **AND** Pyodide SHALL hydrate existing DOM nodes with reactive bindings
 
 ### Requirement: Browser API proxy typing reflects server unavailability [INV-ARCH-010]
 

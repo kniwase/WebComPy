@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Asynchronous binary key-value persistence across main-thread Direct Pyodide, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
+Asynchronous binary key-value persistence across main-thread Pyodide, Compute Workers, SSR, and browserless tests via `IndexedDBPort`, `StorageQuotaError`, `get_indexed_db_port`, and the race-safe `use_indexed_db` (`IndexedDBState[T]`) composable.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Asynchronous binary key-value persistence across main-thread Direct Pyodide, Com
 
 - **Boundary**: `contract`
 
-`IndexedDBPort` (with `INDEXED_DB_PORT_KEY`) and `BrowserIndexedDBPort` SHALL lazily open one IndexedDB store (`webcompy-storage`/`kv` defaults) across main-thread Direct Pyodide and Compute Workers, persisting exact bytes via async `put`, `get`, `delete`, `keys`, and `clear`, plus synchronous `close() -> None`. Over-quota `put` SHALL raise `StorageQuotaError` without mutation.
+`IndexedDBPort` (with `INDEXED_DB_PORT_KEY`) and `BrowserIndexedDBPort` SHALL lazily open one IndexedDB store (`webcompy-storage`/`kv` defaults) across main-thread Pyodide and Compute Workers, persisting exact bytes via async `put`, `get`, `delete`, `keys`, and `clear`, plus synchronous `close() -> None`. Over-quota `put` SHALL raise `StorageQuotaError` without mutation.
 
 #### Scenario: [Contract] Binary round-trip and prefix filtering
 

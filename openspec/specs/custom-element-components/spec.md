@@ -105,9 +105,9 @@ Before child hydration, WebComPy SHALL register every known named component. Whe
 - **THEN** WebComPy SHALL define or reuse `my-card` before hydration adopts the component node
 - **AND** the existing `<my-card>` node SHALL be adopted rather than replaced
 
-#### Scenario: [Contract] Hydrating a server-rendered named component in the direct Pyodide main-thread runtime
+#### Scenario: [Contract] Hydrating a server-rendered named component in the Pyodide main-thread runtime
 
-- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration in the direct Pyodide main-thread runtime with `globalThis.__webcompy_host__.defineCustomElement` present
+- **WHEN** the browser loads SSR markup containing `<my-card>` and `app.run()` starts hydration in the Pyodide main-thread runtime with `globalThis.__webcompy_host__.defineCustomElement` present
 - **THEN** WebComPy SHALL define or reuse `my-card` without `eval()` or `new Function()` and SHALL adopt the existing `<my-card>` node in place
 
 #### Scenario: [Contract] Registering a lazy named component

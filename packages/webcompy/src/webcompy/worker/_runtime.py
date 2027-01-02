@@ -1,4 +1,4 @@
-"""Worker-thread RPC server loop and direct Pyodide Web Worker entrypoint."""
+"""Worker-thread RPC server loop and Pyodide Web Worker entrypoint."""
 
 from __future__ import annotations
 

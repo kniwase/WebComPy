@@ -23,7 +23,7 @@ The render context provides request-scoped state isolation for server-side rende
 
 #### Scenario: [Contract] Creating a RenderContext for the browser
 
-- **WHEN** `app.run()` is called in a Direct Pyodide browser session
+- **WHEN** `app.run()` is called in a Pyodide browser session
 - **THEN** a single browser render context SHALL be created internally
 - **AND** it SHALL remain active for the entire browser session
 - **AND** `app.run()` behavior SHALL be unchanged from the user's perspective
@@ -157,7 +157,7 @@ Concurrent render contexts SHALL NOT share signal dependency tracking or notific
 
 #### Scenario: [Contract] Host callback without context-local tracking
 
-- **WHEN** a JavaScript event handler invokes Python signal code in Direct Pyodide and no context-local tracking value is set
+- **WHEN** a JavaScript event handler invokes Python signal code in Pyodide and no context-local tracking value is set
 - **THEN** signal dependency tracking SHALL still record the active consumer
 
 ### Requirement: RenderContext is an ABC with BrowserRenderContext and ServerRenderContext subclasses [REQ-CTX-008]
@@ -221,7 +221,7 @@ Each subclass SHALL provision its environment ports into its DI scope during con
 
 #### Scenario: [Contract] Browser context provisions browser ports
 
-- **WHEN** a browser render context is instantiated in Direct Pyodide
+- **WHEN** a browser render context is instantiated in Pyodide
 - **THEN** injecting the DOM, fetch, FFI, history, host, cookie, and media-query ports SHALL return the corresponding browser implementation for each
 - **AND** every other registered port SHALL resolve to its browser implementation
 

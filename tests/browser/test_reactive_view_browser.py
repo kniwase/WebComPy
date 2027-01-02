@@ -1,4 +1,4 @@
-"""Direct Pyodide browser tests for with reactive_view: and @reactive_view."""
+"""Pyodide browser tests for with reactive_view: and @reactive_view."""
 
 from __future__ import annotations
 

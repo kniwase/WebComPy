@@ -72,7 +72,7 @@ The pre-paint bundle SHALL parse `#wc-pre-paint` entries matching `{i: number, k
 
 The worker entry bundle SHALL initialize Pyodide inside a Dedicated Web Worker, expose `globalThis.__webcompy_worker_host__`, send `wc_worker_alive` on startup before the `WorkerHost` `aliveTimeoutMs` (`30_000`) / `readyTimeoutMs` (`120_000`) watchdogs expire, and report failures with `wc_error`. `WorkerHost` SHALL support `runtime: "pyodide" | "js"` over `controlPort` and `mergeWorkerConfig` (`reset_fields`).
 
-#### Scenario: [Contract] Worker bootstraps direct Pyodide runtime
+#### Scenario: [Contract] Worker bootstraps Pyodide runtime
 
 - **WHEN** a Web Worker runs the worker entry bundle and receives a valid `wc_worker_boot` payload with a transferred `controlPort`
 - **THEN** the worker SHALL post `wc_worker_alive`, initialize Pyodide, set `globalThis.__webcompy_worker_host__`, and execute the target worker module
@@ -82,7 +82,7 @@ The worker entry bundle SHALL initialize Pyodide inside a Dedicated Web Worker, 
 - **WHEN** a manifest worker entry declares `runtime: "js"` with a dedicated `entry_url`
 - **THEN** spawning SHALL launch that module worker and bridge `controlPort` messages (`__webcompy_ready__`, `wc_rpc`, `wc_peer_*`) identically to Pyodide workers
 
-### Requirement: Direct Pyodide HTML boot contract and ordered head emission [REQ-TSRT-007]
+### Requirement: Pyodide HTML boot contract and ordered head emission [REQ-TSRT-007]
 
 - **Boundary**: `end-user`
 

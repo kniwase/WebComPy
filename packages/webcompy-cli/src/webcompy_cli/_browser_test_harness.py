@@ -292,7 +292,7 @@ def generate_harness_html(
     source_mounted: bool,
     pyodide_version: str = PYODIDE_VERSION,
 ) -> str:
-    """Render the harness page that boots direct Pyodide via ``#wc-manifest``.
+    """Render the harness page that boots Pyodide via ``#wc-manifest``.
 
     Args:
         py_config: Harness Pyodide configuration dictionary.

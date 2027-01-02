@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `async-rendering`: each requirement traces exactly one `REQ-ASYNCR-*` requirement to deterministic pass criteria. Tier-1 tests run on CPython with server or fake ports and test renderers, without a browser or network. TEST-ASYNCR-001, TEST-ASYNCR-009, TEST-ASYNCR-012, TEST-ASYNCR-014, TEST-ASYNCR-015, TEST-ASYNCR-018, TEST-ASYNCR-020, TEST-ASYNCR-021, and TEST-ASYNCR-022 are tier-2 because they require the Direct Pyodide browser harness or real hydration. No wall-clock thresholds are used.
+Verification specification for `async-rendering`: each requirement traces exactly one `REQ-ASYNCR-*` requirement to deterministic pass criteria. Tier-1 tests run on CPython with server or fake ports and test renderers, without a browser or network. TEST-ASYNCR-001, TEST-ASYNCR-009, TEST-ASYNCR-012, TEST-ASYNCR-014, TEST-ASYNCR-015, TEST-ASYNCR-018, TEST-ASYNCR-020, TEST-ASYNCR-021, and TEST-ASYNCR-022 are tier-2 because they require the Pyodide browser harness or real hydration. No wall-clock thresholds are used.
 
 ## Requirements
 

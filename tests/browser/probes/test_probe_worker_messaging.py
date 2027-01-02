@@ -1,4 +1,4 @@
-"""Non-COI direct Pyodide ``WorkerHost`` + ``MessageChannel`` + ``Transferable`` contract.
+"""Non-COI Pyodide ``WorkerHost`` + ``MessageChannel`` + ``Transferable`` contract.
 
 Contracts codified as observed on the pinned Pyodide runtime without
 ``COOP``/``COEP`` headers (``crossOriginIsolated`` is ``False``):

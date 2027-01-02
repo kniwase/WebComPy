@@ -55,8 +55,8 @@ pythonpath = [
     "packages/webcompy-testing/src",
 ]
 markers = [
-    "browser: executed inside the real Direct Pyodide runtime via the browser test harness",
-    "probe: environment probe codifying a Direct Pyodide runtime contract (hard gate)",
+    "browser: executed inside the real Pyodide runtime via the browser test harness",
+    "probe: environment probe codifying a Pyodide runtime contract (hard gate)",
     "cdn: end-to-end tests requiring external CDN network access (opt-in via --include-cdn or WEBCOMPY_RUN_E2E_CDN=1)",
     "spec: TEST-<DOMAIN>-<NNN> or INV-<DOMAIN>-<NNN> traceability id from the owning *-testing or *-invariants spec",
 ]

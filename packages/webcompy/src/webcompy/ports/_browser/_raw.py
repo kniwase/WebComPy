@@ -1,4 +1,4 @@
-"""Direct Pyodide browser proxy and shared FFI helpers (``browser`` is ``None`` off-main-thread)."""
+"""Pyodide browser proxy and shared FFI helpers (``browser`` is ``None`` off-main-thread)."""
 
 from __future__ import annotations
 

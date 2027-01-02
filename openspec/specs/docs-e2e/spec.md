@@ -19,28 +19,28 @@ The docs E2E suite SHALL run in a separate test directory from the framework sui
 
 #### Scenario: [Contract] Using docs_app_page for navigation tests
 - **WHEN** a test uses the `docs_app_page` fixture
-- **THEN** the fixture SHALL navigate to the root URL and wait for Direct Pyodide initialization to complete
+- **THEN** the fixture SHALL navigate to the root URL and wait for Pyodide initialization to complete
 - **AND** the same browser page SHALL be reused for subsequent in-app navigation without repeated initialization
 
 #### Scenario: [Contract] Using docs_page_on for per-page navigation
 - **WHEN** a test calls `docs_page_on("/documents/examples/hello-world")`
-- **THEN** the fixture SHALL navigate to the path and wait for Direct Pyodide initialization to complete
+- **THEN** the fixture SHALL navigate to the path and wait for Pyodide initialization to complete
 - **AND** each call SHALL wait for `#webcompy-loading` to become hidden and `#webcompy-app` to become visible
 
 ### Requirement: Docs E2E tests shall support extended timeout for heavy dependencies [REQ-DOCSE2E-002]
 - **Boundary**: `contract`
 
-Direct Pyodide downloads heavy WASM packages such as NumPy and Matplotlib before first paint, so docs page initialization SHALL allow 300 seconds on every page. A test file for a heavy-dependency page MAY declare a longer timeout.
+Pyodide downloads heavy WASM packages such as NumPy and Matplotlib before first paint, so docs page initialization SHALL allow 300 seconds on every page. A test file for a heavy-dependency page MAY declare a longer timeout.
 
 #### Scenario: [Contract] Loading the matplotlib demo page
 - **WHEN** a test navigates to `/documents/examples/matplotlib`
-- **THEN** the page SHALL wait up to 300 seconds for Direct Pyodide initialization to complete
+- **THEN** the page SHALL wait up to 300 seconds for Pyodide initialization to complete
 - **AND** `#webcompy-loading` SHALL become hidden
 - **AND** `#webcompy-app` SHALL become visible
 
 #### Scenario: [Contract] Loading a lightweight page
 - **WHEN** a test navigates to `/documents/examples/hello-world`
-- **THEN** the page SHALL wait up to 300 seconds for Direct Pyodide initialization (the same timeout applies to all pages)
+- **THEN** the page SHALL wait up to 300 seconds for Pyodide initialization (the same timeout applies to all pages)
 
 ### Requirement: Docs E2E tests shall verify page loads without console errors [REQ-DOCSE2E-003]
 - **Boundary**: `contract`
@@ -48,12 +48,12 @@ Direct Pyodide downloads heavy WASM packages such as NumPy and Matplotlib before
 Every docs page SHALL load with no Python traceback in the browser console. The console-error assertion SHALL fail when an error message contains the traceback header, a vendored packaging-internal prefix, or the `pyodide.` prefix.
 
 #### Scenario: [Contract] Loading the home page without errors
-- **WHEN** a test navigates to `/` and waits for Direct Pyodide initialization
+- **WHEN** a test navigates to `/` and waits for Pyodide initialization
 - **THEN** no Python traceback SHALL appear in the browser console
 - **AND** the home hero heading SHALL be visible
 
 #### Scenario: [Contract] Loading the ToDo demo without errors
-- **WHEN** a test navigates to `/documents/examples/todo` and waits for Direct Pyodide initialization
+- **WHEN** a test navigates to `/documents/examples/todo` and waits for Pyodide initialization
 - **THEN** no Python traceback SHALL appear in the browser console
 
 ### Requirement: Content-based element location in docs E2E tests [REQ-DOCSE2E-004]

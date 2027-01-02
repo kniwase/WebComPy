@@ -59,7 +59,7 @@ On first render, the `#webcompy-loading` element SHALL be removed following the 
 
 #### Scenario: [Contract] Initial page load with app.run()
 
-- **WHEN** a user opens a WebComPy app, the Direct Pyodide runtime initializes, and `app.run()` renders
+- **WHEN** a user opens a WebComPy app, the Pyodide runtime initializes, and `app.run()` renders
 - **THEN** the loading element SHALL fade out and be removed
 - **AND** `aria-busy` SHALL be cleared from the mount element
 
@@ -144,13 +144,13 @@ Each `WebComPyApp` SHALL own its DI scope, router, head-props store, component s
 
 - **Boundary**: `contract`
 
-The CLI SHALL render each route to a complete HTML page including Direct Pyodide bootstrap code, package configuration, and the loading screen. SSG SHALL enter the app DI scope for the entire HTML generation so `inject()` succeeds.
+The CLI SHALL render each route to a complete HTML page including Pyodide bootstrap code, package configuration, and the loading screen. SSG SHALL enter the app DI scope for the entire HTML generation so `inject()` succeeds.
 
 #### Scenario: [Contract] Generating a static site
 
 - **WHEN** the generate command is run
 - **THEN** each route SHALL produce an `index.html` with pre-rendered content
-- **AND** the HTML SHALL include Direct Pyodide bootstrap and package configuration
+- **AND** the HTML SHALL include Pyodide bootstrap and package configuration
 - **AND** a loading screen SHALL be shown until the runtime finishes initialization
 - **AND** the bootstrap code SHALL call `app.run()`
 

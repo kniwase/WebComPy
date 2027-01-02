@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `loading-screen`: each requirement traces exactly one `REQ-LOADING-*` requirement to deterministic pass criteria. `TEST-LOADING-002`, `TEST-LOADING-004`, `TEST-LOADING-005`, and `TEST-LOADING-006` are tier-2 because painted reveal, pointer hit testing, computed dormant styles, and fade transitions inherently require the real Direct Pyodide browser harness. The remaining checks are tier-1 with generated HTML strings, manifest assertions, or a fake DOM driven by fake scheduler and animation-frame steps, without network access. No pass criterion uses a wall-clock threshold or a coverage percentage.
+Verification specification for `loading-screen`: each requirement traces exactly one `REQ-LOADING-*` requirement to deterministic pass criteria. `TEST-LOADING-002`, `TEST-LOADING-004`, `TEST-LOADING-005`, and `TEST-LOADING-006` are tier-2 because painted reveal, pointer hit testing, computed dormant styles, and fade transitions inherently require the real Pyodide browser harness. The remaining checks are tier-1 with generated HTML strings, manifest assertions, or a fake DOM driven by fake scheduler and animation-frame steps, without network access. No pass criterion uses a wall-clock threshold or a coverage percentage.
 
 ## Requirements
 

@@ -44,7 +44,7 @@ Verification specification for plugin-system requirements: each requirement trac
 - **Traces**: `REQ-PLUGIN-004`
 - **Tier**: `tier-1`
 - **Boundary-Classes**: `api`; browser run() ordered on_app_ready(ctx) before first render, browser ctx.di_scope resolution
-- **Pass-Criteria**: The traced behavior SHALL hold exactly: `app.run()` under Direct Pyodide calls `on_app_ready(ctx)` once per instance in declaration order with the active render context before the first render, and `ctx.di_scope` resolves browser values.
+- **Pass-Criteria**: The traced behavior SHALL hold exactly: `app.run()` under Pyodide calls `on_app_ready(ctx)` once per instance in declaration order with the active render context before the first render, and `ctx.di_scope` resolves browser values.
 
 #### Scenario: Traced requirement 004 holds
 - **WHEN** the api behavior for the on_app_ready hook is exercised through the public API

@@ -39,7 +39,7 @@ Verification specification for `ui-charts-and-media`: maps `REQ-UICHART-001` thr
 
 #### Scenario: Traced real-browser SVG namespace rendering holds
 
-- **WHEN** Direct Pyodide mounts all 4 charts (plus two `LineChart` instances inside an enclosing bubble-phase overlay) transitions `QueryResult[R]` from loading to ready data, focuses markers, and triggers hover-only `mouseenter` followed by `Escape` (on `document.body`)
+- **WHEN** Pyodide mounts all 4 charts (plus two `LineChart` instances inside an enclosing bubble-phase overlay) transitions `QueryResult[R]` from loading to ready data, focuses markers, and triggers hover-only `mouseenter` followed by `Escape` (on `document.body`)
 - **THEN** `namespaceURI` SHALL equal `"http://www.w3.org/2000/svg"`, rendered SVG geometry bounding boxes SHALL be non-zero, active tooltip IDs SHALL be unique across the two same-class instances, and hover-only `Escape` SHALL dismiss the tooltip while keeping the enclosing overlay open
 
 ### Requirement: Chart hover and keyboard tooltip verification [TEST-UICHART-003]

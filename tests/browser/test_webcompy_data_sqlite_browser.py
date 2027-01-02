@@ -1,7 +1,7 @@
-"""Direct Pyodide browser tests for webcompy.data, SqliteWorkerConnection, and TableSyncSpec.
+"""Pyodide browser tests for webcompy.data, SqliteWorkerConnection, and TableSyncSpec.
 
 Top-level imports remain strictly CPython-importable and avoid browser/fake-only
-modules so the same module executes cleanly inside the Direct Pyodide runtime.
+modules so the same module executes cleanly inside the Pyodide runtime.
 """
 
 from __future__ import annotations
@@ -236,7 +236,7 @@ async def test_sqlite_worker_connection_persistence_export_import_and_sync_in_br
 
 
 async def test_query_cache_singleflight_and_use_query_in_browser(app, dom_root) -> None:
-    """Verify ClientQueryCache singleflight after invalidation and use_query lifecycle inside Direct Pyodide."""
+    """Verify ClientQueryCache singleflight after invalidation and use_query lifecycle inside Pyodide."""
     import asyncio
     from typing import Any
 

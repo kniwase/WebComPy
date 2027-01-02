@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `async-scheduler`: each requirement traces exactly one `REQ-ASCHED-*` requirement to deterministic pass criteria. Tier-1 tests use CPython with the server port, the fake port, and constructed contexts, without a browser or network. `TEST-ASCHED-002` is tier-2 because the browser port construction requires the browser-main environment, which only the Direct Pyodide browser harness provides.
+Verification specification for `async-scheduler`: each requirement traces exactly one `REQ-ASCHED-*` requirement to deterministic pass criteria. Tier-1 tests use CPython with the server port, the fake port, and constructed contexts, without a browser or network. `TEST-ASCHED-002` is tier-2 because the browser port construction requires the browser-main environment, which only the Pyodide browser harness provides.
 
 ## Requirements
 

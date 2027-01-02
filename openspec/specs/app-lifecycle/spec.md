@@ -10,7 +10,7 @@ The application lifecycle defines how a WebComPy application starts, runs, and s
 
 - **Boundary**: `api`
 
-In a Direct Pyodide browser main thread, `app.run(selector=None)` SHALL mount the app at the given selector or the configured selector, creating one long-lived render context for the session. Outside that environment it SHALL raise `WebComPyException`.
+In a Pyodide browser main thread, `app.run(selector=None)` SHALL mount the app at the given selector or the configured selector, creating one long-lived render context for the session. Outside that environment it SHALL raise `WebComPyException`.
 
 #### Scenario: [API] Running an app with profiling enabled
 

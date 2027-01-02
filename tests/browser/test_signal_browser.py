@@ -1,4 +1,4 @@
-"""Pure reactive propagation validated under the real Direct Pyodide runtime.
+"""Pure reactive propagation validated under the real Pyodide runtime.
 
 Top-level imports must stay CPython-importable: browser-only modules are
 imported inside function bodies (CPython-importability invariant).

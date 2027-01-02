@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Demos run in isolated iframe Direct Pyodide contexts with independent dependencies, loaded on demand via a single shared HTML shell. The framework archive URL is inherited from the parent DOM and per-demo packages are declared via an explicit whitelist, avoiding heavy WASM downloads (`numpy`, `matplotlib`) on the docs navigation shell until a user visits a heavy demo.
+Demos run in isolated iframe Pyodide contexts with independent dependencies, loaded on demand via a single shared HTML shell. The framework archive URL is inherited from the parent DOM and per-demo packages are declared via an explicit whitelist, avoiding heavy WASM downloads (`numpy`, `matplotlib`) on the docs navigation shell until a user visits a heavy demo.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Demos run in isolated iframe Direct Pyodide contexts with independent dependenci
 
 - **Boundary**: `end-user`
 
-Each demo SHALL run in its own iframe with an independent Direct Pyodide context. The parent docs shell SHALL load only the framework archive, never `numpy` or `matplotlib`; each iframe SHALL declare only the extra packages its demo needs.
+Each demo SHALL run in its own iframe with an independent Pyodide context. The parent docs shell SHALL load only the framework archive, never `numpy` or `matplotlib`; each iframe SHALL declare only the extra packages its demo needs.
 
 #### Scenario: [EndUser] Nav shell loads without heavy dependencies
 
@@ -225,7 +225,7 @@ The shell SHALL whitelist `worker_matplotlib` with no main-thread packages while
 - **THEN** the contracts SHALL run in-process without starting a worker loop
 - **AND** `matplotlib_sample` SHALL keep `["numpy", "matplotlib"]` and `web_workers` SHALL keep `[]` in the whitelist
 
-### Requirement: Demo shell SHALL be a single static HTML with dynamic Direct Pyodide injection [REQ-DEMOISO-015]
+### Requirement: Demo shell SHALL be a single static HTML with dynamic Pyodide injection [REQ-DEMOISO-015]
 
 - **Boundary**: `contract`
 

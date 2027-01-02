@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The loading screen capability defines the boot-time waiting experience of a WebComPy application: how the loading element looks and behaves while the Direct Pyodide runtime downloads and initializes, how boot progress is communicated, how pre-rendered pages behave during boot, and how developers customize or replace the loading experience.
+The loading screen capability defines the boot-time waiting experience of a WebComPy application: how the loading element looks and behaves while the Pyodide runtime downloads and initializes, how boot progress is communicated, how pre-rendered pages behave during boot, and how developers customize or replace the loading experience.
 
 ## Requirements
 
@@ -218,11 +218,11 @@ The default loading element SHALL carry `role="status"`, so stage-label text ins
 
 - **Boundary**: `api`
 
-Direct Pyodide loader stage events SHALL drive `runtime_prepare`, `runtime_download`, `packages`, `runtime_ready`, and `app_start`, applying configured `messages` over the defaults and surfacing package-install sub-status lines during `packages`. `stages: False` SHALL disable labels and stage ceilings, and unknown `messages` keys SHALL fail configuration.
+Pyodide loader stage events SHALL drive `runtime_prepare`, `runtime_download`, `packages`, `runtime_ready`, and `app_start`, applying configured `messages` over the defaults and surfacing package-install sub-status lines during `packages`. `stages: False` SHALL disable labels and stage ceilings, and unknown `messages` keys SHALL fail configuration.
 
 #### Scenario: [API] Stage label follows runtime download
 
-- **WHEN** the Direct Pyodide loader enters the download stage
+- **WHEN** the Pyodide loader enters the download stage
 - **THEN** the status label SHALL display the default or configured label mapped to `runtime_download`
 
 #### Scenario: [API] Localized stage labels

@@ -97,7 +97,7 @@ The plugin system provides a formal extension mechanism for WebComPy application
 
 #### Scenario: [API] Debug toolbar initialization
 
-- **WHEN** a plugin defines `on_app_ready(self, ctx)` and `app.run()` runs under Direct Pyodide in the browser
+- **WHEN** a plugin defines `on_app_ready(self, ctx)` and `app.run()` runs under Pyodide in the browser
 - **THEN** `on_app_ready` SHALL be called once per instance with the active `RenderContext`
 - **AND** the hook SHALL be able to resolve browser values through `ctx.di_scope`
 

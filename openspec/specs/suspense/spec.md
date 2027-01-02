@@ -63,7 +63,7 @@ During SSR/SSG in a non-live-client context, the boundary SHALL await unresolved
 
 - **Boundary**: `end-user`
 
-In a live-client (Direct Pyodide browser) context, the boundary SHALL render `fallback` while child async setup is unresolved and SHALL schedule deferred resolution. When no setup is unresolved, children SHALL render directly with no fallback.
+In a live-client (Pyodide browser) context, the boundary SHALL render `fallback` while child async setup is unresolved and SHALL schedule deferred resolution. When no setup is unresolved, children SHALL render directly with no fallback.
 
 #### Scenario: [EndUser] Browser shows fallback while children are pending
 

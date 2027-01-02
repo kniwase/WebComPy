@@ -172,7 +172,7 @@ def test_check9_allows_narrow_legacy_req_allowlist_only(tmp_path: Path, monkeypa
     dualrun_spec = (
         "# Browser Dualrun Specification\n\n"
         "## Purpose\n\n"
-        "Classifies tests for Direct Pyodide dual-run execution and compares outputs.\n\n"
+        "Classifies tests for Pyodide dual-run execution and compares outputs.\n\n"
         "## Requirements\n\n"
         "### Requirement: Bucket mismatch names current runtime bucket [REQ-BDUALRUN-002]\n\n"
         "- **Boundary**: `contract`\n\n"

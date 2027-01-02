@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `teleport`: each requirement traces exactly one `REQ-TELEPORT-*` requirement to deterministic pass criteria. TEST-TELEPORT-001, TEST-TELEPORT-002, TEST-TELEPORT-003, TEST-TELEPORT-005, TEST-TELEPORT-006, TEST-TELEPORT-008, TEST-TELEPORT-009, and TEST-TELEPORT-010 are tier-1: CPython tests with fake ports and server rendering, with the live-client flag set for browser-path cases, and no browser or network. TEST-TELEPORT-004, TEST-TELEPORT-007, and TEST-TELEPORT-011 are tier-2 because marker consumption during hydration and live shared-target anchoring after external DOM changes require the Direct Pyodide browser harness. Async cases drain the fake scheduler or await pending scheduler tasks, with no elapsed-time assertion.
+Verification specification for `teleport`: each requirement traces exactly one `REQ-TELEPORT-*` requirement to deterministic pass criteria. TEST-TELEPORT-001, TEST-TELEPORT-002, TEST-TELEPORT-003, TEST-TELEPORT-005, TEST-TELEPORT-006, TEST-TELEPORT-008, TEST-TELEPORT-009, and TEST-TELEPORT-010 are tier-1: CPython tests with fake ports and server rendering, with the live-client flag set for browser-path cases, and no browser or network. TEST-TELEPORT-004, TEST-TELEPORT-007, and TEST-TELEPORT-011 are tier-2 because marker consumption during hydration and live shared-target anchoring after external DOM changes require the Pyodide browser harness. Async cases drain the fake scheduler or await pending scheduler tasks, with no elapsed-time assertion.
 
 ## Requirements
 

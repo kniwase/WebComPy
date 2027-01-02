@@ -1,4 +1,4 @@
-"""Direct Pyodide browser probes for Blob Object URLs and ``File.slice()`` chunked reading."""
+"""Pyodide browser probes for Blob Object URLs and ``File.slice()`` chunked reading."""
 
 from __future__ import annotations
 
