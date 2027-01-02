@@ -52,3 +52,9 @@ def init_project():
     if not (static_files_dir := (cwd / "app" / "static")).exists():
         os.makedirs(static_files_dir)
     (cwd / "__init__.py").touch()
+
+
+def run_init_cli(args: dict[str, object]) -> None:
+    """Temporary CLI entry point delegating to :func:`init_project`."""
+    del args
+    init_project()

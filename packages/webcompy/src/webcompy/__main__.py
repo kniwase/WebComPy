@@ -7,7 +7,7 @@ def main():
     try:
         from webcompy_cli._argparser import get_params
         from webcompy_cli._generate import generate_static_site
-        from webcompy_cli._init_project import init_project
+        from webcompy_cli._init_project import run_init_cli
         from webcompy_cli._inspect import run_inspect
         from webcompy_cli._lock import lock_command
         from webcompy_cli._prebuild import run_prebuild
@@ -25,7 +25,7 @@ def main():
 
     import asyncio
 
-    command, _ = get_params()
+    command, args = get_params()
     if command == "start":
         run_server()
     elif command == "generate":
@@ -33,7 +33,7 @@ def main():
     elif command == "prebuild":
         run_prebuild()
     elif command == "init":
-        init_project()
+        run_init_cli(args)
     elif command == "lock":
         lock_command()
 

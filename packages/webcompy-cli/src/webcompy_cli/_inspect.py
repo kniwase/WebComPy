@@ -616,7 +616,7 @@ def cmd_verify(args: Namespace) -> None:
 
 def get_inspect_parser() -> ArgumentParser:
     parser = ArgumentParser(
-        prog="python -m webcompy inspect",
+        prog="webcompy inspect",
         description="Inspect a WebComPy application in a browser",
     )
     subparsers = parser.add_subparsers(dest="inspect_command")

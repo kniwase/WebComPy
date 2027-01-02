@@ -29,6 +29,9 @@ dependencies = [
     "aiofiles",
 ]
 
+[project.scripts]
+webcompy = "webcompy.__main__:main"
+
 [project.optional-dependencies]
 inspect = ["playwright"]
 lock = ["packaging"]
