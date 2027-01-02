@@ -5734,10 +5734,25 @@ class FlowUI:
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         max_rows: int | None = None,
+        filter_query: str | SignalBase[Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
         page: int | SignalBase[Any] | None = None,
+        manual: bool | SignalBase[bool] | None = None,
+        manual_pagination: bool | SignalBase[bool] | None = None,
+        manual_sorting: bool | SignalBase[bool] | None = None,
+        manual_filtering: bool | SignalBase[bool] | None = None,
+        total_rows: int | SignalBase[int] | None = None,
+        on_page_change: Callable[[int], None] | None = None,
+        sort_by: str | None | SignalBase[Any] = None,
+        sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None = None,
+        on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None = None,
+        on_filter_change: Callable[[str], None] | None = None,
+        filter_debounce_ms: int | None = None,
+        on_export: Callable[[], None] | None = None,
+        loading: bool | SignalBase[bool] | None = None,
+        fetching: bool | SignalBase[bool] | None = None,
         exportable: bool | SignalBase[bool] | None = None,
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
@@ -5755,10 +5770,25 @@ class FlowUI:
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         max_rows: int | None = None,
+        filter_query: str | SignalBase[Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
         page: int | SignalBase[Any] | None = None,
+        manual: bool | SignalBase[bool] | None = None,
+        manual_pagination: bool | SignalBase[bool] | None = None,
+        manual_sorting: bool | SignalBase[bool] | None = None,
+        manual_filtering: bool | SignalBase[bool] | None = None,
+        total_rows: int | SignalBase[int] | None = None,
+        on_page_change: Callable[[int], None] | None = None,
+        sort_by: str | None | SignalBase[Any] = None,
+        sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None = None,
+        on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None = None,
+        on_filter_change: Callable[[str], None] | None = None,
+        filter_debounce_ms: int | None = None,
+        on_export: Callable[[], None] | None = None,
+        loading: bool | SignalBase[bool] | None = None,
+        fetching: bool | SignalBase[bool] | None = None,
         exportable: bool | SignalBase[bool] | None = None,
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
@@ -5776,10 +5806,25 @@ class FlowUI:
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         max_rows: int | None = None,
+        filter_query: str | SignalBase[Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
         page: int | SignalBase[Any] | None = None,
+        manual: bool | SignalBase[bool] | None = None,
+        manual_pagination: bool | SignalBase[bool] | None = None,
+        manual_sorting: bool | SignalBase[bool] | None = None,
+        manual_filtering: bool | SignalBase[bool] | None = None,
+        total_rows: int | SignalBase[int] | None = None,
+        on_page_change: Callable[[int], None] | None = None,
+        sort_by: str | None | SignalBase[Any] = None,
+        sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None = None,
+        on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None = None,
+        on_filter_change: Callable[[str], None] | None = None,
+        filter_debounce_ms: int | None = None,
+        on_export: Callable[[], None] | None = None,
+        loading: bool | SignalBase[bool] | None = None,
+        fetching: bool | SignalBase[bool] | None = None,
         exportable: bool | SignalBase[bool] | None = None,
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
@@ -5796,10 +5841,25 @@ class FlowUI:
         columns: Sequence[Any] | None = None,
         row_key: str | Callable[[Any], Any] | None = None,
         max_rows: int | None = None,
+        filter_query: str | SignalBase[Any] | None = None,
         filterable: bool | SignalBase[bool] | None = None,
         sortable: bool | SignalBase[bool] | None = None,
         page_size: int | SignalBase[Any] | None = None,
         page: int | SignalBase[Any] | None = None,
+        manual: bool | SignalBase[bool] | None = None,
+        manual_pagination: bool | SignalBase[bool] | None = None,
+        manual_sorting: bool | SignalBase[bool] | None = None,
+        manual_filtering: bool | SignalBase[bool] | None = None,
+        total_rows: int | SignalBase[int] | None = None,
+        on_page_change: Callable[[int], None] | None = None,
+        sort_by: str | None | SignalBase[Any] = None,
+        sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None = None,
+        on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None = None,
+        on_filter_change: Callable[[str], None] | None = None,
+        filter_debounce_ms: int | None = None,
+        on_export: Callable[[], None] | None = None,
+        loading: bool | SignalBase[bool] | None = None,
+        fetching: bool | SignalBase[bool] | None = None,
         exportable: bool | SignalBase[bool] | None = None,
         export_filename: str | SignalBase[Any] | None = None,
         empty_message: str | SignalBase[Any] | None = None,
@@ -5819,10 +5879,35 @@ class FlowUI:
             columns: Optional column configurations for the table.
             row_key: Optional stable row key or key extractor.
             max_rows: Optional non-negative limit on materialized rows.
+            filter_query: Optional filter query string or signal.
             filterable: Optional flag or signal enabling filtering.
             sortable: Optional flag or signal enabling sorting.
             page_size: Optional rows per page.
-            page: Optional current page.
+            page: Optional current page or page signal.
+            manual: Optional shortcut enabling manual pagination,
+                sorting, and filtering unless individually overridden.
+            manual_pagination: Optional flag overriding ``manual`` for
+                pagination slicing and page-local row indexing.
+            manual_sorting: Optional flag overriding ``manual`` for
+                sorting delegation.
+            manual_filtering: Optional flag overriding ``manual`` for
+                filtering delegation.
+            total_rows: Optional total row count or signal for manual
+                pagination.
+            on_page_change: Optional callback invoked with the next
+                1-based page number.
+            sort_by: Optional controlled sort column key or signal.
+            sort_direction: Optional controlled sort direction or signal.
+            on_sort_change: Optional callback invoked with the next
+                ``(sort_by, sort_direction)`` pair.
+            on_filter_change: Optional callback invoked with committed
+                filter text.
+            filter_debounce_ms: Optional non-negative debounce delay in
+                milliseconds for filter notifications.
+            on_export: Optional callback replacing built-in CSV export.
+            loading: Optional explicit initial loading flag or signal.
+            fetching: Optional explicit background-fetching flag or
+                signal composed with query-result SWR state.
             exportable: Optional flag or signal enabling export.
             export_filename: Optional export filename.
             empty_message: Optional empty-state message.
@@ -5923,6 +6008,8 @@ class FlowUI:
             props["row_key"] = row_key
         if max_rows is not None:
             props["max_rows"] = max_rows
+        if filter_query is not None:
+            props["filter_query"] = filter_query
         if filterable is not None:
             props["filterable"] = filterable
         if sortable is not None:
@@ -5931,6 +6018,34 @@ class FlowUI:
             props["page_size"] = page_size
         if page is not None:
             props["page"] = page
+        if manual is not None:
+            props["manual"] = manual
+        if manual_pagination is not None:
+            props["manual_pagination"] = manual_pagination
+        if manual_sorting is not None:
+            props["manual_sorting"] = manual_sorting
+        if manual_filtering is not None:
+            props["manual_filtering"] = manual_filtering
+        if total_rows is not None:
+            props["total_rows"] = total_rows
+        if on_page_change is not None:
+            props["on_page_change"] = on_page_change
+        if sort_by is not None:
+            props["sort_by"] = sort_by
+        if sort_direction is not None:
+            props["sort_direction"] = sort_direction
+        if on_sort_change is not None:
+            props["on_sort_change"] = on_sort_change
+        if on_filter_change is not None:
+            props["on_filter_change"] = on_filter_change
+        if filter_debounce_ms is not None:
+            props["filter_debounce_ms"] = filter_debounce_ms
+        if on_export is not None:
+            props["on_export"] = on_export
+        if loading is not None:
+            props["loading"] = loading
+        if fetching is not None:
+            props["fetching"] = fetching
         if exportable is not None:
             props["exportable"] = exportable
         if export_filename is not None:

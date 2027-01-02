@@ -2596,3 +2596,113 @@ class TestFlowScientificAdapterForwarding:
             reset.value = 2
             assert _editor_rows(result.body_node) == []
             assert {"id", "name"} <= set(_sci_flow_headers(result.body_node))
+
+
+@pytest.mark.spec("REQ-FLOW-012")
+class TestFlowUIDataTableControlledMode:
+    """FlowUI.data_table() forwarding and page-local selection under manual mode."""
+
+    def test_flowui_data_table_forwards_controlled_options_and_filter_query(self) -> None:
+        from webcompy.ports import TRANSITION_PORT_KEY
+
+        ext_filter: Signal[str] = Signal("")
+        page: Signal[int] = Signal(1)
+        sort_by: Signal[str | None] = Signal("name")
+        sort_dir: Signal[str] = Signal("ascending")
+        total_rows: Signal[int] = Signal(6)
+        fetching: Signal[bool] = Signal(True)
+        seen_pages: list[int] = []
+        seen_sorts: list[tuple[str | None, str]] = []
+        seen_filters: list[str] = []
+        exported: list[int] = []
+
+        @define_flow_component("unit-flow-dt-controlled-host")
+        def ControlledTableHost(ui: FlowUI) -> None:
+            ui.data_table(
+                [{"name": "Alice"}, {"name": "Bob"}],
+                manual=True,
+                manual_pagination=True,
+                manual_sorting=True,
+                manual_filtering=True,
+                filterable=True,
+                sortable=True,
+                exportable=True,
+                page_size=2,
+                page=page,
+                total_rows=total_rows,
+                filter_query=ext_filter,
+                filter_debounce_ms=100,
+                sort_by=sort_by,
+                sort_direction=cast("Any", sort_dir),
+                loading=False,
+                fetching=fetching,
+                on_page_change=seen_pages.append,
+                on_sort_change=lambda k, d: seen_sorts.append((k, d)),
+                on_filter_change=seen_filters.append,
+                on_export=lambda: exported.append(1),
+            )
+
+        with TestRenderer.render(ControlledTableHost) as result:
+            body = result.body_node
+            port = result._scope.inject(TRANSITION_PORT_KEY)
+            assert "Updating…" in result.to_html()
+            next_btn = next(
+                btn
+                for btn in _find_all(body, lambda n: n.nodeName == "BUTTON")
+                if "next" in (btn.textContent or "").lower()
+            )
+            next_btn.dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+            assert seen_pages == [2]
+            assert page.value == 1
+
+            sort_btn = next(
+                btn
+                for btn in _find_all(body, lambda n: n.nodeName == "BUTTON")
+                if "name" in (btn.textContent or "").lower()
+            )
+            sort_btn.dispatchEvent(VirtualDOMEvent("click", bubbles=True, cancelable=True))
+            assert seen_sorts == [("name", "descending")]
+
+            filter_input = _inputs(body)[0]
+            filter_input.value = "bo"
+            filter_input.dispatchEvent(VirtualDOMEvent("input", bubbles=True, cancelable=True))
+            assert seen_filters == []
+            port.advance_time(100)
+            assert seen_filters == ["bo"]
+            assert seen_pages == [2]
+
+            _click_button(body, "Export")
+            assert exported == [1]
+
+    def test_flowui_data_table_manual_page_2_row_key_none_selection(self) -> None:
+        page: Signal[int] = Signal(2)
+        captured: dict[str, Any] = {}
+
+        @define_flow_component("unit-flow-dt-manual-sel-host")
+        def ManualSelectionHost(ui: FlowUI) -> None:
+            captured["single"] = ui.data_table(
+                [{"name": "P2-Row0"}, {"name": "P2-Row1"}],
+                selection="single",
+                manual_pagination=True,
+                page_size=2,
+                total_rows=6,
+                page=page,
+            )
+            captured["multi"] = ui.data_table(
+                [{"name": "M2-Row0"}, {"name": "M2-Row1"}],
+                selection="multi",
+                manual_pagination=True,
+                page_size=2,
+                total_rows=6,
+                page=page,
+            )
+
+        with TestRenderer.render(ManualSelectionHost) as result:
+            checkboxes = [n for n in _inputs(result.body_node) if (n.getAttribute("type") or "").lower() == "checkbox"]
+            assert len(checkboxes) == 4
+            checkboxes[1].checked = True
+            checkboxes[1].dispatchEvent(VirtualDOMEvent("change", bubbles=True, cancelable=True))
+            checkboxes[3].checked = True
+            checkboxes[3].dispatchEvent(VirtualDOMEvent("change", bubbles=True, cancelable=True))
+            assert captured["single"].value == {"name": "P2-Row1"}
+            assert captured["multi"].value == [{"name": "M2-Row1"}]

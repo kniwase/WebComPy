@@ -238,3 +238,76 @@ def test_flowui_data_editor_and_charts_max_rows_typing() -> None:
         assert "webcompy-area-chart" in html_text
         assert "webcompy-scatter-chart" in html_text
         assert isinstance(captured["editor"], Signal)
+
+
+def test_flowui_data_table_controlled_mode_typing() -> None:
+    rows: list[dict[str, Any]] = [
+        {"id": 1, "name": "Ada"},
+        {"id": 2, "name": "Bob"},
+    ]
+    filter_sig: Signal[str] = Signal("")
+    page_sig: Signal[int] = Signal(1)
+    sort_by_sig: Signal[str | None] = Signal("name")
+    sort_dir_sig: Signal[str] = Signal("ascending")
+    total_sig: Signal[int] = Signal(10)
+    loading_sig: Signal[bool] = Signal(False)
+    fetching_sig: Signal[bool] = Signal(True)
+    captured: dict[str, Any] = {}
+
+    @define_flow_component("typing-flow-dt-controlled-host")
+    def TypingControlledTableHost(ui: FlowUI) -> None:
+        unselected: None = ui.data_table(
+            rows,
+            manual=True,
+            manual_pagination=True,
+            manual_sorting=True,
+            manual_filtering=True,
+            total_rows=total_sig,
+            page=page_sig,
+            on_page_change=lambda _p: None,
+            filter_query=filter_sig,
+            on_filter_change=lambda _q: None,
+            filter_debounce_ms=150,
+            sort_by=sort_by_sig,
+            sort_direction=sort_dir_sig,
+            on_sort_change=lambda _k, _d: None,
+            on_export=lambda: None,
+            loading=loading_sig,
+            fetching=fetching_sig,
+        )
+        captured["unselected"] = unselected
+        single_sel = ui.data_table(
+            rows,
+            selection="single",
+            manual=True,
+            total_rows=10,
+            page=page_sig,
+            on_page_change=lambda _p: None,
+            filter_query=filter_sig,
+            filter_debounce_ms=0,
+            loading=False,
+            fetching=False,
+        )
+        assert_type(single_sel, Signal[Any | None])
+        captured["single"] = single_sel
+        multi_sel = ui.data_table(
+            rows,
+            selection="multi",
+            manual_pagination=True,
+            manual_sorting=False,
+            manual_filtering=False,
+            total_rows=10,
+            sort_by="name",
+            sort_direction="descending",
+            on_sort_change=lambda _k, _d: None,
+            on_filter_change=lambda _q: None,
+            on_export=lambda: None,
+        )
+        assert_type(multi_sel, Signal[list[Any]])
+        captured["multi"] = multi_sel
+
+    with TestRenderer.render(TypingControlledTableHost) as result:
+        assert "Updating…" in result.to_html()
+        assert captured["unselected"] is None
+        assert captured["single"].value is None
+        assert captured["multi"].value == []
