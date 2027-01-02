@@ -1055,7 +1055,7 @@ def test_adapters_module_imports_no_scientific_libraries() -> None:
 
 def test_real_numpy_integration() -> None:
     """Normalize real NumPy arrays and scalars when NumPy is available."""
-    np = cast("Any", pytest.importorskip("numpy"))
+    np = pytest.importorskip("numpy")
     one_d = normalize_tabular(np.array([1, 2, 3]))
     assert one_d.rows == [{"value": 1}, {"value": 2}, {"value": 3}]
     assert one_d.columns == ["value"]
@@ -1080,7 +1080,7 @@ def test_real_numpy_integration() -> None:
 
 def test_real_pyarrow_integration() -> None:
     """Normalize real PyArrow tables, batches and ``ArrowTableBytes`` when available."""
-    pa = cast("Any", pytest.importorskip("pyarrow"))
+    pa = pytest.importorskip("pyarrow")
     from webcompy.data.types import ArrowTableBytes as RealArrowTableBytes
 
     table = pa.table({"a": [1, 2], "b": ["x", "y"]})
@@ -1139,7 +1139,7 @@ def test_real_matplotlib_integration() -> None:
 
 def test_real_pil_integration() -> None:
     """Coerce real PIL images when PIL is available."""
-    pil_image = cast("Any", pytest.importorskip("PIL.Image"))
+    pil_image = pytest.importorskip("PIL.Image")
     image = pil_image.new("RGB", (2, 2))
     assert is_figure_object(image) is True
     png_result = coerce_figure_source(image)

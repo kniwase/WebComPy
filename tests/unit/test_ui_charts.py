@@ -933,7 +933,7 @@ def test_scientific_1d_ndarray_linechart_tooltip_references_value() -> None:
 
 
 def test_scientific_real_numpy_1d_single_series_all_charts() -> None:
-    np = cast("Any", pytest.importorskip("numpy"))
+    np = pytest.importorskip("numpy")
     for chart_name in _CHART_NAMES:
         component = getattr(ui_headless, chart_name)
         with TestRenderer.render(_page_for(component, {"data": np.array([10, 20, 30])})) as result:
