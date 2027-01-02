@@ -33,6 +33,17 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
+def _render(app) -> str:
+    return render_app_html(
+        app,
+        "/",
+        app_package_name=SCRIPT_PACKAGE_NAME,
+        dev_mode=False,
+        prerender=True,
+        wheel_filename="app-0+sha.00000000.zip",
+    )
+
+
 def _clear_staged_modules() -> None:
     for name in [k for k in sys.modules if k == SCRIPT_PACKAGE_NAME or k.startswith(f"{SCRIPT_PACKAGE_NAME}.")]:
         sys.modules.pop(name, None)
@@ -198,10 +209,10 @@ def test_staging_wraps_single_elements_component_and_isolates_env(tmp_path: Path
     script = _write(
         tmp_path / "elem_app.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import h1\n"
         "@define_component('sr-elem-hello')\n"
         "def SrElemHello(context: ComponentContext):\n"
-        "    return html.H1('Hello Elements')\n",
+        "    return h1['Hello Elements']\n",
     )
     staging = create_script_staging(script)
     try:
@@ -219,7 +230,7 @@ def test_staging_wraps_single_elements_component_and_isolates_env(tmp_path: Path
         assert cfg._lockfile_path == staging.lockfile_path
         assert output.mode == "file"
         assert output.path == (Path.cwd() / "elem_app.html").absolute()
-        rendered = render_app_html(cfg.app, "/")
+        rendered = _render(cfg.app)
         assert "Hello Elements" in rendered
     finally:
         cleanup_script_staging(staging)
@@ -232,13 +243,13 @@ def test_staging_wraps_single_flow_component_preserving_module(tmp_path: Path) -
         "from webcompy.flow import FlowUI, define_flow_component\n"
         "@define_flow_component('sr-flow-hello')\n"
         "def SrFlowHello(ui: FlowUI):\n"
-        "    ui.title('Hello Flow Script')\n",
+        "    ui.heading('Hello Flow Script')\n",
     )
     staging = create_script_staging(script)
     try:
         _clear_staged_modules()
         cfg, _ = load_staged_build_config(staging, pep723=Pep723Metadata(), cli_args={})
-        rendered = render_app_html(cfg.app, "/")
+        rendered = _render(cfg.app)
         assert "Hello Flow Script" in rendered
     finally:
         cleanup_script_staging(staging)
@@ -248,15 +259,15 @@ def test_staging_wraps_reactive_view_component_and_ignores_imports(tmp_path: Pat
     helper = _write(
         tmp_path / "helper_comp.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import span\n"
         "@define_component('sr-imported-helper')\n"
         "def SrImportedHelper(context: ComponentContext):\n"
-        "    return html.SPAN('Imported')\n",
+        "    return span['Imported']\n",
     )
     script = _write(
         tmp_path / "rv_app.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import p\n"
         "from webcompy.reactive_view import reactive_view\n"
         "from webcompy.signal import Signal\n"
         "from helper_comp import SrImportedHelper\n"
@@ -265,16 +276,16 @@ def test_staging_wraps_reactive_view_component_and_ignores_imports(tmp_path: Pat
         "    flag = Signal(True)\n"
         "    with reactive_view:\n"
         "        if flag.value:\n"
-        "            html.P('RV Active')\n"
+        "            return p['RV Active']\n"
         "        else:\n"
-        "            html.P('RV Inactive')\n",
+        "            return p['RV Inactive']\n",
     )
     sys.path.insert(0, str(helper.parent))
     staging = create_script_staging(script)
     try:
         _clear_staged_modules()
         cfg, _ = load_staged_build_config(staging, pep723=Pep723Metadata(), cli_args={})
-        rendered = render_app_html(cfg.app, "/")
+        rendered = _render(cfg.app)
         assert "RV Active" in rendered
     finally:
         cleanup_script_staging(staging)
@@ -287,13 +298,13 @@ def test_staging_app_priority_and_explicit_attr_and_errors(tmp_path: Path) -> No
         tmp_path / "multi.py",
         "from webcompy.app import WebComPyApp\n"
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import p\n"
         "@define_component('sr-multi-one')\n"
         "def First(context: ComponentContext):\n"
-        "    return html.P('First')\n"
+        "    return p['First']\n"
         "@define_component('sr-multi-two')\n"
         "def Second(context: ComponentContext):\n"
-        "    return html.P('Second')\n"
+        "    return p['Second']\n"
         "NOT_APP = 42\n"
         "app = WebComPyApp(root_component=First)\n",
     )
@@ -301,7 +312,7 @@ def test_staging_app_priority_and_explicit_attr_and_errors(tmp_path: Path) -> No
     try:
         _clear_staged_modules()
         cfg, _ = load_staged_build_config(s1, pep723=Pep723Metadata(), cli_args={})
-        assert "First" in render_app_html(cfg.app, "/")
+        assert "First" in _render(cfg.app)
     finally:
         cleanup_script_staging(s1)
 
@@ -309,7 +320,7 @@ def test_staging_app_priority_and_explicit_attr_and_errors(tmp_path: Path) -> No
     try:
         _clear_staged_modules()
         cfg, _ = load_staged_build_config(s2, pep723=Pep723Metadata(), cli_args={})
-        assert "Second" in render_app_html(cfg.app, "/")
+        assert "Second" in _render(cfg.app)
     finally:
         cleanup_script_staging(s2)
 
@@ -324,13 +335,13 @@ def test_staging_app_priority_and_explicit_attr_and_errors(tmp_path: Path) -> No
     ambiguous = _write(
         tmp_path / "ambig.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import p\n"
         "@define_component('sr-ambig-a')\n"
         "def Alpha(context: ComponentContext):\n"
-        "    return html.P('A')\n"
+        "    return p['A']\n"
         "@define_component('sr-ambig-b')\n"
         "def Beta(context: ComponentContext):\n"
-        "    return html.P('B')\n",
+        "    return p['B']\n",
     )
     s4 = create_script_staging(ambiguous)
     try:
@@ -355,10 +366,10 @@ def test_cross_source_output_override_and_locked_port(tmp_path: Path, monkeypatc
     script = _write(
         tmp_path / "cfg_app.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import p\n"
         "@define_component('sr-cfg-hello')\n"
         "def SrCfgHello(context: ComponentContext):\n"
-        "    return html.P('Config')\n",
+        "    return p['Config']\n",
     )
     t1 = resolve_script_output_target(
         script,
@@ -405,29 +416,29 @@ def test_refresh_script_staging_updates_same_size_edit(tmp_path: Path) -> None:
     script = _write(
         tmp_path / "reload_app.py",
         "from webcompy.components import ComponentContext, define_component\n"
-        "from webcompy.elements import html\n"
+        "from webcompy.elements import p\n"
         "@define_component('sr-reload-hello')\n"
         "def SrReloadHello(context: ComponentContext):\n"
-        "    return html.P('AAAA')\n",
+        "    return p['AAAA']\n",
     )
     staging = create_script_staging(script)
     try:
         _clear_staged_modules()
         cfg1, _ = load_staged_build_config(staging, pep723=Pep723Metadata(), cli_args={})
-        assert "AAAA" in render_app_html(cfg1.app, "/")
+        assert "AAAA" in _render(cfg1.app)
 
         _write(
             script,
             "from webcompy.components import ComponentContext, define_component\n"
-            "from webcompy.elements import html\n"
+            "from webcompy.elements import p\n"
             "@define_component('sr-reload-hello')\n"
             "def SrReloadHello(context: ComponentContext):\n"
-            "    return html.P('BBBB')\n",
+            "    return p['BBBB']\n",
         )
         refresh_script_staging(staging)
         _clear_staged_modules()
         cfg2, _ = load_staged_build_config(staging, pep723=Pep723Metadata(), cli_args={})
-        assert "BBBB" in render_app_html(cfg2.app, "/")
+        assert "BBBB" in _render(cfg2.app)
     finally:
         cleanup_script_staging(staging)
 
@@ -445,3 +456,32 @@ def test_validate_safe_dist_dir_refuses_cwd_ancestor_and_root(tmp_path: Path, mo
         validate_safe_dist_dir(Path(sub.anchor))
 
     validate_safe_dist_dir(sub / "dist")
+
+
+def test_load_staged_build_config_for_server_ignores_single_file_and_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = _write(
+        tmp_path / "single_file_script.py",
+        "from webcompy.components import ComponentContext, define_component\n"
+        "from webcompy.elements import p\n"
+        "@define_component('sr-server-sf')\n"
+        "def SrServerSf(context: ComponentContext):\n"
+        "    return p['Server Mode']\n",
+    )
+    staging = create_script_staging(script)
+    try:
+        _clear_staged_modules()
+        cfg, output = load_staged_build_config(
+            staging,
+            pep723=Pep723Metadata(config=Pep723Config(single_file=True, out="report.html")),
+            cli_args={"standalone": True},
+            for_server=True,
+        )
+        assert cfg.single_file is False
+        assert cfg.standalone is True
+        assert output.mode == "dir"
+        captured = capsys.readouterr()
+        assert "single_file=True applies only to 'webcompy generate'" in captured.err
+    finally:
+        cleanup_script_staging(staging)
