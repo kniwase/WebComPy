@@ -1,9 +1,14 @@
 """Command-line entry point delegating to ``webcompy-cli``."""
 
+import os
 import sys
 
 
 def main():
+    cwd = os.getcwd()
+    if cwd not in sys.path and "" not in sys.path:
+        sys.path.insert(0, cwd)
+
     try:
         from webcompy_cli._argparser import get_params
         from webcompy_cli._generate import generate_static_site

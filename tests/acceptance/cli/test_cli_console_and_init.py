@@ -82,6 +82,23 @@ def test_console_script_and_module_alias_share_prog_names(tmp_path: Path) -> Non
     assert module_help.stdout.startswith("usage: webcompy ")
     assert inspect_help.stdout.startswith("usage: webcompy inspect")
 
+    app_dir = tmp_path / "cwd_app"
+    init_proc = subprocess.run(
+        [webcompy_bin, "init", str(app_dir), "--pyodide-serving", "cdn", "--no-pyproject", "--yes"],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+    )
+    assert init_proc.returncode == 0, init_proc.stderr
+    gen_proc = subprocess.run(
+        [webcompy_bin, "generate"],
+        cwd=str(app_dir),
+        capture_output=True,
+        text=True,
+    )
+    assert gen_proc.returncode == 0, gen_proc.stderr
+    assert (app_dir / "app" / "dist" / "index.html").is_file()
+
 
 @pytest.mark.spec("TEST-CLI-054")
 def test_init_rejects_incompatible_single_file_flags_and_protects_files(tmp_path: Path) -> None:
