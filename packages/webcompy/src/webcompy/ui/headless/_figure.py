@@ -17,6 +17,7 @@ from webcompy.files._local_file import BufferLike
 from webcompy.signal import Signal, use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._adapters import coerce_figure_source
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._modal import Modal as HeadlessModal
 from webcompy.ui.headless._modal import ModalProps as HeadlessModalProps
@@ -27,9 +28,11 @@ __all__ = ["Figure", "FigureProps"]
 class FigureProps(TypedDict, total=False):
     """Props accepted by the headless ``Figure`` component."""
 
-    src: str | bytes | bytearray | memoryview | SignalBase[Any] | None
+    src: Any
     alt: str | SignalBase[str]
     mime_type: str | None
+    dpi: int | None
+    close_figure: bool
     caption: str | SignalBase[str] | None
     loading: bool | SignalBase[bool]
     zoomable: bool
@@ -64,19 +67,6 @@ _MIME_EXTENSIONS = {
 }
 
 
-def _is_buffer_like(value: Any) -> bool:
-    """Report whether a value is a binary buffer.
-
-    Args:
-        value: Candidate value.
-
-    Returns:
-        True for ``bytes``, ``bytearray``, or ``memoryview`` values.
-
-    """
-    return isinstance(value, (bytes, bytearray, memoryview))
-
-
 def _read_value(raw: Any) -> Any:
     """Read a plain value or signal value.
 
@@ -103,43 +93,6 @@ def _read_bool(raw: Any) -> bool:
 
     """
     return bool(_read_value(raw))
-
-
-def _infer_mime_type(data: Any) -> str:
-    """Infer an image MIME type from initial bytes.
-
-    Args:
-        data: Initial source value.
-
-    Returns:
-        The inferred MIME type, defaulting to ``image/png``.
-
-    """
-    if not _is_buffer_like(data):
-        return "image/png"
-    raw = bytes(data)
-    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    head = raw
-    if head.startswith(b"\xef\xbb\xbf"):
-        head = head[3:]
-    head = head.lstrip(b" \t\r\n")
-    lowered = head.lower()
-    if lowered.startswith(b"<svg"):
-        return "image/svg+xml"
-    if lowered.startswith(b"<?xml"):
-        svg_index = lowered.find(b"<svg", 0, 4096)
-        if svg_index != -1:
-            after = lowered[svg_index + 4 : svg_index + 5]
-            if after in (b"", b">", b" ", b"\t", b"\r", b"\n", b"/"):
-                return "image/svg+xml"
-    if raw.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-        return "image/webp"
-    if raw.startswith(b"GIF87a") or raw.startswith(b"GIF89a"):
-        return "image/gif"
-    return "image/png"
 
 
 def _extension_for_mime(mime_type: str) -> str:
@@ -188,27 +141,33 @@ def _is_dangerous_url(raw: str) -> bool:
 
 @define_component(custom_element_name="headless-figure")
 def Figure(context: ComponentContext[FigureProps]) -> Any:
-    """Render an image from bytes or a URL inside a figure element.
+    """Render an image from bytes, URL, Matplotlib figure/axes, or PIL image.
 
-    Binary ``src`` values render through a reactive ``blob:`` URL
+    Binary ``src`` values as well as Matplotlib ``Figure`` / ``Axes``
+    and PIL ``Image`` objects are coerced once per assignment into image
+    bytes (without importing optional libraries or retaining the raw
+    figure reference) and rendered through a reactive ``blob:`` URL
     minted by ``use_blob_url`` with a MIME type fixed at setup time
-    from the ``mime_type`` prop or the initial bytes, and always
-    render via ``<img>`` with the ``alt`` text, never as inline
+    from the ``mime_type`` prop or the coerced initial bytes. Images
+    always render via ``<img>`` with the ``alt`` text, never as inline
     ``<svg>``. String URLs render directly after rejecting
-    ``javascript:``, ``data:``, and ``vbscript:`` schemes. The root
-    carries a ``data-state`` of ``loading``, ``ready``, or ``empty``;
-    a truthy ``loading`` shows a ``role="status"`` overlay. An
-    optional caption renders from the ``caption`` prop or the
-    ``caption`` slot. When ``zoomable`` is true (the default) a zoom
-    button and image click open a zoom ``Modal`` that closes on
-    Escape, backdrop click, or its close button. When ``downloadable``
-    is omitted, it defaults at setup time from the initial ``src``
-    (enabled for bytes, disabled for URL-only or ``None``; pass
+    ``javascript:``, ``data:``, and ``vbscript:`` schemes. Optional
+    ``dpi`` forwards resolution to Matplotlib ``savefig``; optional
+    ``close_figure`` closes Matplotlib figures only when
+    ``matplotlib.pyplot`` is already loaded. The root carries a
+    ``data-state`` of ``loading``, ``ready``, or ``empty``; a truthy
+    ``loading`` shows a ``role="status"`` overlay. An optional caption
+    renders from the ``caption`` prop or the ``caption`` slot. When
+    ``zoomable`` is true (the default) a zoom button and image click
+    open a zoom ``Modal`` that closes on Escape, backdrop click, or its
+    close button. When ``downloadable`` is omitted, it defaults at setup
+    time from the coerced initial ``src`` (enabled for binary or coerced
+    figure output, disabled for URL-only or ``None``; pass
     ``downloadable=True`` when a signal starts non-binary and later
-    receives bytes). Downloads call ``download_bytes`` with the fixed
-    MIME type and derive the default filename extension from that
-    MIME type. Legacy
-    ``class_name``/``class_*`` props raise ``TypeError``.
+    receives bytes or figure objects). Downloads call ``download_bytes``
+    with the fixed MIME type and derive the default filename extension
+    from that MIME type. Legacy ``class_name``/``class_*`` props raise
+    ``TypeError``.
 
     Args:
         context: Component context carrying the figure props and the
@@ -223,38 +182,51 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
     src_raw: Any = props.get("src", None)
     is_src_signal = isinstance(src_raw, SignalBase)
     initial = src_raw.value if is_src_signal else src_raw
-    explicit_mime = props.get("mime_type")
-    fixed_mime_type = explicit_mime if isinstance(explicit_mime, str) and explicit_mime else _infer_mime_type(initial)
+    explicit_mime_raw = props.get("mime_type")
+    explicit_mime = explicit_mime_raw if isinstance(explicit_mime_raw, str) and explicit_mime_raw else None
+    dpi_prop = props.get("dpi")
+    close_figure_prop = bool(props.get("close_figure", False))
+    coerced_initial = coerce_figure_source(
+        initial,
+        mime_type=explicit_mime,
+        dpi=dpi_prop,
+        close_figure=close_figure_prop,
+    )
+    fixed_mime_type = coerced_initial[1] if isinstance(coerced_initial, tuple) else (explicit_mime or "image/png")
     zoomable = bool(props.get("zoomable", True))
     if "downloadable" in props and props.get("downloadable") is not None:
         downloadable = bool(props.get("downloadable"))
     else:
-        downloadable = _is_buffer_like(initial)
+        downloadable = isinstance(coerced_initial, tuple)
     filename_prop = props.get("filename")
 
     consumers: list[Any] = []
     computeds: list[Any] = []
 
+    local_coerced: Signal[tuple[bytes, str] | str | None] = Signal(coerced_initial)
+    local_buf: Signal[BufferLike | None] = Signal(
+        cast("BufferLike | None", coerced_initial[0] if isinstance(coerced_initial, tuple) else None)
+    )
     if is_src_signal:
-        local_buf: Signal[BufferLike | None] = Signal(
-            cast("BufferLike | None", initial) if _is_buffer_like(initial) else None
-        )
 
         def _mirror_to_buf(value: Any) -> None:
-            """Mirror a signalled source into the local buffer signal.
+            """Coerce and mirror a signalled source into local reactive state.
 
             Args:
                 value: New source value reported by the signal.
 
             """
-            local_buf.value = cast("BufferLike | None", value) if _is_buffer_like(value) else None
+            coerced = coerce_figure_source(
+                value,
+                mime_type=explicit_mime,
+                dpi=dpi_prop,
+                close_figure=close_figure_prop,
+            )
+            local_coerced.value = coerced
+            local_buf.value = cast("BufferLike | None", coerced[0] if isinstance(coerced, tuple) else None)
 
         consumers.append(src_raw.on_after_updating(_mirror_to_buf))
-        buf_sig: SignalBase[BufferLike | None] = local_buf
-    elif _is_buffer_like(initial):
-        buf_sig = Signal(cast("BufferLike", initial))
-    else:
-        buf_sig = Signal(cast("BufferLike | None", None))
+    buf_sig: SignalBase[BufferLike | None] = local_buf
     blob_url = use_blob_url(buf_sig, fixed_mime_type)
 
     def _resolve_url() -> str | bool:
@@ -265,8 +237,8 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
             is available.
 
         """
-        current = _read_value(src_raw)
-        if _is_buffer_like(current):
+        current = local_coerced.value
+        if isinstance(current, tuple):
             resolved_blob = blob_url.value
             return resolved_blob if resolved_blob else False
         if isinstance(current, str):
@@ -300,8 +272,8 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
         """
         if _read_bool(loading_raw):
             return "loading"
-        current = _read_value(src_raw)
-        if _is_buffer_like(current):
+        current = local_coerced.value
+        if isinstance(current, tuple):
             return "ready"
         if isinstance(current, str) and current and not _is_dangerous_url(current):
             return "ready"
@@ -334,14 +306,14 @@ def Figure(context: ComponentContext[FigureProps]) -> Any:
 
         """
         del _event_obj
-        current = _read_value(src_raw)
-        if not _is_buffer_like(current):
+        current = local_coerced.value
+        if not isinstance(current, tuple):
             return
         if isinstance(filename_prop, str) and filename_prop:
             resolved_filename = filename_prop
         else:
             resolved_filename = "figure" + _extension_for_mime(fixed_mime_type)
-        download_bytes(current, resolved_filename, mime_type=fixed_mime_type)
+        download_bytes(current[0], resolved_filename, mime_type=fixed_mime_type)
 
     def _on_destroy() -> None:
         """Destroy signal observers and computeds owned by this component."""

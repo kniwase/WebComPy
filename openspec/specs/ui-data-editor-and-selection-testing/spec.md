@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `ui-data-editor-and-selection`: maps `REQ-UIEDIT-001` through `REQ-UIEDIT-017` 1-to-1 to deterministic tier-1 tests plus `TEST-UIEDIT-FLOW-001` (`tier-2`) for real-browser `MenuButton` capture-phase, `Escape` isolation, nested-click containment, and keyboard activation.
+Verification specification for `ui-data-editor-and-selection`: maps `REQ-UIEDIT-001` through `REQ-UIEDIT-018` 1-to-1 to deterministic tier-1 tests plus `TEST-UIEDIT-FLOW-001` (`tier-2`) for real-browser `MenuButton` capture-phase, `Escape` isolation, nested-click containment, and keyboard activation.
 
 ## Requirements
 
@@ -236,3 +236,15 @@ Verification specification for `ui-data-editor-and-selection`: maps `REQ-UIEDIT-
 
 - **WHEN** `LinkButton` renders `"mailto:a@b.com?subject=hi there"` and `"https://example.com/my page"`, omits `href` or passes `href=None`, initializes with `""`, `" https://example.com"`, `"//evil.example"`, `r" /\evil.example/x"`, `r"/ \evil.example/x"`, `r" \evil.example/x"`, `r"\evil.example"`, `r"\\evil.example"`, `r"/\evil.example"`, `r"\/evil.example"`, `"ht tp://example.com"`, `"java script:1"`, `"http:foo"`, `"http://"`, `"http: //evil.com"`, `"https: //evil.com"`, `"http:/ /evil.com"`, `"https:/ /evil.com"`, `"https: / /evil.com"`, `"http://\u00a0evil.com"`, `"http://evil .com"`, `"java\tscript:1"`, `"/a\x00b"`, `"https://example.com/a\nb"`, `"\x7fjavascript:1"`, `"javascript:1"`, `"blob:x"`, non-`str` `123`, or unsafe `Signal` (incl. `disabled=True`), and updates a valid `Signal` to `"javascript:1"` or `None` (enabled and disabled)
 - **THEN** valid spaces SHALL stay intact, omitted/`None`, non-`str`, leading ASCII space `" https://example.com"`, raw/space-stripped prefix bypasses, authority-less/space-split/whitespace-authority `http(s)` (`"http:foo"`, `"http://"`, `"http: //evil.com"`, `"http:/ /evil.com"`, `"https: / /evil.com"`, `"http://\u00a0evil.com"`, `"http://evil .com"`), raw C0/DEL, `"ht tp://example.com"`, `"javascript:1"`, and initial invalid URLs SHALL raise `ValueError`, and reactive unsafe or non-`str` updates SHALL omit `href` (keeping `role="link"`) and report `ValueError` via the reactive error pipeline
+
+### Requirement: DataEditor scientific tabular adapter verification [TEST-UIEDIT-018]
+
+- **Traces**: `REQ-UIEDIT-018`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; pandas/polars/PyArrow/`ArrowTableBytes`, 0-row dynamic add & static reset schema preservation, `{"a": []}` empty state, `max_rows`, live `ValueError` fail-closed, `on_change` `list[dict]`
+- **Pass-Criteria**: SHALL hold: supported inputs normalize and emit `list[dict[str, Any]]`; 0-row schemas survive headers, dynamic add, and reset; `{"a": []}` is `"empty"`; live `TypeError`/`ValueError` clears before raising.
+
+#### Scenario: Traced requirement 018 holds
+
+- **WHEN** `DataEditor` renders scientific inputs, 0-row frames with dynamic add and `reset_token`, `{"a": []}`/`ArrowTableBytes` `QueryResult`s, `max_rows`, and live `ValueError` updates
+- **THEN** normalized rows, `list[dict[str, Any]]` callbacks, schema retention, empty state, caps, and fail-closed clearing SHALL hold

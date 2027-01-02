@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -1312,3 +1313,588 @@ def test_data_editor_keyed_repeat_cleans_up_cell_computeds_on_delete_and_rebasel
         result._instance._remove_element()
 
     assert _count_consumers(captured["invalid"]) == 0
+
+
+class _SciNdarray:
+    """Fake NumPy-like ``ndarray`` exposing ``ndim``, ``shape`` and ``tolist``."""
+
+    def __init__(self, data: Any, *, ndim: int, shape: tuple[int, ...]) -> None:
+        self._data = data
+        self.ndim = ndim
+        self.shape = shape
+        self.dtype = "float64"
+
+    def tolist(self) -> Any:
+        """Return the nested Python payload."""
+        return self._data
+
+    def __len__(self) -> int:
+        """Return the length of the first axis."""
+        return int(self.shape[0]) if self.shape else 0
+
+    def __iter__(self) -> Iterator[Any]:
+        """Iterate over the first axis."""
+        if self.ndim == 0:
+            return iter(())
+        return iter(self.tolist())
+
+    def __getitem__(self, index: Any) -> Any:
+        """Index into the nested payload."""
+        return self.tolist()[index]
+
+
+class _SciPyArrowTable:
+    """Fake PyArrow ``Table``/``RecordBatch`` with ``to_pylist`` and ``column_names``."""
+
+    def __init__(self, rows: list[dict[str, Any]], column_names: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.column_names = list(column_names)
+        self.slice_calls: list[tuple[int, int | None]] = []
+
+    def to_pylist(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def slice(self, offset: int = 0, length: int | None = None) -> _SciPyArrowTable:
+        """Record the slice and return a sliced copy."""
+        self.slice_calls.append((offset, length))
+        end = None if length is None else offset + length
+        return _SciPyArrowTable(self._rows[offset:end], self.column_names)
+
+
+class _SciArrowTableBytes:
+    """Fake ``ArrowTableBytes`` wrapper with ``to_pyarrow()`` and bytes ``data``."""
+
+    def __init__(self, table: _SciPyArrowTable) -> None:
+        self.data = b"fake-arrow-ipc-bytes"
+        self._table = table
+
+    def to_pyarrow(self) -> _SciPyArrowTable:
+        """Return the wrapped fake PyArrow table."""
+        return self._table
+
+
+class _SciPolarsFrame:
+    """Fake polars ``DataFrame`` with ``to_dicts()``, ``columns`` and ``head``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+
+    def to_dicts(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def head(self, n: int = 5) -> _SciPolarsFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPolarsFrame(self._rows[:n], self.columns)
+
+
+class _SciPandasIloc:
+    """Fake pandas ``iloc`` indexer recording slice accesses on its parent frame."""
+
+    def __init__(self, parent: _SciPandasFrame) -> None:
+        self._parent = parent
+
+    def __getitem__(self, index: Any) -> _SciPandasFrame:
+        """Record the slice and return a sliced frame copy."""
+        self._parent.iloc_slices.append(index)
+        return _SciPandasFrame(self._parent._rows[index], self._parent.columns)
+
+
+class _SciPandasFrame:
+    """Fake pandas ``DataFrame`` with ``to_dict(orient=...)``, ``columns`` and ``iterrows``/``dtypes``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+        self.iloc_slices: list[Any] = []
+
+    @property
+    def dtypes(self) -> dict[str, str]:
+        """Return a fake dtype mapping."""
+        return {name: "int64" for name in self.columns}
+
+    def iterrows(self) -> Iterator[tuple[int, dict[str, Any]]]:
+        """Yield ``(index, row)`` pairs."""
+        for index, row in enumerate(self._rows):
+            yield index, dict(row)
+
+    def to_dict(self, orient: str = "dict") -> Any:
+        """Return records or a columnar mapping depending on ``orient``."""
+        if orient == "records":
+            return [dict(row) for row in self._rows]
+        return {name: [row.get(name) for row in self._rows] for name in self.columns}
+
+    def head(self, n: int = 5) -> _SciPandasFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPandasFrame(self._rows[:n], self.columns)
+
+    @property
+    def iloc(self) -> _SciPandasIloc:
+        """Return the fake ``iloc`` indexer."""
+        return _SciPandasIloc(self)
+
+
+def _sci_pandas_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPandasFrame:
+    return _SciPandasFrame(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_polars_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPolarsFrame:
+    return _SciPolarsFrame(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_pyarrow_table(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPyArrowTable:
+    return _SciPyArrowTable(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_arrow_bytes(table: _SciPyArrowTable | None = None) -> _SciArrowTableBytes:
+    return _SciArrowTableBytes(table if table is not None else _sci_pyarrow_table())
+
+
+def _sci_ndarray_1d(values: list[Any]) -> _SciNdarray:
+    return _SciNdarray(list(values), ndim=1, shape=(len(values),))
+
+
+def _sci_ndarray_2d(rows: list[list[Any]]) -> _SciNdarray:
+    width = len(rows[0]) if rows else 0
+    return _SciNdarray([list(row) for row in rows], ndim=2, shape=(len(rows), width))
+
+
+def _sci_ndarray_0d(value: Any = 5) -> _SciNdarray:
+    return _SciNdarray(value, ndim=0, shape=())
+
+
+def _sci_ndarray_3d() -> _SciNdarray:
+    return _SciNdarray([[[1]]], ndim=3, shape=(1, 1, 1))
+
+
+def _sci_control_values(body: Any) -> list[str]:
+    values: list[str] = []
+    for node in _by_tag(body, "input"):
+        raw = node.value if getattr(node, "value", None) is not None else node.getAttribute("value")
+        values.append("" if raw is None else str(raw))
+    return values
+
+
+@pytest.mark.spec("REQ-UIEDIT-018")
+@pytest.mark.parametrize(
+    "data,expected_headers,expected_values",
+    [
+        pytest.param(_sci_pandas_frame(), ["id", "name"], ["1", "Alice", "2", "Bob"], id="pandas"),
+        pytest.param(_sci_polars_frame(), ["id", "name"], ["1", "Alice", "2", "Bob"], id="polars"),
+        pytest.param(_sci_pyarrow_table(), ["id", "name"], ["1", "Alice", "2", "Bob"], id="pyarrow"),
+        pytest.param(_sci_arrow_bytes(), ["id", "name"], ["1", "Alice", "2", "Bob"], id="arrow-bytes"),
+        pytest.param(
+            {"id": [1, 2], "name": ["Alice", "Bob"]},
+            ["id", "name"],
+            ["1", "Alice", "2", "Bob"],
+            id="columnar",
+        ),
+        pytest.param(_sci_ndarray_1d([10, 20]), ["value"], ["10", "20"], id="ndarray-1d"),
+        pytest.param(
+            _sci_ndarray_2d([[1, 2], [3, 4]]),
+            ["col_0", "col_1"],
+            ["1", "2", "3", "4"],
+            id="ndarray-2d",
+        ),
+    ],
+)
+def test_scientific_inputs_render_cleanly(
+    data: Any,
+    expected_headers: list[str],
+    expected_values: list[str],
+) -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with _render(_element(DataEditor, {"value": data})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "ready"
+        assert _headers(body) == expected_headers
+        assert _sci_control_values(body) == expected_values
+
+
+@pytest.mark.spec("REQ-UIEDIT-018")
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(_sci_pandas_frame(), id="pandas"),
+        pytest.param(_sci_polars_frame(), id="polars"),
+        pytest.param(_sci_pyarrow_table(), id="pyarrow"),
+        pytest.param(_sci_arrow_bytes(), id="arrow-bytes"),
+        pytest.param({"id": [1, 2], "name": ["Alice", "Bob"]}, id="columnar"),
+    ],
+)
+def test_scientific_inputs_on_change_emits_list_of_dicts(data: Any) -> None:
+    from webcompy.ui.headless import DataEditor
+
+    data_signal: Signal[Any] = Signal(data)
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": data_signal, "on_change": changes.append}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        _edit_text_cell(body, 0, 1, "Alicia")
+        assert changes[-1] == [{"id": 1, "name": "Alicia"}, {"id": 2, "name": "Bob"}]
+        assert isinstance(changes[-1], list)
+        assert all(isinstance(row, dict) for row in changes[-1])
+
+
+def test_scientific_1d_ndarray_on_change_emits_list_of_dicts() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    data_signal: Signal[Any] = Signal(_sci_ndarray_1d([10, 20]))
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": data_signal, "on_change": changes.append}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _headers(body) == ["value"]
+        _edit_text_cell(body, 0, 0, "99")
+        assert isinstance(changes[-1], list)
+        assert len(changes[-1]) == 2
+        assert changes[-1][0]["value"] in (99, "99")
+        assert changes[-1][1]["value"] in (20, "20")
+        assert all(isinstance(row, dict) for row in changes[-1])
+
+
+def test_scientific_2d_ndarray_on_change_emits_list_of_dicts() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    data_signal: Signal[Any] = Signal(_sci_ndarray_2d([[1, 2], [3, 4]]))
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": data_signal, "on_change": changes.append}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _headers(body) == ["col_0", "col_1"]
+        _edit_text_cell(body, 1, 1, "99")
+        assert isinstance(changes[-1], list)
+        assert len(changes[-1]) == 2
+        assert changes[-1][1]["col_1"] in (99, "99")
+        assert all(isinstance(row, dict) for row in changes[-1])
+
+
+def test_zero_row_pandas_preserves_headers_and_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    data_signal: Signal[Any] = Signal(_sci_pandas_frame([], ["id", "name"]))
+    with _render(_element(DataEditor, {"value": data_signal})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["id", "name"]
+        assert _body_rows(body) == []
+
+
+def test_zero_row_pandas_dynamic_add_row_populated_with_columns() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    data_signal: Signal[Any] = Signal(_sci_pandas_frame([], ["id", "name"]))
+    changes: list[Any] = []
+    props: dict[str, Any] = {"value": data_signal, "num_rows": "dynamic", "on_change": changes.append}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["id", "name"]
+        _click(_find_button(body, "add"))
+        _flush(result)
+        assert _root_state(body) == "ready"
+        assert _headers(body) == ["id", "name"]
+        assert len(_body_rows(body)) == 1
+        assert changes[-1] is not None
+        assert len(changes[-1]) == 1
+        assert set(changes[-1][0]) == {"id", "name"}
+
+
+def test_zero_row_pandas_static_reset_token_restores_schema_headers() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    reset_token: Signal[Any] = Signal(0)
+    changes: list[Any] = []
+    props: dict[str, Any] = {
+        "value": _sci_pandas_frame([], ["id", "name"]),
+        "num_rows": "dynamic",
+        "reset_token": reset_token,
+        "on_change": changes.append,
+    }
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["id", "name"]
+        _click(_find_button(body, "add"))
+        _flush(result)
+        assert len(_body_rows(body)) == 1
+        _edit_text_cell(body, 0, 1, "Xavier")
+        _click(_find_button(body, "delete", 0))
+        _flush(result)
+        assert _body_rows(body) == []
+        assert _headers(body) == ["id", "name"]
+        _click(_find_button(body, "add"))
+        _flush(result)
+        assert len(_body_rows(body)) == 1
+        reset_token.value = 1
+        _flush(result)
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["id", "name"]
+        assert _body_rows(body) == []
+
+
+def test_empty_columnar_dict_renders_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with _render(_element(DataEditor, {"value": {"a": []}})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["a"]
+
+
+def test_query_result_empty_columnar_renders_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data={"a": []})
+    with _render(_element(DataEditor, {"value": query_result})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["a"]
+
+
+def test_query_result_zero_row_arrow_bytes_renders_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    empty_table = _sci_pyarrow_table([], ["a", "b"])
+    query_result, _calls = _make_fake_query_result(data=_sci_arrow_bytes(empty_table))
+    with _render(_element(DataEditor, {"value": query_result})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        assert _headers(body) == ["a", "b"]
+        assert _body_rows(body) == []
+
+
+def test_scientific_max_rows_caps_rows() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows = [{"id": i, "name": f"Row {i}"} for i in range(4)]
+    with _render(_element(DataEditor, {"value": rows, "max_rows": 2})) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_body_rows(body)) == 2
+
+    pandas_rows = [{"id": i, "name": f"Row {i}"} for i in range(4)]
+    pandas_data = _sci_pandas_frame(pandas_rows, ["id", "name"])
+    with _render(_element(DataEditor, {"value": pandas_data, "max_rows": 2})) as result:
+        body = result.body_node
+        assert body is not None
+        assert len(_body_rows(body)) == 2
+
+
+def test_scientific_max_rows_true_raises_type_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with pytest.raises(TypeError), _render(_element(DataEditor, {"value": [{"id": 1}], "max_rows": True})):
+        pass
+
+
+def test_scientific_max_rows_negative_raises_value_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with pytest.raises(ValueError), _render(_element(DataEditor, {"value": [{"id": 1}], "max_rows": -1})):
+        pass
+
+
+@pytest.mark.parametrize(
+    "bad_data",
+    [
+        pytest.param({"a": [1, 2, 3], "b": [1]}, id="mismatched-columnar"),
+        pytest.param(_sci_ndarray_0d(), id="ndarray-0d"),
+        pytest.param(_sci_ndarray_3d(), id="ndarray-3d"),
+    ],
+)
+def test_scientific_static_invalid_shapes_raise_value_error(bad_data: Any) -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with pytest.raises(ValueError), _render(_element(DataEditor, {"value": bad_data})):
+        pass
+
+
+@pytest.mark.parametrize("bad_data", [{}, {"a": 1}, [1, 2, 3]], ids=["empty-dict", "scalar-dict", "scalars"])
+def test_scientific_invalid_shapes_still_raise_type_error(bad_data: Any) -> None:
+    from webcompy.ui.headless import DataEditor
+
+    with pytest.raises(TypeError), _render(_element(DataEditor, {"value": bad_data})):
+        pass
+
+
+def test_live_signal_mismatched_columnar_clears_to_empty_and_raises_value_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            _edit_text_cell(body, 0, 1, "Alicia")
+            change_count = len(changes)
+            diff_count = len(diffs)
+            app_ctx.errors.clear()
+
+            rows_sig.value = {"id": ["a", "b"], "name": ["Alice"]}
+            _flush(result)
+
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert len(changes) == change_count
+            assert len(diffs) == diff_count + 1
+            assert diffs[-1] == {"added": [], "edited": {}, "deleted": []}
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_signal_3d_ndarray_clears_to_empty_and_raises_value_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    rows_sig: Signal[Any] = Signal([{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": rows_sig,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+
+            rows_sig.value = _sci_ndarray_3d()
+            _flush(result)
+
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert changes == []
+            assert diffs == []
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_query_result_mismatched_columnar_clears_to_empty_and_raises_value_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            query_result.data.value = {"id": ["a", "b"], "name": ["Alice"]}
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert changes == []
+            assert diffs == []
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_live_query_result_3d_ndarray_clears_to_empty_and_raises_value_error() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    changes: list[Any] = []
+    diffs: list[Any] = []
+    props: dict[str, Any] = {
+        "value": query_result,
+        "row_key": "id",
+        "on_change": changes.append,
+        "on_diff": diffs.append,
+    }
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with _render(_element(DataEditor, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _headers(body) == ["id", "name"]
+            query_result.data.value = _sci_ndarray_3d()
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root_state(body) == "empty"
+            assert _headers(body) == []
+            assert _body_rows(body) == []
+            assert changes == []
+            assert diffs == []
+    finally:
+        _active_app_context.reset(token)
+
+
+def test_max_rows_zero_dirty_query_result_keeps_empty_state() -> None:
+    from webcompy.ui.headless import DataEditor
+
+    query_result, _calls = _make_fake_query_result(data=[{"id": "a", "name": "Alice"}])
+    props: dict[str, Any] = {"value": query_result, "max_rows": 0}
+    with _render(_element(DataEditor, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root_state(body) == "empty"
+        query_result.data.value = [{"id": "b", "name": "Bob"}]
+        _flush(result)
+        assert _root_state(body) == "empty"

@@ -21,6 +21,7 @@ from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOM_PORT_KEY
 from webcompy.signal import Computed, Signal, use_computed
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._adapters import normalize_tabular, validate_max_rows
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._dom_id import component_dom_id
 
@@ -167,24 +168,19 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved ``data`` value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
-        data_value: ``None`` (no rows) or a non-string sequence of rows.
+        data_value: ``None``, a duck-typed scientific table, or a non-string
+            sequence of rows.
 
     Returns:
         Normalized row mappings, empty when ``data_value`` is ``None``.
 
-    Raises:
-        TypeError: When ``data_value`` is not a sequence of rows, or a
-            row has an unsupported shape.
-
     """
-    if data_value is None:
-        return []
-    if isinstance(data_value, (str, bytes, bytearray, memoryview)):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    if isinstance(data_value, Mapping) or not isinstance(data_value, Sequence):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    return [_normalize_row(row) for row in data_value]
+    return normalize_tabular(data_value).rows
 
 
 def _query_result_class() -> type[QueryResult[Any]] | None:
@@ -803,6 +799,7 @@ def build_chart(
     x_prop = props.get("x")
     y_prop = props.get("y")
     _validate_axis_props(x_prop, y_prop)
+    max_rows_limit = validate_max_rows(props.get("max_rows"))
     title = props.get("title")
     legend_prop = props.get("legend")
 
@@ -1017,8 +1014,8 @@ def build_chart(
                 _clear_tooltip()
                 return
             try:
-                normalized = _normalize_rows(raw_data)
-            except TypeError:
+                normalized = normalize_tabular(raw_data, max_rows=max_rows_limit).rows
+            except (TypeError, ValueError):
                 _clear_tooltip()
                 _destroy_marker_computeds()
                 internal_rows.value = []
@@ -1029,7 +1026,7 @@ def build_chart(
         if _qr_deferred():
             internal_rows.value = []
         else:
-            internal_rows.value = _normalize_rows(query.data.value)
+            internal_rows.value = normalize_tabular(query.data.value, max_rows=max_rows_limit).rows
         last_qr_state[0] = (query.data.version, _qr_deferred())
         _register_observer(query.data, _qr_observer)
         _register_observer(query.is_loading, _qr_observer)
@@ -1039,8 +1036,8 @@ def build_chart(
         def _signal_observer(_value: Any = None) -> None:
             """Validate live signal rows, writing empty rows before raising."""
             try:
-                normalized = _normalize_rows(data_raw.value)
-            except TypeError:
+                normalized = normalize_tabular(data_raw.value, max_rows=max_rows_limit).rows
+            except (TypeError, ValueError):
                 _clear_tooltip()
                 _destroy_marker_computeds()
                 internal_rows.value = []
@@ -1048,10 +1045,10 @@ def build_chart(
             _clear_tooltip()
             internal_rows.value = normalized
 
-        internal_rows.value = _normalize_rows(data_raw.value)
+        internal_rows.value = normalize_tabular(data_raw.value, max_rows=max_rows_limit).rows
         _register_observer(data_raw, _signal_observer)
     else:
-        internal_rows.value = _normalize_rows(data_raw)
+        internal_rows.value = normalize_tabular(data_raw, max_rows=max_rows_limit).rows
 
     with contextlib.suppress(Exception):
         _register_before_destroy_chained(_destroy_consumers)

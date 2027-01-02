@@ -18,6 +18,7 @@ class BarChartProps(TypedDict, total=False):
     data: Any
     x: str | None
     y: str | Sequence[str] | None
+    max_rows: int | None
     title: str | None
     aria_label: str | None
     legend: bool | None
@@ -32,9 +33,11 @@ def BarChart(context: ComponentContext[BarChartProps]) -> Any:
     """Render a responsive SVG bar chart.
 
     ``data`` accepts row mappings, dataclass instances, ``to_dict``
-    objects, a signal holding rows, a reactive query result, or
-    ``None``; invalid shapes and invalid ``x``/``y`` prop types raise
-    ``TypeError``. Explicit ``x`` values always occupy categorical
+    objects, duck-typed scientific tabular objects (without importing
+    optional libraries), a signal holding rows, a reactive query result,
+    or ``None``; optional ``max_rows`` caps materialized rows (``None``
+    means unlimited); invalid shapes and invalid ``x``/``y`` prop types
+    raise ``TypeError`` or ``ValueError``. Explicit ``x`` values always occupy categorical
     row-order slots (duplicate labels included) and the finite ``y``
     domain anchors at zero. Query error and loading states take
     precedence over empty and ready rendering, serve only an HTML status

@@ -680,3 +680,349 @@ class TestFigureStylingAndParity:
                 assert figcap is not None
                 assert "Part A" in (figcap.textContent or "")
                 assert "Part B" in (figcap.textContent or "")
+
+
+_SCI_FIGURE_PNG_V1 = b"\x89PNG\r\n\x1a\nsci-figure-v1-payload"
+_SCI_FIGURE_PNG_V2 = b"\x89PNG\r\n\x1a\nsci-figure-v2-payload"
+_SCI_FIGURE_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><rect width="3" height="3"/></svg>'
+_SCI_PIL_PNG = b"\x89PNG\r\n\x1a\nsci-pil-image-payload"
+
+
+class _FakeMatplotlibFigure:
+    """Fake Matplotlib Figure recording every savefig call."""
+
+    def __init__(self, png_payload: bytes = _SCI_FIGURE_PNG_V1, svg_payload: bytes = _SCI_FIGURE_SVG) -> None:
+        self._png_payload = png_payload
+        self._svg_payload = svg_payload
+        self.savefig_calls: list[dict[str, Any]] = []
+
+    def savefig(
+        self,
+        buf: Any = None,
+        format: str | None = None,
+        dpi: int | None = None,
+        bbox_inches: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Record the call and write PNG or SVG bytes to the buffer."""
+        self.savefig_calls.append({"format": format, "dpi": dpi, "bbox_inches": bbox_inches, **kwargs})
+        payload = self._svg_payload if (format or "").lower() == "svg" else self._png_payload
+        if buf is not None and hasattr(buf, "write"):
+            buf.write(payload)
+
+
+class _FakeMatplotlibAxes:
+    """Fake Matplotlib Axes exposing its owning figure."""
+
+    def __init__(self, figure: _FakeMatplotlibFigure) -> None:
+        self.figure = figure
+
+
+class _FakePilImage:
+    """Fake PIL Image recording every save call."""
+
+    def __init__(self, payload: bytes = _SCI_PIL_PNG, size: tuple[int, int] = (2, 2), mode: str = "RGB") -> None:
+        self._payload = payload
+        self.size = size
+        self.mode = mode
+        self.save_calls: list[dict[str, Any]] = []
+
+    def save(self, buf: Any = None, format: str | None = None, **kwargs: Any) -> None:
+        """Record the call and write PNG bytes to the buffer."""
+        self.save_calls.append({"format": format, **kwargs})
+        if buf is not None and hasattr(buf, "write"):
+            buf.write(self._payload)
+
+
+def _sci_figure_state(result: Any) -> Any:
+    node = result.query_selector("figure")
+    assert node is not None
+    return node.getAttribute("data-state")
+
+
+def _install_fake_pyplot(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    import sys
+    import types
+
+    close_calls: list[Any] = []
+
+    def _close(fig: Any) -> None:
+        close_calls.append(fig)
+
+    fake_pyplot = types.ModuleType("matplotlib.pyplot")
+    cast("Any", fake_pyplot).close = _close
+    monkeypatch.setitem(sys.modules, "matplotlib.pyplot", fake_pyplot)
+    return close_calls
+
+
+@pytest.mark.spec("REQ-UISCI-008")
+class TestFigureScientificCoercion:
+    """Figure coerces Matplotlib and PIL sources in a single pass."""
+
+    def test_matplotlib_figure_single_pass_render_blob_and_download(self) -> None:
+        for _name, component in _figure_components():
+            fake_blob = FakeBlobUrlPort()
+            fig = _FakeMatplotlibFigure(png_payload=_SCI_FIGURE_PNG_V1)
+            with _render(
+                component,
+                {"src": fig, "alt": "Plot"},
+                parent_scope=_blob_scope(fake_blob),
+            ) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert fig.savefig_calls[0]["format"] == "png"
+                assert _sci_figure_state(result) == "ready"
+                img = _img(result)
+                src = img.getAttribute("src")
+                assert isinstance(src, str) and src.startswith("blob:")
+                assert fake_blob.blobs[src] == (_SCI_FIGURE_PNG_V1, "image/png")
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                downloads = result.download_port.downloads
+                assert len(downloads) == 1
+                assert downloads[0].data == _SCI_FIGURE_PNG_V1
+                assert downloads[0].mime_type == "image/png"
+                assert downloads[0].filename.endswith(".png")
+                assert len(fig.savefig_calls) == 1
+
+    def test_matplotlib_axes_single_pass_render_blob_and_download(self) -> None:
+        for _name, component in _figure_components():
+            fake_blob = FakeBlobUrlPort()
+            fig = _FakeMatplotlibFigure(png_payload=_SCI_FIGURE_PNG_V1)
+            axes = _FakeMatplotlibAxes(fig)
+            with _render(
+                component,
+                {"src": axes, "alt": "Plot"},
+                parent_scope=_blob_scope(fake_blob),
+            ) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert fig.savefig_calls[0]["format"] == "png"
+                assert _sci_figure_state(result) == "ready"
+                img = _img(result)
+                src = img.getAttribute("src")
+                assert isinstance(src, str) and src.startswith("blob:")
+                assert fake_blob.blobs[src] == (_SCI_FIGURE_PNG_V1, "image/png")
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                downloads = result.download_port.downloads
+                assert len(downloads) == 1
+                assert downloads[0].data == _SCI_FIGURE_PNG_V1
+                assert downloads[0].mime_type == "image/png"
+                assert downloads[0].filename.endswith(".png")
+                assert len(fig.savefig_calls) == 1
+
+    def test_pil_image_single_pass_render_blob_and_download(self) -> None:
+        for _name, component in _figure_components():
+            fake_blob = FakeBlobUrlPort()
+            image = _FakePilImage()
+            assert image.size == (2, 2)
+            assert image.mode == "RGB"
+            with _render(
+                component,
+                {"src": image, "alt": "Plot"},
+                parent_scope=_blob_scope(fake_blob),
+            ) as result:
+                _drain(result)
+                assert len(image.save_calls) == 1
+                assert str(image.save_calls[0]["format"] or "").upper() == "PNG"
+                assert _sci_figure_state(result) == "ready"
+                img = _img(result)
+                src = img.getAttribute("src")
+                assert isinstance(src, str) and src.startswith("blob:")
+                assert fake_blob.blobs[src] == (_SCI_PIL_PNG, "image/png")
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                downloads = result.download_port.downloads
+                assert len(downloads) == 1
+                assert downloads[0].data == _SCI_PIL_PNG
+                assert downloads[0].mime_type == "image/png"
+                assert downloads[0].filename.endswith(".png")
+                assert len(image.save_calls) == 1
+
+    def test_coerced_sources_default_downloadable_when_omitted(self) -> None:
+        for _name, component in _figure_components():
+            fig = _FakeMatplotlibFigure()
+            axes_fig = _FakeMatplotlibFigure()
+            axes = _FakeMatplotlibAxes(axes_fig)
+            image = _FakePilImage()
+            for source in (fig, axes, image):
+                with _render(component, {"src": source, "alt": "Plot"}) as result:
+                    _drain(result)
+                    _button_by_label(result, "download")
+
+    def test_matplotlib_figure_svg_mime_type_calls_savefig_svg_and_downloads_svg(self) -> None:
+        for _name, component in _figure_components():
+            fake_blob = FakeBlobUrlPort()
+            fig = _FakeMatplotlibFigure(svg_payload=_SCI_FIGURE_SVG)
+            with _render(
+                component,
+                {"src": fig, "alt": "Plot", "mime_type": "image/svg+xml"},
+                parent_scope=_blob_scope(fake_blob),
+            ) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert fig.savefig_calls[0]["format"] == "svg"
+                assert _sci_figure_state(result) == "ready"
+                img = _img(result)
+                src = img.getAttribute("src")
+                assert isinstance(src, str) and src.startswith("blob:")
+                assert fake_blob.blobs[src] == (_SCI_FIGURE_SVG, "image/svg+xml")
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                downloads = result.download_port.downloads
+                assert len(downloads) == 1
+                assert downloads[0].data == _SCI_FIGURE_SVG
+                assert downloads[0].mime_type == "image/svg+xml"
+                assert downloads[0].filename.endswith(".svg")
+                assert len(fig.savefig_calls) == 1
+
+    def test_matplotlib_figure_dpi_forwarded_to_savefig(self) -> None:
+        for _name, component in _figure_components():
+            fig = _FakeMatplotlibFigure()
+            with _render(component, {"src": fig, "alt": "Plot", "dpi": 150}) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert fig.savefig_calls[0]["dpi"] == 150
+                assert fig.savefig_calls[0]["format"] == "png"
+                assert "bbox_inches" in fig.savefig_calls[0]
+                assert _sci_figure_state(result) == "ready"
+
+    def test_close_figure_true_without_pyplot_loaded_does_not_import_pyplot(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import sys
+
+        monkeypatch.delitem(sys.modules, "matplotlib.pyplot", raising=False)
+        for _name, component in _figure_components():
+            fig = _FakeMatplotlibFigure()
+            with _render(
+                component,
+                {"src": fig, "alt": "Plot", "close_figure": True},
+            ) as result:
+                _drain(result)
+                assert "matplotlib.pyplot" not in sys.modules
+                assert len(fig.savefig_calls) == 1
+                assert _sci_figure_state(result) == "ready"
+
+    def test_close_figure_true_with_loaded_pyplot_closes_figure_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for _name, component in _figure_components():
+            close_calls = _install_fake_pyplot(monkeypatch)
+            fig = _FakeMatplotlibFigure()
+            with _render(
+                component,
+                {"src": fig, "alt": "Plot", "close_figure": True},
+            ) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert close_calls == [fig]
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert close_calls == [fig]
+
+    def test_close_figure_false_with_loaded_pyplot_does_not_close(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for _name, component in _figure_components():
+            close_calls = _install_fake_pyplot(monkeypatch)
+            fig = _FakeMatplotlibFigure()
+            with _render(
+                component,
+                {"src": fig, "alt": "Plot", "close_figure": False},
+            ) as result:
+                _drain(result)
+                assert len(fig.savefig_calls) == 1
+                assert close_calls == []
+
+    def test_signal_figure_replacement_coerces_each_assignment_once_and_none_clears(self) -> None:
+        for _name, component in _figure_components():
+            fake_blob = FakeBlobUrlPort()
+            fig_v1 = _FakeMatplotlibFigure(png_payload=_SCI_FIGURE_PNG_V1)
+            fig_v2 = _FakeMatplotlibFigure(png_payload=_SCI_FIGURE_PNG_V2)
+            src_sig: Signal[Any] = Signal(fig_v1)
+            with _render(
+                component,
+                {"src": src_sig, "alt": "Plot"},
+                parent_scope=_blob_scope(fake_blob),
+            ) as result:
+                _drain(result)
+                assert len(fig_v1.savefig_calls) == 1
+                assert _sci_figure_state(result) == "ready"
+                first_src = _img(result).getAttribute("src")
+                assert isinstance(first_src, str) and first_src.startswith("blob:")
+                assert fake_blob.blobs[first_src] == (_SCI_FIGURE_PNG_V1, "image/png")
+
+                src_sig.value = fig_v2
+                _drain(result)
+                assert len(fig_v1.savefig_calls) == 1
+                assert len(fig_v2.savefig_calls) == 1
+                assert _sci_figure_state(result) == "ready"
+                second_src = _img(result).getAttribute("src")
+                assert isinstance(second_src, str) and second_src.startswith("blob:")
+                assert fake_blob.blobs[second_src] == (_SCI_FIGURE_PNG_V2, "image/png")
+
+                assert result.download_port is not None
+                _click(_button_by_label(result, "download"))
+                _drain(result)
+                downloads = result.download_port.downloads
+                assert len(downloads) == 1
+                assert downloads[0].data == _SCI_FIGURE_PNG_V2
+                assert downloads[0].mime_type == "image/png"
+                assert len(fig_v1.savefig_calls) == 1
+                assert len(fig_v2.savefig_calls) == 1
+
+                src_sig.value = None
+                _drain(result)
+                assert _sci_figure_state(result) == "empty"
+                assert len(fig_v1.savefig_calls) == 1
+                assert len(fig_v2.savefig_calls) == 1
+
+    def test_themed_figure_forwards_dpi_and_close_figure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import webcompy.ui as ui_ns
+
+        close_calls = _install_fake_pyplot(monkeypatch)
+        fig = _FakeMatplotlibFigure()
+        with _render(
+            ui_ns.Figure,
+            {"src": fig, "alt": "Plot", "dpi": 150, "close_figure": True},
+        ) as result:
+            _drain(result)
+            assert len(fig.savefig_calls) == 1
+            assert fig.savefig_calls[0]["dpi"] == 150
+            assert fig.savefig_calls[0]["format"] == "png"
+            assert close_calls == [fig]
+            assert _sci_figure_state(result) == "ready"
+            assert result.download_port is not None
+            _click(_button_by_label(result, "download"))
+            _drain(result)
+            assert len(fig.savefig_calls) == 1
+            assert close_calls == [fig]
+
+    def test_figure_fixed_mime_matches_encoded_png_fallback(self) -> None:
+        from webcompy.ui.headless import Figure
+
+        fig = _FakeMatplotlibFigure()
+        with _render(Figure, {"src": fig, "alt": "Plot", "mime_type": "image/jpeg"}) as result:
+            _drain(result)
+            assert result.download_port is not None
+            _click(_button_by_label(result, "download"))
+            _drain(result)
+            downloads = result.download_port.downloads
+            assert len(downloads) == 1
+            assert downloads[0].mime_type == "image/png"
+            assert downloads[0].filename.endswith(".png")
+
+        pil = _FakePilImage()
+        with _render(Figure, {"src": pil, "alt": "Image", "mime_type": "image/svg+xml"}) as result:
+            _drain(result)
+            assert result.download_port is not None
+            _click(_button_by_label(result, "download"))
+            _drain(result)
+            downloads = result.download_port.downloads
+            assert len(downloads) == 1
+            assert downloads[0].mime_type == "image/png"
+            assert downloads[0].filename.endswith(".png")

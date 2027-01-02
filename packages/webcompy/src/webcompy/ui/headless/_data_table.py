@@ -23,6 +23,7 @@ from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._adapters import is_scientific_tabular, normalize_tabular, validate_max_rows
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._pagination import Pagination as HeadlessPagination
 
@@ -67,6 +68,7 @@ class DataTableProps(TypedDict, total=False):
     data: Any
     columns: Sequence[ColumnConfig]
     row_key: str | Callable[[Any], Any]
+    max_rows: int | None
     filter_query: str | SignalBase[Any]
     filterable: bool | SignalBase[bool]
     sortable: bool | SignalBase[bool]
@@ -256,24 +258,19 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved ``data`` value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
-        data_value: ``None`` (no rows) or a non-string sequence of rows.
+        data_value: ``None``, a duck-typed scientific table, or a non-string
+            sequence of rows.
 
     Returns:
         Normalized row mappings, empty when ``data_value`` is ``None``.
 
-    Raises:
-        TypeError: When ``data_value`` is not a sequence of rows, or a
-            row has an unsupported shape.
-
     """
-    if data_value is None:
-        return []
-    if isinstance(data_value, (str, bytes, bytearray, memoryview)):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    if not isinstance(data_value, Sequence):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    return [_normalize_row(row) for row in data_value]
+    return normalize_tabular(data_value).rows
 
 
 def _as_column_config(column: Any) -> ColumnConfig:
@@ -462,27 +459,32 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     """Render tabular data through a filter, sort, paginate pipeline.
 
     ``data`` accepts a plain or signal sequence of mappings, dataclass
-    instances, or ``to_dict`` objects, or a duck-typed reactive query
-    result exposing ``data``, ``error``, ``state``, ``is_loading``,
-    ``is_fetching``, ``is_stale``, and ``refetch``; non-sequence data
-    raises ``TypeError``. Query states render loading, error (with a
-    Retry button scheduling ``refetch()`` on the async scheduler port),
-    and empty views, while fetching/stale flags surface as root
+    instances, or ``to_dict`` objects, duck-typed scientific tabular
+    objects (``ArrowTableBytes``, PyArrow tables/batches, polars/pandas
+    data frames, non-empty columnar mappings, and 1D/2D arrays) without
+    importing optional libraries, or a duck-typed reactive query result
+    exposing ``data``, ``error``, ``state``, ``is_loading``,
+    ``is_fetching``, ``is_stale``, and ``refetch``. Optional
+    ``max_rows`` caps materialized rows (``None`` means unlimited).
+    Zero-row schemas retain column headers alongside the empty state
+    and emit header-only CSV output on export. Invalid shapes raise
+    ``TypeError`` or ``ValueError``. Query states render loading, error
+    (with a Retry button scheduling ``refetch()`` on the async scheduler
+    port), and empty views, while fetching/stale flags surface as root
     indicators. Rows transform in filter, sort, paginate order; sortable
     headers cycle ``aria-sort`` ascending, descending, none (the
     attribute is emitted only on sortable columns of a sortable
-    table); inferred columns are the ordered union of keys across
-    all rows. ``filterable``, ``exportable``, ``sortable``,
+    table); inferred columns are the ordered union of schema and row
+    keys. ``filterable``, ``exportable``, ``sortable``,
     ``selectable``, and the presence of ``page_size`` are structural
     props read once at setup, so toggling them after mount does not add
     or remove the toolbar, sort buttons, ``aria-sort`` attributes,
     selection checkboxes, or footer pagination (the ``page_size`` value
-    itself remains reactive).
-    Selection
-    (keyed by ``row_key``) resets whenever the filter query or page
-    changes; and CSV export writes filtered and sorted rows through the
-    client download helper. Legacy ``class_name``/``class_*`` props and
-    rows with unsupported shapes raise ``TypeError``.
+    itself remains reactive). Selection (keyed by ``row_key``) resets
+    whenever the filter query or page changes; and CSV export writes
+    filtered and sorted rows through the client download helper. Legacy
+    ``class_name``/``class_*`` props and rows with unsupported shapes
+    raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
@@ -498,6 +500,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     data_raw = props.get("data")
     columns_raw = props.get("columns")
+    max_rows_raw = props.get("max_rows")
+    if not isinstance(max_rows_raw, SignalBase):
+        validate_max_rows(max_rows_raw)
     row_key_raw = props.get("row_key")
     row_key_callable_arity = (
         _row_key_arity(_unwrap(row_key_raw, None)) if callable(_unwrap(row_key_raw, None)) else None
@@ -568,13 +573,20 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return _query_field("data", None)
         return _unwrap(data_raw, None)
 
-    def _columns_now(rows: list[dict[str, Any]], raw_columns: Any) -> list[ColumnConfig]:
-        """Return explicit columns or the ordered union of row keys."""
+    def _columns_now(
+        rows: list[dict[str, Any]],
+        raw_columns: Any,
+        schema_columns: list[str] | None = None,
+    ) -> list[ColumnConfig]:
+        """Return explicit columns or the ordered union of schema and row keys."""
         if raw_columns is not None:
             if isinstance(raw_columns, (str, bytes)):
                 raise TypeError("columns must be a sequence of ColumnConfig values")
             return [_as_column_config(column) for column in raw_columns]
         keys: dict[Any, None] = {}
+        if schema_columns is not None:
+            for col_name in schema_columns:
+                keys.setdefault(col_name, None)
         for row in rows:
             for key in row:
                 keys.setdefault(key, None)
@@ -794,14 +806,19 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             tuple[Any, ...] | None,
             Any,
             tuple[Any, ...] | None,
+            int | None,
             tuple[list[dict[str, Any]], list[ColumnConfig]],
         ]
         | None
     ] = [None]
 
     def _seq_snapshot(value: Any) -> tuple[Any, ...] | None:
-        """Return a strong-reference tuple snapshot of a sequence value."""
-        if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        """Return a strong-reference tuple snapshot of a plain sequence value."""
+        if (
+            not is_scientific_tabular(value)
+            and isinstance(value, Sequence)
+            and not isinstance(value, (str, bytes, bytearray, memoryview, Mapping))
+        ):
             return tuple(value)
         return None
 
@@ -815,7 +832,11 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             return False
         if cached_items is None:
             return True
-        if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
+        if (
+            is_scientific_tabular(value)
+            or not isinstance(value, Sequence)
+            or isinstance(value, (str, bytes, bytearray, memoryview, Mapping))
+        ):
             return False
         return len(value) == len(cached_items) and all(a is b for a, b in zip(value, cached_items, strict=True))
 
@@ -823,16 +844,25 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Normalize rows and resolve columns once per source change."""
         data_value = _resolved_data()
         raw_columns = _unwrap(columns_raw, None)
+        max_rows = validate_max_rows(_unwrap(max_rows_raw, None))
         cached = _base_cache[0]
         if (
             cached is not None
             and _same_ref_and_items(data_value, cached[0], cached[1])
             and _same_ref_and_items(raw_columns, cached[2], cached[3])
+            and cached[4] == max_rows
         ):
-            return cached[4]
-        rows = _normalize_rows(data_value)
-        result = (rows, _columns_now(rows, raw_columns))
-        _base_cache[0] = (data_value, _seq_snapshot(data_value), raw_columns, _seq_snapshot(raw_columns), result)
+            return cached[5]
+        normalized = normalize_tabular(data_value, max_rows=max_rows)
+        result = (normalized.rows, _columns_now(normalized.rows, raw_columns, normalized.columns))
+        _base_cache[0] = (
+            data_value,
+            _seq_snapshot(data_value),
+            raw_columns,
+            _seq_snapshot(raw_columns),
+            max_rows,
+            result,
+        )
         return result
 
     def _derived_filtered() -> list[dict[str, Any]]:
@@ -1019,15 +1049,33 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             retry_button,
         )
 
-    def _make_empty() -> Any:
-        """Build the empty-results view."""
+    def _make_empty_header_table() -> Any:
+        """Build a header-only table preserving zero-row column schemas."""
         return create_element(
+            "table",
+            {"class": cls_attr(_TABLE_CLASS, props.get("cls_table", None))},
+            create_element(
+                "thead",
+                {"class": cls_attr(_THEAD_CLASS, props.get("cls_thead", None))},
+                create_element("tr", {}, repeat(columns_computed, _make_header_cell)),
+            ),
+        )
+
+    def _make_empty() -> Any:
+        """Build the empty-results view, retaining headers when schema columns exist."""
+        empty_message = create_element(
             "div",
             {
                 "data-state": "empty",
                 "class": cls_attr(_EMPTY_CLASS, props.get("cls_empty", None)),
             },
             use_computed(lambda: _message_text("empty_message", "No data available")),
+        )
+        return create_element(
+            "div",
+            {},
+            switch({"case": has_columns_computed, "generator": _make_empty_header_table}),
+            empty_message,
         )
 
     def _make_header_cell(column: ColumnConfig) -> Any:
@@ -1148,6 +1196,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     empty_case = use_computed(
         lambda: not _is_loading() and _error_value() is None and len(filtered_computed.value) == 0
     )
+    has_columns_computed = use_computed(lambda: len(columns_computed.value) > 0)
     fetching_case = use_computed(lambda: _is_fetching())
     stale_case = use_computed(lambda: _is_stale())
     aria_busy_computed = use_computed(lambda: "true" if (_is_loading() or _is_fetching()) else False)
@@ -1163,6 +1212,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             loading_case,
             error_case,
             empty_case,
+            has_columns_computed,
             fetching_case,
             stale_case,
             aria_busy_computed,

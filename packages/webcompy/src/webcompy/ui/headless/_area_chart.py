@@ -18,6 +18,7 @@ class AreaChartProps(TypedDict, total=False):
     data: Any
     x: str | None
     y: str | Sequence[str] | None
+    max_rows: int | None
     title: str | None
     aria_label: str | None
     legend: bool | None
@@ -32,9 +33,11 @@ def AreaChart(context: ComponentContext[AreaChartProps]) -> Any:
     """Render a responsive SVG area chart.
 
     ``data`` accepts row mappings, dataclass instances, ``to_dict``
-    objects, a signal holding rows, a reactive query result, or
-    ``None``; invalid shapes and invalid ``x``/``y`` prop types raise
-    ``TypeError``. The finite ``y`` domain anchors at zero and each
+    objects, duck-typed scientific tabular objects (without importing
+    optional libraries), a signal holding rows, a reactive query result,
+    or ``None``; optional ``max_rows`` caps materialized rows (``None``
+    means unlimited); invalid shapes and invalid ``x``/``y`` prop types
+    raise ``TypeError`` or ``ValueError``. The finite ``y`` domain anchors at zero and each
     contiguous finite run renders a filled path anchored at the zero
     baseline plus a matching stroke path and focusable circle markers.
     Query error and loading states take precedence over empty and ready

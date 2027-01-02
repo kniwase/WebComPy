@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-010` 1-to-1 to deterministic tier-1 tests covering `@define_flow_component`, double-decorator routing, `ui.mount`/`ui.slot`, four control flows, `Signal[T]` returns, `ParameterForm` committed signals, `DataTable` selection overloads, `write`/`write_stream`, `ty check` typing, and outside-`parameter_form` `ui.data_editor`.
+Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-011` 1-to-1 to deterministic tier-1 tests covering `@define_flow_component`, double-decorator routing, `ui.mount`/`ui.slot`, four control flows, `Signal[T]` returns, `ParameterForm` committed signals, `DataTable` selection overloads, `write`/`write_stream`, `ty check` typing, and outside-`parameter_form` `ui.data_editor`.
 
 ## Requirements
 
@@ -125,3 +125,15 @@ Verification specification for `flow-ui`: maps `REQ-FLOW-001` through `REQ-FLOW-
 
 - **WHEN** `ui.data_editor` runs outside `parameter_form` with `field=my_field`, `value=sig`, omitted/`None`/row-`Sequence` `value`, and read-only `QueryResult[R]` (initial ready seed, initial `error`/`is_loading=True`+invalid `data`, materialization setup failure such as invalid `num_rows`/`row_key` or `error=None` invalid `data`, clean refetch, valid edit mutating caller `on_change` payload plus dirty refetch incl. invalid-only edits, live invalid `data` while dirty, `reset_token` bump during ready vs `is_loading`/`error`/`None`, unmount, and caller `on_change`/`on_diff`)
 - **THEN** returned `Signal` identity, `[]` for `None`/omitted, read-only `QueryResult.data`, immediate ready seed, zero leaked observers on materialization error or unmount, independent `on_change` copy isolation, draft preservation (incl. invalid-only edits) on dirty refetch, ready `reset_token` revert to current normalized `QueryResult.data`, `[]` sync while clean loading/error/`None`, on `reset_token` bump during loading/error/`None`, on live invalid `data` while dirty, and on failed `row_key` re-baseline (initial error/loading defers; `DataEditor` reports `TypeError`/`ValueError` once via `REQ-REACT-019`), and caller callback invocation SHALL hold
+
+### Requirement: FlowUI scientific adapter dispatch and option forwarding verification [TEST-FLOW-011]
+
+- **Traces**: `REQ-FLOW-011`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; `write()` dispatch (`DataFrame`/Arrow/1D-2D vs 0D-3D `ndarray`/`dict`/Matplotlib/PIL), `dpi`/`close_figure`, `max_rows`, 0-row schema, zero ignores
+- **Pass-Criteria**: SHALL hold: dispatch matches target component; options forward; 0-row `data_editor` keeps schema; `ty check` passes with zero ignores.
+
+#### Scenario: Traced requirement 011 holds
+
+- **WHEN** `FlowUI.write()`, `FlowUI.figure()`, `FlowUI.data_table()`, `FlowUI.data_editor()`, and chart wrappers run with scientific objects and adapter options under unit tests and `ty check`
+- **THEN** component dispatch, option forwarding, 0-row schema preservation, and zero-ignore strict typing SHALL hold

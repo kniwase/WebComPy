@@ -11,7 +11,7 @@ import math
 import sys
 import warnings
 from collections.abc import Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 from webcompy.aio._aio import _aio_run_task
 from webcompy.components import ComponentContext, define_component
@@ -27,12 +27,10 @@ from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
+from webcompy.ui._adapters import normalize_tabular, validate_max_rows
 from webcompy.ui._class_utils import cls_attr, reject_legacy_class_props
 from webcompy.ui.headless._data_table import ColumnConfig
 from webcompy.ui.headless._select import SelectOption
-
-if TYPE_CHECKING:
-    from webcompy.data import QueryResult
 
 __all__ = ["DataEditor", "DataEditorProps", "EditorColumnConfig"]
 
@@ -78,8 +76,9 @@ class DataEditorProps(TypedDict, total=False):
     """Props accepted by the headless ``DataEditor`` component."""
 
     field: Field[Any]
-    value: Sequence[Any] | SignalBase[Any] | QueryResult[Any] | None
+    value: Any
     columns: Sequence[EditorColumnConfig | ColumnConfig] | None
+    max_rows: int | None
     on_change: Callable[[list[dict[str, Any]]], None]
     on_diff: Callable[[dict[str, Any]], None]
     row_key: str | Callable[[dict[str, Any]], Any] | None
@@ -254,34 +253,31 @@ def _normalize_row(row: Any) -> dict[str, Any]:
 def _normalize_rows(data_value: Any) -> list[dict[str, Any]]:
     """Validate and normalize a resolved data value into row mappings.
 
+    Delegates validation (raising ``TypeError`` for invalid shapes and
+    ``ValueError`` for mismatched column lengths or unsupported array
+    dimensionality) to ``normalize_tabular``.
+
     Args:
-        data_value: ``None`` or a sequence of supported row shapes.
+        data_value: ``None``, a duck-typed scientific table, or a sequence of
+            supported row shapes.
 
     Returns:
         Normalized row mappings, empty when ``data_value`` is ``None``.
 
-    Raises:
-        TypeError: When ``data_value`` is a bare string or binary value,
-            a top-level mapping, a non-sequence, or contains an
-            unsupported row item.
-
     """
-    if data_value is None:
-        return []
-    if isinstance(data_value, _BINARY_TYPES):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    if isinstance(data_value, Mapping):
-        raise TypeError("data must be a sequence of rows, got mapping")
-    if not isinstance(data_value, Sequence):
-        raise TypeError(f"data must be a sequence of rows, got {type(data_value).__name__}")
-    return [_normalize_row(row) for row in data_value]
+    return normalize_tabular(data_value).rows
 
 
-def _infer_columns(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Return editable text columns for the union of row keys.
+def _infer_columns(
+    rows: Sequence[Mapping[str, Any]],
+    schema_columns: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return editable text columns for the union of schema and row keys.
 
     Args:
         rows: Normalized row mappings.
+        schema_columns: Optional ordered schema column names preserved from
+            columnar sources.
 
     Returns:
         One editable ``"text"`` column per key, in first-seen insertion
@@ -289,6 +285,9 @@ def _infer_columns(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
     """
     keys: dict[Any, None] = {}
+    if schema_columns is not None:
+        for col_name in schema_columns:
+            keys.setdefault(str(col_name), None)
     for row in rows:
         for key in row:
             keys.setdefault(key, None)
@@ -632,14 +631,21 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     """Render an editable data grid with inline cell editors.
 
     The grid binds to either a forms-module ``Field`` (``field`` prop)
-    or a ``value`` (plain sequence, reactive signal, reactive query
-    result, or ``None``, plus optional ``on_change``); supplying both
-    is an error. Valid cell edits and dynamic row additions and
-    deletions stage locally, write a fresh snapshot back to writable
-    signals only, and report fresh copies through ``on_change`` and
-    ``on_diff``. Reactive query results stay read-only, defer data
-    validation while loading or errored, and preserve local drafts
-    across upstream refetches until ``reset_token`` resyncs.
+    or a ``value`` (plain sequence, duck-typed scientific tabular
+    object, reactive signal, reactive query result, or ``None``, plus
+    optional ``on_change``); supplying both is an error. Scientific
+    tabular inputs (``ArrowTableBytes``, PyArrow tables/batches,
+    polars/pandas data frames, non-empty columnar mappings, and 1D/2D
+    arrays) are accepted without importing optional libraries. Zero-row
+    schemas retain column headers across empty rendering, dynamic row
+    addition, and static resets. Optional ``max_rows`` caps materialized
+    rows (``None`` means unlimited). Valid cell edits and dynamic row
+    additions and deletions stage locally, write a fresh snapshot back
+    to writable signals only, and report fresh copies
+    (``list[dict[str, Any]]``) through ``on_change`` and ``on_diff``.
+    Reactive query results stay read-only, defer data validation while
+    loading or errored, and preserve local drafts across upstream
+    refetches until ``reset_token`` resyncs.
 
     Args:
         context: Component context carrying the data editor props plus
@@ -686,6 +692,11 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     explicit_columns: list[dict[str, Any]] | None = (
         None if columns_inferred else _validate_columns(props.get("columns"))
     )
+    max_rows_limit = validate_max_rows(props.get("max_rows"))
+    raw_initial_schema = props.get("_initial_schema_columns")
+    provided_initial_schema: list[str] | None = (
+        [str(col) for col in raw_initial_schema] if raw_initial_schema is not None else None
+    )
 
     try:
         setup_scheduler = inject(ASYNC_SCHEDULER_PORT_KEY, default=None)
@@ -696,8 +707,10 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     source_signal: Any = None
     source_kind = "none"
     static_rows: list[dict[str, Any]] = []
+    static_columns: list[str] | None = None
     last_qr_state_box: list[Any] = [None]
     initial_rows: list[dict[str, Any]]
+    initial_columns: list[str] | None = None
     initial_keys: list[Any]
     initial_qr_deferred = False
     initial_qr_raw_is_none = False
@@ -705,7 +718,9 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     if field_obj is not None:
         source_kind = "field"
         source_signal = field_obj.value
-        initial_rows = _normalize_rows(source_signal.value)
+        initial_tabular = normalize_tabular(source_signal.value, max_rows=max_rows_limit)
+        initial_rows = initial_tabular.rows
+        initial_columns = initial_tabular.columns if initial_tabular.columns is not None else provided_initial_schema
         initial_keys = _extract_row_keys(initial_rows, row_key_spec)
     elif has_value and _is_query_result(value_raw):
         source_kind = "query"
@@ -719,18 +734,25 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             initial_rows = []
             initial_keys = []
         else:
-            initial_rows = _normalize_rows(raw_data)
+            initial_tabular = normalize_tabular(raw_data, max_rows=max_rows_limit)
+            initial_rows = initial_tabular.rows
+            initial_columns = initial_tabular.columns
             initial_keys = _extract_row_keys(initial_rows, row_key_spec)
     elif has_value and isinstance(value_raw, SignalBase):
         source_kind = "signal"
         source_signal = value_raw
-        initial_rows = _normalize_rows(source_signal.value)
+        initial_tabular = normalize_tabular(source_signal.value, max_rows=max_rows_limit)
+        initial_rows = initial_tabular.rows
+        initial_columns = initial_tabular.columns if initial_tabular.columns is not None else provided_initial_schema
         initial_keys = _extract_row_keys(initial_rows, row_key_spec)
     elif has_value:
         source_kind = "static"
-        initial_rows = _normalize_rows(value_raw)
+        initial_tabular = normalize_tabular(value_raw, max_rows=max_rows_limit)
+        initial_rows = initial_tabular.rows
+        initial_columns = initial_tabular.columns
         initial_keys = _extract_row_keys(initial_rows, row_key_spec)
         static_rows = _copy_rows(initial_rows)
+        static_columns = list(initial_columns) if initial_columns is not None else None
     else:
         initial_rows = []
         initial_keys = []
@@ -770,7 +792,9 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
     parse_guard_box: list[bool] = [False]
     destroyed_box: list[bool] = [False]
     effective_columns_box: list[list[dict[str, Any]]] = [
-        _infer_columns(initial_rows) if columns_inferred else [dict(column) for column in (explicit_columns or [])]
+        _infer_columns(initial_rows, schema_columns=initial_columns)
+        if columns_inferred
+        else [dict(column) for column in (explicit_columns or [])]
     ]
     editor_refs_box: list[dict[tuple[Any, str], DomNodeRef]] = [{}]
     baseline_epoch_box: list[int] = [0]
@@ -949,12 +973,18 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         if was_nonempty and callable(on_diff):
             on_diff(_empty_payload())
 
-    def _apply_baseline(normalized_rows: list[dict[str, Any]], keys: list[Any]) -> None:
+    def _apply_baseline(
+        normalized_rows: list[dict[str, Any]],
+        keys: list[Any],
+        schema_columns: Sequence[str] | None = None,
+    ) -> None:
         """Re-baseline staged rows to ``normalized_rows`` with ``keys``.
 
         Args:
             normalized_rows: New baseline row mappings.
             keys: Pinned row keys aligned with ``normalized_rows``.
+            schema_columns: Optional ordered schema column names preserved
+                from columnar sources.
 
         """
         was_nonempty = _staged_nonempty()
@@ -972,7 +1002,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         baseline_epoch_box[0] += 1
         _destroy_cell_computeds()
         effective_columns_box[0] = (
-            _infer_columns(normalized_rows)
+            _infer_columns(normalized_rows, schema_columns=schema_columns)
             if columns_inferred
             else [dict(column) for column in (explicit_columns or [])]
         )
@@ -982,30 +1012,34 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         if was_nonempty and callable(on_diff):
             on_diff(_empty_payload())
 
-    def _apply_normalized(raw: Any) -> None:
+    def _apply_normalized(raw: Any, *, fallback_columns: Sequence[str] | None = None) -> None:
         """Normalize a raw upstream value and re-baseline to it.
 
         Args:
             raw: Raw upstream data value to normalize.
+            fallback_columns: Optional schema columns retained when ``raw``
+                is a plain row sequence with no embedded schema.
 
         Raises:
             TypeError: When the raw value is structurally invalid, after
                 clearing staged state to empty.
-            ValueError: When row keys are invalid, after clearing staged
-                state to empty.
+            ValueError: When column lengths, array dimensionality, or row
+                keys are invalid, after clearing staged state to empty.
 
         """
         try:
-            normalized = _normalize_rows(raw)
-        except TypeError:
+            tabular = normalize_tabular(raw, max_rows=max_rows_limit)
+        except (TypeError, ValueError):
             _clear_to_empty()
             raise
+        normalized = tabular.rows
         try:
             keys = _extract_row_keys(normalized, row_key_spec)
         except ValueError:
             _clear_to_empty()
             raise
-        _apply_baseline(normalized, keys)
+        schema_columns = tabular.columns if tabular.columns is not None else fallback_columns
+        _apply_baseline(normalized, keys, schema_columns=schema_columns)
 
     def _handle_query_current(raw_data: Any, deferred: bool) -> None:
         """Handle the current query data unless validation is deferred.
@@ -1017,8 +1051,9 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         Raises:
             TypeError: When ready query data is structurally invalid,
                 after clearing staged state to empty.
-            ValueError: When a clean ready load has invalid row keys,
-                after clearing staged state to empty.
+            ValueError: When ready query data has invalid schema/shape or a
+                clean ready load has invalid row keys, after clearing staged
+                state to empty.
 
         """
         if deferred:
@@ -1026,10 +1061,11 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
                 _emit_rows_sync([])
             return
         try:
-            normalized = _normalize_rows(raw_data)
-        except TypeError:
+            tabular = normalize_tabular(raw_data, max_rows=max_rows_limit)
+        except (TypeError, ValueError):
             _clear_to_empty()
             raise
+        normalized = tabular.rows
         if not _is_clean():
             return
         try:
@@ -1037,7 +1073,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         except ValueError:
             _clear_to_empty()
             raise
-        _apply_baseline(normalized, keys)
+        _apply_baseline(normalized, keys, schema_columns=tabular.columns)
 
     def _on_query_upstream(_value: Any = None) -> None:
         """Resync from the query result when its dedup state key changes.
@@ -1120,10 +1156,12 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             _apply_normalized(raw_data)
             return
         if source_kind == "static":
-            _apply_normalized(_copy_rows(static_rows))
+            _apply_normalized(_copy_rows(static_rows), fallback_columns=static_columns)
             return
         if source_signal is not None:
-            _apply_normalized(source_signal.value)
+            current_val = source_signal.value
+            fallback = provided_initial_schema if isinstance(current_val, list) and len(current_val) == 0 else None
+            _apply_normalized(current_val, fallback_columns=fallback)
             return
         _apply_baseline([], [])
 
@@ -1146,9 +1184,15 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             if failed_empty_box[0]:
                 return "empty"
             raw_data = qr_obj.data.value
-            if raw_data is None or _is_invalid_raw_shape(raw_data):
+            if raw_data is None:
                 return "empty"
-            return "empty" if len(raw_data) == 0 else "ready"
+            if _is_clean():
+                return "empty" if len(rows_sig.value or []) == 0 else "ready"
+            try:
+                probe = normalize_tabular(raw_data, max_rows=0 if max_rows_limit == 0 else 1)
+            except (TypeError, ValueError, ImportError):
+                return "empty"
+            return "empty" if len(probe.rows) == 0 else "ready"
         return "empty" if len(rows_sig.value or []) == 0 else "ready"
 
     def _rows_view() -> list[dict[str, Any]]:
@@ -1240,6 +1284,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
 
     loading_case_c = use_computed(_loading_case)
     empty_case_c = use_computed(lambda: root_state_c.value == "empty")
+    empty_has_columns_c = use_computed(lambda: not failed_empty_box[0] and len(columns_sig.value or []) > 0)
 
     def _fetching_attr() -> Any:
         """Return the ``data-fetching`` attribute for the root element.
@@ -1273,6 +1318,7 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
         error_case_c,
         loading_case_c,
         empty_case_c,
+        empty_has_columns_c,
         fetching_c,
         stale_c,
     ]
@@ -1862,20 +1908,39 @@ def DataEditor(context: ComponentContext[DataEditorProps]) -> Any:
             ),
         )
 
+    def _make_empty_header_table() -> Any:
+        """Build a header-only table preserving zero-row column schemas.
+
+        Returns:
+            A header-only ``table`` element.
+
+        """
+        return create_element(
+            "table",
+            {"class": cls_attr(_TABLE_CLASS, props.get("cls_table", None))},
+            create_element(
+                "thead",
+                {},
+                create_element("tr", {}, repeat(columns_sig, _make_header)),
+            ),
+        )
+
     def _make_empty() -> Any:
         """Build the empty state view.
 
         Returns:
-            An empty-state element, with the Add-row button when dynamic.
+            An empty-state element, retaining headers for valid zero-row
+            schemas and the Add-row button when dynamic.
 
         """
         _destroy_cell_computeds()
         children: list[Any] = [
+            switch({"case": empty_has_columns_c, "generator": _make_empty_header_table}),
             create_element(
                 "div",
                 {"class": cls_attr(_EMPTY_CLASS, None)},
                 "No data available",
-            )
+            ),
         ]
         if is_dynamic:
             children.append(_make_actions())

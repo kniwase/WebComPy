@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Verification specification for `ui-science-and-rich-views`: maps `REQ-UISCI-001` through `REQ-UISCI-007` 1-to-1 to deterministic tier-1 tests covering `Figure`, `Math` (MathML Core + `MathRenderer` DI), pre-sanitized reactive `ui.Markdown`, `JsonViewer`, `StatusBox`, and three-namespace export parity.
+Verification specification for `ui-science-and-rich-views`: maps `REQ-UISCI-001` through `REQ-UISCI-008` 1-to-1 to deterministic tier-1 tests covering `Figure`, `Math` (MathML Core + `MathRenderer` DI), pre-sanitized reactive `ui.Markdown`, `JsonViewer`, `StatusBox`, and three-namespace export parity.
 
 ## Requirements
 
@@ -89,3 +89,15 @@ Verification specification for `ui-science-and-rich-views`: maps `REQ-UISCI-001`
 
 - **WHEN** all 5 components are tested with `cls`/`cls_*`, `class_name`/`class_*`, and imports from all three namespaces
 - **THEN** class ordering, `TypeError` rejection, custom-element tags, and namespace identity SHALL hold exactly
+
+### Requirement: Figure Matplotlib and PIL coercion verification [TEST-UISCI-008]
+
+- **Traces**: `REQ-UISCI-008`
+- **Tier**: `tier-1`
+- **Boundary-Classes**: `api`; Matplotlib `Figure`/`Axes`, PIL `Image`, single `savefig()`/`save()`, PNG/SVG, `dpi`, `close_figure` (`pyplot` loaded/unloaded), `downloadable`, live `Signal`
+- **Pass-Criteria**: SHALL hold: one `savefig()`/`save()` per assign; `downloadable=True` default; SVG MIME; `dpi` forwarded; `pyplot` never imported.
+
+#### Scenario: Traced requirement 008 holds
+
+- **WHEN** `Figure` renders static and signalled Matplotlib `Figure`/`Axes` and PIL `Image` objects with PNG/SVG, `dpi`, and `close_figure` combinations and triggers download
+- **THEN** single-pass coercion, MIME types, `dpi` forwarding, safe `close_figure`, and default download enablement SHALL hold

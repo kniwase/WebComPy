@@ -16,7 +16,6 @@ from webcompy.ui.headless._data_editor import EditorColumnConfig
 from webcompy.ui.headless._data_table import ColumnConfig
 
 if TYPE_CHECKING:
-    from webcompy.data import QueryResult
     from webcompy.elements.types import ElementAbstract
 
 __all__ = ["DataEditor", "DataEditorProps", "EditorColumnConfig", "ThemedDataEditorProps"]
@@ -26,8 +25,9 @@ class ThemedDataEditorProps(TypedDict, total=False):
     """Props accepted by the themed ``DataEditor`` component."""
 
     field: Field[Any]
-    value: Sequence[Any] | SignalBase[Any] | QueryResult[Any] | None
+    value: Any
     columns: Sequence[EditorColumnConfig | ColumnConfig] | None
+    max_rows: int | None
     on_change: Callable[[list[dict[str, Any]]], None]
     on_diff: Callable[[dict[str, Any]], None]
     row_key: str | Callable[[dict[str, Any]], Any] | None
@@ -48,7 +48,7 @@ _ROW_CLASS = "webcompy-data-editor-row"
 _CELL_CLASS = "webcompy-data-editor-cell"
 _ACTIONS_CLASS = "webcompy-data-editor-actions"
 
-_FORWARDED_PROPS = ("field", "columns", "on_change", "on_diff", "row_key", "num_rows", "reset_token")
+_FORWARDED_PROPS = ("field", "columns", "max_rows", "on_change", "on_diff", "row_key", "num_rows", "reset_token")
 
 
 @define_component(custom_element_name="webcompy-data-editor")
@@ -95,6 +95,8 @@ def DataEditor(context: ComponentContext[ThemedDataEditorProps]) -> Any:
             headless_props[prop_name] = props[prop_name]
     if "_on_rows_sync" in props:
         headless_props["_on_rows_sync"] = props["_on_rows_sync"]
+    if "_initial_schema_columns" in props:
+        headless_props["_initial_schema_columns"] = props["_initial_schema_columns"]
     return HeadlessDataEditor(cast("Any", headless_props))
 
 

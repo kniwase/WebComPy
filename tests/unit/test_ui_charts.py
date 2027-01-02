@@ -6,6 +6,7 @@ import math
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, cast
@@ -707,3 +708,357 @@ def test_categorical_ticks_stay_within_viewbox_when_leading_or_trailing_y_non_fi
         texts = [node.textContent for node in x_labels]
         assert texts == ["C1", "C13"]
         assert all(0.0 <= float(node.getAttribute("x") or "-1") <= 640.0 for node in x_labels)
+
+
+class _SciNdarray:
+    """Fake NumPy-like ``ndarray`` exposing ``ndim``, ``shape`` and ``tolist``."""
+
+    def __init__(self, data: Any, *, ndim: int, shape: tuple[int, ...]) -> None:
+        self._data = data
+        self.ndim = ndim
+        self.shape = shape
+        self.dtype = "float64"
+
+    def tolist(self) -> Any:
+        """Return the nested Python payload."""
+        return self._data
+
+    def __len__(self) -> int:
+        """Return the length of the first axis."""
+        return int(self.shape[0]) if self.shape else 0
+
+    def __iter__(self) -> Iterator[Any]:
+        """Iterate over the first axis."""
+        if self.ndim == 0:
+            return iter(())
+        return iter(self.tolist())
+
+    def __getitem__(self, index: Any) -> Any:
+        """Index into the nested payload."""
+        return self.tolist()[index]
+
+
+class _SciPyArrowTable:
+    """Fake PyArrow ``Table``/``RecordBatch`` with ``to_pylist`` and ``column_names``."""
+
+    def __init__(self, rows: list[dict[str, Any]], column_names: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.column_names = list(column_names)
+        self.slice_calls: list[tuple[int, int | None]] = []
+
+    def to_pylist(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def slice(self, offset: int = 0, length: int | None = None) -> _SciPyArrowTable:
+        """Record the slice and return a sliced copy."""
+        self.slice_calls.append((offset, length))
+        end = None if length is None else offset + length
+        return _SciPyArrowTable(self._rows[offset:end], self.column_names)
+
+
+class _SciArrowTableBytes:
+    """Fake ``ArrowTableBytes`` wrapper with ``to_pyarrow()`` and bytes ``data``."""
+
+    def __init__(self, table: _SciPyArrowTable) -> None:
+        self.data = b"fake-arrow-ipc-bytes"
+        self._table = table
+
+    def to_pyarrow(self) -> _SciPyArrowTable:
+        """Return the wrapped fake PyArrow table."""
+        return self._table
+
+
+class _SciPolarsFrame:
+    """Fake polars ``DataFrame`` with ``to_dicts()``, ``columns`` and ``head``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+
+    def to_dicts(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def head(self, n: int = 5) -> _SciPolarsFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPolarsFrame(self._rows[:n], self.columns)
+
+
+class _SciPandasIloc:
+    """Fake pandas ``iloc`` indexer recording slice accesses on its parent frame."""
+
+    def __init__(self, parent: _SciPandasFrame) -> None:
+        self._parent = parent
+
+    def __getitem__(self, index: Any) -> _SciPandasFrame:
+        """Record the slice and return a sliced frame copy."""
+        self._parent.iloc_slices.append(index)
+        return _SciPandasFrame(self._parent._rows[index], self._parent.columns)
+
+
+class _SciPandasFrame:
+    """Fake pandas ``DataFrame`` with ``to_dict(orient=...)``, ``columns`` and ``iterrows``/``dtypes``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+        self.iloc_slices: list[Any] = []
+
+    @property
+    def dtypes(self) -> dict[str, str]:
+        """Return a fake dtype mapping."""
+        return {name: "int64" for name in self.columns}
+
+    def iterrows(self) -> Iterator[tuple[int, dict[str, Any]]]:
+        """Yield ``(index, row)`` pairs."""
+        for index, row in enumerate(self._rows):
+            yield index, dict(row)
+
+    def to_dict(self, orient: str = "dict") -> Any:
+        """Return records or a columnar mapping depending on ``orient``."""
+        if orient == "records":
+            return [dict(row) for row in self._rows]
+        return {name: [row.get(name) for row in self._rows] for name in self.columns}
+
+    def head(self, n: int = 5) -> _SciPandasFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPandasFrame(self._rows[:n], self.columns)
+
+    @property
+    def iloc(self) -> _SciPandasIloc:
+        """Return the fake ``iloc`` indexer."""
+        return _SciPandasIloc(self)
+
+
+def _sci_chart_rows() -> list[dict[str, Any]]:
+    return [{"x": 1, "v": 10}, {"x": 2, "v": 20}]
+
+
+def _sci_pandas_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPandasFrame:
+    return _SciPandasFrame(
+        rows if rows is not None else _sci_chart_rows(),
+        columns if columns is not None else ["x", "v"],
+    )
+
+
+def _sci_polars_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPolarsFrame:
+    return _SciPolarsFrame(
+        rows if rows is not None else _sci_chart_rows(),
+        columns if columns is not None else ["x", "v"],
+    )
+
+
+def _sci_pyarrow_table(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPyArrowTable:
+    return _SciPyArrowTable(
+        rows if rows is not None else _sci_chart_rows(),
+        columns if columns is not None else ["x", "v"],
+    )
+
+
+def _sci_arrow_bytes(table: _SciPyArrowTable | None = None) -> _SciArrowTableBytes:
+    return _SciArrowTableBytes(table if table is not None else _sci_pyarrow_table())
+
+
+def _sci_ndarray_1d(values: list[Any]) -> _SciNdarray:
+    return _SciNdarray(list(values), ndim=1, shape=(len(values),))
+
+
+def _sci_ndarray_2d(rows: list[list[Any]]) -> _SciNdarray:
+    width = len(rows[0]) if rows else 0
+    return _SciNdarray([list(row) for row in rows], ndim=2, shape=(len(rows), width))
+
+
+def _sci_ndarray_0d(value: Any = 5) -> _SciNdarray:
+    return _SciNdarray(value, ndim=0, shape=())
+
+
+def _sci_ndarray_3d() -> _SciNdarray:
+    return _SciNdarray([[[1]]], ndim=3, shape=(1, 1, 1))
+
+
+def _sci_all_series_indices(body: Any) -> set[str]:
+    nodes = _find_all(body, lambda n: n.getAttribute("data-series-index") is not None)
+    return {str(node.getAttribute("data-series-index")) for node in nodes}
+
+
+def _sci_marker_nodes(body: Any) -> list[Any]:
+    return _find_all(body, lambda n: n.getAttribute("tabindex") == "0")
+
+
+def _sci_aria_labels(body: Any) -> list[str]:
+    nodes = _find_all(body, lambda n: bool(n.getAttribute("aria-label")))
+    return [str(node.getAttribute("aria-label")) for node in nodes]
+
+
+@pytest.mark.spec("REQ-UICHART-008")
+@pytest.mark.parametrize("chart_name", _CHART_NAMES)
+def test_scientific_1d_ndarray_mock_single_series_all_charts(chart_name: str) -> None:
+    component = getattr(ui_headless, chart_name)
+    with TestRenderer.render(_page_for(component, {"data": _sci_ndarray_1d([10, 20, 30])})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root(body).getAttribute("data-state") == "ready"
+        assert _by_tag(body, "svg")
+        assert _sci_all_series_indices(body) == {"0"}
+        assert any(label.startswith("value:") for label in _sci_aria_labels(body))
+
+
+def test_scientific_1d_ndarray_linechart_tooltip_references_value() -> None:
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": _sci_ndarray_1d([10, 20, 30])})) as result:
+        body = result.body_node
+        assert body is not None
+        markers = [node for node in _series_nodes(body, "circle") if node.getAttribute("tabindex") == "0"]
+        assert markers
+        markers[0].dispatchEvent(VirtualDOMEvent("focus", bubbles=True, cancelable=True))
+        _flush(result)
+        fresh_body = result.body_node
+        assert fresh_body is not None
+        tooltips = [node for node in _find_all(fresh_body, lambda n: n.getAttribute("role") == "tooltip")]
+        assert tooltips
+        assert "value" in (tooltips[0].textContent or "")
+
+
+def test_scientific_real_numpy_1d_single_series_all_charts() -> None:
+    np = pytest.importorskip("numpy")
+    for chart_name in _CHART_NAMES:
+        component = getattr(ui_headless, chart_name)
+        with TestRenderer.render(_page_for(component, {"data": np.array([10, 20, 30])})) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root(body).getAttribute("data-state") == "ready"
+            assert _sci_all_series_indices(body) == {"0"}
+            assert any(label.startswith("value:") for label in _sci_aria_labels(body))
+
+    with TestRenderer.render(_page_for(ui_headless.LineChart, {"data": np.array([[1, 10], [2, 20]])})) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root(body).getAttribute("data-state") == "ready"
+        assert _by_tag(body, "svg")
+
+
+@pytest.mark.spec("REQ-UICHART-008")
+@pytest.mark.parametrize(
+    "data,x_key,y_key",
+    [
+        pytest.param(_sci_pandas_frame(), "x", "v", id="pandas"),
+        pytest.param(_sci_polars_frame(), "x", "v", id="polars"),
+        pytest.param(_sci_pyarrow_table(), "x", "v", id="pyarrow"),
+        pytest.param(_sci_arrow_bytes(), "x", "v", id="arrow-bytes"),
+        pytest.param({"x": [1, 2], "v": [10, 20]}, "x", "v", id="columnar"),
+        pytest.param(_sci_ndarray_2d([[1, 10], [2, 20]]), "col_0", "col_1", id="ndarray-2d"),
+    ],
+)
+def test_scientific_inputs_plot_cleanly_in_linechart(data: Any, x_key: str, y_key: str) -> None:
+    props: dict[str, Any] = {"data": data, "x": x_key, "y": y_key}
+    with TestRenderer.render(_page_for(ui_headless.LineChart, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root(body).getAttribute("data-state") == "ready"
+        assert _by_tag(body, "svg")
+        assert _sci_all_series_indices(body) == {"0"}
+        assert _sci_marker_nodes(body)
+
+
+@pytest.mark.spec("REQ-UICHART-008")
+@pytest.mark.parametrize("chart_name", _CHART_NAMES)
+def test_scientific_max_rows_caps_plotted_points(chart_name: str) -> None:
+    component = getattr(ui_headless, chart_name)
+    rows = [{"x": i, "v": i * 10} for i in range(4)]
+    props: dict[str, Any] = {"data": rows, "x": "x", "y": "v", "max_rows": 2}
+    with TestRenderer.render(_page_for(component, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root(body).getAttribute("data-state") == "ready"
+        assert len(_sci_marker_nodes(body)) == 2
+
+
+def test_scientific_max_rows_caps_pandas_mock_points() -> None:
+    rows = [{"x": i, "v": i * 10} for i in range(4)]
+    props: dict[str, Any] = {"data": _sci_pandas_frame(rows, ["x", "v"]), "x": "x", "y": "v", "max_rows": 2}
+    with TestRenderer.render(_page_for(ui_headless.LineChart, props)) as result:
+        body = result.body_node
+        assert body is not None
+        assert _root(body).getAttribute("data-state") == "ready"
+        assert len(_sci_marker_nodes(body)) == 2
+
+
+@pytest.mark.parametrize(
+    "max_rows,exc_type",
+    [
+        pytest.param(True, TypeError, id="bool"),
+        pytest.param(-1, ValueError, id="negative"),
+    ],
+)
+def test_scientific_invalid_max_rows_raises(max_rows: Any, exc_type: Any) -> None:
+    props: dict[str, Any] = {"data": [{"x": 1, "v": 2}], "max_rows": max_rows}
+    with pytest.raises(exc_type):
+        TestRenderer.render(_page_for(ui_headless.LineChart, props))
+
+
+@pytest.mark.parametrize(
+    "bad_data",
+    [
+        pytest.param({"x": [1, 2], "v": [10]}, id="mismatched-columnar"),
+        pytest.param(_sci_ndarray_0d(), id="ndarray-0d"),
+        pytest.param(_sci_ndarray_3d(), id="ndarray-3d"),
+    ],
+)
+def test_scientific_static_invalid_shapes_raise_value_error(bad_data: Any) -> None:
+    with pytest.raises(ValueError):
+        TestRenderer.render(_page_for(ui_headless.LineChart, {"data": bad_data}))
+
+
+@pytest.mark.parametrize("bad_data", [{}, {"a": 1}, [1, 2, 3]], ids=["empty-dict", "scalar-dict", "scalars"])
+def test_scientific_invalid_shapes_still_raise_type_error(bad_data: Any) -> None:
+    with pytest.raises(TypeError):
+        TestRenderer.render(_page_for(ui_headless.LineChart, {"data": bad_data}))
+
+
+@pytest.mark.spec("REQ-UICHART-008")
+@pytest.mark.parametrize(
+    "source_kind,bad_kind",
+    [
+        pytest.param("signal", "mismatched", id="signal-mismatched"),
+        pytest.param("signal", "ndarray-3d", id="signal-3d"),
+        pytest.param("query_result", "mismatched", id="query-result-mismatched"),
+        pytest.param("query_result", "ndarray-3d", id="query-result-3d"),
+    ],
+)
+def test_scientific_live_bad_update_clears_chart_and_raises_value_error(source_kind: str, bad_kind: str) -> None:
+    bad_data: Any = {"x": [1, 2], "v": [10]} if bad_kind == "mismatched" else _sci_ndarray_3d()
+    rows_signal: Signal[Any] = Signal([{"x": 1, "v": 10}, {"x": 2, "v": 20}])
+    query_result, _calls = _make_query_result(data=[{"x": 1, "v": 10}, {"x": 2, "v": 20}])
+    data_value: Any = rows_signal if source_kind == "signal" else query_result
+    props: dict[str, Any] = {"data": data_value, "x": "x", "y": "v"}
+    app_ctx = _FakeAppCtx()
+    token = _active_app_context.set(cast("Any", app_ctx))
+    try:
+        with TestRenderer.render(_page_for(ui_headless.LineChart, props)) as result:
+            body = result.body_node
+            assert body is not None
+            assert _root(body).getAttribute("data-state") == "ready"
+            app_ctx.errors.clear()
+            if source_kind == "signal":
+                rows_signal.value = bad_data
+            else:
+                query_result.data.value = bad_data
+            _flush(result)
+            assert len([e for e in app_ctx.errors if isinstance(e, ValueError)]) == 1
+            assert _root(body).getAttribute("data-state") == "empty"
+            assert _by_tag(body, "svg") == []
+    finally:
+        _active_app_context.reset(token)

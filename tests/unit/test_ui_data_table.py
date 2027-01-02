@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, cast
 
 import pytest
@@ -1386,3 +1388,401 @@ class TestClsAndThreeNamespaceParity:
             assert filter_sig.value == "Row 0"
             assert page_sig.value == 1
             assert selection_calls == [[]]
+
+
+class NAType:
+    """Fake pandas ``NAType`` sentinel."""
+
+    def __repr__(self) -> str:
+        """Return the pandas-style repr."""
+        return "<NA>"
+
+
+class NaTType:
+    """Fake pandas ``NaTType`` sentinel."""
+
+    def __repr__(self) -> str:
+        """Return the pandas-style repr."""
+        return "NaT"
+
+
+class Timestamp:
+    """Fake pandas ``Timestamp`` carrying a ``to_pydatetime()`` conversion."""
+
+    def __init__(self, value: datetime | None = None, *, invalid: bool = False) -> None:
+        self._value = value
+        self._invalid = invalid
+
+    def to_pydatetime(self) -> datetime:
+        """Return the wrapped datetime, raising for NaT-like values."""
+        if self._invalid or self._value is None:
+            raise ValueError("NaT out of range")
+        return self._value
+
+
+class _SciNumpyScalar:
+    """Fake NumPy 0D scalar exposing ``item()``, ``dtype`` and ``ndim``."""
+
+    def __init__(self, value: Any) -> None:
+        self._value = value
+        self.dtype = "int64"
+        self.ndim = 0
+
+    def item(self) -> Any:
+        """Return the wrapped Python primitive."""
+        return self._value
+
+    def tolist(self) -> Any:
+        """Return the wrapped Python primitive."""
+        return self._value
+
+
+class _SciNdarray:
+    """Fake NumPy-like ``ndarray`` exposing ``ndim``, ``shape`` and ``tolist``."""
+
+    def __init__(self, data: Any, *, ndim: int, shape: tuple[int, ...]) -> None:
+        self._data = data
+        self.ndim = ndim
+        self.shape = shape
+        self.dtype = "float64"
+
+    def tolist(self) -> Any:
+        """Return the nested Python payload."""
+        return self._data
+
+    def __len__(self) -> int:
+        """Return the length of the first axis."""
+        return int(self.shape[0]) if self.shape else 0
+
+    def __iter__(self) -> Iterator[Any]:
+        """Iterate over the first axis."""
+        if self.ndim == 0:
+            return iter(())
+        return iter(self.tolist())
+
+    def __getitem__(self, index: Any) -> Any:
+        """Index into the nested payload."""
+        return self.tolist()[index]
+
+
+class _SciPyArrowTable:
+    """Fake PyArrow ``Table``/``RecordBatch`` with ``to_pylist`` and ``column_names``."""
+
+    def __init__(self, rows: list[dict[str, Any]], column_names: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.column_names = list(column_names)
+        self.slice_calls: list[tuple[int, int | None]] = []
+
+    def to_pylist(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def slice(self, offset: int = 0, length: int | None = None) -> _SciPyArrowTable:
+        """Record the slice and return a sliced copy."""
+        self.slice_calls.append((offset, length))
+        end = None if length is None else offset + length
+        return _SciPyArrowTable(self._rows[offset:end], self.column_names)
+
+
+class _SciArrowTableBytes:
+    """Fake ``ArrowTableBytes`` wrapper with ``to_pyarrow()`` and bytes ``data``."""
+
+    def __init__(self, table: _SciPyArrowTable) -> None:
+        self.data = b"fake-arrow-ipc-bytes"
+        self._table = table
+
+    def to_pyarrow(self) -> _SciPyArrowTable:
+        """Return the wrapped fake PyArrow table."""
+        return self._table
+
+
+class _SciPolarsFrame:
+    """Fake polars ``DataFrame`` with ``to_dicts()``, ``columns`` and ``head``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+
+    def to_dicts(self) -> list[dict[str, Any]]:
+        """Return row dictionaries."""
+        return [dict(row) for row in self._rows]
+
+    def head(self, n: int = 5) -> _SciPolarsFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPolarsFrame(self._rows[:n], self.columns)
+
+
+class _SciPandasIloc:
+    """Fake pandas ``iloc`` indexer recording slice accesses on its parent frame."""
+
+    def __init__(self, parent: _SciPandasFrame) -> None:
+        self._parent = parent
+
+    def __getitem__(self, index: Any) -> _SciPandasFrame:
+        """Record the slice and return a sliced frame copy."""
+        self._parent.iloc_slices.append(index)
+        return _SciPandasFrame(self._parent._rows[index], self._parent.columns)
+
+
+class _SciPandasFrame:
+    """Fake pandas ``DataFrame`` with ``to_dict(orient=...)``, ``columns`` and ``iterrows``/``dtypes``."""
+
+    def __init__(self, rows: list[dict[str, Any]], columns: list[str]) -> None:
+        self._rows = [dict(row) for row in rows]
+        self.columns = list(columns)
+        self.head_calls: list[int] = []
+        self.iloc_slices: list[Any] = []
+
+    @property
+    def dtypes(self) -> dict[str, str]:
+        """Return a fake dtype mapping."""
+        return {name: "int64" for name in self.columns}
+
+    def iterrows(self) -> Iterator[tuple[int, dict[str, Any]]]:
+        """Yield ``(index, row)`` pairs."""
+        for index, row in enumerate(self._rows):
+            yield index, dict(row)
+
+    def to_dict(self, orient: str = "dict") -> Any:
+        """Return records or a columnar mapping depending on ``orient``."""
+        if orient == "records":
+            return [dict(row) for row in self._rows]
+        return {name: [row.get(name) for row in self._rows] for name in self.columns}
+
+    def head(self, n: int = 5) -> _SciPandasFrame:
+        """Record the call and return a truncated copy."""
+        self.head_calls.append(n)
+        return _SciPandasFrame(self._rows[:n], self.columns)
+
+    @property
+    def iloc(self) -> _SciPandasIloc:
+        """Return the fake ``iloc`` indexer."""
+        return _SciPandasIloc(self)
+
+
+def _sci_pandas_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPandasFrame:
+    return _SciPandasFrame(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_polars_frame(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPolarsFrame:
+    return _SciPolarsFrame(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_pyarrow_table(
+    rows: list[dict[str, Any]] | None = None,
+    columns: list[str] | None = None,
+) -> _SciPyArrowTable:
+    return _SciPyArrowTable(
+        rows if rows is not None else [{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}],
+        columns if columns is not None else ["id", "name"],
+    )
+
+
+def _sci_arrow_bytes(table: _SciPyArrowTable | None = None) -> _SciArrowTableBytes:
+    return _SciArrowTableBytes(table if table is not None else _sci_pyarrow_table())
+
+
+def _sci_ndarray_1d(values: list[Any]) -> _SciNdarray:
+    return _SciNdarray(list(values), ndim=1, shape=(len(values),))
+
+
+def _sci_ndarray_2d(rows: list[list[Any]]) -> _SciNdarray:
+    width = len(rows[0]) if rows else 0
+    return _SciNdarray([list(row) for row in rows], ndim=2, shape=(len(rows), width))
+
+
+def _sci_ndarray_0d(value: Any = 5) -> _SciNdarray:
+    return _SciNdarray(value, ndim=0, shape=())
+
+
+def _sci_ndarray_3d() -> _SciNdarray:
+    return _SciNdarray([[[1]]], ndim=3, shape=(1, 1, 1))
+
+
+def _sci_header_texts(body: Any) -> list[str]:
+    return [(h.textContent or "").strip() for h in _find_all_tag(body, "th")]
+
+
+def _sci_nodes_with_state(body: Any, state: str) -> list[Any]:
+    def _matches(node: Any) -> bool:
+        get_attribute = getattr(node, "getAttribute", None)
+        return get_attribute is not None and get_attribute("data-state") == state
+
+    return _find_all(body, _matches)
+
+
+@pytest.mark.spec("REQ-UIDATA-009")
+class TestDataTableScientificAdapters:
+    """DataTable duck-typed scientific tabular inputs and max_rows."""
+
+    def test_pandas_dataframe_mock_renders_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_pandas_frame()})) as result:
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_polars_dataframe_mock_renders_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_polars_frame()})) as result:
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_pyarrow_table_mock_renders_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_pyarrow_table()})) as result:
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_arrow_table_bytes_mock_renders_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_arrow_bytes()})) as result:
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_columnar_dict_renders_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        data = {"id": [1, 2], "name": ["Alice", "Bob"]}
+        with _render(_element(DataTable, {"data": data})) as result:
+            assert _row_cell_texts(result.body_node) == [["1", "Alice"], ["2", "Bob"]]
+
+    def test_numpy_1d_ndarray_renders_value_column(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_ndarray_1d([10, 20, 30])})) as result:
+            assert _sci_header_texts(result.body_node) == ["value"]
+            assert _row_cell_texts(result.body_node) == [["10"], ["20"], ["30"]]
+
+    def test_numpy_2d_ndarray_renders_generated_columns(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with _render(_element(DataTable, {"data": _sci_ndarray_2d([[1, 2], [3, 4]])})) as result:
+            assert _sci_header_texts(result.body_node) == ["col_0", "col_1"]
+            assert _row_cell_texts(result.body_node) == [["1", "2"], ["3", "4"]]
+
+    def test_numpy_0d_scalar_cells_render_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        data = [{"v": _SciNumpyScalar(42)}, {"v": _SciNumpyScalar(7)}]
+        with _render(_element(DataTable, {"data": data})) as result:
+            assert _row_cell_texts(result.body_node) == [["42"], ["7"]]
+
+    def test_pandas_sentinels_and_timestamp_render_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        moment = datetime(2024, 1, 2, 3, 4, 5)
+        rows = [
+            {"id": 1, "when": Timestamp(moment), "note": NAType()},
+            {"id": 2, "when": NaTType(), "note": "ok"},
+        ]
+        data = _sci_pandas_frame(rows, ["id", "when", "note"])
+        with _render(_element(DataTable, {"data": data})) as result:
+            html_text = result.to_html()
+            assert "<NA>" not in html_text
+            assert "NaT" not in html_text
+            cells = _row_cell_texts(result.body_node)
+            assert "2024-01-02" in cells[0][1]
+            assert cells[0][2] == ""
+            assert cells[1][1] == ""
+            assert cells[1][2] == "ok"
+
+    def test_zero_row_pandas_preserves_headers_empty_state_and_csv_header(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        props = {
+            "data": _sci_pandas_frame([], ["id", "name"]),
+            "empty_message": "No rows available",
+            "exportable": True,
+            "export_filename": "empty.csv",
+        }
+        with _render(_element(DataTable, props)) as result:
+            body = result.body_node
+            headers = _sci_header_texts(body)
+            assert any("id" in header for header in headers)
+            assert any("name" in header for header in headers)
+            assert _sci_nodes_with_state(body, "empty")
+            assert "No rows available" in result.to_html()
+            assert _row_cell_texts(body) == []
+            _click(_export_button(body))
+            downloads = result.download_port.downloads
+            assert len(downloads) == 1
+            text = downloads[0].data.decode("utf-8")
+            assert text.splitlines()[0] == "id,name"
+
+    def test_max_rows_caps_rows(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        rows = [{"id": i, "name": f"Row {i}"} for i in range(4)]
+        with _render(_element(DataTable, {"data": rows, "max_rows": 2})) as result:
+            assert _row_cell_texts(result.body_node) == [["0", "Row 0"], ["1", "Row 1"]]
+
+    def test_max_rows_true_raises_type_error(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(TypeError), _render(_element(DataTable, {"data": [{"id": 1}], "max_rows": True})):
+            pass
+
+    def test_max_rows_negative_raises_value_error(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(ValueError), _render(_element(DataTable, {"data": [{"id": 1}], "max_rows": -1})):
+            pass
+
+    def test_mismatched_columnar_dict_raises_value_error(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(ValueError), _render(_element(DataTable, {"data": {"a": [1, 2, 3], "b": [1]}})):
+            pass
+
+    def test_0d_ndarray_raises_value_error(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(ValueError), _render(_element(DataTable, {"data": _sci_ndarray_0d()})):
+            pass
+
+    def test_3d_ndarray_raises_value_error(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(ValueError), _render(_element(DataTable, {"data": _sci_ndarray_3d()})):
+            pass
+
+    @pytest.mark.parametrize("bad_data", [{}, {"a": 1}, [1, 2, 3]], ids=["empty-dict", "scalar-dict", "scalars"])
+    def test_invalid_shapes_still_raise_type_error(self, bad_data: Any) -> None:
+        from webcompy.ui.headless import DataTable
+
+        with pytest.raises(TypeError), _render(_element(DataTable, {"data": bad_data})):
+            pass
+
+    def test_signal_holding_pandas_mock_updates_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        data_signal: Signal[Any] = Signal(_sci_pandas_frame([{"id": 1, "name": "Alice"}], ["id", "name"]))
+        with _render(_element(DataTable, {"data": data_signal})) as result:
+            body = result.body_node
+            assert _row_cell_texts(body) == [["1", "Alice"]]
+            data_signal.value = _sci_pandas_frame([{"id": 2, "name": "Bob"}], ["id", "name"])
+            assert _row_cell_texts(body) == [["2", "Bob"]]
+
+    def test_signal_holding_2d_ndarray_updates_cleanly(self) -> None:
+        from webcompy.ui.headless import DataTable
+
+        data_signal: Signal[Any] = Signal(_sci_ndarray_2d([[1, 2]]))
+        with _render(_element(DataTable, {"data": data_signal})) as result:
+            body = result.body_node
+            assert _row_cell_texts(body) == [["1", "2"]]
+            data_signal.value = _sci_ndarray_2d([[3, 4], [5, 6]])
+            assert _row_cell_texts(body) == [["3", "4"], ["5", "6"]]
