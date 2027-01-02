@@ -19,7 +19,7 @@ from webcompy.elements import ClassValue, repeat, switch
 from webcompy.elements.raw import create_element, event, noderef
 from webcompy.elements.types._refference import DomNodeRef
 from webcompy.files._helpers import download_text
-from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY
+from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, TRANSITION_PORT_KEY
 from webcompy.signal import use_computed, use_state
 from webcompy.signal._base import SignalBase
 from webcompy.signal._graph import consumer_destroy
@@ -74,6 +74,20 @@ class DataTableProps(TypedDict, total=False):
     sortable: bool | SignalBase[bool]
     page_size: int | SignalBase[Any]
     page: int | SignalBase[Any]
+    manual: bool | SignalBase[bool]
+    manual_pagination: bool | SignalBase[bool] | None
+    manual_sorting: bool | SignalBase[bool] | None
+    manual_filtering: bool | SignalBase[bool] | None
+    total_rows: int | SignalBase[int] | None
+    on_page_change: Callable[[int], None] | None
+    sort_by: str | None | SignalBase[Any]
+    sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None
+    on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None
+    on_filter_change: Callable[[str], None] | None
+    filter_debounce_ms: int | None
+    on_export: Callable[[], None] | None
+    loading: bool | SignalBase[bool]
+    fetching: bool | SignalBase[bool]
     selectable: bool | str | SignalBase[Any]
     selected_keys: Sequence[Any] | SignalBase[Any]
     on_selection_change: Callable[[Any], None]
@@ -165,6 +179,46 @@ def _to_bool(raw: Any, default: bool = False) -> bool:
 
     """
     return bool(_unwrap(raw, default))
+
+
+def _validate_debounce_ms(raw: Any) -> int:
+    """Validate and normalize ``filter_debounce_ms``.
+
+    Args:
+        raw: Non-negative integer delay in milliseconds, or ``None`` for ``0``.
+
+    Returns:
+        The validated non-negative integer delay in milliseconds.
+
+    Raises:
+        TypeError: When ``raw`` is a ``bool`` or not an ``int``.
+        ValueError: When ``raw`` is negative.
+
+    """
+    if raw is None:
+        return 0
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise TypeError(f"filter_debounce_ms must be a non-negative int or None, got {type(raw).__name__}")
+    if raw < 0:
+        raise ValueError(f"filter_debounce_ms must be non-negative, got {raw}")
+    return raw
+
+
+def _normalize_sort_dir(raw: Any) -> Literal["none", "ascending", "descending"]:
+    """Normalize a sort direction string.
+
+    Args:
+        raw: Candidate sort direction value.
+
+    Returns:
+        ``"ascending"``, ``"descending"``, or ``"none"``.
+
+    """
+    if raw == "ascending":
+        return "ascending"
+    if raw == "descending":
+        return "descending"
+    return "none"
 
 
 def _is_query_result(candidate: Any) -> bool:
@@ -482,9 +536,14 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     selection checkboxes, or footer pagination (the ``page_size`` value
     itself remains reactive). Selection (keyed by ``row_key``) resets
     whenever the filter query or page changes; and CSV export writes
-    filtered and sorted rows through the client download helper. Legacy
-    ``class_name``/``class_*`` props and rows with unsupported shapes
-    raise ``TypeError``.
+    filtered and sorted rows through the client download helper unless
+    ``on_export`` overrides it. Controlled and manual modes are
+    configured through ``manual``, ``manual_pagination``,
+    ``manual_sorting``, ``manual_filtering``, ``total_rows``,
+    ``on_page_change``, ``sort_by``, ``sort_direction``,
+    ``on_sort_change``, ``on_filter_change``, ``filter_debounce_ms``,
+    ``loading``, and ``fetching``. Legacy ``class_name``/``class_*``
+    props and rows with unsupported shapes raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
@@ -509,12 +568,34 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     )
     filter_query_raw = props.get("filter_query")
     on_selection_change = props.get("on_selection_change")
+    on_page_change = props.get("on_page_change")
+    on_sort_change = props.get("on_sort_change")
+    on_filter_change = props.get("on_filter_change")
+    on_export_cb = props.get("on_export")
+    debounce_ms = _validate_debounce_ms(props.get("filter_debounce_ms"))
+    setup_transition_port: Any = None
+    with contextlib.suppress(Exception):
+        setup_transition_port = inject(TRANSITION_PORT_KEY, default=None)
 
     external_filter_signal: Any = filter_query_raw if isinstance(filter_query_raw, SignalBase) else None
     external_page_signal: Any = props.get("page") if isinstance(props.get("page"), SignalBase) else None
+    external_sort_by_signal: Any = props.get("sort_by") if isinstance(props.get("sort_by"), SignalBase) else None
+    external_sort_dir_signal: Any = (
+        props.get("sort_direction") if isinstance(props.get("sort_direction"), SignalBase) else None
+    )
+    has_sort_by = props.get("sort_by") is not None
+    has_sort_dir = props.get("sort_direction") is not None
+    sort_is_controlled = has_sort_by or has_sort_dir
+    page_is_controlled = external_page_signal is not None and callable(on_page_change)
     selected_signal: Any = props.get("selected_keys") if isinstance(props.get("selected_keys"), SignalBase) else None
 
-    internal_filter: Any = use_state("data-table-filter", lambda: str(_unwrap(filter_query_raw, "") or ""))
+    initial_filter = str(_unwrap(filter_query_raw, "") or "")
+    internal_filter: Any = use_state("data-table-filter", lambda value=initial_filter: value)
+    draft_filter: Any = use_state("data-table-filter-draft", lambda value=initial_filter: value)
+    filter_input_ref = DomNodeRef()
+    pending_debounce_cancel: list[Callable[[], None] | None] = [None]
+    destroyed: list[bool] = [False]
+    last_emitted_filter: list[str | None] = [None]
     internal_page: Any = None
     if external_page_signal is None:
         initial_page = _to_int(props.get("page"), 1)
@@ -523,6 +604,49 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     internal_selection: Any = use_state("data-table-selection", lambda: _selection_set(props.get("selected_keys")))
     sort_key_state: Any = use_state("data-table-sort-key", lambda: None)
     sort_dir_state: Any = use_state("data-table-sort-dir", lambda: "none")
+
+    def _is_manual_flag(name: str) -> bool:
+        """Resolve an effective manual flag with ``manual`` as fallback."""
+        specific = props.get(name)
+        if specific is not None:
+            return _to_bool(specific, False)
+        return _to_bool(props.get("manual", False), False)
+
+    def _is_manual_pagination() -> bool:
+        """Return whether pagination slicing is delegated externally."""
+        return _is_manual_flag("manual_pagination")
+
+    def _is_manual_sorting() -> bool:
+        """Return whether sorting is delegated externally."""
+        return _is_manual_flag("manual_sorting")
+
+    def _is_manual_filtering() -> bool:
+        """Return whether filtering is delegated externally."""
+        return _is_manual_flag("manual_filtering")
+
+    def _effective_sort_key() -> Any:
+        """Return the effective active sort column key."""
+        if external_sort_by_signal is not None:
+            return _unwrap(external_sort_by_signal, None)
+        if has_sort_by:
+            return props.get("sort_by")
+        return sort_key_state.value
+
+    def _effective_sort_dir() -> Literal["none", "ascending", "descending"]:
+        """Return the effective active sort direction."""
+        if external_sort_dir_signal is not None:
+            return _normalize_sort_dir(_unwrap(external_sort_dir_signal, "none"))
+        if has_sort_dir:
+            return _normalize_sort_dir(props.get("sort_direction"))
+        return _normalize_sort_dir(sort_dir_state.value)
+
+    def _cancel_debounce() -> None:
+        """Cancel any pending filter debounce timeout."""
+        cancel = pending_debounce_cancel[0]
+        pending_debounce_cancel[0] = None
+        if cancel is not None:
+            with contextlib.suppress(Exception):
+                cancel()
 
     def _query_object() -> Any:
         """Return the duck-typed query result behind ``data``, if any."""
@@ -554,12 +678,17 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     def _is_loading() -> bool:
         """Return whether the loading view should render."""
+        explicit = _to_bool(props.get("loading"), False)
+        if explicit:
+            return True
         if _query_object() is None:
             return False
         return bool(_query_field("is_loading", False)) or _state_indicates_loading()
 
     def _is_fetching() -> bool:
         """Return whether a background fetch is in flight."""
+        if _to_bool(props.get("fetching"), False):
+            return True
         return _query_object() is not None and bool(_query_field("is_fetching", False))
 
     def _is_stale() -> bool:
@@ -668,8 +797,18 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             internal_page.value = new_page
 
     def _on_external_filter_change() -> None:
-        """Reset page and selection after an external filter change."""
-        _set_effective_page(1)
+        """Sync draft state or suppress echo-backs on external filter updates."""
+        current_ext = str(_unwrap(external_filter_signal, "") or "")
+        if last_emitted_filter[0] is not None and current_ext == last_emitted_filter[0]:
+            last_emitted_filter[0] = None
+            return
+        last_emitted_filter[0] = None
+        _cancel_debounce()
+        draft_filter.value = current_ext
+        with contextlib.suppress(Exception):
+            filter_input_ref.value = current_ext
+        if not _is_manual_filtering() and not page_is_controlled:
+            _set_effective_page(1)
         _reset_selection()
 
     row_checkbox_refs: dict[Any, DomNodeRef] = {}
@@ -701,7 +840,9 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             consumers.append(external_filter_signal.on_after_updating(lambda _v=None: _on_external_filter_change()))
 
     def _destroy_consumers() -> None:
-        """Destroy the signal subscriptions and caches held by this table."""
+        """Destroy the signal subscriptions, timers, and caches held by this table."""
+        destroyed[0] = True
+        _cancel_debounce()
         _base_cache[0] = None
         last_columns[0] = None
         row_checkbox_refs.clear()
@@ -713,19 +854,26 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         _register_before_destroy_chained(_destroy_consumers)
 
     def _filtered_sorted(rows: list[dict[str, Any]], columns: list[ColumnConfig]) -> list[dict[str, Any]]:
-        """Return rows after filtering then sorting."""
-        query = _effective_filter_query().strip().lower()
-        if query:
-            filterable_keys = [column.key for column in columns if column.filterable]
-            filtered = [
-                row
-                for row in rows
-                if any(query in ("" if row.get(key) is None else str(row.get(key))).lower() for key in filterable_keys)
-            ]
-        else:
+        """Return rows after applying local filtering and sorting when enabled."""
+        if _is_manual_filtering():
             filtered = list(rows)
-        sort_key = sort_key_state.value
-        sort_dir = sort_dir_state.value
+        else:
+            query = _effective_filter_query().strip().lower()
+            if query:
+                filterable_keys = [column.key for column in columns if column.filterable]
+                filtered = [
+                    row
+                    for row in rows
+                    if any(
+                        query in ("" if row.get(key) is None else str(row.get(key))).lower() for key in filterable_keys
+                    )
+                ]
+            else:
+                filtered = list(rows)
+        if _is_manual_sorting():
+            return filtered
+        sort_key = _effective_sort_key()
+        sort_dir = _effective_sort_dir()
         if sort_key is not None and sort_dir in ("ascending", "descending"):
             filtered = sorted(
                 filtered,
@@ -735,13 +883,18 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         return filtered
 
     def _total_pages_for(row_count: int) -> int:
-        """Return the page count for ``row_count`` filtered rows."""
+        """Return the page count for ``row_count`` rows or external ``total_rows``."""
         size = _effective_page_size()
         if size is None:
             return 1
-        if row_count <= 0:
+        if _is_manual_pagination():
+            raw_total = _unwrap(props.get("total_rows"), None)
+            effective_count = row_count if raw_total is None else max(0, _to_int(raw_total, row_count))
+        else:
+            effective_count = row_count
+        if effective_count <= 0:
             return 0
-        return (row_count + size - 1) // size
+        return (effective_count + size - 1) // size
 
     def _clamped_page(row_count: int) -> int:
         """Return the effective page clamped to the filtered row count."""
@@ -775,7 +928,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         """Return the paginated display items carrying row identity."""
         selected = _effective_selection()
         size = _effective_page_size()
-        if size is None:
+        manual_paging = _is_manual_pagination()
+        if size is None or manual_paging:
             page_rows = filtered
             offset = 0
         else:
@@ -786,7 +940,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         row_key = _unwrap(row_key_raw, None)
         items: list[dict[str, Any]] = []
         for position, row in enumerate(page_rows):
-            global_index = offset + position
+            global_index = position if manual_paging else offset + position
             key = _derive_row_key(row_key, row, global_index, arity=row_key_callable_arity)
             items.append(
                 {
@@ -891,25 +1045,47 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     def _aria_sort_for(column: ColumnConfig) -> str:
         """Return the ``aria-sort`` value for one header column."""
-        if sort_key_state.value != column.key:
+        if _effective_sort_key() != column.key:
             return "none"
-        direction = sort_dir_state.value
+        direction = _effective_sort_dir()
         return direction if direction in ("ascending", "descending") else "none"
 
     def _cycle_sort(column: ColumnConfig) -> None:
-        """Advance the sort cycle for ``column``."""
+        """Advance the sort cycle for ``column`` from effective sort state."""
         if not _to_bool(props.get("sortable", True), True) or not column.sortable:
             return
-        if sort_key_state.value != column.key:
-            sort_key_state.value = column.key
-            sort_dir_state.value = "ascending"
-        elif sort_dir_state.value == "ascending":
-            sort_dir_state.value = "descending"
-        elif sort_dir_state.value == "descending":
-            sort_key_state.value = None
-            sort_dir_state.value = "none"
+        cur_key = _effective_sort_key()
+        cur_dir = _effective_sort_dir()
+        next_key: str | None
+        next_dir: Literal["none", "ascending", "descending"]
+        if cur_key != column.key or cur_dir not in ("ascending", "descending"):
+            next_key = column.key
+            next_dir = "ascending"
+        elif cur_dir == "ascending":
+            next_key = column.key
+            next_dir = "descending"
         else:
-            sort_dir_state.value = "ascending"
+            next_key = None
+            next_dir = "none"
+        if callable(on_sort_change) and (sort_is_controlled or _is_manual_sorting()):
+            on_sort_change(next_key, next_dir)
+            return
+        if sort_is_controlled:
+            if external_sort_by_signal is not None:
+                with contextlib.suppress(Exception):
+                    external_sort_by_signal.value = next_key
+            else:
+                sort_key_state.value = next_key
+            if external_sort_dir_signal is not None:
+                with contextlib.suppress(Exception):
+                    external_sort_dir_signal.value = next_dir
+            else:
+                sort_dir_state.value = next_dir
+            return
+        sort_key_state.value = next_key
+        sort_dir_state.value = next_dir
+        if callable(on_sort_change):
+            on_sort_change(next_key, next_dir)
 
     def _apply_selection(key: Any, desired: bool) -> None:
         """Apply a desired selected state for one row key."""
@@ -941,23 +1117,82 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             with contextlib.suppress(Exception):
                 target.checked = desired
 
-    def _apply_filter_from_event(event_obj: Any) -> None:
-        """Update the filter query from an input event and reset state."""
-        new_query = _event_text_value(event_obj)
-        if new_query == _effective_filter_query():
+    def _commit_filter(new_query: str) -> None:
+        """Commit a filter query respecting manual/controlled delegation."""
+        if destroyed[0]:
+            return
+        if _is_manual_filtering() and callable(on_filter_change):
+            if external_filter_signal is not None:
+                last_emitted_filter[0] = new_query
+            else:
+                internal_filter.value = new_query
+            if external_page_signal is None and internal_page is not None:
+                internal_page.value = 1
+            _reset_selection()
+            on_filter_change(new_query)
+            return
+        if external_filter_signal is not None and callable(on_filter_change):
+            last_emitted_filter[0] = new_query
+            if external_page_signal is None and internal_page is not None:
+                internal_page.value = 1
+            _reset_selection()
+            on_filter_change(new_query)
             return
         if external_filter_signal is not None:
+            last_emitted_filter[0] = new_query
             with contextlib.suppress(Exception):
                 external_filter_signal.value = new_query
+            if not page_is_controlled:
+                _set_effective_page(1)
+            _reset_selection()
             return
         internal_filter.value = new_query
-        _set_effective_page(1)
+        if not page_is_controlled:
+            _set_effective_page(1)
         _reset_selection()
+        if callable(on_filter_change):
+            on_filter_change(new_query)
+
+    def _apply_filter_from_event(event_obj: Any) -> None:
+        """Update draft filter text and commit immediately or after debounce."""
+        new_query = _event_text_value(event_obj)
+        if new_query == str(draft_filter.value or ""):
+            return
+        draft_filter.value = new_query
+        _cancel_debounce()
+        if new_query == _effective_filter_query() and last_emitted_filter[0] is None:
+            return
+        if debounce_ms > 0:
+            port: Any = None
+            with contextlib.suppress(Exception):
+                port = inject(TRANSITION_PORT_KEY, default=None)
+            if port is None:
+                port = setup_transition_port
+            if port is not None and getattr(port, "enabled", False):
+
+                def _fire(target_query: str = new_query) -> None:
+                    """Fire the debounced filter commit."""
+                    pending_debounce_cancel[0] = None
+                    if not destroyed[0]:
+                        _commit_filter(target_query)
+
+                pending_debounce_cancel[0] = port.schedule_timeout(_fire, float(debounce_ms))
+                return
+        _commit_filter(new_query)
 
     def _on_footer_page_change(new_page: int) -> None:
-        """Reset selection after the footer pagination navigates."""
+        """Handle footer pagination navigation without pre-writing controlled signals."""
+        if page_is_controlled and callable(on_page_change):
+            on_page_change(new_page)
+            return
+        if external_page_signal is not None:
+            _set_effective_page(new_page)
+            _reset_selection()
+            return
         _set_effective_page(new_page)
         _reset_selection()
+        if callable(on_page_change):
+            on_page_change(new_page)
 
     def _schedule_refetch() -> None:
         """Schedule the query ``refetch()`` coroutine on the async scheduler."""
@@ -993,7 +1228,10 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
                 coro.close()
 
     def _on_export(_event_obj: Any = None) -> None:
-        """Export the filtered and sorted rows as RFC 4180 CSV text."""
+        """Invoke ``on_export`` or export filtered and sorted rows as RFC 4180 CSV."""
+        if callable(on_export_cb):
+            on_export_cb()
+            return
         columns = columns_computed.value
         rows = filtered_computed.value
         filename = str(_unwrap(props.get("export_filename"), "") or "data.csv")
@@ -1202,6 +1440,8 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
     aria_busy_computed = use_computed(lambda: "true" if (_is_loading() or _is_fetching()) else False)
     data_fetching_computed = use_computed(lambda: "true" if _is_fetching() else False)
     data_stale_computed = use_computed(lambda: "true" if _is_stale() else False)
+    draft_filter_computed = use_computed(lambda: str(draft_filter.value or ""))
+    pagination_page_computed: Any = use_computed(lambda: _raw_page()) if page_is_controlled else None
     consumers.extend(
         (
             columns_computed,
@@ -1218,8 +1458,11 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
             aria_busy_computed,
             data_fetching_computed,
             data_stale_computed,
+            draft_filter_computed,
         )
     )
+    if pagination_page_computed is not None:
+        consumers.append(pagination_page_computed)
 
     def _make_updating_status() -> Any:
         """Build the background-fetch status indicator."""
@@ -1243,11 +1486,12 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
         toolbar_children: list[Any] = []
         if _to_bool(props.get("filterable", False)):
             filter_attrs: dict[str, Any] = {
+                noderef: filter_input_ref,
                 "type": "search",
                 "name": "filter",
                 "aria-label": "Filter rows",
                 "placeholder": "Filter",
-                "value": use_computed(lambda: _effective_filter_query()),
+                "value": draft_filter_computed,
                 "class": cls_attr(_FILTER_CLASS, any_props.get("filter_cls")),
                 event("input"): lambda ev: _apply_filter_from_event(ev),
                 event("change"): lambda ev: _apply_filter_from_event(ev),
@@ -1281,7 +1525,7 @@ def DataTable(context: ComponentContext[DataTableProps]) -> Any:
 
     if _unwrap(props.get("page_size"), None) is not None:
         pagination_props: dict[str, Any] = {
-            "page": page_source,
+            "page": pagination_page_computed if pagination_page_computed is not None else page_source,
             "total_pages": total_pages_computed,
             "on_page_change": _on_footer_page_change,
         }

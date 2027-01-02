@@ -17,7 +17,7 @@ from webcompy.components import ComponentContext, define_component
 from webcompy.data import QueryResult
 from webcompy.di._scope import DIScope
 from webcompy.ports._keys import ASYNC_SCHEDULER_PORT_KEY, DOWNLOAD_PORT_KEY, TRANSITION_PORT_KEY
-from webcompy.signal import ReadonlySignal, Signal, use_computed
+from webcompy.signal import ReadonlySignal, Signal, readonly, use_computed
 from webcompy_server.ports import ServerDownloadPort, VirtualDOMEvent
 from webcompy_testing import TestRenderer, run_sync
 
@@ -1923,7 +1923,7 @@ class TestDataTableControlledPaginationSortingExportSWR:
             assert selection_events == [[1], []]
 
         readonly_source: Signal[int] = Signal(1)
-        ro_page: ReadonlySignal[int] = readonly_source
+        ro_page: ReadonlySignal[int] = readonly(readonly_source)
         ro_calls: list[int] = []
         ro_props = {
             "data": [{"id": 1, "name": "A"}],
@@ -2045,15 +2045,11 @@ class TestDataTableControlledPaginationSortingExportSWR:
             assert root.getAttribute("data-fetching") is None
             assert root.getAttribute("aria-busy") is None
 
-        qr_state = AsyncState.READY
-        qr: QueryResult[Any] = QueryResult(
-            data=Signal([{"id": 9, "name": "Cached"}]),
-            error=Signal(None),
-            state=Signal(qr_state),
-            is_loading=Signal(False),
-            is_fetching=Signal(False),
-            is_stale=Signal(False),
-            refetch=lambda: None,
+        qr, _calls = _make_query_result(
+            data=[{"id": 9, "name": "Cached"}],
+            state=AsyncState.SUCCESS,
+            is_fetching=False,
+            is_stale=False,
         )
         ext_fetching: Signal[bool] = Signal(True)
         with _render(_element(DataTable, {"data": qr, "fetching": ext_fetching})) as result:
@@ -2136,7 +2132,6 @@ class TestDataTableDebouncedControlledFilter:
         from webcompy.ui.headless import DataTable
 
         emitted: list[str] = []
-        scope = DIScope()
         with _render(
             _element(
                 DataTable,
@@ -2148,13 +2143,13 @@ class TestDataTableDebouncedControlledFilter:
                     "on_filter_change": emitted.append,
                 },
             ),
-            parent_scope=scope,
         ) as result:
             port = result._scope.inject(TRANSITION_PORT_KEY)
             _type_filter(result.body_node, "abc")
             assert emitted == []
-        port.advance_time(500)
-        assert emitted == []
+            result._instance._remove_element()
+            port.advance_time(500)
+            assert emitted == []
 
     def test_echo_back_suppression_and_programmatic_external_sync(self) -> None:
         from webcompy.ui.headless import DataTable

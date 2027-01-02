@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 from webcompy.components import ComponentContext, define_component
 from webcompy.elements import ClassValue
@@ -28,6 +28,20 @@ class ThemedDataTableProps(TypedDict, total=False):
     sortable: bool | SignalBase[bool]
     page_size: int | SignalBase[Any]
     page: int | SignalBase[Any]
+    manual: bool | SignalBase[bool]
+    manual_pagination: bool | SignalBase[bool] | None
+    manual_sorting: bool | SignalBase[bool] | None
+    manual_filtering: bool | SignalBase[bool] | None
+    total_rows: int | SignalBase[int] | None
+    on_page_change: Callable[[int], None] | None
+    sort_by: str | None | SignalBase[Any]
+    sort_direction: Literal["none", "ascending", "descending"] | SignalBase[Any] | None
+    on_sort_change: Callable[[str | None, Literal["none", "ascending", "descending"]], None] | None
+    on_filter_change: Callable[[str], None] | None
+    filter_debounce_ms: int | None
+    on_export: Callable[[], None] | None
+    loading: bool | SignalBase[bool]
+    fetching: bool | SignalBase[bool]
     selectable: bool | str | SignalBase[Any]
     selected_keys: Sequence[Any] | SignalBase[Any]
     on_selection_change: Callable[[Any], None]
@@ -87,6 +101,20 @@ _FORWARDED_PROPS = (
     "sortable",
     "page_size",
     "page",
+    "manual",
+    "manual_pagination",
+    "manual_sorting",
+    "manual_filtering",
+    "total_rows",
+    "on_page_change",
+    "sort_by",
+    "sort_direction",
+    "on_sort_change",
+    "on_filter_change",
+    "filter_debounce_ms",
+    "on_export",
+    "loading",
+    "fetching",
     "selectable",
     "selected_keys",
     "on_selection_change",
@@ -105,10 +133,10 @@ def DataTable(context: ComponentContext[ThemedDataTableProps]) -> Any:
     ``webcompy-data-table`` classes whose token-based rules live in the
     shipped primitives stylesheet, including themed styling for the
     footer pagination. Row normalization, query states, the
-    filter-sort-paginate pipeline, selection, and CSV export follow the
-    headless component contract; user classes are appended after the
-    themed defaults. Legacy ``class_name``/``class_*`` props raise
-    ``TypeError``.
+    filter-sort-paginate pipeline, controlled/manual modes, selection,
+    and CSV or custom export follow the headless component contract;
+    user classes are appended after the themed defaults. Legacy
+    ``class_name``/``class_*`` props raise ``TypeError``.
 
     Args:
         context: Component context carrying the data table props plus
